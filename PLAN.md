@@ -1,0 +1,128 @@
+# F1 Reloaded – Build Plan
+
+## Context
+F1 Reloaded is a private browser game (three.js 0.160, no build step) for two F1 fans to play on their phones. Today it is one 294-line `index.html`: a made-up spline track, 1 player and 1 AI, the RB22 glb (3.6 MB, ~77k tris), tilt steering, BRK/GAS buttons, a canvas HUD and Settings › About. It is served over LAN HTTPS by `serve.py` (port 8443). The target look and features are Monoposto (menus, quali timing tower, cockpit HUD, setup and tyre screen) and the official F1 game (chase cam, sector box, ERS/gear/speed panel). Each phase below ends in something playable on a phone.
+
+**Fixed for all phases:** plain ES modules plus importmap, no bundler. World units are **metres** (the current code is about 10 units/m). Physics runs at a fixed 120 Hz, rendering at rAF. Saves use versioned localStorage keys (`f1r.cfg`, `f1r.profile`, `f1r.career`). Every asset is credited in About. Raw sources stay in the gitignored `assets/src/` and get deleted after export (disk is 93% full).
+
+---
+
+## Phase 0: Module split (no new features)
+Move the current game out of `index.html` into modules under `src/`, keeping today's behaviour:
+```
+index.html          shell: canvas, UI root, importmap
+src/main.js         boot, loop (fixed-step accumulator), screen router
+src/state.js        game/session state machine, save/load (localStorage)
+src/input.js        tilt (devicemotion code + calibration), buttons, keyboard
+src/physics.js      car model (from stepCar), collisions
+src/ai.js           AI driver (from aiControl)
+src/track/track.js  centreline → sampled pts/curvature/normals, mesh builder (from ribbon())
+src/track/data/     one JSON per circuit
+src/cars.js         GLTF loading, livery tinting, LOD, wheel/wing nodes
+src/render.js       renderer, scene, lights, cameras
+src/hud.js          HUD (canvas 2D now, DOM later where cheaper)
+src/ui/             menus (DOM + CSS), settings, about
+src/data/           teams.js, drivers.js, tracks.js, tyres.js
+```
+**Milestone:** the game plays exactly as now, in metres, at a fixed timestep. An FPS/draw-call/tri overlay (`?debug`) is added and used to check the budget in every later phase.
+
+## Phase 1: Real track (Suzuka first)
+- **Centrelines:** TUMFTM `racetrack-database` (LGPL-3.0, x/y plus left and right width) covers Suzuka, Spa, Silverstone, Monza, Sakhir, Austin, Melbourne, Yas Marina, Zandvoort and Budapest. Marina Bay gets traced from OpenStreetMap raceway ways (ODbL). Converter: `tools/track2json.py` resamples to 5 m steps and adds hand-keyed elevation (Eau Rouge, Suzuka's crossover bridge, COTA T1), plus sector splits, pit lane, grid slots and DRS zones.
+- **Mesh:** a chunked ribbon (about 200 m per chunk, frustum-culled) with asphalt, kerbs at corners from curvature, white lines, run-off (gravel or tarmac per JSON flag), and instanced barriers, catch fence, grandstands, gantry and simple trees. The Suzuka bridge needs real height separation, and physics needs a 3D "nearest segment" so the car follows the right layer.
+- Tyler_Dave's track models are visual reference only.
+
+**Milestone:** 1 player plus 1 AI lap Suzuka at realistic speed, with a minimap and S1/S2/S3 timing.
+
+## Phase 2: Car asset pipeline
+- On "check downloads": move each Sketchfab zip from `~/Downloads` into `assets/src/cars/<team>/`, unzip it and check the licence (CC BY) and author for About.
+- `tools/blender_split.py` (`/Applications/Blender.app/Contents/MacOS/Blender -b --python`) normalises scale and axes (nose +Z, 5.6 m long) and splits nodes into `body`, `wheel_FL/FR/RL/RR` (with pivots at hub centres), `wing_front` and `wing_rear`, plus livery material names (`paint_primary`/`paint_secondary`). It exports LOD0 (about 40k tris) and LOD1 (about 8k tris, `--simplify-ratio` tuned per car).
+- Then `npx @gltf-transform/cli@4 optimize --compress quantize --texture-compress webp --texture-size 1024 --simplify-ratio 0.25` (512 px textures for LOD1). There is one shared **LOD2 impostor car** (about 1.5k tris, tinted per team) for distant AI.
+- Teams: Red Bull RB22 (have), Mercedes W17, Ferrari SF-26, McLaren MCL40, Aston AMR26, Williams FW48, Haas VF-26, Audi R26, Cadillac MAC-26, Racing Bulls (ktototam9). Alpine is a repaint of a base car. Wheels spin and steer, and wings detach.
+
+**Milestone:** all 11 liveries load, LOD switching works, wheels spin and steer.
+
+## Phase 3: Full grid and AI
+- `src/data/drivers.js` has 22 AI drivers (exact names, 3-letter codes, team) plus 2 humans: **KIR** and **P2** (name, code and colours set in the menu). AI stats: `pace` (0.90–1.00), `racecraft`, `aggression`, `consistency`, `wet`. Max and the McLaren pair sit at the top, rookies lower; all ratings are editable in one table.
+- AI follows a racing line computed per track (a min-curvature offset on the centreline, cached in the JSON) and a speed profile from curvature and grip. There are lane offsets for overtaking (it picks the inside line before braking zones when within about 0.5 s and has a pace advantage), defending (one move), blue flags, and collision avoidance (looks ahead at cars within ±40 m and brakes or offsets). Mistakes are scaled by consistency, and pace is scaled by pace × tyre × fuel × damage.
+- Car-to-car collisions become oriented-box overlap with an impulse (replacing today's circle push), with a spatial grid so 24 cars stay cheap.
+
+**Milestone:** a 24-car standing-start race at Suzuka holds ≥30 fps on the phone, the AI overtakes and the field spreads realistically.
+
+## Phase 4: Menus (Monoposto style)
+DOM screens with the Monoposto look: a dark carbon background, red angled title tabs, red CONTINUE button, ‹ › arrows and a back button.
+1. **Main menu:** Quick Race · Grand Prix · Championship · Free Practice · Settings · (later) 2-Player.
+2. **Driver:** name, helmet colour and suit colour, with a simple 3D helmet and suit preview. Saved per human slot.
+3. **Team/car:** a rotating 3D car on a turntable using LOD0 and the team's name tab.
+4. **Car setup:** sliders for wings (speed↔grip), brake balance (front↔rear) and aero balance (front↔rear), a track-condition banner, and tyre cards for Soft/Mid/Hard/Inter/Wet with set counts.
+5. **Track select:** the 11 circuits with a minimap, length and laps.
+
+**Milestone:** go from the main menu through driver, car, setup and track into a race, and back.
+
+## Phase 5: Modes and sessions
+- **Free Practice:** timed session, garage start, unlimited laps, live sector times.
+- **Qualifying:** a session clock and timing tower (position, code, flag, gap or OUT LAP/P), S1/S2/S3 with purple, green and yellow colouring, current/best/fastest/delta, garage start and pit return, and a skip-time button that sims the AI laps. The grid comes from the result.
+- **Quick Race:** choose track, laps, grid position and AI level.
+- **Grand Prix weekend:** FP → Q → Race on one track.
+- **Championship:** 11-round calendar, F1 points (25-18-15-12-10-8-6-4-2-1), driver and constructor standings, results history, all in `f1r.career`. Resume after closing the browser.
+
+**Milestone:** a full GP weekend, with points recorded and standings shown after a reload.
+
+## Phase 6: HUD
+Matches the references and stays readable on a 6" landscape screen:
+- Timing tower (left), minimap (top), sector/time panel (top right), and a speed/gear/RPM-LED/ERS/tyre-wear/fuel panel (bottom right, F1-game style).
+- Controls: **BRK left, GAS right**; tilt by default, ◀ ▶ buttons as an option. There are also DRS, ERS-mode and pit-limiter buttons and a camera button. All touch targets are ≥ 72 px and respect safe areas.
+- Static elements are drawn to DOM and only updated values change; the canvas is kept only for the minimap.
+
+**Milestone:** the HUD matches the screenshots at 60 fps on desktop with no layout thrash.
+
+## Phase 7: Physics depth and fun
+- **Tyres:** each compound has peak grip, wear rate and temperature window. Wear lowers grip and is shown per corner. Inters and wets suit a wet track and overheat on a dry one.
+- **Fuel:** mass falls over the race, giving lap-time gain.
+- **ERS:** battery store, harvest on braking, deploy modes. **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
+- **Setup effects:** wings trade top speed for corner grip, brake balance changes lock-up and rotation, and aero balance moves under- and oversteer.
+- **Pit stops:** pit lane with speed limiter, box at the team garage, tyre change and front-wing repair, and AI strategies (1–2 stops).
+- **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
+- **Damage:** contact speed above a threshold detaches the front or rear wing node (it becomes a short-lived physics debris object). Downforce loss and steering pull follow, and the wing can be fixed in the pits.
+- **Cameras:** chase, far chase, T-cam, cockpit (with halo and a simple wheel/dash), plus a TV replay cam later if time allows.
+
+**Milestone:** a 10-lap race with a mid-race rain shower where tyre choice and a pit stop decide the result.
+
+## Phase 8: Performance pass (budget enforced from Phase 0)
+| | Mid-range phone | MacBook (Radeon Pro 555X) |
+|---|---|---|
+| Target fps | 30 (60 if headroom) | 60 |
+| Draw calls | ≤ 150 | ≤ 300 |
+| Visible tris | ≤ 350k | ≤ 1M |
+| Texture memory | ≤ 120 MB | ≤ 300 MB |
+| Pixel ratio cap | 1.25 (Low 1.0) | 1.5 (High 2) |
+| Shadows | blob decals | player car shadow map 1024 |
+
+- Quality setting Low/Med/High (pixel ratio, shadows, scenery density, LOD distances, rain particles, antialiasing). It is auto-picked from a 3-second benchmark on first run and can be overridden in Settings.
+- LODs: LOD0 for the player and the nearest 2 cars, LOD1 under about 150 m, LOD2 beyond.
+- Instancing and merged geometry for scenery, shared materials, and texture disposal on track change.
+
+**Milestone:** the `?debug` overlay shows every figure within budget for a 24-car race at Suzuka, Spa and Marina Bay.
+
+## Phase 9: Hosting
+- Firebase Hosting free tier (`firebase.json`, `.firebaserc`), with long cache headers on `assets/` and `lib/`. Deploy with `firebase deploy`. The URL is unlisted, and access can be restricted by an optional simple passphrase screen.
+- A manifest and service worker make it an installable fullscreen PWA with assets cached offline.
+
+**Milestone:** both phones play from the Firebase URL with tilt working.
+
+## Phase 10: Two-player
+- **PeerJS (WebRTC data channel)**: the host creates a 4-letter room code and the guest joins. Firebase Realtime Database is the fallback relay if P2P fails on mobile networks.
+- The host is authoritative: it runs physics for all AI plus itself and sends 20 Hz snapshots (positions, headings, speeds, flags). The guest sends inputs and simulates its own car locally with reconciliation. Remote cars are interpolated with a 100 ms buffer.
+- A lobby: pick track, mode, laps and AI count. Both humans appear in the timing tower and the championship (a shared save on the host).
+
+**Milestone:** KIR vs P2 plus 20 AI at Suzuka on two phones over Wi-Fi and over 4G.
+
+---
+
+## Order of work
+0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Track before cars, cars before grid, grid before modes. Hosting (Phase 9) can happen any time after Phase 0 if the user wants to test on the girlfriend's phone early. After Phase 3, more circuits are added one per session (Spa, Silverstone and Monza next).
+
+## Verification (every phase)
+- Run `python3 serve.py`, open on the phone and the Mac, and check the `?debug` overlay against the budget.
+- In the desktop preview, browser console has no errors. Screenshot each new screen next to its reference in `reference/`.
+- Save/load: reload mid-championship and check that the standings persist.
+- Commit at every milestone.
