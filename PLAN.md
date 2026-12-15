@@ -42,7 +42,7 @@ src/data/           teams.js, drivers.js, tracks.js, tyres.js
 **Milestone:** all 11 liveries load, LOD switching works, wheels spin and steer.
 
 ## Phase 3: Full grid and AI
-- `src/data/drivers.js` has 22 AI drivers (exact names, 3-letter codes, team) plus 2 humans: **KIR** and **P2** (name, code and colours set in the menu). AI stats: `pace` (0.90–1.00), `racecraft`, `aggression`, `consistency`, `wet`. Max and the McLaren pair sit at the top, rookies lower; all ratings are editable in one table.
+- `src/data/drivers.js` has 22 AI drivers (exact names, 3-letter codes, team) plus 2 humans: **KIR** and **P2** (name, code, number and colours set in the menu). Race numbers: VER 3, HAD 6, LAW 30, LIN 41, RUS 63, ANT 12, LEC 16, HAM 44, NOR 4, PIA 81, ALO 14, STR 18, GAS 10, COL 43, ALB 23, SAI 55, OCO 31, BEA 87, HUL 27, BOR 5, PER 11, BOT 77. AI stats: `pace` (0.90–1.00), `racecraft`, `aggression`, `consistency`, `wet`. Max and the McLaren pair sit at the top, rookies lower; all ratings are editable in one table.
 - AI follows a racing line computed per track (a min-curvature offset on the centreline, cached in the JSON) and a speed profile from curvature and grip. There are lane offsets for overtaking (it picks the inside line before braking zones when within about 0.5 s and has a pace advantage), defending (one move), blue flags, and collision avoidance (looks ahead at cars within ±40 m and brakes or offsets). Mistakes are scaled by consistency, and pace is scaled by pace × tyre × fuel × damage.
 - Car-to-car collisions become oriented-box overlap with an impulse (replacing today's circle push), with a spatial grid so 24 cars stay cheap.
 
