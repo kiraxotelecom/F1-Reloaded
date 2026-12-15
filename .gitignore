@@ -1,2 +1,4 @@
 assets/src/
 .cert/
+reference/
+.DS_Store
