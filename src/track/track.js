@@ -6,7 +6,7 @@ import{buildScenery,PIT}from'./scenery.js';
 import{computeLine}from'./line.js';
 import{speedProfile}from'../ai.js';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
-import{sponsorBoards}from'./sponsors.js';
+import{sponsorBoards,repaintBillboards}from'./sponsors.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_MAX=16;
 
@@ -25,6 +25,25 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
       const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
       const onRoad=s>-roadL[i]+0.3&&s<roadR[i]-0.3,kind=onRoad||t[i*n+fx]==='w'?'a':t[i*n+fx];
       return{z,kind,slope:(zAt(j,s)-zAt(M(i-1),s))/(2*step),bank:(zAt(i,s+1)-zAt(i,s-1))/2}}};
+}
+
+// Solid barriers (model circuits): 2D line segments [x1,z1,x2,z2,baseY,topY,...] in a 10 m grid for fast lookups
+function makeWalls(flat){
+  const seg=Float32Array.from(flat),grid=new Map(),C=10,key=(gx,gz)=>gx*100003+gz;
+  for(let k=0;k<seg.length;k+=6){
+    const x0=Math.floor(Math.min(seg[k],seg[k+2])/C),x1=Math.floor(Math.max(seg[k],seg[k+2])/C),z0=Math.floor(Math.min(seg[k+1],seg[k+3])/C),z1=Math.floor(Math.max(seg[k+1],seg[k+3])/C);
+    for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const id=key(gx,gz);let a=grid.get(id);if(!a)grid.set(id,a=[]);a.push(k)}}
+  // deepest contact of a circle (x,z,r) at height y with any segment standing at that level: {nx,nz,depth}
+  function contact(x,z,r,y){
+    let best=null;const gx0=Math.floor((x-r)/C),gx1=Math.floor((x+r)/C),gz0=Math.floor((z-r)/C),gz1=Math.floor((z+r)/C),seen=new Set();
+    for(let gx=gx0;gx<=gx1;gx++)for(let gz=gz0;gz<=gz1;gz++){const a=grid.get(key(gx,gz));if(!a)continue;
+      for(const k of a){if(seen.has(k))continue;seen.add(k);if(seg[k+5]<y+0.3||seg[k+4]>y+2.5)continue; // wall must stand at the car's level and rise above it
+        const ax=seg[k],az=seg[k+1],bx=seg[k+2],bz=seg[k+3],dx=bx-ax,dz=bz-az,L2=dx*dx+dz*dz||1;
+        const t=Math.max(0,Math.min(1,((x-ax)*dx+(z-az)*dz)/L2)),px=ax+dx*t,pz=az+dz*t,ex=x-px,ez=z-pz,d=Math.hypot(ex,ez);
+        if(d<r&&(!best||r-d>best.depth))best=d>1e-4?{nx:ex/d,nz:ez/d,depth:r-d}:{nx:-dz/Math.sqrt(L2),nz:dx/Math.sqrt(L2),depth:r}}}
+    return best;
+  }
+  return{count:seg.length/6,contact};
 }
 
 export async function loadTrack(id){
@@ -68,6 +87,7 @@ export function buildTrack(d,info){
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
   const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
+  if(d.walls&&d.walls.length)T.walls=makeWalls(d.walls);
   if(d.prof){T.ground=makeGround(d.prof,N,M,d.wl,d.wr);
     // drivable half-widths from the scan: asphalt/kerb continuing out from the centre (1-cell gaps allowed)
     const P=d.prof,n=P.n,c=n>>1,ext=(i,dir)=>{let k=c,gap=0;
@@ -82,6 +102,9 @@ export function buildTrack(d,info){
 // ---------- mesh ----------
 const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
 
+// per-model material tweaks (by material name)
+const MODEL_TWEAKS={suzuka:{'282_94':{opacity:0.3}}}; // white haze overlay on the start straight
+
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
 async function buildModelTrack(T,scene){
@@ -89,7 +112,9 @@ async function buildModelTrack(T,scene){
   const g=await new Promise((res,rej)=>new GLTFLoader().load('assets/tracks/'+T.model.file,res,undefined,rej));
   const m=g.scene;m.position.y=T.model.y;
   m.traverse(o=>{if(o.isMesh&&o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
-    for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent&&mt.alphaTest===0){mt.alphaTest=0.4;mt.transparent=false;mt.depthWrite=true}}}});
+    for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent)mt.depthWrite=false;   // keep the artist's blending (road overlays are soft see-through layers)
+      const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
+  repaintBillboards(T.id,m);
   group.add(m);
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));

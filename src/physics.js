@@ -51,7 +51,8 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
   if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
   const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;
-  const lim=T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
+  const lim=T.walls?(pr.s>0?39:-39):T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
+  if(T.walls)hitWalls(c,T.walls);
   if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn}
@@ -66,6 +67,21 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     c.last=c.cur;c.cur=[];c.sec=0;c.secStart=R.raceT;c.lapStart=R.raceT;c.lap=lapNo;
     if(c.lap>=R.laps&&!c.done){c.done=true;c.finT=R.raceT}}
   return vf;
+}
+
+// solid barriers: the car is two circles (front/rear axle, ~its width). A glancing touch slides along and scrubs
+// a little speed; a square hit stops the car hard. c.impact = speed into the wall (m/s), for damage later.
+export function hitWalls(c,W){
+  const fx=Math.cos(c.h),fy=Math.sin(c.h);c.impact=0;
+  for(const off of[1.7,-1.6]){
+    const hit=W.contact(c.x+fx*off,c.y+fy*off,1.05,c.z);if(!hit)continue;
+    c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
+    const vn=c.vx*hit.nx+c.vy*hit.nz;
+    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);
+      c.vx-=1.2*vn*hit.nx;c.vy-=1.2*vn*hit.nz;                     // stop the motion into the wall, tiny bounce
+      const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed
+      if(off>0&&imp>4){const tx=-hit.nz,tz=hit.nx,side=Math.sign(fx*tx+fy*tz)||1;c.h+=(Math.atan2(tz*side,tx*side)-c.h+3*Math.PI)%(2*Math.PI)-Math.PI>0?0.02:-0.02}}
+  }
 }
 
 // car-shaped contact (5.4 x 2.0 m box in a's frame): push apart along the shallower axis, exchange speed

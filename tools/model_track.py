@@ -184,9 +184,47 @@ for i in range(N):
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
 prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'h': [int(round((v - z0) * 10)) for v in H.ravel()], 't': ''.join(TY.ravel())}
 kinds = {k: int((TY == k).sum()) for k in 'akgsw'}; print('profile cells', kinds)
+
+# ---- solid barriers: vertical, opaque faces standing at ground level near the road -> 2D collision lines ----
+from mathutils import kdtree
+kd = kdtree.KDTree(N)
+for i in range(N): kd.insert((Q[i, 0], Q[i, 1], 0), i)
+kd.balance()
+def see_through(m):
+    if m is None: return False
+    if getattr(m, 'blend_method', 'OPAQUE') == 'BLEND': return True
+    if m.use_nodes:
+        bs = m.node_tree.nodes.get('Principled BSDF')
+        if bs and bs.inputs['Alpha'].is_linked: return True
+    return False
+segs = set(); rej = {'flat': 0, 'alpha': 0, 'short': 0, 'far': 0, 'height': 0, 'tiny': 0}
+for ob in bpy.context.scene.objects:
+    if ob.type != 'MESH' or ob.name in ROADS: continue
+    me = ob.data; mw = ob.matrix_world; mats = me.materials; nm = mw.to_3x3()
+    for poly in me.polygons:
+        n = (nm @ poly.normal).normalized()
+        if abs(n.z) > 0.35: rej['flat'] += 1; continue
+        m = mats[poly.material_index] if mats and poly.material_index < len(mats) else None
+        if see_through(m): rej['alpha'] += 1; continue
+        vs = [mw @ me.vertices[v].co for v in poly.vertices]
+        zmin, zmax = min(v.z for v in vs), max(v.z for v in vs)
+        if zmax - zmin < 0.35: rej['short'] += 1; continue
+        c = sum(vs, vs[0] * 0) / len(vs)
+        co, idx, dist = kd.find((c.x, c.y, 0))
+        if dist > 45: rej['far'] += 1; continue
+        zr = Q[idx, 2]
+        if not (zr - 4 < zmin < zr + 1.6): rej['height'] += 1; continue          # standing on the ground, not overhead (bridges, gantries)
+        low = sorted(vs, key=lambda v: v.z)[:2]
+        a0, a1 = low
+        if (a0.xy - a1.xy).length < 0.2: rej['tiny'] += 1; continue
+        q = lambda v: (round(v.x * 4) / 4, round(-v.y * 4) / 4)   # game coords (x, z = -Y), 25 cm grid
+        p0, p1 = q(a0), q(a1)
+        if p0 != p1: segs.add((min(p0, p1), max(p0, p1), round(zmin, 1), round(zmax, 1)))   # + base/top height (only walls at the car's level block it)
+walls = [v for (p0, p1, zb, zt) in segs for v in (p0[0], p0[1], p1[0], p1[1], round(zb - z0, 1), round(zt - z0, 1))]
+print('barrier segments', len(segs), 'rejected', rej)
 J.update({'pts': [[round(float(x), 2), round(float(-y), 2)] for x, y in Q[:, :2]],
           'wl': [round(float(w / 2), 2) for w in W], 'wr': [round(float(w / 2), 2) for w in W],
           'elev': [round(float(z - z0), 2) for z in Q[:, 2]], 'length': round(float(L)), 'step': round(float(L / N), 3),
-          'measured': True, 'prof': prof, 'model': {'file': TID + '.glb', 'y': round(-z0, 3), 'source': os.path.basename(MODEL), 'road': ROADS}})
+          'measured': True, 'prof': prof, 'walls': walls, 'model': {'file': TID + '.glb', 'y': round(-z0, 3), 'source': os.path.basename(MODEL), 'road': ROADS}})
 json.dump(J, open(JPATH, 'w'), separators=(',', ':'))
 print(f'WROTE {JPATH}: {N} pts, lap {L:.0f} m, width median {np.median(W):.1f} m, height range {Q[:, 2].max() - z0:.1f} m')
