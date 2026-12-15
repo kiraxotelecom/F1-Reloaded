@@ -29,9 +29,10 @@ src/data/           teams.js, drivers.js, tracks.js, tyres.js
 ## Phase 1: Real track (Suzuka first)
 - **Centrelines:** TUMFTM `racetrack-database` (LGPL-3.0, x/y plus left and right width) covers Suzuka, Spa, Silverstone, Monza, Sakhir, Austin, Melbourne, Yas Marina, Zandvoort and Budapest. Marina Bay gets traced from OpenStreetMap raceway ways (ODbL). Converter: `tools/track2json.py` resamples to 5 m steps and adds hand-keyed elevation (Eau Rouge, Suzuka's crossover bridge, COTA T1), plus sector splits, pit lane, grid slots and DRS zones.
 - **Mesh:** a chunked ribbon (about 200 m per chunk, frustum-culled) with asphalt, kerbs at corners from curvature, white lines, run-off (gravel or tarmac per JSON flag), and instanced barriers, catch fence, grandstands, gantry and simple trees. The Suzuka bridge needs real height separation, and physics needs a 3D "nearest segment" so the car follows the right layer.
+- **Track switching from the start:** `src/data/tracks.js` is the registry of all 11 circuits (id, name, country/flag, length, default laps, calendar order). `loadTrack(id)` and `unloadTrack()` build and dispose the whole track scene (geometry, materials, textures), so Quick Race can load any circuit and Championship/GP weekend load the circuit of the current round. Tracks are fetched only when picked, never all at once.
 - Tyler_Dave's track models are visual reference only.
 
-**Milestone:** 1 player plus 1 AI lap Suzuka at realistic speed, with a minimap and S1/S2/S3 timing.
+**Milestone:** 1 player plus 1 AI lap Suzuka at realistic speed, with a minimap and S1/S2/S3 timing, and a temporary track picker (`?track=spa`) switches circuits without a page reload.
 
 ## Phase 2: Car asset pipeline
 - On "check downloads": move each Sketchfab zip from `~/Downloads` into `assets/src/cars/<team>/`, unzip it and check the licence (CC BY) and author for About.
