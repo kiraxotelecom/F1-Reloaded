@@ -19,7 +19,7 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
     for(let k=c;k<n;k++)if(t[i*n+k]==='w'){R=P.off0+k*P.step;break}
     wallL[i]=L;wallR[i]=R}
   const zAt=(i,s)=>{const fx=Math.max(0,Math.min(n-1.001,(s-P.off0)/P.step)),k=Math.floor(fx),f=fx-k;return h[i*n+k]*(1-f)+h[i*n+k+1]*f};
-  return{wallL,wallR,
+  return{raw:P,wallL,wallR,
     // height, surface, pitch slope and roll slope at sample i (+t along the step), lateral offset s
     at(i,t0,s,step){const j=M(i+1),z=zAt(i,s)*(1-t0)+zAt(j,s)*t0;
       const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
@@ -104,6 +104,7 @@ const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x
 
 // per-model material tweaks (by material name)
 const MODEL_TWEAKS={suzuka:{'282_94':{opacity:0.3}}}; // white haze overlay on the start straight
+const MODEL_GRASS={suzuka:'282_60'};                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
@@ -114,14 +115,34 @@ async function buildModelTrack(T,scene){
   m.traverse(o=>{if(o.isMesh&&o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
     for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent)mt.depthWrite=false;   // keep the artist's blending (road overlays are soft see-through layers)
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
-  repaintBillboards(T.id,m);
+  repaintBillboards(T.id,m,T);
   group.add(m);
+  if(T.ground)group.add(terrainSkirt(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
   ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground);
   group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
   group.add(sponsorBoards(T,{model:true}));
   scene.add(group);return group;
+}
+
+// Some model circuits have gaps in their terrain near the track. A skirt built from the ground scan (real heights,
+// -40..+40 m, 4 m grid) sits 30 cm under the model's ground, textured like its grass, so gaps show ground, not void.
+function terrainSkirt(T,model){
+  const P=T.ground,{N,M,pts,nrm,step}=T,prof=T.ground.raw,n=prof.n,cols=[],grass=MODEL_GRASS[T.id];
+  let mat=null;if(grass)model.traverse(o=>{if(!mat&&o.isMesh)for(const mm of[].concat(o.material))if(mm.name===grass)mat=mm});
+  const mtl=new THREE.MeshLambertMaterial({color:mat?0xffffff:(T.info.env?.ground??0x4f6b34),map:mat?mat.map:null});
+  for(let k=0;k<n;k+=2)cols.push(k);if(cols[cols.length-1]!==n-1)cols.push(n-1);
+  const pos=[],uv=[],idx=[],rows=[];for(let i=0;i<N;i+=2)rows.push(i);
+  for(const i of rows){const p=pts[i],q=nrm(i);
+    for(const k of cols){const off=prof.off0+k*prof.step,ch=prof.t[i*n+k];
+      const y=P.raw.h[i*n+k]/10-(ch==='w'?3:0.3),x=p[0]+q[0]*off,z=p[1]+q[1]*off;pos.push(x,y,z);uv.push(x/8,z/8)}}
+  const C=cols.length;
+  for(let r=0;r<rows.length;r++){const r2=(r+1)%rows.length;for(let c=0;c<C-1;c++){const a=r*C+c,b=r*C+c+1,d=r2*C+c,e=r2*C+c+1;idx.push(a,d,b,b,d,e)}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);g.computeVertexNormals();
+  if(mtl.map){mtl.map=mtl.map.clone();mtl.map.wrapS=mtl.map.wrapT=THREE.RepeatWrapping;mtl.map.needsUpdate=true}
+  const mesh=new THREE.Mesh(g,mtl);mesh.material.side=THREE.DoubleSide;return mesh;
 }
 
 export async function buildTrackMesh(T,scene){
