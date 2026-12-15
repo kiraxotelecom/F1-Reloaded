@@ -46,7 +46,7 @@ export function resetCamera(){ch=null}
 export function renderFrame(cars,meshes,mode,p){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
-    m.position.set(c.x,c.z,c.y);m.rotation.y=-c.h;
+    m.position.set(c.x,c.z,c.y);m.rotation.order='YZX';m.rotation.set(c.roll||0,-c.h,c.pitch||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
     setLod(m,c===p||camera.position.distanceTo(m.position)<LOD2_DIST?1:2);

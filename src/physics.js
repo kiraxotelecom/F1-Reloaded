@@ -1,5 +1,8 @@
 // Car model. Units: metres, m/s, m/s². x/y = ground plane, z = height, h = heading (rad).
 // Arcade bicycle model: steering sets yaw rate, capped by grip (mechanical + downforce).
+// surfaces: grip, traction, drag d0 + d1·v (m/s²). Gravel: ~2 g from 300 km/h, crawl out at up to ~75 km/h.
+export const SURF={a:{grip:1,trac:1,d0:0,d1:0},k:{grip:1,trac:1,d0:0,d1:0},
+  g:{grip:0.55,trac:0.7,d0:0.5,d1:0.2},s:{grip:0.45,trac:0.55,d0:1,d1:0.3}};
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
 const POWER=950,TRACTION=13,DRAG=10.33/(92*92); // POWER = W/kg; DRAG makes top speed = MAXV
@@ -21,12 +24,12 @@ export function mkCar(T,name,color,lane,backM,ai){
 export function stepCar(c,dt,steerIn,gas,brake,R){
   const T=R.track,fx=Math.cos(c.h),fy=Math.sin(c.h);
   let vf=c.vx*fx+c.vy*fy,vl=-c.vx*fy+c.vy*fx;
-  const sp=Math.abs(vf),grip=(c.off?0.55:1)*c.gr,dragF=c.tow?0.72:1;
+  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),grip=S.grip*c.gr,dragF=c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
-  if(gas)a=driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1),dragF)*(c.off?0.7:1);
+  if(gas)a=driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1),dragF)*S.trac;
   if(brake)a=vf>0.5?-brakeDecel(sp)*grip:-REV_ACC;              // brake; when stopped, hold brake to reverse
-  if(c.off)a-=vf>0?6+0.004*vf*vf:-1.5;                          // grass drag (light in reverse so you can back out)
+  if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
   vf+=a*dt;if(!gas&&!brake&&Math.abs(vf)<0.3)vf=0;
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
@@ -43,9 +46,12 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   const pr=T.project(c.x,c.y,c.idx);
   let di=pr.i-c.idx;if(di<-T.N/2)di+=T.N;else if(di>T.N/2)di-=T.N;
   c.idx=pr.i;c.prog+=di;c.z=pr.z;c.s=pr.s;c.t=pr.t; // t = fraction along the current 5 m step
+  if(T.ground){ // model circuits: real ground height, surface and barriers
+    const g=T.ground.at(pr.i,pr.t,pr.s,T.step);c.z=g.z;c.surf=g.kind;c.pitch=Math.atan(g.slope);c.roll=-Math.atan(g.bank);c.off=g.kind==='g'||g.kind==='s'}
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
-  c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;
-  const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff,lim=pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
+  if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
+  const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;
+  const lim=T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
   if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn}

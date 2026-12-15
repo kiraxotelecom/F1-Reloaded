@@ -24,6 +24,15 @@ bpy.ops.import_scene.gltf(filepath=MODEL)
 rows = []
 for name in ROADS:
     ro = bpy.data.objects[name]; me = ro.data; uvl = me.uv_layers.active.data; mw = ro.matrix_world
+    # connected pieces of the road mesh (strips)
+    par = list(range(len(me.vertices)))
+    def fd(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    for e in me.edges:
+        x, y = fd(e.vertices[0]), fd(e.vertices[1])
+        if x != y: par[x] = y
+    base = len(rows) * 0 + hash(name) % 100000 * 100000
     left, right = defaultdict(set), defaultdict(set)
     for li, loop in enumerate(me.loops):
         u, v = uvl[li].uv
@@ -35,7 +44,7 @@ for name in ROADS:
             pL = mw @ me.vertices[vi].co
             pR = min((mw @ me.vertices[j].co for j in right[v]), key=lambda q: (q - pL).length)
             w = (pR - pL).length
-            if 6 < w < 30: rows.append(((pL.x + pR.x) / 2, (pL.y + pR.y) / 2, (pL.z + pR.z) / 2, w))
+            if 6 < w < 30: rows.append(((pL.x + pR.x) / 2, (pL.y + pR.y) / 2, (pL.z + pR.z) / 2, w, base + fd(vi), v))
 R = np.array(rows); print('rows', len(R), 'width median', round(float(np.median(R[:, 3])), 1))
 
 # ---- chain rows into a loop (any start), bridging straight gaps (e.g. a main straight built as another mesh) ----
@@ -44,6 +53,16 @@ def chain(start, h):
     used = np.zeros(len(R), bool); used[start] = True; order = [start]; pos = R[start, :3]; travelled = 0.0
     while True:
         d = R[:, :3] - pos; dist = np.linalg.norm(d[:, :2], axis=1); ahead = d[:, :2] @ h
+        cur = order[-1]
+        # 1) next row of the same strip (mesh order), going the way we're heading
+        same = (~used) & (R[:, 4] == R[cur, 4]) & (dist > 0.3) & (dist < 60) & (ahead > 0.2 * dist)
+        if same.any():
+            dv = np.abs(R[:, 5] - R[cur, 5]); k = int(np.argmin(np.where(same, dv * 1000 + dist, np.inf)))
+            nh = d[k, :2] / dist[k]; h = h * 0.3 + nh * 0.7; h /= np.linalg.norm(h)
+            travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
+            used |= (R[:, 4] == R[cur, 4]) & (np.abs(R[:, 5] - R[cur, 5]) < 1e-4)
+            if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
+            continue
         lat = np.abs(d[:, 0] * h[1] - d[:, 1] * h[0])
         ok = (~used) & (dist > 0.3) & (dist < 80) & (ahead > 0.85 * dist) & (np.abs(d[:, 2]) < 2 + 0.08 * dist)
         if not ok.any():  # tight chicane: allow a sharper turn over a short distance
@@ -52,7 +71,8 @@ def chain(start, h):
             ok = (~used) & (dist < 500) & (ahead > 0.985 * dist) & (lat < 12) & (np.abs(d[:, 2]) < 3 + 0.05 * dist)
             if travelled > 1000: ok |= (np.arange(len(R)) == start) & (dist < 500) & (ahead > 0.9 * dist)
         if not ok.any(): break
-        k = int(np.argmin(np.where(ok, dist + 5 * lat, np.inf)))
+        wavg = np.mean(R[order[-12:], 3])  # prefer rows as wide as the road so far (pit lanes / access roads are narrower)
+        k = int(np.argmin(np.where(ok, dist + 5 * lat + 4 * np.abs(R[:, 3] - wavg), np.inf)))
         if k == start: break
         nh = d[k, :2] / dist[k]; h = h * 0.5 + nh * 0.5; h /= np.linalg.norm(h)
         travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
@@ -65,7 +85,9 @@ nb = np.argsort(np.linalg.norm(R[:, :2] - R[seed, :2], axis=1))[1:6]; h0 = R[nb[
 order, travelled, gap = chain(seed, h0)
 print(f'chained {len(order)} rows over {travelled:.0f} m; closing gap {gap:.1f} m (survey lap {J.get("length")} m)')
 if DEBUG:  # scatter plot: all rows grey, chain red, start blue
-    S = 2048; lo = R[:, :2].min(0) - 20; hi = R[:, :2].max(0) + 20; sc = (S - 1) / (hi - lo).max()
+    S = 2048; lo = R[:, :2].min(0) - 20; hi = R[:, :2].max(0) + 20
+    if os.environ.get('ZOOM'): zx, zy, zr = map(float, os.environ['ZOOM'].split(',')); lo = np.array([zx - zr, zy - zr]); hi = np.array([zx + zr, zy + zr])
+    sc = (S - 1) / (hi - lo).max(); print("PLOT lo", lo.round(1).tolist(), "hi", hi.round(1).tolist(), "sc", round(float(sc), 4))
     img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
     def dot(p, c, r=2):
         x, y = int((p[0] - lo[0]) * sc), int((hi[1] - p[1]) * sc)
@@ -105,9 +127,66 @@ for _ in range(2): Q[:, :3] = (np.roll(Q[:, :3], 1, 0) + 2 * Q[:, :3] + np.roll(
 W = Q[:, 3].copy()
 for _ in range(6): W = (np.roll(W, 1) + 2 * W + np.roll(W, -1)) / 4
 z0 = float(Q[:, 2].min())
+
+# ---- ground profile across the road every sample: height, surface, barriers ----
+# surface from each material's average texture colour: a asphalt/tarmac, k kerb, g grass, s gravel/sand, w wall
+def mat_kind():
+    kinds = {}
+    for m in bpy.data.materials:
+        col = None
+        if m.use_nodes:
+            for nd in m.node_tree.nodes:
+                if nd.type == 'TEX_IMAGE' and nd.image and nd.image.size[0] > 0:
+                    im = nd.image; px_ = np.empty(im.size[0] * im.size[1] * 4, np.float32); im.pixels.foreach_get(px_)
+                    col = px_.reshape(-1, 4)[::7, :3].mean(0); break
+            if col is None:
+                bs = m.node_tree.nodes.get('Principled BSDF')
+                if bs: col = np.array(bs.inputs['Base Color'].default_value[:3])
+        if col is None: kinds[m.name] = 'a'; continue
+        r, g, b = col; mx, mn = max(col), min(col); sat = (mx - mn) / (mx + 1e-6)
+        hue = 0 if mx == mn else (60 * ((g - b) / (mx - mn)) % 360 if mx == r else 60 * ((b - r) / (mx - mn) + 2) if mx == g else 60 * ((r - g) / (mx - mn) + 4))
+        if sat < 0.13: k = 'a'
+        elif 60 <= hue <= 170 and sat > 0.18: k = 'g'
+        elif 20 <= hue < 60 and mx > 0.35: k = 's'
+        else: k = 'k'
+        kinds[m.name] = k
+    return kinds
+KIND = mat_kind()
+dg = bpy.context.evaluated_depsgraph_get(); scn = bpy.context.scene
+OFF0, STEP_L, NL = -40.0, 2.0, 41
+def hits(x, y, ztop):
+    out = []; z = ztop
+    for _ in range(8):
+        ok, loc, nrm, fi, ob, mat = scn.ray_cast(dg, (x, y, z), (0, 0, -1))
+        if not ok: break
+        if nrm.z > 0.55:
+            mname = ob.data.materials[ob.data.polygons[fi].material_index].name if ob.type == 'MESH' and ob.data.materials else ''
+            out.append((loc.z, KIND.get(mname, 'a'), ob.name in ROADS))
+        z = loc.z - 0.05
+    return out
+H = np.zeros((N, NL), np.float32); TY = np.full((N, NL), 'g')
+for i in range(N):
+    j = (i + 1) % N; dx, dy = Q[j, 0] - Q[i, 0], Q[j, 1] - Q[i, 1]; l = math.hypot(dx, dy) or 1
+    rx, ry = dy / l, -dx / l                         # right of travel in model space
+    c = NL // 2; zc = Q[i, 2]; H[i, c] = zc; TY[i, c] = 'a'
+    for side in (1, -1):
+        prev, wall = zc, False
+        for k in range(1, c + 1):
+            cell = c + side * k; off = side * k * STEP_L
+            if wall: H[i, cell] = prev; TY[i, cell] = 'w'; continue
+            hs = [h for h in hits(Q[i, 0] + rx * off, Q[i, 1] + ry * off, zc + 12) if prev - 8 < h[0] < prev + 3.5]
+            if not hs: H[i, cell] = prev; TY[i, cell] = 'g'; continue
+            z, kind, road = max(hs, key=lambda h: h[0])
+            under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
+            if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
+            if z - prev > 0.45 and k > 2: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up = barrier
+            H[i, cell] = z; TY[i, cell] = 'a' if road else kind; prev = z
+# columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
+prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'h': [int(round((v - z0) * 10)) for v in H.ravel()], 't': ''.join(TY.ravel())}
+kinds = {k: int((TY == k).sum()) for k in 'akgsw'}; print('profile cells', kinds)
 J.update({'pts': [[round(float(x), 2), round(float(-y), 2)] for x, y in Q[:, :2]],
           'wl': [round(float(w / 2), 2) for w in W], 'wr': [round(float(w / 2), 2) for w in W],
           'elev': [round(float(z - z0), 2) for z in Q[:, 2]], 'length': round(float(L)), 'step': round(float(L / N), 3),
-          'measured': True, 'model': {'file': TID + '.glb', 'y': round(-z0, 3), 'source': os.path.basename(MODEL), 'road': ROADS}})
+          'measured': True, 'prof': prof, 'model': {'file': TID + '.glb', 'y': round(-z0, 3), 'source': os.path.basename(MODEL), 'road': ROADS}})
 json.dump(J, open(JPATH, 'w'), separators=(',', ':'))
 print(f'WROTE {JPATH}: {N} pts, lap {L:.0f} m, width median {np.median(W):.1f} m, height range {Q[:, 2].max() - z0:.1f} m')

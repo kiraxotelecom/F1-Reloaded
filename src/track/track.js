@@ -10,6 +10,23 @@ import{sponsorBoards}from'./sponsors.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_MAX=16;
 
+// Ground profile (model circuits): every centreline sample has heights + surface letters across the track
+// (columns off0 .. off0+(n-1)*step metres, left to right of travel). a asphalt, k kerb, g grass, s gravel, w barrier.
+function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's road mesh (always asphalt)
+  const n=P.n,h=Float32Array.from(P.h,v=>v/10),t=P.t,wallL=new Float32Array(N),wallR=new Float32Array(N),c=n>>1;
+  for(let i=0;i<N;i++){let L=-(c+1)*P.step,R=(c+1)*P.step;
+    for(let k=c;k>=0;k--)if(t[i*n+k]==='w'){L=P.off0+k*P.step;break}
+    for(let k=c;k<n;k++)if(t[i*n+k]==='w'){R=P.off0+k*P.step;break}
+    wallL[i]=L;wallR[i]=R}
+  const zAt=(i,s)=>{const fx=Math.max(0,Math.min(n-1.001,(s-P.off0)/P.step)),k=Math.floor(fx),f=fx-k;return h[i*n+k]*(1-f)+h[i*n+k+1]*f};
+  return{wallL,wallR,
+    // height, surface, pitch slope and roll slope at sample i (+t along the step), lateral offset s
+    at(i,t0,s,step){const j=M(i+1),z=zAt(i,s)*(1-t0)+zAt(j,s)*t0;
+      const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
+      const onRoad=s>-roadL[i]+0.3&&s<roadR[i]-0.3,kind=onRoad||t[i*n+fx]==='w'?'a':t[i*n+fx];
+      return{z,kind,slope:(zAt(j,s)-zAt(M(i-1),s))/(2*step),bank:(zAt(i,s+1)-zAt(i,s-1))/2}}};
+}
+
 export async function loadTrack(id){
   const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
   if(!res.ok)throw new Error('track '+id+': '+res.status);
@@ -51,6 +68,13 @@ export function buildTrack(d,info){
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
   const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
+  if(d.prof){T.ground=makeGround(d.prof,N,M,d.wl,d.wr);
+    // drivable half-widths from the scan: asphalt/kerb continuing out from the centre (1-cell gaps allowed)
+    const P=d.prof,n=P.n,c=n>>1,ext=(i,dir)=>{let k=c,gap=0;
+      for(let q=c+dir;q>=0&&q<n;q+=dir){const ch=P.t[i*n+q];if(ch==='a'||ch==='k'){k=q;gap=0}else if(++gap>1||ch==='w')break}
+      return Math.abs(k-c)*P.step+P.step/2};
+    const L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,Math.min(wl[i]+2,ext(i,-1))));R.push(Math.max(3.5,Math.min(wr[i]+2,ext(i,1))))}
+    for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}}
   T.line=computeLine(T);
   return T;
 }
