@@ -1,69 +1,126 @@
-// Track: centreline data -> sampled points, curvature, normals; plus the 3D mesh. Units: metres.
+// Track: centreline JSON -> geometry helpers + 3D mesh. Units: metres. Ground plane is (x, y) in
+// physics = (x, z) in three.js; elevation is three.js y. nrm(i) points to the RIGHT of travel.
 import * as THREE from 'three';
+import{trackInfo}from'../data/tracks.js';
+
+const RUNOFF=12,KERB=1.2,KERB_CURV=1/320;
 
 export async function loadTrack(id){
   const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
   if(!res.ok)throw new Error('track '+id+': '+res.status);
-  return buildTrack(await res.json());
+  return buildTrack(await res.json(),trackInfo(id)||{id,name:id,sectors:[1/3,2/3]});
 }
 
-export function buildTrack(d){
-  const CP=d.cp,S=d.samples||40,TW=d.width,pts=[];
-  // closed Catmull-Rom through the control points
-  for(let i=0,n=CP.length;i<n;i++){const p0=CP[(i+n-1)%n],p1=CP[i],p2=CP[(i+1)%n],p3=CP[(i+2)%n];
-    for(let s=0;s<S;s++){const t=s/S,t2=t*t,t3=t2*t;
-      pts.push([0,1].map(k=>0.5*((2*p1[k])+(-p0[k]+p2[k])*t+(2*p0[k]-5*p1[k]+4*p2[k]-p3[k])*t2+(-p0[k]+3*p1[k]-3*p2[k]+p3[k])*t3)))}}
-  const N=pts.length,M=i=>(i%N+N)%N;
+const wrapA=d=>{while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+
+export function buildTrack(d,info){
+  const pts=d.pts,N=pts.length,M=i=>(i%N+N)%N,step=d.step;
+  const wl=d.wl,wr=d.wr,elev=d.elev||new Array(N).fill(0);
   const seg=[];let total=0;
   for(let i=0;i<N;i++){const a=pts[i],b=pts[(i+1)%N];seg.push(Math.hypot(b[0]-a[0],b[1]-a[1]));total+=seg[i]}
-  const ang=i=>{const a=pts[M(i)],b=pts[M(i+1)];return Math.atan2(b[1]-a[1],b[0]-a[0])};
+  const angs=pts.map((_,i)=>{const a=pts[i],b=pts[(i+1)%N];return Math.atan2(b[1]-a[1],b[0]-a[0])});
+  const ang=i=>angs[M(i)];
   const nrm=i=>{const a=ang(i);return[-Math.sin(a),Math.cos(a)]};
-  const curv=pts.map((_,i)=>{let d=ang(i+3)-ang(i);while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return Math.abs(d)/(seg[i]*3)});
+  // signed curvature (+ = right turn), smoothed over ±3 samples
+  const raw=pts.map((_,i)=>wrapA(ang(i+2)-ang(i-2))/(4*step));
+  const curv=raw.map((_,i)=>{let s=0;for(let k=-3;k<=3;k++)s+=raw[M(i+k)];return s/7});
   const bounds={minx:Infinity,miny:Infinity,maxx:-Infinity,maxy:-Infinity};
   for(const p of pts){bounds.minx=Math.min(bounds.minx,p[0]);bounds.maxx=Math.max(bounds.maxx,p[0]);bounds.miny=Math.min(bounds.miny,p[1]);bounds.maxy=Math.max(bounds.maxy,p[1])}
-  // nearest centreline point, searched around the last known index
-  function nearest(x,y,idx){let best=Infinity,bi=idx;
+  // project a ground point onto the centreline near index idx (keeps cars on their own layer at crossings)
+  function project(x,y,idx){
+    let best=Infinity,bi=idx;
     for(let k=-25;k<=25;k++){const i=M(idx+k),dx=x-pts[i][0],dy=y-pts[i][1],dd=dx*dx+dy*dy;if(dd<best){best=dd;bi=i}}
-    return[bi,Math.sqrt(best)]}
-  return{id:d.id,name:d.name,TW,pts,N,M,seg,total,ang,nrm,curv,bounds,nearest};
+    const fa=ang(bi);if((x-pts[bi][0])*Math.cos(fa)+(y-pts[bi][1])*Math.sin(fa)<0)bi=M(bi-1);
+    const p=pts[bi],a=ang(bi),rx=x-p[0],ry=y-p[1],j=M(bi+1);
+    const t=Math.max(0,Math.min(1,(rx*Math.cos(a)+ry*Math.sin(a))/seg[bi]));
+    const lerp=(A)=>A[bi]+(A[j]-A[bi])*t;
+    return{i:bi,t,s:-rx*Math.sin(a)+ry*Math.cos(a),z:lerp(elev),wl:lerp(wl),wr:lerp(wr)};
+  }
+  const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
+  return{id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
 }
 
+// ---------- mesh ----------
+const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
+
 export function buildTrackMesh(T,scene){
-  const{pts,N,TW,nrm,ang,bounds}=T,group=new THREE.Group();
-  const grass=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshLambertMaterial({color:0x2f6b36}));
-  grass.rotation.x=-Math.PI/2;grass.position.set((bounds.minx+bounds.maxx)/2,-0.05,(bounds.miny+bounds.maxy)/2);group.add(grass);
-  function ribbon(o0,o1,y,colorFn){
-    const pos=[],col=[],idx=[],nor=[];let v=0;
-    for(let i=0;i<N;i++){const j=(i+1)%N,n0=nrm(i),n1=nrm(j),c=new THREE.Color(colorFn(i)),p=pts[i],q=pts[j];
-      for(const[pp,nn,o]of[[p,n0,o0],[p,n0,o1],[q,n1,o0],[q,n1,o1]]){pos.push(pp[0]+nn[0]*o,y,pp[1]+nn[1]*o);col.push(c.r,c.g,c.b);nor.push(0,-1,0)}
-      idx.push(v,v+1,v+2,v+1,v+3,v+2,v,v+2,v+1,v+1,v+2,v+3);v+=4}
+  const{pts,N,M,nrm,ang,curv,wl,wr,elev,bounds,step}=T,group=new THREE.Group();
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const kerb=pts.map((_,i)=>{let m=0;for(let k=-4;k<=4;k++)m=Math.max(m,Math.abs(curv[M(i+k)]));return m>KERB_CURV});
+  const bridge=i=>elev[i]>1;
+  const P=(i,o,dy=0)=>{const p=pts[i],n=nrm(i);return[p[0]+n[0]*o,elev[i]+dy,p[1]+n[1]*o]};
+  // one merged geometry per ~200 m chunk -> frustum culling skips chunks behind the camera
+  const CH=40;
+  for(let c0=0;c0<N;c0+=CH){
+    const pos=[],col=[],tmp=new THREE.Color();
+    const quad=(a,b,c,d,hex)=>{pos.push(...a,...b,...c,...b,...d,...c);tmp.set(hex);for(let k=0;k<6;k++)col.push(tmp.r,tmp.g,tmp.b)};
+    // flat strip from offset o0 to o1 (functions of index) at height dy
+    const strip=(i,o0,o1,dy,hex)=>{const j=M(i+1);quad(P(i,o0(i),dy),P(i,o1(i),dy),P(j,o0(j),dy),P(j,o1(j),dy),hex)};
+    const wall=(i,o,y0,y1,hex)=>{const j=M(i+1);quad(P(i,o(i),y0),P(i,o(i),y1),P(j,o(j),y0),P(j,o(j),y1),hex)};
+    for(let i=c0;i<Math.min(N,c0+CH);i++){
+      const L=k=>-wl[k],R=k=>wr[k];
+      strip(i,L,R,0.02,COL.asphalt);
+      strip(i,k=>-wl[k]+0.3,k=>-wl[k]+0.55,0.03,COL.line);strip(i,k=>wr[k]-0.55,k=>wr[k]-0.3,0.03,COL.line);
+      const kc=(i>>1)%2?COL.kerbR:COL.kerbW,ke=kerb[i]?KERB:0;
+      if(ke){strip(i,k=>-wl[k]-KERB,L,0.03,kc);strip(i,R,k=>wr[k]+KERB,0.03,kc)}
+      if(bridge(i)){ // deck, side walls and underside
+        strip(i,k=>-wl[k]-1,L,0.01,COL.deck);strip(i,R,k=>wr[k]+1,0.01,COL.deck);
+        strip(i,k=>-wl[k]-1,k=>wr[k]+1,-0.9,COL.deck);
+        wall(i,k=>-wl[k]-1,-0.9,1,COL.concrete);wall(i,k=>wr[k]+1,-0.9,1,COL.concrete);
+      }else{
+        const rc=kerb[i]?COL.runoff:COL.grass;
+        strip(i,k=>-wl[k]-RUNOFF,k=>-wl[k]-ke,0.01,rc);strip(i,k=>wr[k]+ke,k=>wr[k]+RUNOFF,0.01,rc);
+      }
+    }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-    g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setIndex(idx);
-    group.add(new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide})))}
-  const h=TW/2;
-  ribbon(-h,h,0.02,()=>0x3a3f48);                                   // asphalt
-  ribbon(-h-1,-h,0.025,i=>i%4<2?0xd3302f:0xf0f0f0);                   // kerbs
-  ribbon(h,h+1,0.025,i=>i%4<2?0xd3302f:0xf0f0f0);
-  ribbon(-h-7,-h-1,0.01,()=>0x56a05a);ribbon(h+1,h+7,0.01,()=>0x56a05a); // verges
-  ribbon(-h+0.3,-h+0.6,0.03,()=>0xffffff);ribbon(h-0.6,h-0.3,0.03,()=>0xffffff); // edge lines
-  // barriers, light poles, grandstands
-  const bw=h+7.2,dm=new THREE.Object3D();
-  const barrier=new THREE.InstancedMesh(new THREE.BoxGeometry(1.4,1,0.3),new THREE.MeshLambertMaterial({color:0xffffff}),N*2);
-  const poles=new THREE.InstancedMesh(new THREE.BoxGeometry(0.3,6,0.3),new THREE.MeshLambertMaterial({color:0x888888}),N);
-  const stands=new THREE.InstancedMesh(new THREE.BoxGeometry(6,2.6,2.4),new THREE.MeshLambertMaterial({color:0xc83a3a}),N);
-  let bi=0,pi=0,si=0;
-  const place=(x,y,z,a)=>{dm.position.set(x,y,z);dm.rotation.set(0,-a,0);dm.updateMatrix();return dm.matrix};
-  for(let i=0;i<N;i++){const p=pts[i],n=nrm(i),a=ang(i);
-    if(i%2===0)for(const sd of[-1,1]){barrier.setMatrixAt(bi,place(p[0]+n[0]*bw*sd,0.5,p[1]+n[1]*bw*sd,a));barrier.setColorAt(bi++,new THREE.Color(i%8<4?0xd3302f:0xffffff))}
-    if(i%14===0)poles.setMatrixAt(pi++,place(p[0]+n[0]*(bw+1.4),3,p[1]+n[1]*(bw+1.4),a));
-    if(i%22===5){const sd=(i/22|0)%2?1:-1;stands.setMatrixAt(si++,place(p[0]+n[0]*(bw+6)*sd,1.3,p[1]+n[1]*(bw+6)*sd,a));stands.setColorAt(si-1,new THREE.Color([0xc83a3a,0x2a6cc8,0xf2e91a,0x0aa64c][si%4]))}}
-  barrier.count=bi;poles.count=pi;stands.count=si;group.add(barrier,poles,stands);
+    g.computeVertexNormals();g.computeBoundingSphere();
+    group.add(new THREE.Mesh(g,mat));
+  }
+  // ground
+  const cx=(bounds.minx+bounds.maxx)/2,cz=(bounds.miny+bounds.maxy)/2,size=Math.max(bounds.maxx-bounds.minx,bounds.maxy-bounds.miny)+3000;
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:0x2f6b36}));
+  ground.rotation.x=-Math.PI/2;ground.position.set(cx,-0.05,cz);group.add(ground);
+  // instanced scenery
+  const dm=new THREE.Object3D(),C=new THREE.Color();
+  const place=(x,y,z,a,sx=1,sy=1,sz=1)=>{dm.position.set(x,y,z);dm.rotation.set(0,-a,0);dm.scale.set(sx,sy,sz);dm.updateMatrix();return dm.matrix};
+  const lam=c=>new THREE.MeshLambertMaterial({color:c});
+  const barrier=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,0.4),lam(0xffffff),N*2);
+  let bi=0;
+  for(let i=0;i<N;i++)for(const sd of[-1,1]){const o=sd*((sd<0?wl[i]:wr[i])+(bridge(i)?1.2:RUNOFF)),p=P(i,o,0.5),a=ang(i);
+    barrier.setMatrixAt(bi,place(p[0],p[1],p[2],a,step*1.02,1,1));barrier.setColorAt(bi++,C.set(i%8<4?0xd3302f:0xffffff))}
+  barrier.count=bi;group.add(barrier);
+  const poles=new THREE.InstancedMesh(new THREE.BoxGeometry(0.3,7,0.3),lam(0x888888),Math.ceil(N/14)*2);
+  let pi=0;for(let i=0;i<N;i+=14){if(bridge(i))continue;for(const sd of[-1,1]){const p=P(i,sd*((sd<0?wl[i]:wr[i])+RUNOFF+1.5),3.5);poles.setMatrixAt(pi++,place(p[0],p[1],p[2],0))}}
+  poles.count=pi;group.add(poles);
+  // grandstands: along the main straight and outside tight corners
+  const stands=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),lam(0xffffff),200);
+  let si=0;const standAt=(i,sd,len)=>{if(si>=200||bridge(i))return;const o=sd*((sd<0?wl[i]:wr[i])+RUNOFF+9),p=P(i,o,4);
+    stands.setMatrixAt(si,place(p[0],p[1],p[2],ang(i),len,8,10));stands.setColorAt(si++,C.set([0xc83a3a,0x2a6cc8,0xf2e91a,0x0aa64c][si%4]))};
+  for(let i=-50;i<=10;i+=8)standAt(M(i),1,step*7.5);
+  for(let i=0,last=-99;i<N;i++){if(Math.abs(curv[i])>1/70&&i-last>30){standAt(i,curv[i]>0?-1:1,30);last=i}}
+  stands.count=si;group.add(stands);
+  // trees: seeded random, kept clear of the track
+  let seed=1234567;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3,0.4,3,5),lam(0x5a4030),700);
+  const crown=new THREE.InstancedMesh(new THREE.ConeGeometry(2.6,7,6),lam(0x2d5e2a),700);
+  let ti=0;
+  for(let n=0;n<4000&&ti<700;n++){const i=Math.floor(rnd()*N),sd=rnd()<0.5?-1:1,o=sd*((sd<0?wl[i]:wr[i])+RUNOFF+6+rnd()*70),p=P(i,o);
+    let ok=true;for(let k=0;k<N;k+=3){const q=pts[k];if((q[0]-p[0])**2+(q[1]-p[2])**2<(RUNOFF+16)**2){ok=false;break}}
+    if(!ok)continue;const s=0.8+rnd()*0.6;
+    trunk.setMatrixAt(ti,place(p[0],1.5*s,p[2],0,s,s,s));crown.setMatrixAt(ti++,place(p[0],(3+3.5)*s,p[2],rnd()*6,s,s,s))}
+  trunk.count=crown.count=ti;group.add(trunk,crown);
   // start line + gantry
-  {const p=pts[0],a=ang(0),n=nrm(0),dark=new THREE.MeshLambertMaterial({color:0x222a38});
-    const line=new THREE.Mesh(new THREE.PlaneGeometry(1,TW),new THREE.MeshBasicMaterial({color:0xffffff}));
-    line.rotation.order='YXZ';line.rotation.set(-Math.PI/2,-a,0);line.position.set(p[0],0.04,p[1]);group.add(line);
-    const g=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.6,TW+3),dark);g.position.set(p[0],5.8,p[1]);g.rotation.y=-a;group.add(g);
-    for(const sd of[-1,1]){const l=new THREE.Mesh(new THREE.BoxGeometry(0.6,5.8,0.6),dark);l.position.set(p[0]+n[0]*(h+1.4)*sd,2.9,p[1]+n[1]*(h+1.4)*sd);group.add(l)}}
+  {const a=ang(0),dark=lam(0x222a38),w=wl[0]+wr[0],mid=(wr[0]-wl[0])/2,p=P(0,mid,0.035);
+    const line=new THREE.Mesh(new THREE.PlaneGeometry(1,w),new THREE.MeshBasicMaterial({color:0xffffff}));
+    line.rotation.order='YXZ';line.rotation.set(-Math.PI/2,-a,0);line.position.set(...p);group.add(line);
+    const g=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.8,w+4),dark);g.position.set(p[0],7,p[2]);g.rotation.y=-a;group.add(g);
+    for(const sd of[-1,1]){const q=P(0,sd<0?-wl[0]-2:wr[0]+2,3.5),l=new THREE.Mesh(new THREE.BoxGeometry(0.8,7,0.8),dark);l.position.set(...q);group.add(l)}}
   scene.add(group);return group;
+}
+
+export function unloadTrack(group,scene){
+  if(!group)return;
+  scene.remove(group);
+  group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map&&m.map.dispose();m.dispose()});o.dispose&&o.isInstancedMesh&&o.dispose()});
 }

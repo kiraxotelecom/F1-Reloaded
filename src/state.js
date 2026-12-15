@@ -2,7 +2,7 @@
 import{mkCar,stepCar,collide}from'./physics.js';
 import{aiControl}from'./ai.js';
 
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:1,steer:'tilt',lock:25,inv:false,cam:0,centre:0};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:1,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka'};
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
   try{return Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'),{v:1})}catch(e){return{...CFG_DEFAULTS}}
@@ -13,7 +13,7 @@ export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
 export const race={track:null,state:'idle',cars:[],player:null,rival:null,cdown:0,raceT:0,laps:3,finished:false};
 
 export function resetRace(track=race.track){
-  const p=mkCar(track,'YOU','#f2e91a',-2.8,6,false),r=mkCar(track,'AI','#e82536',2.8,12,true);
+  const p=mkCar(track,'YOU','#f2e91a',-2.8,8,false),r=mkCar(track,'AI','#e82536',2.8,16,true);
   r.skill=0.9;
   Object.assign(race,{track,player:p,rival:r,cars:[p,r],state:'count',cdown:3.2,raceT:0,laps:3,finished:false});
 }

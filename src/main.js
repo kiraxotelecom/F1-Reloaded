@@ -1,6 +1,7 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
-import{renderer,scene,hudCtx,view,renderFrame}from'./render.js';
-import{loadTrack,buildTrackMesh}from'./track/track.js';
+import{renderer,scene,hudCtx,view,renderFrame,resetCamera}from'./render.js';
+import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
+import{trackInfo}from'./data/tracks.js';
 import{loadCarModel,makeCar,fallbackCar}from'./cars.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion}from'./input.js';
@@ -13,7 +14,7 @@ let paused=false,ready=false,last=performance.now(),acc=0,meshes=[];
 
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{cfg.cam=(cfg.cam+1)%3;saveCfg()};
-initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()}});
+initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)resetRace()});
 $('gl').addEventListener('pointerdown',()=>{if(race.state==='end')resetRace()});
@@ -30,10 +31,21 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 
-const track=await loadTrack('test');
-buildTrackMesh(track,scene);
+// load a circuit, dispose the previous one, put the cars on its grid
+let trackGroup=null;
+async function switchTrack(id){
+  const t=await loadTrack(id);
+  unloadTrack(trackGroup,scene);trackGroup=buildTrackMesh(t,scene);
+  const waiting=msg.style.display!=='none';
+  resetRace(t);resetCamera();acc=0;
+  if(waiting)race.state='idle'; // cars sit on the grid behind the start screen
+}
+
+const want=new URLSearchParams(location.search).get('track');
+if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
+if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='suzuka';
 setMeshes([fallbackCar(0xf2e91a),fallbackCar(0xe82536)]);
-resetRace(track);race.state='idle'; // cars sit on the grid behind the start screen
+await switchTrack(cfg.track);
 requestAnimationFrame(frame);
 
 loadCarModel('assets/rb22.glb').then(base=>{setMeshes([makeCar(base,null),makeCar(base,0xff9a3c)]);$('load').innerHTML='<b>Tap to start</b>'},
