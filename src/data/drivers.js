@@ -1,0 +1,26 @@
+// 2026 grid. skill = AI pace (0.90-1.00, editable). helmet = helmet colour.
+// Humans: KIR and P2 (name/number/colours to be set in the driver menu, Phase 4).
+export const DRIVERS=[
+  {code:'VER',name:'Max Verstappen',num:3,team:'red_bull',skill:1.00,helmet:0x1e2a55},
+  {code:'HAD',name:'Isack Hadjar',num:6,team:'red_bull',skill:0.960,helmet:0xffffff},
+  {code:'LAW',name:'Liam Lawson',num:30,team:'racing_bulls',skill:0.955,helmet:0x111111},
+  {code:'LIN',name:'Arvid Lindblad',num:41,team:'racing_bulls',skill:0.930,helmet:0xf2d21a},
+  {code:'RUS',name:'George Russell',num:63,team:'mercedes',skill:0.985,helmet:0x2b4ea2},
+  {code:'ANT',name:'Kimi Antonelli',num:12,team:'mercedes',skill:0.970,helmet:0x00d7b6},
+  {code:'LEC',name:'Charles Leclerc',num:16,team:'ferrari',skill:0.990,helmet:0xe8002d},
+  {code:'HAM',name:'Lewis Hamilton',num:44,team:'ferrari',skill:0.980,helmet:0xf2f2f2},
+  {code:'NOR',name:'Lando Norris',num:4,team:'mclaren',skill:0.995,helmet:0xd7f20a},
+  {code:'PIA',name:'Oscar Piastri',num:81,team:'mclaren',skill:0.990,helmet:0x1c2d6b},
+  {code:'ALO',name:'Fernando Alonso',num:14,team:'aston_martin',skill:0.975,helmet:0x1f3f9e},
+  {code:'STR',name:'Lance Stroll',num:18,team:'aston_martin',skill:0.940,helmet:0xff2d7a},
+  {code:'GAS',name:'Pierre Gasly',num:10,team:'alpine',skill:0.960,helmet:0x2a55ff},
+  {code:'COL',name:'Franco Colapinto',num:43,team:'alpine',skill:0.940,helmet:0x7ab8f5},
+  {code:'ALB',name:'Alex Albon',num:23,team:'williams',skill:0.965,helmet:0x5b2ea6},
+  {code:'SAI',name:'Carlos Sainz',num:55,team:'williams',skill:0.975,helmet:0xe2231a},
+  {code:'OCO',name:'Esteban Ocon',num:31,team:'haas',skill:0.955,helmet:0xff5aa8},
+  {code:'BEA',name:'Oliver Bearman',num:87,team:'haas',skill:0.955,helmet:0x111111},
+  {code:'HUL',name:'Nico Hülkenberg',num:27,team:'audi',skill:0.955,helmet:0xd9d9d9},
+  {code:'BOR',name:'Gabriel Bortoleto',num:5,team:'audi',skill:0.950,helmet:0x1fa34a},
+  {code:'PER',name:'Sergio Pérez',num:11,team:'cadillac',skill:0.950,helmet:0x1a3d8f},
+  {code:'BOT',name:'Valtteri Bottas',num:77,team:'cadillac',skill:0.950,helmet:0x9ad2ff},
+];

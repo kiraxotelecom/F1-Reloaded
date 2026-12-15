@@ -2,7 +2,7 @@
 import{renderer,scene,hudCtx,view,renderFrame,resetCamera}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
-import{loadCarModel,makeCar,fallbackCar,addDriver}from'./cars.js';
+import{makeTeamCar,fallbackCar}from'./cars.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion}from'./input.js';
 import{drawHud}from'./hud.js';
@@ -14,20 +14,32 @@ let paused=false,ready=false,autoShown=false,last=performance.now(),acc=0,meshes
 
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
-initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack});
+initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack,
+  onTeam(){if(race.player){race.player.team=cfg.team;buildMeshes()}}});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)resetRace()});
-$('gl').addEventListener('pointerdown',()=>{if(race.state==='end')resetRace()});
-msg.addEventListener('pointerdown',async()=>{if(!ready)return;if(cfg.steer==='tilt')await askMotion();msg.style.display='none';resetRace()});
+addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)newRace()});
+$('gl').addEventListener('pointerdown',()=>{if(race.state==='end')newRace()});
+// Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
+function goLandscape(){const d=document.documentElement;try{const p=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null;
+  if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}}
+msg.addEventListener('pointerdown',async()=>{if(!ready)return;goLandscape();if(cfg.steer==='tilt')await askMotion();msg.style.display='none';newRace()});
 
 function setMeshes(list){meshes.forEach(m=>scene.remove(m));meshes=list;meshes.forEach(m=>scene.add(m))}
+// one model per car (team model cached per file; your car uses the detailed _hi version)
+async function buildMeshes(){
+  const gen=race.gen,cars=race.cars;
+  const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,arms:!c.ai})
+    .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
+  if(race.gen===gen&&race.cars===cars)setMeshes(list);
+}
+function newRace(){resetRace();buildMeshes()}
 
 function frame(now){
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
-  renderFrame(race.cars,meshes,cfg.cam);
+  renderFrame(race.cars,meshes,cfg.cam,race.player);
   drawHud(hudCtx,view,race);
   debugTick();
   requestAnimationFrame(frame);
@@ -39,17 +51,14 @@ async function switchTrack(id){
   let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track – staying on '+(race.track?race.track.name:'the current one'));return}
   unloadTrack(trackGroup,scene);trackGroup=buildTrackMesh(t,scene);
   const waiting=msg.style.display!=='none';
-  resetRace(t);resetCamera();acc=0;
+  resetRace(t);resetCamera();acc=0;buildMeshes();
   if(waiting)race.state='idle'; // cars sit on the grid behind the start screen
 }
 
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
 if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='suzuka';
-setMeshes([fallbackCar(0xf2e91a),fallbackCar(0xe82536)]);
 await switchTrack(cfg.track);
 requestAnimationFrame(frame);
 
-loadCarModel('assets/rb22.glb').then(base=>{setMeshes([addDriver(makeCar(base,null),0xf2e91a),addDriver(makeCar(base,0xff9a3c),0xe82536)]);$('load').innerHTML='<b>Tap to start</b>'},
-  e=>{console.error(e);$('load').innerHTML='<b>Tap to start</b> (simple car – model failed to load)'})
-  .finally(()=>{ready=true});
+$('load').innerHTML='<b>Tap to start</b>';ready=true;

@@ -40,6 +40,8 @@ src/data/           teams.js, drivers.js, tracks.js, tyres.js
 - Then `npx @gltf-transform/cli@4 optimize --compress quantize --texture-compress webp --texture-size 1024 --simplify-ratio 0.25` (512 px textures for LOD1). There is one shared **LOD2 impostor car** (about 1.5k tris, tinted per team) for distant AI.
 - Teams: Red Bull RB22 (have), Mercedes W17, Ferrari SF-26, McLaren MCL40, Aston AMR26, Williams FW48, Haas VF-26, Audi R26, Cadillac MAC-26, Racing Bulls (ktototam9). Alpine is a repaint of a base car. Wheels spin and steer, and wings detach.
 
+- **As built:** `tools/build_cars.sh` runs `blender_split.py`, then gltf-transform to make `assets/cars/<team>_hi.glb` (your own car, about 3–4 MB). It then runs `blender_lod.py`, which bakes all materials into one 1024 atlas, and gltf-transform to make `assets/cars/<team>.glb` (AI cars, about 0.7 MB, LOD1 of about 14k triangles plus a `lod2` node of about 2k triangles used beyond 55 m). Williams is a blue-tinted W17, McLaren uses the 2025 MCL39, and Alpine uses the 2023 A523. `?grid=N` runs an N-car race.
+
 **Milestone:** all 11 liveries load, LOD switching works, wheels spin and steer.
 
 ## Phase 3: Full grid and AI

@@ -1,7 +1,7 @@
 // ?debug overlay: fps, worst frame, draw calls, triangles, GPU objects, pixel ratio.
 export function initDebug(renderer){
   if(!/[?&]debug\b/.test(location.search))return()=>{};
-  const el=document.createElement('div');el.id='dbg';document.body.appendChild(el);
+  const el=document.createElement('div');el.id='dbg';document.getElementById('game').appendChild(el);
   let frames=0,t0=performance.now(),prev=t0,worst=0;
   return()=>{const now=performance.now();worst=Math.max(worst,now-prev);prev=now;frames++;
     if(now-t0<500)return;

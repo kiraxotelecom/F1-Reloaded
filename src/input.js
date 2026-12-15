@@ -18,7 +18,8 @@ export async function askMotion(){
   return true;
 }
 addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
-  const a=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0);
+  let a=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0);
+  if(innerHeight>innerWidth&&(a===0||a===180))a=90; // portrait screen: game is CSS-rotated 90° clockwise = same as landscape 90
   let v=a===90?g.y:(a===270||a===-90)?-g.y:-g.x;if(isIOS)v=-v;
   tilt.raw=Math.asin(Math.max(-1,Math.min(1,v/9.81)))*180/Math.PI;
   let d=(tilt.raw-cfg.centre)*(cfg.inv?-1:1);d=Math.abs(d)<1.5?0:d-Math.sign(d)*1.5; // 1.5° dead zone

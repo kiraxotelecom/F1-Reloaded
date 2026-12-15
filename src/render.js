@@ -1,7 +1,8 @@
 // Renderer, scene, lights and the chase/cockpit camera.
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
-import{MAXV}from'./physics.js';
+import{MAXV,steerMax}from'./physics.js';
+import{setLod,animateWheels,WHEEL_R,LOD2_DIST}from'./cars.js';
 
 export const view={W:0,H:0,DPR:1};
 export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
@@ -16,7 +17,9 @@ const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200)
 const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');
 export function resize(){
-  view.DPR=Math.min(devicePixelRatio||1,2);view.W=innerWidth;view.H=innerHeight;
+  view.DPR=Math.min(devicePixelRatio||1,2);
+  const rot=innerHeight>innerWidth; // #game is rotated 90° in portrait (see index.html)
+  view.W=rot?innerHeight:innerWidth;view.H=rot?innerWidth:innerHeight;
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
   renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);
   camera.aspect=view.W/view.H;camera.updateProjectionMatrix();
@@ -27,11 +30,16 @@ addEventListener('resize',resize);resize();
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
 const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.16,y:0.8,look:25,lookY:0.45,fov:62}];
-let ch=null,camY=0,lastMode=-1;
+let ch=null,camY=0,lastMode=-1,lastT=performance.now();
 export function resetCamera(){ch=null}
-export function renderFrame(cars,meshes,mode){
-  cars.forEach((c,i)=>{const m=meshes[i];if(m){m.position.set(c.x,c.z,c.y);m.rotation.y=-c.h}});
-  const p=cars[0];
+export function renderFrame(cars,meshes,mode,p){
+  const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
+  cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
+    m.position.set(c.x,c.z,c.y);m.rotation.y=-c.h;
+    const u=m.userData;if(!u.nodes)return;
+    const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
+    setLod(m,c===p||camera.position.distanceTo(m.position)<LOD2_DIST?1:2);
+    if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2)});
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=ONBOARD[mode];

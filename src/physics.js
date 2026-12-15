@@ -1,6 +1,6 @@
 // Car model. Units: metres, m/s, m/s². x/y = ground plane, z = height, h = heading (rad).
 // Arcade bicycle model: steering sets yaw rate, capped by grip (mechanical + downforce).
-export const MAXV=92,WB=3.6,CAR_R=2.6;
+export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
 const POWER=950,TRACTION=13,DRAG=10.33/(92*92); // POWER = W/kg; DRAG makes top speed = MAXV
 export const GRIP_A=22,GRIP_B=0.005;            // lateral grip a(v)=A+B·v²: ~2.4 g slow, ~5.5 g at 290 km/h
 export const latGrip=v=>GRIP_A+GRIP_B*v*v;
@@ -23,10 +23,10 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   // longitudinal
   let a=-DRAG*vf*Math.abs(vf)-Math.sign(vf)*1.5;               // drag + engine braking
   if(gas)a=driveAccel(Math.max(vf,0))*(c.off?0.7:1);
-  if(brake)a=vf>0.5?-brakeDecel(sp)*grip:-6;                   // brake, then reverse slowly
-  if(c.off)a-=Math.sign(vf)*(6+0.004*vf*vf);                    // grass drag
+  if(brake)a=vf>0.5?-brakeDecel(sp)*grip:-REV_ACC;              // brake; when stopped, hold brake to reverse
+  if(c.off)a-=vf>0?6+0.004*vf*vf:-1.5;                          // grass drag (light in reverse so you can back out)
   vf+=a*dt;if(!gas&&!brake&&Math.abs(vf)<0.3)vf=0;
-  vf=Math.max(-8,Math.min(MAXV,vf));
+  vf=Math.max(-REV_MAX,Math.min(MAXV,vf));
   // steering -> yaw rate, limited by available grip
   c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan(c.steer*steerMax(sp))/WB;

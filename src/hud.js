@@ -34,7 +34,7 @@ function sectors(ctx,W,R){
 }
 
 export function drawHud(ctx,view,R){
-  const{W,H,DPR}=view,p=R.player,r=R.rival;
+  const{W,H,DPR}=view,p=R.player;
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,W,H);
   if(!p)return;
   const kmh=Math.round(Math.hypot(p.vx,p.vy)*3.6);
@@ -54,8 +54,8 @@ export function drawHud(ctx,view,R){
   if(R.state==='count'){ctx.fillStyle='#fff';ctx.font='800 90px sans-serif';ctx.fillText(R.cdown>0.2?Math.ceil(R.cdown-0.2)||'GO':'GO',W/2,H*0.35)}
   else if(R.state==='race'&&R.raceT<1){ctx.fillStyle='#0aa64c';ctx.font='800 80px sans-serif';ctx.fillText('GO!',W/2,H*0.35)}
   if(R.state==='end'){ctx.fillStyle='rgba(10,22,38,.8)';ctx.fillRect(0,H*0.2,W,H*0.35);
-    const won=!r.done||p.finT<=r.finT;
-    ctx.fillStyle='#f2e91a';ctx.font='800 44px sans-serif';ctx.fillText(won?'YOU WIN! P1':'FINISHED P2',W/2,H*0.31);
+    const pos=p.finPos||position(p);
+    ctx.fillStyle='#f2e91a';ctx.font='800 44px sans-serif';ctx.fillText(pos===1?'YOU WIN! P1':'FINISHED P'+pos+' / '+R.cars.length,W/2,H*0.31);
     ctx.fillStyle='#fff';ctx.font='600 18px sans-serif';ctx.fillText('Race '+fmt(p.finT)+'  ·  Best lap '+fmt(p.best),W/2,H*0.38);
     ctx.fillText('Tap here or press R to race again',W/2,H*0.46)}
 }

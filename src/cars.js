@@ -2,20 +2,49 @@
 import * as THREE from 'three';
 import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 
-export const CAR_LEN=5.4; // metres
+import{team}from'./data/teams.js';
 
-export function loadCarModel(url){
-  return new Promise((res,rej)=>new GLTFLoader().load(url,g=>{
-    const base=g.scene,box=new THREE.Box3().setFromObject(base),c=box.getCenter(new THREE.Vector3());
-    const S=CAR_LEN/(box.max.z-box.min.z);
-    base.position.set(-c.x*S,-box.min.y*S,-c.z*S);base.scale.setScalar(S);
-    res(base)},undefined,rej));
+export const CAR_LEN=5.4,WHEEL_R=0.36; // metres (tools/blender_split.py normalises every car to this)
+export const LOD2_DIST=55;            // beyond this AI cars switch to the merged ~2k-tri node
+
+// one load per file, shared by every car of that team
+const files=new Map();
+function loadGLB(url){
+  if(!files.has(url))files.set(url,new Promise((res,rej)=>new GLTFLoader().load(url,g=>res(g.scene),undefined,rej)));
+  return files.get(url);
+}
+const tinted=new Map(); // team id -> {original material -> tinted clone}
+
+// Team car: assets/cars/<model>.glb (AI: baked LOD1 + lod2 node) or <model>_hi.glb (player: full detail).
+// Returned group: nose +x, wheels on y=0. userData: nodes (wheel_FL.., wing_front, wing_rear, lod2), lod.
+export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,arms=false}={}){
+  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
+  const m=base.clone(true);
+  if(T.tint!=null){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
+    m.traverse(o=>{if(!o.isMesh)return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+  const nodes={};
+  m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o});
+  for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
+  const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
+  const w=new THREE.Group();w.add(inner);
+  const driver=addDriver(w,helmet,0xf4f4f4,arms);
+  w.userData={nodes,driver,lod:0,spin:0};
+  setLod(w,1);return w;
 }
 
-export function makeCar(base,tint){
-  const w=new THREE.Group(),inner=new THREE.Group(),m=base.clone(true);
-  if(tint!=null)m.traverse(o=>{if(o.isMesh&&/paint|color/.test(o.material.name)){o.material=o.material.clone();o.material.color.set(tint)}});
-  inner.add(m);inner.rotation.y=Math.PI/2;w.add(inner);return w;
+// 1 = full nodes, 2 = merged distant node (no driver, no wheel animation)
+export function setLod(car,lod){
+  const u=car.userData;if(!u.nodes||u.lod===lod)return;u.lod=lod;
+  const far=lod===2&&!!u.nodes.lod2;
+  for(const[k,o]of Object.entries(u.nodes))o.visible=k==='lod2'?far:!far;
+  if(u.driver)u.driver.visible=!far;
+}
+
+// spin: wheel angle (rad), steer: front-wheel angle (rad, + = right)
+export function animateWheels(car,spin,steer){
+  const n=car.userData.nodes;if(!n)return;
+  for(const k of['wheel_FL','wheel_FR'])if(n[k]){n[k].rotation.y=-steer;n[k].rotation.x=spin}
+  for(const k of['wheel_RL','wheel_RR'])if(n[k])n[k].rotation.x=spin;
 }
 
 export function fallbackCar(color){
@@ -42,17 +71,17 @@ export function fallbackCar(color){
 const driverParts=(()=>{let g=null;return()=>g||(g={
   helmet:new THREE.SphereGeometry(0.145,16,12),visor:new THREE.SphereGeometry(0.147,16,6,-0.9,1.8,1.25,0.5),
   arm:new THREE.CylinderGeometry(0.034,0.03,1,8),glove:new THREE.SphereGeometry(0.045,10,8)})})();
-export function addDriver(car,helmetColor,suitColor=0xf4f4f4){
+export function addDriver(car,helmetColor,suitColor=0xf4f4f4,arms=true){
   const P=driverParts(),d=new THREE.Group(),L=c=>new THREE.MeshLambertMaterial({color:c});
   const helmet=new THREE.Mesh(P.helmet,new THREE.MeshStandardMaterial({color:helmetColor,roughness:0.35,metalness:0.1}));
   helmet.position.set(-0.13,0.93,0);d.add(helmet);
   const visor=new THREE.Mesh(P.visor,new THREE.MeshStandardMaterial({color:0x111418,roughness:0.1,metalness:0.6}));
   visor.rotation.y=-Math.PI/2;visor.position.copy(helmet.position);d.add(visor);
   const suit=L(suitColor),glove=L(0xffffff),v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
-  for(const s of[-1,1]){
+  if(arms)for(const s of[-1,1]){
     const sh=new THREE.Vector3(-0.3,0.66,0.2*s),gp=new THREE.Vector3(0.43,0.63,0.125*s);
     const arm=new THREE.Mesh(P.arm,suit);v.subVectors(gp,sh);arm.scale.y=v.length();
     arm.position.copy(sh).addScaledVector(v,0.5);arm.quaternion.setFromUnitVectors(up,v.normalize());d.add(arm);
     const g=new THREE.Mesh(P.glove,glove);g.scale.set(1.2,1,1.4);g.position.copy(gp);d.add(g)}
-  car.add(d);return car;
+  car.add(d);return d;
 }
