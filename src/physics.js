@@ -42,7 +42,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   let di=pr.i-c.idx;if(di<-T.N/2)di+=T.N;else if(di>T.N/2)di-=T.N;
   c.idx=pr.i;c.prog+=di;c.z=pr.z;
   c.off=pr.s>pr.wr+0.6||pr.s<-pr.wl-0.6;
-  const run=T.elev[pr.i]>1?1.2:T.runoff,lim=pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
+  const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff,lim=pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
   if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn}

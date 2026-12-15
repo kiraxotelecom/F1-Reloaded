@@ -2,7 +2,7 @@
 import{renderer,scene,hudCtx,view,renderFrame,resetCamera}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
-import{loadCarModel,makeCar,fallbackCar}from'./cars.js';
+import{loadCarModel,makeCar,fallbackCar,addDriver}from'./cars.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion}from'./input.js';
 import{drawHud}from'./hud.js';
@@ -13,7 +13,7 @@ const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id),msg=$('msg');
 let paused=false,ready=false,last=performance.now(),acc=0,meshes=[];
 
 const debugTick=initDebug(renderer);
-const cycleCam=()=>{cfg.cam=(cfg.cam+1)%3;saveCfg()};
+const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
 initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)resetRace()});
@@ -48,6 +48,6 @@ setMeshes([fallbackCar(0xf2e91a),fallbackCar(0xe82536)]);
 await switchTrack(cfg.track);
 requestAnimationFrame(frame);
 
-loadCarModel('assets/rb22.glb').then(base=>{setMeshes([makeCar(base,null),makeCar(base,0xff9a3c)]);$('load').innerHTML='<b>Tap to start</b>'},
+loadCarModel('assets/rb22.glb').then(base=>{setMeshes([addDriver(makeCar(base,null),0xf2e91a),addDriver(makeCar(base,0xff9a3c),0xe82536)]);$('load').innerHTML='<b>Tap to start</b>'},
   e=>{console.error(e);$('load').innerHTML='<b>Tap to start</b> (simple car – model failed to load)'})
   .finally(()=>{ready=true});

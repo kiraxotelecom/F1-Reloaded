@@ -37,3 +37,22 @@ export function fallbackCar(color){
   g.scale.setScalar(0.1);
   const w=new THREE.Group();w.add(g);return w;
 }
+
+// driver for a GLB car (car-local: nose +x, y up): helmet, arms and gloves on the wheel grips
+const driverParts=(()=>{let g=null;return()=>g||(g={
+  helmet:new THREE.SphereGeometry(0.145,16,12),visor:new THREE.SphereGeometry(0.147,16,6,-0.9,1.8,1.25,0.5),
+  arm:new THREE.CylinderGeometry(0.034,0.03,1,8),glove:new THREE.SphereGeometry(0.045,10,8)})})();
+export function addDriver(car,helmetColor,suitColor=0xf4f4f4){
+  const P=driverParts(),d=new THREE.Group(),L=c=>new THREE.MeshLambertMaterial({color:c});
+  const helmet=new THREE.Mesh(P.helmet,new THREE.MeshStandardMaterial({color:helmetColor,roughness:0.35,metalness:0.1}));
+  helmet.position.set(-0.13,0.93,0);d.add(helmet);
+  const visor=new THREE.Mesh(P.visor,new THREE.MeshStandardMaterial({color:0x111418,roughness:0.1,metalness:0.6}));
+  visor.rotation.y=-Math.PI/2;visor.position.copy(helmet.position);d.add(visor);
+  const suit=L(suitColor),glove=L(0xffffff),v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  for(const s of[-1,1]){
+    const sh=new THREE.Vector3(-0.3,0.66,0.2*s),gp=new THREE.Vector3(0.43,0.63,0.125*s);
+    const arm=new THREE.Mesh(P.arm,suit);v.subVectors(gp,sh);arm.scale.y=v.length();
+    arm.position.copy(sh).addScaledVector(v,0.5);arm.quaternion.setFromUnitVectors(up,v.normalize());d.add(arm);
+    const g=new THREE.Mesh(P.glove,glove);g.scale.set(1.2,1,1.4);g.position.copy(gp);d.add(g)}
+  car.add(d);return car;
+}

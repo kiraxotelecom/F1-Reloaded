@@ -23,21 +23,34 @@ export function resize(){
 }
 addEventListener('resize',resize);resize();
 
-// camera modes: 0 chase, 1 far chase, 2 cockpit
-const CAM={dist:[7.8,13,-0.3],hgt:[3,6,1.15],look:[9,11,20],lookY:[0.4,0.4,1.0],fov:[68,68,85],follow:[0.12,0.12,0.35]};
-let ch=null,camY=0;
+// camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
+export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
+const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.16,y:0.8,look:25,lookY:0.45,fov:62}];
+let ch=null,camY=0,lastMode=-1;
 export function resetCamera(){ch=null}
 export function renderFrame(cars,meshes,mode){
   cars.forEach((c,i)=>{const m=meshes[i];if(m){m.position.set(c.x,c.z,c.y);m.rotation.y=-c.h}});
   const p=cars[0];
   if(p){
-    if(ch===null){ch=p.h;camY=p.z}
-    let d=p.h-ch;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;ch+=d*CAM.follow[mode];
-    const sp=Math.hypot(p.vx,p.vy),fx=Math.cos(ch),fz=Math.sin(ch);
-    camY+=(p.z-camY)*Math.min(1,CAM.follow[mode]*3);
-    camera.position.set(p.x-fx*CAM.dist[mode],camY+CAM.hgt[mode],p.y-fz*CAM.dist[mode]);
-    camera.lookAt(p.x+fx*CAM.look[mode],camY+CAM.lookY[mode],p.y+fz*CAM.look[mode]);
-    camera.fov=CAM.fov[mode]+sp/MAXV*14;camera.updateProjectionMatrix();
+    if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
+    const sp=Math.hypot(p.vx,p.vy),ob=ONBOARD[mode];
+    if(ob){ // fixed to the car
+      const fx=Math.cos(p.h),fz=Math.sin(p.h);ch=p.h;camY=p.z;
+      camera.position.set(p.x+fx*ob.x,p.z+ob.y,p.y+fz*ob.x);
+      camera.lookAt(p.x+fx*ob.look,p.z+ob.lookY,p.y+fz*ob.look);
+      camera.fov=ob.fov+sp/MAXV*8;
+    }else{
+      const C=CHASE[mode]||CHASE[0];
+      if(ch===null){ch=p.h;camY=p.z}
+      let d=p.h-ch;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;ch+=d*C.follow;
+      const fx=Math.cos(ch),fz=Math.sin(ch);
+      camY+=(p.z-camY)*Math.min(1,C.follow*3);
+      camera.position.set(p.x-fx*C.dist,camY+C.hgt,p.y-fz*C.dist);
+      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
+      camera.fov=C.fov+sp/MAXV*12;
+    }
+    camera.updateProjectionMatrix();
   }
   renderer.render(scene,camera);
 }

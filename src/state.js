@@ -2,10 +2,10 @@
 import{mkCar,stepCar,collide}from'./physics.js';
 import{aiControl}from'./ai.js';
 
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:1,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka'};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka'};
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{return Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'),{v:1})}catch(e){return{...CFG_DEFAULTS}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
 }
 export const cfg=loadCfg();
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));

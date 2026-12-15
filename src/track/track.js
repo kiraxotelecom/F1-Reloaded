@@ -2,6 +2,7 @@
 // physics = (x, z) in three.js; elevation is three.js y. nrm(i) points to the RIGHT of travel.
 import * as THREE from 'three';
 import{trackInfo}from'../data/tracks.js';
+import{buildScenery,PIT}from'./scenery.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320;
 
@@ -37,7 +38,8 @@ export function buildTrack(d,info){
     return{i:bi,t,s:-rx*Math.sin(a)+ry*Math.cos(a),z:lerp(elev),wl:lerp(wl),wr:lerp(wr)};
   }
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
-  return{id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
+  const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
+  return{pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
 }
 
 // ---------- mesh ----------
@@ -69,7 +71,8 @@ export function buildTrackMesh(T,scene){
         wall(i,k=>-wl[k]-1,-0.9,1,COL.concrete);wall(i,k=>wr[k]+1,-0.9,1,COL.concrete);
       }else{
         const rc=kerb[i]?COL.runoff:COL.grass;
-        strip(i,k=>-wl[k]-RUNOFF,k=>-wl[k]-ke,0.01,rc);strip(i,k=>wr[k]+ke,k=>wr[k]+RUNOFF,0.01,rc);
+        if(T.pit[i])strip(i,k=>-wl[k]-PIT.wall,k=>-wl[k]-ke,0.01,COL.grass);
+        else strip(i,k=>-wl[k]-RUNOFF,k=>-wl[k]-ke,0.01,rc);strip(i,k=>wr[k]+ke,k=>wr[k]+RUNOFF,0.01,rc);
       }
     }
     const g=new THREE.BufferGeometry();
@@ -87,19 +90,13 @@ export function buildTrackMesh(T,scene){
   const lam=c=>new THREE.MeshLambertMaterial({color:c});
   const barrier=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,0.4),lam(0xffffff),N*2);
   let bi=0;
-  for(let i=0;i<N;i++)for(const sd of[-1,1]){const o=sd*((sd<0?wl[i]:wr[i])+(bridge(i)?1.2:RUNOFF)),p=P(i,o,0.5),a=ang(i);
+  for(let i=0;i<N;i++)for(const sd of[-1,1]){if(T.pit[i]&&sd===PIT.side)continue;const o=sd*((sd<0?wl[i]:wr[i])+(bridge(i)?1.2:RUNOFF)),p=P(i,o,0.5),a=ang(i);
     barrier.setMatrixAt(bi,place(p[0],p[1],p[2],a,step*1.02,1,1));barrier.setColorAt(bi++,C.set(i%8<4?0xd3302f:0xffffff))}
   barrier.count=bi;group.add(barrier);
   const poles=new THREE.InstancedMesh(new THREE.BoxGeometry(0.3,7,0.3),lam(0x888888),Math.ceil(N/14)*2);
-  let pi=0;for(let i=0;i<N;i+=14){if(bridge(i))continue;for(const sd of[-1,1]){const p=P(i,sd*((sd<0?wl[i]:wr[i])+RUNOFF+1.5),3.5);poles.setMatrixAt(pi++,place(p[0],p[1],p[2],0))}}
+  let pi=0;for(let i=0;i<N;i+=14){if(bridge(i))continue;for(const sd of[-1,1]){if(T.pit[i]&&sd===PIT.side)continue;const p=P(i,sd*((sd<0?wl[i]:wr[i])+RUNOFF+1.5),3.5);poles.setMatrixAt(pi++,place(p[0],p[1],p[2],0))}}
   poles.count=pi;group.add(poles);
-  // grandstands: along the main straight and outside tight corners
-  const stands=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),lam(0xffffff),200);
-  let si=0;const standAt=(i,sd,len)=>{if(si>=200||bridge(i))return;const o=sd*((sd<0?wl[i]:wr[i])+RUNOFF+9),p=P(i,o,4);
-    stands.setMatrixAt(si,place(p[0],p[1],p[2],ang(i),len,8,10));stands.setColorAt(si++,C.set([0xc83a3a,0x2a6cc8,0xf2e91a,0x0aa64c][si%4]))};
-  for(let i=-50;i<=10;i+=8)standAt(M(i),1,step*7.5);
-  for(let i=0,last=-99;i<N;i++){if(Math.abs(curv[i])>1/70&&i-last>30){standAt(i,curv[i]>0?-1:1,30);last=i}}
-  stands.count=si;group.add(stands);
+  const{group:sc,keepOut}=buildScenery(T,{RUNOFF,bridge,P});group.add(sc);
   // trees: seeded random, kept clear of the track
   let seed=1234567;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3,0.4,3,5),lam(0x5a4030),700);
@@ -107,6 +104,7 @@ export function buildTrackMesh(T,scene){
   let ti=0;
   for(let n=0;n<4000&&ti<700;n++){const i=Math.floor(rnd()*N),sd=rnd()<0.5?-1:1,o=sd*((sd<0?wl[i]:wr[i])+RUNOFF+6+rnd()*70),p=P(i,o);
     let ok=true;for(let k=0;k<N;k+=3){const q=pts[k];if((q[0]-p[0])**2+(q[1]-p[2])**2<(RUNOFF+16)**2){ok=false;break}}
+    for(const[x,z,r]of keepOut)if((x-p[0])**2+(z-p[2])**2<r*r){ok=false;break}
     if(!ok)continue;const s=0.8+rnd()*0.6;
     trunk.setMatrixAt(ti,place(p[0],1.5*s,p[2],0,s,s,s));crown.setMatrixAt(ti++,place(p[0],(3+3.5)*s,p[2],rnd()*6,s,s,s))}
   trunk.count=crown.count=ti;group.add(trunk,crown);
