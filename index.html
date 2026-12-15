@@ -14,10 +14,11 @@ canvas{position:fixed;left:0;top:0;width:100vw;height:100vh}#c{pointer-events:no
 .pedal::after{content:'';position:absolute;inset:0;border-radius:9px;background:rgba(40,140,255,0);transition:background .05s}
 .pedal.on{transform:translateY(6px) scale(.97);box-shadow:0 1px 0 #1d2126,0 2px 6px rgba(0,0,0,.4),inset 0 2px 3px rgba(255,255,255,.4)}
 .pedal.on::after{background:rgba(40,140,255,.45)}
-#B{left:max(18px,env(safe-area-inset-left));width:128px;height:100px;
- background:repeating-linear-gradient(90deg,transparent 0 10px,rgba(25,28,33,.75) 10px 16px),linear-gradient(180deg,#d4d8dd,#7c838b 55%,#5d636b)}
-#G{right:max(18px,env(safe-area-inset-right));width:86px;height:140px;
- background:repeating-linear-gradient(0deg,transparent 0 11px,rgba(25,28,33,.75) 11px 17px),linear-gradient(90deg,#c3c8ce,#8a9098 50%,#5d636b)}
+#B.auto::after{background:rgba(232,38,47,.5)} /* braking assist is braking */
+#B{left:max(18px,env(safe-area-inset-left));width:96px;height:76px;
+ background:repeating-linear-gradient(90deg,transparent 0 8px,rgba(25,28,33,.75) 8px 12px),linear-gradient(180deg,#d4d8dd,#7c838b 55%,#5d636b)}
+#G{right:max(18px,env(safe-area-inset-right));width:64px;height:106px;
+ background:repeating-linear-gradient(0deg,transparent 0 8px,rgba(25,28,33,.75) 8px 13px),linear-gradient(90deg,#c3c8ce,#8a9098 50%,#5d636b)}
 /* helmet vignette in cockpit view */
 #helmet{position:fixed;inset:0;pointer-events:none;display:none;background:radial-gradient(ellipse 78% 70% at 50% 42%,transparent 58%,rgba(0,0,0,.55) 78%,#000 100%)}
 body.cockpit #helmet{display:block}
@@ -44,6 +45,7 @@ body.tilt #L,body.tilt #R{display:none}
 <label><input id="inv" type="checkbox"> Invert tilt direction</label>
 <button id="cal">Set current angle as centre</button> <span id="tiltdbg"></span>
 <h3>Camera</h3><button data-cam="0">Chase</button><button data-cam="1">Far chase</button><button data-cam="2">T-cam</button><button data-cam="3">Cockpit</button>
+<h3>Assists</h3>Braking assist <button data-assist="off">Off</button><button data-assist="on">On</button><br>Racing line <button data-line="off">Off</button><button data-line="corners">Corners only</button><button data-line="full">Full</button>
 <h3>Track</h3><div id="tracks"></div>
 <h3>About</h3>
 <p><b>F1 Reloaded</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>

@@ -10,7 +10,7 @@ import{initSettings}from'./ui/settings.js';
 import{initDebug}from'./debug.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id),msg=$('msg');
-let paused=false,ready=false,last=performance.now(),acc=0,meshes=[];
+let paused=false,ready=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
 
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
@@ -25,6 +25,8 @@ function setMeshes(list){meshes.forEach(m=>scene.remove(m));meshes=list;meshes.f
 function frame(now){
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
+  if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
+  if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
   renderFrame(race.cars,meshes,cfg.cam);
   drawHud(hudCtx,view,race);
   debugTick();
@@ -34,7 +36,7 @@ function frame(now){
 // load a circuit, dispose the previous one, put the cars on its grid
 let trackGroup=null;
 async function switchTrack(id){
-  const t=await loadTrack(id);
+  let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track – staying on '+(race.track?race.track.name:'the current one'));return}
   unloadTrack(trackGroup,scene);trackGroup=buildTrackMesh(t,scene);
   const waiting=msg.style.display!=='none';
   resetRace(t);resetCamera();acc=0;

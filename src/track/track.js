@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import{trackInfo}from'../data/tracks.js';
 import{buildScenery,PIT}from'./scenery.js';
+import{computeLine}from'./line.js';
+import{speedProfile}from'../ai.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320;
 
@@ -39,7 +41,9 @@ export function buildTrack(d,info){
   }
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
-  return{pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
+  const T={pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
+  T.line=computeLine(T);
+  return T;
 }
 
 // ---------- mesh ----------
@@ -97,6 +101,7 @@ export function buildTrackMesh(T,scene){
   let pi=0;for(let i=0;i<N;i+=14){if(bridge(i))continue;for(const sd of[-1,1]){if(T.pit[i]&&sd===PIT.side)continue;const p=P(i,sd*((sd<0?wl[i]:wr[i])+RUNOFF+1.5),3.5);poles.setMatrixAt(pi++,place(p[0],p[1],p[2],0))}}
   poles.count=pi;group.add(poles);
   const{group:sc,keepOut}=buildScenery(T,{RUNOFF,bridge,P});group.add(sc);
+  group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
   // trees: seeded random, kept clear of the track
   let seed=1234567;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3,0.4,3,5),lam(0x5a4030),700);
@@ -115,6 +120,22 @@ export function buildTrackMesh(T,scene){
     const g=new THREE.Mesh(new THREE.BoxGeometry(0.8,0.8,w+4),dark);g.position.set(p[0],7,p[2]);g.rotation.y=-a;group.add(g);
     for(const sd of[-1,1]){const q=P(0,sd<0?-wl[0]-2:wr[0]+2,3.5),l=new THREE.Mesh(new THREE.BoxGeometry(0.8,7,0.8),dark);l.position.set(...q);group.add(l)}}
   scene.add(group);return group;
+}
+
+// racing line on the road, F1-game style: green = full throttle, yellow = lift/corner, red = brake.
+// Dashed (10 m on, 5 m off). Two meshes: full line, and corners only.
+function buildLineMeshes(T){
+  const{N,M,elev}=T,{pts}=T.line,{zone}=speedProfile(T),cols=[0x2bd94a,0xf2d21a,0xe8262f],c=new THREE.Color();
+  const make=onlyCorners=>{const pos=[],col=[];
+    for(let i=0;i<N;i++){if(i%3===2)continue;const z=zone[i];if(onlyCorners&&z===0)continue;
+      const j=M(i+1),p=pts[i],q=pts[j],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1,nx=-dy/l*0.3,ny=dx/l*0.3;
+      const y0=elev[i]+0.045,y1=elev[j]+0.045;
+      pos.push(p[0]-nx,y0,p[1]-ny,p[0]+nx,y0,p[1]+ny,q[0]-nx,y1,q[1]-ny,p[0]+nx,y0,p[1]+ny,q[0]+nx,y1,q[1]+ny,q[0]-nx,y1,q[1]-ny);
+      c.set(cols[z]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b)}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+    const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.8,depthWrite:false,side:THREE.DoubleSide,fog:true}));
+    m.renderOrder=1;m.visible=false;return m};
+  return{full:make(false),corners:make(true)};
 }
 
 export function unloadTrack(group,scene){
