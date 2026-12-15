@@ -29,7 +29,7 @@ const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');
 export function resize(){
   view.DPR=Math.min(devicePixelRatio||1,2);
-  const rot=innerHeight>innerWidth; // #game is rotated 90° in portrait (see index.html)
+  const rot=matchMedia('(orientation:portrait) and (pointer:coarse)').matches; // #game is rotated 90° on portrait touch screens (index.html)
   view.W=rot?innerHeight:innerWidth;view.H=rot?innerWidth:innerHeight;
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
   renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);
