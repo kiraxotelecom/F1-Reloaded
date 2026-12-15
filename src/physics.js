@@ -78,7 +78,7 @@ export function hitWalls(c,W){
     c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
     const vn=c.vx*hit.nx+c.vy*hit.nz;
     if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);
-      c.vx-=1.2*vn*hit.nx;c.vy-=1.2*vn*hit.nz;                     // stop the motion into the wall, tiny bounce
+      c.vx-=1.06*vn*hit.nx;c.vy-=1.06*vn*hit.nz;                   // stop the motion into the wall, very small bounce
       const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed
       if(off>0&&imp>4){const tx=-hit.nz,tz=hit.nx,side=Math.sign(fx*tx+fy*tz)||1;c.h+=(Math.atan2(tz*side,tx*side)-c.h+3*Math.PI)%(2*Math.PI)-Math.PI>0?0.02:-0.02}}
   }
