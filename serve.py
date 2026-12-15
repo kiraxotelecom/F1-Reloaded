@@ -12,7 +12,10 @@ if not os.path.exists(".cert/key.pem"):
                     "-addext", f"subjectAltName=IP:{ip},DNS:localhost"], check=True, capture_output=True)
 ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(".cert/cert.pem", ".cert/key.pem")
-srv = http.server.ThreadingHTTPServer(("", PORT), http.server.SimpleHTTPRequestHandler)
+class NoCache(http.server.SimpleHTTPRequestHandler):
+    def end_headers(self):  # always serve the latest files (no stale game code on the phone)
+        self.send_header("Cache-Control", "no-store"); super().end_headers()
+srv = http.server.ThreadingHTTPServer(("", PORT), NoCache)
 srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
 print(f"Open on your phone: https://{ip}:{PORT}  (accept the certificate warning once)\nCtrl+C to stop")
 srv.serve_forever()

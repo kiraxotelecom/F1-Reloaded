@@ -104,7 +104,8 @@ const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x
 
 // per-model material tweaks (by material name)
 const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay (made the asphalt look patchy/smoothed)
-  '282_28':{opacity:0.3}}};                                 // tyre/skid marks: subtle rubber, not dirt
+  '282_28':{opacity:0.3},                                  // tyre/skid marks: subtle rubber, not dirt
+  '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}}}; // matte asphalt (no sun glare)
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
 const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
@@ -155,7 +156,7 @@ function clearOverRoad(T,root,rules){
 // model's grass. Each grid point takes the LOWEST ground height of every track section near it (minus 0.8 m), so it
 // always stays below every road - where sections cross or run side by side it can never hang over the other one.
 function groundGrid(T,model){
-  const{N,pts,nrm,bounds:b}=T,G=T.ground,C=10,pad=60,grass=MODEL_GRASS[T.id];
+  const{N,pts,nrm,bounds:b}=T,G=T.ground,C=20,pad=60,grass=MODEL_GRASS[T.id];
   let mat=null;if(grass)model.traverse(o=>{if(!mat&&o.isMesh)for(const mm of[].concat(o.material))if(mm.name===grass)mat=mm});
   const BK=40,buckets=new Map(),bk=(x,z)=>Math.floor(x/BK)*100003+Math.floor(z/BK);
   for(let i=0;i<N;i+=2){const k=bk(pts[i][0],pts[i][1]);let a=buckets.get(k);if(!a)buckets.set(k,a=[]);a.push(i)}

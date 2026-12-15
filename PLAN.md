@@ -112,6 +112,8 @@ Matches the references and stays readable on a 6" landscape screen:
 - LODs: LOD0 for the player and the nearest 2 cars, LOD1 under about 150 m, LOD2 beyond.
 - Instancing and merged geometry for scenery, shared materials, and texture disposal on track change.
 
+- **Progress:** Quality setting Auto/Low/Medium/High (pixel ratio cap 0.85/1.15/1.5, distance at which AI cars switch to their simple model). The Suzuka model is simplified with locked borders (about 198k triangles), AI drivers have a helmet only, and the fallback ground uses a 20 m grid. Medium measured 131 draw calls, 324k triangles and 60 fps on the Mac with 12 cars. Next: test on a real phone; tile the model if needed.
+
 **Milestone:** the `?debug` overlay shows every figure within budget for a 24-car race at Suzuka, Spa and Marina Bay.
 
 ## Phase 9: Hosting

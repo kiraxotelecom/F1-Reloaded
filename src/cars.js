@@ -27,7 +27,7 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,arms=false}={
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
   const w=new THREE.Group();w.add(inner);
-  const driver=addDriver(w,helmet,0xf4f4f4,arms);
+  const driver=addDriver(w,helmet,0xf4f4f4,arms,hi); // AI: helmet only (one draw call)
   w.userData={nodes,driver,lod:0,spin:0};
   setLod(w,1);return w;
 }
@@ -71,12 +71,12 @@ export function fallbackCar(color){
 const driverParts=(()=>{let g=null;return()=>g||(g={
   helmet:new THREE.SphereGeometry(0.145,16,12),visor:new THREE.SphereGeometry(0.147,16,6,-0.9,1.8,1.25,0.5),
   arm:new THREE.CylinderGeometry(0.034,0.03,1,8),glove:new THREE.SphereGeometry(0.045,10,8)})})();
-export function addDriver(car,helmetColor,suitColor=0xf4f4f4,arms=true){
+export function addDriver(car,helmetColor,suitColor=0xf4f4f4,arms=true,visor=true){
   const P=driverParts(),d=new THREE.Group(),L=c=>new THREE.MeshLambertMaterial({color:c});
   const helmet=new THREE.Mesh(P.helmet,new THREE.MeshStandardMaterial({color:helmetColor,roughness:0.35,metalness:0.1}));
   helmet.position.set(-0.13,0.93,0);d.add(helmet);
-  const visor=new THREE.Mesh(P.visor,new THREE.MeshStandardMaterial({color:0x111418,roughness:0.1,metalness:0.6}));
-  visor.rotation.y=-Math.PI/2;visor.position.copy(helmet.position);d.add(visor);
+  if(visor){const v=new THREE.Mesh(P.visor,new THREE.MeshStandardMaterial({color:0x111418,roughness:0.1,metalness:0.6}));
+    v.rotation.y=-Math.PI/2;v.position.copy(helmet.position);d.add(v)}
   const suit=L(suitColor),glove=L(0xffffff),v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   if(arms)for(const s of[-1,1]){
     const sh=new THREE.Vector3(-0.3,0.66,0.2*s),gp=new THREE.Vector3(0.43,0.63,0.125*s);

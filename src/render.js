@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
-import{setLod,animateWheels,WHEEL_R,LOD2_DIST}from'./cars.js';
+import{setLod,animateWheels,WHEEL_R}from'./cars.js';
 
 export const view={W:0,H:0,DPR:1};
 export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
@@ -27,8 +27,16 @@ export function applyEnv(e){
 
 const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');
+// Quality: render resolution (pixel ratio cap) and how near AI cars switch to their simple model.
+// auto = Medium on touch devices (phones/tablets), High on computers.
+export const QUALITY={low:{dpr:0.85,lod2:18},medium:{dpr:1.15,lod2:30},high:{dpr:1.5,lod2:60}};
+export const quality={level:'high',...QUALITY.high};
+export function setQuality(q){
+  const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;
+  Object.assign(quality,{level:lv},QUALITY[lv]);resize();return lv;
+}
 export function resize(){
-  view.DPR=Math.min(devicePixelRatio||1,2);
+  view.DPR=Math.min(devicePixelRatio||1,quality.dpr);
   const rot=matchMedia('(orientation:portrait) and (pointer:coarse)').matches; // #game is rotated 90° on portrait touch screens (index.html)
   view.W=rot?innerHeight:innerWidth;view.H=rot?innerWidth:innerHeight;
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
@@ -59,7 +67,7 @@ export function renderFrame(cars,meshes,mode,p){
     m.position.set(c.x,u0.zs,c.y);m.rotation.order='YZX';m.rotation.set(u0.rs,-c.h,u0.ps);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
-    setLod(m,c===p||camera.position.distanceTo(m.position)<LOD2_DIST?1:2);
+    setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2)});
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}

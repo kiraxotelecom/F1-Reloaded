@@ -6,7 +6,7 @@ import{TEAMS}from'../data/teams.js';
 
 const $=id=>document.getElementById(id);
 
-export function initSettings({onOpen,onClose,onTrack,onTeam}){
+export function initSettings({onOpen,onClose,onTrack,onTeam,onQuality}){
   const el=$('set');let open=false;
   $('teams').innerHTML=TEAMS.map(t=>`<button data-team="${t.id}"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${t.color};margin-right:6px"></span>${t.name}</button>`).join('');
   const seen=new Set();
@@ -17,6 +17,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam}){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
+    el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
     el.querySelectorAll('[data-assist]').forEach(b=>b.classList.toggle('sel',b.dataset.assist===cfg.assist));
     el.querySelectorAll('[data-line]').forEach(b=>b.classList.toggle('sel',b.dataset.line===cfg.line));
     el.querySelectorAll('[data-track]').forEach(b=>b.classList.toggle('sel',b.dataset.track===cfg.track));
@@ -27,6 +28,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam}){
     if(b.dataset.steer){cfg.steer=b.dataset.steer;if(cfg.steer==='tilt')await askMotion()}
     if(b.dataset.cam)cfg.cam=+b.dataset.cam;
     if(b.dataset.assist)cfg.assist=b.dataset.assist;
+    if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     const tb=b.closest&&b.closest('[data-team]');if(tb&&tb.dataset.team!==cfg.team){cfg.team=tb.dataset.team;sync();onTeam()}
     if(b.dataset.line)cfg.line=b.dataset.line;
     if(b.dataset.track&&b.dataset.track!==cfg.track){cfg.track=b.dataset.track;sync();el.style.display='none';open=false;await onTrack(cfg.track);onClose()}

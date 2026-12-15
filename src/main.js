@@ -1,5 +1,5 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
-import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv}from'./render.js';
+import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
 import{team}from'./data/teams.js';
@@ -13,9 +13,10 @@ import{initDebug}from'./debug.js';
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id),msg=$('msg');
 let paused=false,ready=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
 
+setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
-initSettings({onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack,
+initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack,
   onTeam(){const p=race.player;if(p){const T=team(cfg.team);Object.assign(p,{team:T.id,pw:T.pw,gr:T.gr});buildMeshes()}}});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)newRace()});
