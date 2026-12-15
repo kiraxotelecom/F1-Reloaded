@@ -11,8 +11,19 @@ export const scene=new THREE.Scene();
 {const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose()}
 scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,250,1400);
 export const camera=new THREE.PerspectiveCamera(70,1,0.2,1800);
-scene.add(new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0));
+const hemi=new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun);
+// per-venue light, white balance, sky and haze (data/tracks.js env)
+export function applyEnv(e){
+  if(!e)return;
+  const az=e.sun[0]*Math.PI/180,el=e.sun[1]*Math.PI/180;
+  sun.position.set(Math.sin(az)*Math.cos(el)*1000,Math.sin(el)*1000,Math.cos(az)*Math.cos(el)*1000);
+  sun.color.set(e.sunColor);sun.intensity=e.sunI;
+  hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];
+  scene.background=new THREE.Color(e.sky);scene.fog.color.set(e.fog);scene.fog.near=e.fogNear;scene.fog.far=e.fogFar;
+  renderer.toneMappingExposure=e.exposure??1;
+  camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();
+}
 
 const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');

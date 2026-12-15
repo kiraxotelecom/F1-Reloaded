@@ -1,5 +1,5 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
-import{renderer,scene,hudCtx,view,renderFrame,resetCamera}from'./render.js';
+import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
 import{team}from'./data/teams.js';
@@ -50,7 +50,7 @@ function frame(now){
 let trackGroup=null;
 async function switchTrack(id){
   let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track – staying on '+(race.track?race.track.name:'the current one'));return}
-  unloadTrack(trackGroup,scene);trackGroup=buildTrackMesh(t,scene);
+  const g=await buildTrackMesh(t,scene);unloadTrack(trackGroup,scene);trackGroup=g;applyEnv(t.info.env);
   const waiting=msg.style.display!=='none';
   resetRace(t);resetCamera();acc=0;buildMeshes();
   if(waiting)race.state='idle'; // cars sit on the grid behind the start screen

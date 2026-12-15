@@ -1,16 +1,17 @@
 // Circuit registry, in 2026 calendar order. `sectors` = S1/S2 end as a fraction of the lap (approximate).
+// env = lighting / white balance / sky per venue (sun [azimuth°, elevation°]).
 // Centrelines: TUMFTM racetrack-database (LGPL-3.0), converted by tools/track2json.py.
 export const TRACKS=[
-  {id:'albert_park',name:'Albert Park',country:'Australia',flag:'🇦🇺',laps:58,sectors:[0.33,0.66]},
-  {id:'suzuka',name:'Suzuka',country:'Japan',flag:'🇯🇵',laps:53,sectors:[0.3,0.68]},
-  {id:'bahrain',name:'Bahrain',country:'Bahrain',flag:'🇧🇭',laps:57,sectors:[0.33,0.66]},
-  {id:'silverstone',name:'Silverstone',country:'Great Britain',flag:'🇬🇧',laps:52,sectors:[0.33,0.66]},
-  {id:'spa',name:'Spa-Francorchamps',country:'Belgium',flag:'🇧🇪',laps:44,sectors:[0.3,0.7]},
-  {id:'hungaroring',name:'Hungaroring',country:'Hungary',flag:'🇭🇺',laps:70,sectors:[0.33,0.66]},
-  {id:'zandvoort',name:'Zandvoort',country:'Netherlands',flag:'🇳🇱',laps:72,sectors:[0.33,0.66]},
-  {id:'monza',name:'Monza',country:'Italy',flag:'🇮🇹',laps:53,sectors:[0.35,0.68]},
-  {id:'marina_bay',name:'Marina Bay',country:'Singapore',flag:'🇸🇬',laps:62,sectors:[0.33,0.66],soon:true},
-  {id:'cota',name:'Circuit of the Americas',country:'USA',flag:'🇺🇸',laps:56,sectors:[0.33,0.66]},
-  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66]},
+  {id:'albert_park',name:'Albert Park',country:'Australia',flag:'🇦🇺',laps:58,sectors:[0.33,0.66],env:{sun:[60,55],sunColor:0xffffff,sunI:2.0,sky:0x6fb0f0,fog:0xbcd9f2,fogNear:400,fogFar:2600,hemi:[0xffffff,0x4a6a3a,1.0],exposure:1.05,ground:0x5b7d3a}},
+  {id:'suzuka',name:'Suzuka',country:'Japan',flag:'🇯🇵',laps:53,sectors:[0.3,0.68],env:{sun:[230,32],sunColor:0xffe0bc,sunI:1.7,sky:0x9cc2e4,fog:0xc8d8e6,fogNear:350,fogFar:2400,hemi:[0xf4f0ff,0x48603a,0.95],exposure:1.0,ground:0x4d6a34}},
+  {id:'bahrain',name:'Bahrain',country:'Bahrain',flag:'🇧🇭',laps:57,sectors:[0.33,0.66],env:{sun:[275,7],sunColor:0xff9a55,sunI:1.6,sky:0x4a5a8c,fog:0x8a7a8a,fogNear:300,fogFar:2200,hemi:[0xffc8a0,0x5a4530,0.7],exposure:0.95,ground:0xb09a72}},
+  {id:'silverstone',name:'Silverstone',country:'Great Britain',flag:'🇬🇧',laps:52,sectors:[0.33,0.66],env:{sun:[200,28],sunColor:0xeef2ff,sunI:1.15,sky:0xb4c2cf,fog:0xc4ccd4,fogNear:250,fogFar:1800,hemi:[0xe6ecf4,0x4b5e3c,1.1],exposure:0.95,ground:0x56743a}},
+  {id:'spa',name:'Spa-Francorchamps',country:'Belgium',flag:'🇧🇪',laps:44,sectors:[0.3,0.7],env:{sun:[160,24],sunColor:0xe4ecff,sunI:1.0,sky:0xa6b4c4,fog:0xb8c2cc,fogNear:180,fogFar:1500,hemi:[0xdde6f0,0x3c5233,1.1],exposure:0.9,ground:0x3f5e2e}},
+  {id:'hungaroring',name:'Hungaroring',country:'Hungary',flag:'🇭🇺',laps:70,sectors:[0.33,0.66],env:{sun:[210,58],sunColor:0xfff0d6,sunI:2.0,sky:0x8cc0ec,fog:0xd8e2ea,fogNear:400,fogFar:2600,hemi:[0xfff8ec,0x6a6a3c,1.0],exposure:1.05,ground:0x8a8a4a}},
+  {id:'zandvoort',name:'Zandvoort',country:'Netherlands',flag:'🇳🇱',laps:72,sectors:[0.33,0.66],env:{sun:[240,38],sunColor:0xfff6e6,sunI:1.7,sky:0xa4cbea,fog:0xd6e4ee,fogNear:300,fogFar:2200,hemi:[0xf6f8ff,0xa89a6a,1.0],exposure:1.0,ground:0xb8a878}},
+  {id:'monza',name:'Monza',country:'Italy',flag:'🇮🇹',laps:53,sectors:[0.35,0.68],env:{sun:[250,40],sunColor:0xfff0d2,sunI:1.9,sky:0x8cbde8,fog:0xd2dde6,fogNear:350,fogFar:2400,hemi:[0xfff6e8,0x4c6234,1.0],exposure:1.05,ground:0x4f6a30}},
+  {id:'marina_bay',name:'Marina Bay',country:'Singapore',flag:'🇸🇬',laps:62,sectors:[0.33,0.66],soon:true,env:{sun:[120,35],sunColor:0x9fb6ff,sunI:0.35,sky:0x0a0f22,fog:0x101830,fogNear:250,fogFar:1600,hemi:[0x8aa0d8,0x202028,0.55],exposure:1.25,night:true,ground:0x1a1e24}},
+  {id:'cota',name:'Circuit of the Americas',country:'USA',flag:'🇺🇸',laps:56,sectors:[0.33,0.66],env:{sun:[220,50],sunColor:0xfff2dc,sunI:2.0,sky:0x78b4ee,fog:0xd4e2ee,fogNear:400,fogFar:2600,hemi:[0xfff8ee,0x7a6a48,1.0],exposure:1.05,ground:0x8a7a4a}},
+  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],env:{sun:[285,5],sunColor:0xff8a55,sunI:1.3,sky:0x40508a,fog:0x6a5a7a,fogNear:250,fogFar:2000,hemi:[0xc8a8d0,0x50403a,0.75],exposure:1.0,ground:0xb09a72}},
 ];
 export const trackInfo=id=>TRACKS.find(t=>t.id===id);

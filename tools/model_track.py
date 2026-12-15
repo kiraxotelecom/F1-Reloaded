@@ -1,0 +1,113 @@
+"""Build a track's physics data (centreline, widths, heights) from a 3D circuit model's own road mesh.
+
+  Blender -b --factory-startup --python tools/model_track.py -- <model.glb> <track id> <road object[,more]> [debug.png]
+
+The road object's texture runs across the road (u = 0 left edge, 1 right edge) and along it (v), so every
+cross-section row has a left and a right edge vertex with the same v. Their midpoint is the road centre.
+Rows are chained into one lap (start = the row nearest the old data's start line, heading = its direction),
+resampled to ~5 m, and written to src/track/data/<id>.json in game coordinates (x = X, z = -Y, y = Z - z0),
+which is exactly where three.js puts the unmodified glTF, so the model needs no transform (only y offset).
+"""
+import bpy, sys, os, json, math, numpy as np
+from collections import defaultdict
+
+args = sys.argv[sys.argv.index('--') + 1:]
+MODEL, TID, ROADS = args[0], args[1], args[2].split(',')
+DEBUG = args[3] if len(args) > 3 else None
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+JPATH = os.path.join(ROOT, 'src', 'track', 'data', TID + '.json')
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=MODEL)
+
+# ---- rows: (centre xyz, width) from left/right edge vertices sharing a v value ----
+rows = []
+for name in ROADS:
+    ro = bpy.data.objects[name]; me = ro.data; uvl = me.uv_layers.active.data; mw = ro.matrix_world
+    left, right = defaultdict(set), defaultdict(set)
+    for li, loop in enumerate(me.loops):
+        u, v = uvl[li].uv
+        if u < 0.05: left[round(v, 3)].add(loop.vertex_index)
+        elif u > 0.95: right[round(v, 3)].add(loop.vertex_index)
+    for v, ls in left.items():
+        if v not in right: continue
+        for vi in ls:
+            pL = mw @ me.vertices[vi].co
+            pR = min((mw @ me.vertices[j].co for j in right[v]), key=lambda q: (q - pL).length)
+            w = (pR - pL).length
+            if 6 < w < 30: rows.append(((pL.x + pR.x) / 2, (pL.y + pR.y) / 2, (pL.z + pR.z) / 2, w))
+R = np.array(rows); print('rows', len(R), 'width median', round(float(np.median(R[:, 3])), 1))
+
+# ---- chain rows into a loop (any start), bridging straight gaps (e.g. a main straight built as another mesh) ----
+J = json.load(open(JPATH))
+def chain(start, h):
+    used = np.zeros(len(R), bool); used[start] = True; order = [start]; pos = R[start, :3]; travelled = 0.0
+    while True:
+        d = R[:, :3] - pos; dist = np.linalg.norm(d[:, :2], axis=1); ahead = d[:, :2] @ h
+        lat = np.abs(d[:, 0] * h[1] - d[:, 1] * h[0])
+        ok = (~used) & (dist > 0.3) & (dist < 80) & (ahead > 0.85 * dist) & (np.abs(d[:, 2]) < 2 + 0.08 * dist)
+        if not ok.any():  # tight chicane: allow a sharper turn over a short distance
+            ok = (~used) & (dist > 0.3) & (dist < 35) & (ahead > 0.25 * dist) & (np.abs(d[:, 2]) < 2.5)
+        if not ok.any():  # gap: look far ahead in a narrow cone (straights)
+            ok = (~used) & (dist < 500) & (ahead > 0.985 * dist) & (lat < 12) & (np.abs(d[:, 2]) < 3 + 0.05 * dist)
+            if travelled > 1000: ok |= (np.arange(len(R)) == start) & (dist < 500) & (ahead > 0.9 * dist)
+        if not ok.any(): break
+        k = int(np.argmin(np.where(ok, dist + 5 * lat, np.inf)))
+        if k == start: break
+        nh = d[k, :2] / dist[k]; h = h * 0.5 + nh * 0.5; h /= np.linalg.norm(h)
+        travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
+        used |= (np.linalg.norm(R[:, :2] - pos[:2], axis=1) < 2.5) & (np.abs(R[:, 2] - pos[2]) < 2.5)
+        if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
+    return order, travelled, float(np.linalg.norm(R[start, :2] - pos[:2]))
+# seed on a long, straight-ish part: a row whose neighbours line up
+seed = int(np.argmax(R[:, 3] > 0))
+nb = np.argsort(np.linalg.norm(R[:, :2] - R[seed, :2], axis=1))[1:6]; h0 = R[nb[-1], :2] - R[seed, :2]; h0 /= np.linalg.norm(h0)
+order, travelled, gap = chain(seed, h0)
+print(f'chained {len(order)} rows over {travelled:.0f} m; closing gap {gap:.1f} m (survey lap {J.get("length")} m)')
+if DEBUG:  # scatter plot: all rows grey, chain red, start blue
+    S = 2048; lo = R[:, :2].min(0) - 20; hi = R[:, :2].max(0) + 20; sc = (S - 1) / (hi - lo).max()
+    img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
+    def dot(p, c, r=2):
+        x, y = int((p[0] - lo[0]) * sc), int((hi[1] - p[1]) * sc)
+        if r <= x < S - r and r <= y < S - r: img[y - r:y + r + 1, x - r:x + r + 1] = c
+    for p in R: dot(p, (0.35, 0.35, 0.35, 1), 1)
+    for k in order: dot(R[k], (1, 0.1, 0.1, 1), 2)
+    dot(R[seed], (0.2, 0.5, 1, 1), 6)
+    im = bpy.data.images.new('dbg', S, S); im.pixels[:] = img[::-1].ravel(); im.filepath_raw = DEBUG; im.file_format = 'PNG'; im.save()
+    if os.environ.get('PLOT_ONLY'): sys.exit(0)
+
+if travelled < 0.7 * J.get('length', 5000) or gap > 500:
+    print('NOT CLOSED - data not written'); sys.exit(1)
+# start/finish: middle of the longest gap between consecutive rows (the main straight) unless START="x,y" is given
+C = R[order]
+segl = np.linalg.norm(np.roll(C[:, :2], -1, 0) - C[:, :2], axis=1)
+if os.environ.get('START'):
+    sx, sy = map(float, os.environ['START'].split(',')); k0 = int(np.argmin(np.linalg.norm(C[:, :2] - [sx, sy], axis=1)))
+    C = np.roll(C, -k0, 0)
+else:
+    g = int(np.argmax(segl)); mid = (C[g] + C[(g + 1) % len(C)]) / 2
+    C = np.concatenate([[mid], np.roll(C, -(g + 1), 0)])
+    print(f'start/finish in the middle of a {segl[g]:.0f} m straight')
+# direction: first corner must turn the same way as in the surveyed data (game coords: z = -Y)
+def turn_sum(pts, metres=900):
+    d = np.diff(pts, axis=0); a = np.arctan2(d[:, 1], d[:, 0]); da = (np.diff(a) + np.pi) % (2 * np.pi) - np.pi
+    cl = np.cumsum(np.linalg.norm(d, axis=1))[1:]; return float(da[cl < metres].sum())
+game = np.stack([C[:, 0], -C[:, 1]], 1); ref = np.array(J['pts'])
+if np.sign(turn_sum(game)) != np.sign(turn_sum(ref)):
+    C = np.concatenate([C[:1], C[1:][::-1]]); print('reversed direction to match the real lap')
+# ---- resample to ~5 m, smooth, write ----
+P = C[:, :2]; seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1); cum = np.concatenate([[0], np.cumsum(seg)])
+L = cum[-1]; N = int(round(L / 5)); ss = np.arange(N) * L / N
+idx = np.clip(np.searchsorted(cum, ss, side='right') - 1, 0, len(P) - 1); t = (ss - cum[idx]) / np.maximum(seg[idx], 1e-6)
+nxt = (idx + 1) % len(P)
+Q = C[idx] + (C[nxt] - C[idx]) * t[:, None]
+for _ in range(2): Q[:, :3] = (np.roll(Q[:, :3], 1, 0) + 2 * Q[:, :3] + np.roll(Q[:, :3], -1, 0)) / 4
+W = Q[:, 3].copy()
+for _ in range(6): W = (np.roll(W, 1) + 2 * W + np.roll(W, -1)) / 4
+z0 = float(Q[:, 2].min())
+J.update({'pts': [[round(float(x), 2), round(float(-y), 2)] for x, y in Q[:, :2]],
+          'wl': [round(float(w / 2), 2) for w in W], 'wr': [round(float(w / 2), 2) for w in W],
+          'elev': [round(float(z - z0), 2) for z in Q[:, 2]], 'length': round(float(L)), 'step': round(float(L / N), 3),
+          'measured': True, 'model': {'file': TID + '.glb', 'y': round(-z0, 3), 'source': os.path.basename(MODEL), 'road': ROADS}})
+json.dump(J, open(JPATH, 'w'), separators=(',', ':'))
+print(f'WROTE {JPATH}: {N} pts, lap {L:.0f} m, width median {np.median(W):.1f} m, height range {Q[:, 2].max() - z0:.1f} m')

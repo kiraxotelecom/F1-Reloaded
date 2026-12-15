@@ -5,6 +5,8 @@ import{trackInfo}from'../data/tracks.js';
 import{buildScenery,PIT}from'./scenery.js';
 import{computeLine}from'./line.js';
 import{speedProfile}from'../ai.js';
+import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
+import{sponsorBoards}from'./sponsors.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_MAX=16;
 
@@ -21,7 +23,7 @@ export function buildTrack(d,info){
   const elev=d.elev||new Array(N).fill(0);
   // Widen: some surveyed widths stop at the white lines (Suzuka/Monza/Spa ~9 m typical). Scale each track so its
   // typical width is WIDTH_TYPICAL and nowhere is narrower than WIDTH_MIN; already-wide parts keep their width.
-  const tot=d.wl.map((l,i)=>l+d.wr[i]),med=tot.slice().sort((a,b)=>a-b)[N>>1],k=Math.max(1,WIDTH_TYPICAL/med);
+  const tot=d.wl.map((l,i)=>l+d.wr[i]),med=tot.slice().sort((a,b)=>a-b)[N>>1],k=d.measured?1:Math.max(1,WIDTH_TYPICAL/med); // model tracks: real road width
   const wl=[],wr=[];
   for(let i=0;i<N;i++){const w=tot[i],nw=Math.max(WIDTH_MIN,Math.min(w*k,Math.max(w,WIDTH_MAX))),f=nw/w;wl.push(d.wl[i]*f);wr.push(d.wr[i]*f)}
   const seg=[];let total=0;
@@ -48,7 +50,7 @@ export function buildTrack(d,info){
   const kerb=pts.map((_,i)=>{let m=0;for(let k=-4;k<=4;k++)m=Math.max(m,Math.abs(curv[M(i+k)]));return m>KERB_CURV});
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
-  const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
+  const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
   T.line=computeLine(T);
   return T;
 }
@@ -56,7 +58,25 @@ export function buildTrack(d,info){
 // ---------- mesh ----------
 const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
 
-export function buildTrackMesh(T,scene){
+// Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
+// the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
+async function buildModelTrack(T,scene){
+  const group=new THREE.Group();
+  const g=await new Promise((res,rej)=>new GLTFLoader().load('assets/tracks/'+T.model.file,res,undefined,rej));
+  const m=g.scene;m.position.y=T.model.y;
+  m.traverse(o=>{if(o.isMesh&&o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
+    for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent&&mt.alphaTest===0){mt.alphaTest=0.4;mt.transparent=false;mt.depthWrite=true}}}});
+  group.add(m);
+  const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
+  ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground);
+  group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
+  group.add(sponsorBoards(T,{model:true}));
+  scene.add(group);return group;
+}
+
+export async function buildTrackMesh(T,scene){
+  if(T.model)return buildModelTrack(T,scene);
   const{pts,N,M,nrm,ang,curv,wl,wr,elev,bounds,step}=T,group=new THREE.Group();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const kerb=T.kerb;
@@ -109,16 +129,22 @@ export function buildTrackMesh(T,scene){
   poles.count=pi;group.add(poles);
   const{group:sc,keepOut}=buildScenery(T,{RUNOFF,bridge,P});group.add(sc);
   group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
-  // trees: seeded random, kept clear of the track
+  group.add(sponsorBoards(T,{model:false,RUNOFF}));
+  // trees: seeded random, kept clear of the track; round broadleaf crowns + some pines, varied size and colour
   let seed=1234567;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.3,0.4,3,5),lam(0x5a4030),700);
-  const crown=new THREE.InstancedMesh(new THREE.ConeGeometry(2.6,7,6),lam(0x2d5e2a),700);
+  const trunk=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.22,0.35,3,6),lam(0x5a4632),700);
+  const crownGeo=new THREE.IcosahedronGeometry(3,1);crownGeo.scale(1,0.85,1);
+  const crown=new THREE.InstancedMesh(crownGeo,new THREE.MeshLambertMaterial({color:0xffffff,flatShading:true}),700);
+  const leaf=[0x2f5d2a,0x3b6b2f,0x4a7a35,0x2a4f2c,0x56803a,0x355e33];
   let ti=0;
   for(let n=0;n<4000&&ti<700;n++){const i=Math.floor(rnd()*N),sd=rnd()<0.5?-1:1,o=sd*((sd<0?wl[i]:wr[i])+RUNOFF+6+rnd()*70),p=P(i,o);
     let ok=true;for(let k=0;k<N;k+=3){const q=pts[k];if((q[0]-p[0])**2+(q[1]-p[2])**2<(RUNOFF+16)**2){ok=false;break}}
     for(const[x,z,r]of keepOut)if((x-p[0])**2+(z-p[2])**2<r*r){ok=false;break}
     if(!ok)continue;const s=0.8+rnd()*0.6;
-    trunk.setMatrixAt(ti,place(p[0],1.5*s,p[2],0,s,s,s));crown.setMatrixAt(ti++,place(p[0],(3+3.5)*s,p[2],rnd()*6,s,s,s))}
+    const tall=rnd()<0.3,sy=tall?1.7:1;   // some tall, narrow trees (poplar / pine silhouettes)
+    trunk.setMatrixAt(ti,place(p[0],1.5*s,p[2],0,s,s,s));
+    crown.setMatrixAt(ti,place(p[0],(3+2.6*sy)*s,p[2],rnd()*6,s*(tall?0.6:1)*(0.9+rnd()*0.3),s*sy,s*(tall?0.6:1)*(0.9+rnd()*0.3)));
+    crown.setColorAt(ti++,new THREE.Color(leaf[(rnd()*leaf.length)|0]).multiplyScalar(0.85+rnd()*0.3))}
   trunk.count=crown.count=ti;group.add(trunk,crown);
   // start line + gantry
   {const a=ang(0),dark=lam(0x222a38),w=wl[0]+wr[0],mid=(wr[0]-wl[0])/2,p=P(0,mid,0.035);

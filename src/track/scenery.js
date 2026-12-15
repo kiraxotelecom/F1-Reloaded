@@ -102,13 +102,5 @@ export function buildScenery(T,{RUNOFF,bridge,P}){
   if(seatsG.length){for(const g of seatsG)g.deleteAttribute('color');group.add(new THREE.Mesh(mergeGeometries(seatsG),crowdMat))}
   for(const g of frameG)if(!g.attributes.uv)g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count*2),2));
   group.add(new THREE.Mesh(mergeGeometries(frameG),frameMat));
-  // ---- billboards on the barriers along straights ----
-  const bb=new THREE.InstancedMesh(new THREE.PlaneGeometry(12,1.3),new THREE.MeshLambertMaterial({map:tex.board,side:THREE.DoubleSide}),400);
-  const dm=new THREE.Object3D(),bc=new THREE.Color();let bi=0;
-  for(let i=0;i<N&&bi<400;i+=8){if(Math.abs(curv[i])>1/600||bridge(i))continue;const k=((i-M(PIT.from))%N+N)%N;
-    for(const sd of[-1,1]){if(sd===PIT.side&&k<PIT.to-PIT.from)continue;if(((i/8)|0)%2!==(sd>0?0:1))continue;
-      const p=P(i,sd*((sd<0?wl[i]:wr[i])+RUNOFF-0.3),1.75);dm.position.set(...p);dm.rotation.set(0,-ang(i)+(sd>0?Math.PI:0),0);dm.updateMatrix();
-      bb.setMatrixAt(bi,dm.matrix);bb.setColorAt(bi++,bc.set(TEAM[(i*7+(sd>0?3:0))%TEAM.length]))}}
-  bb.count=bi;group.add(bb);
   return{group,keepOut};
 }
