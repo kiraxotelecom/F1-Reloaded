@@ -10,7 +10,7 @@ export const LOD2_DIST=55;            // beyond this AI cars switch to the merge
 // one load per file, shared by every car of that team
 const files=new Map();
 function loadGLB(url){
-  if(!files.has(url))files.set(url,new Promise((res,rej)=>new GLTFLoader().load(url,g=>res(g.scene),undefined,rej)));
+  if(!files.has(url))files.set(url,new Promise((res,rej)=>new GLTFLoader().load(url,g=>res(g.scene),undefined,e=>{files.delete(url);rej(e)}))); // failed loads can be retried
   return files.get(url);
 }
 const tinted=new Map(); // team id -> {original material -> tinted clone}

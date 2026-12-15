@@ -6,7 +6,7 @@ import{buildScenery,PIT}from'./scenery.js';
 import{computeLine}from'./line.js';
 import{speedProfile}from'../ai.js';
 
-const RUNOFF=12,KERB=1.2,KERB_CURV=1/320;
+const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_MAX=16;
 
 export async function loadTrack(id){
   const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
@@ -18,7 +18,12 @@ const wrapA=d=>{while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;retur
 
 export function buildTrack(d,info){
   const pts=d.pts,N=pts.length,M=i=>(i%N+N)%N,step=d.step;
-  const wl=d.wl,wr=d.wr,elev=d.elev||new Array(N).fill(0);
+  const elev=d.elev||new Array(N).fill(0);
+  // Widen: some surveyed widths stop at the white lines (Suzuka/Monza/Spa ~9 m typical). Scale each track so its
+  // typical width is WIDTH_TYPICAL and nowhere is narrower than WIDTH_MIN; already-wide parts keep their width.
+  const tot=d.wl.map((l,i)=>l+d.wr[i]),med=tot.slice().sort((a,b)=>a-b)[N>>1],k=Math.max(1,WIDTH_TYPICAL/med);
+  const wl=[],wr=[];
+  for(let i=0;i<N;i++){const w=tot[i],nw=Math.max(WIDTH_MIN,Math.min(w*k,Math.max(w,WIDTH_MAX))),f=nw/w;wl.push(d.wl[i]*f);wr.push(d.wr[i]*f)}
   const seg=[];let total=0;
   for(let i=0;i<N;i++){const a=pts[i],b=pts[(i+1)%N];seg.push(Math.hypot(b[0]-a[0],b[1]-a[1]));total+=seg[i]}
   const angs=pts.map((_,i)=>{const a=pts[i],b=pts[(i+1)%N];return Math.atan2(b[1]-a[1],b[0]-a[0])});
@@ -39,9 +44,11 @@ export function buildTrack(d,info){
     const lerp=(A)=>A[bi]+(A[j]-A[bi])*t;
     return{i:bi,t,s:-rx*Math.sin(a)+ry*Math.cos(a),z:lerp(elev),wl:lerp(wl),wr:lerp(wr)};
   }
+  // kerbs on corners (also counts as track in physics)
+  const kerb=pts.map((_,i)=>{let m=0;for(let k=-4;k<=4;k++)m=Math.max(m,Math.abs(curv[M(i+k)]));return m>KERB_CURV});
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
-  const T={pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
+  const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF};
   T.line=computeLine(T);
   return T;
 }
@@ -52,7 +59,7 @@ const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x
 export function buildTrackMesh(T,scene){
   const{pts,N,M,nrm,ang,curv,wl,wr,elev,bounds,step}=T,group=new THREE.Group();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
-  const kerb=pts.map((_,i)=>{let m=0;for(let k=-4;k<=4;k++)m=Math.max(m,Math.abs(curv[M(i+k)]));return m>KERB_CURV});
+  const kerb=T.kerb;
   const bridge=i=>elev[i]>1;
   const P=(i,o,dy=0)=>{const p=pts[i],n=nrm(i);return[p[0]+n[0]*o,elev[i]+dy,p[1]+n[1]*o]};
   // one merged geometry per ~200 m chunk -> frustum culling skips chunks behind the camera

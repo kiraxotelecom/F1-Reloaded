@@ -3,7 +3,7 @@
 // Personality comes from data/drivers.js (skill, aggr, cons); car performance from data/teams.js (pw, gr).
 import{MAXV,WB,GRIP_A,GRIP_B,brakeDecel,driveAccel,steerMax}from'./physics.js';
 
-const GRIP_USE=0.92,CAR_W=2.0,SIDE_GAP=3.0,EDGE=1.3;
+const GRIP_USE=0.92,CAR_W=2.0,SIDE_GAP=3.0,EDGE=1.6;
 
 // ---------- speed profile along the racing line (per track, per car grip level) ----------
 // v = target speed, zone = 0 full throttle, 1 lift/corner, 2 braking (used for the drawn line too)
