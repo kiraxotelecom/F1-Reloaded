@@ -154,14 +154,22 @@ def mat_kind():
 KIND = mat_kind()
 dg = bpy.context.evaluated_depsgraph_get(); scn = bpy.context.scene
 OFF0, STEP_L, NL = -40.0, 2.0, 41
+def see_through(m):
+    if m is None: return False
+    if getattr(m, 'blend_method', 'OPAQUE') == 'BLEND': return True
+    if m.use_nodes:
+        bs = m.node_tree.nodes.get('Principled BSDF')
+        if bs and bs.inputs['Alpha'].is_linked: return True
+    return False
 def hits(x, y, ztop):
     out = []; z = ztop
     for _ in range(8):
         ok, loc, nrm, fi, ob, mat = scn.ray_cast(dg, (x, y, z), (0, 0, -1))
         if not ok: break
-        if nrm.z > 0.55:
-            mname = ob.data.materials[ob.data.polygons[fi].material_index].name if ob.type == 'MESH' and ob.data.materials else ''
-            out.append((loc.z, KIND.get(mname, 'a'), ob.name in ROADS))
+        mat_ = ob.data.materials[ob.data.polygons[fi].material_index] if ob.type == 'MESH' and ob.data.materials else None
+        # ground only: skip see-through cards (fences, fabric, foliage, grass blades) and steep faces
+        if nrm.z > 0.42 and not (see_through(mat_) and KIND.get(mat_.name if mat_ else '', 'a') == 'g'):   # kerbs may be see-through too: keep them
+            out.append((loc.z, KIND.get(mat_.name if mat_ else '', 'a'), ob.name in ROADS))
         z = loc.z - 0.05
     return out
 def right_vecs(Q):
@@ -182,7 +190,7 @@ def scan(Q):
                 z, kind, road = max(hs, key=lambda h: h[0])
                 under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
                 if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
-                if z - prev > 0.45 and k > 2 and kind not in 'gs' and not road: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up onto a barrier-type surface; grass/sand banks are followed
+                if k > 2 and not road and ((z - prev > 0.45 and kind not in 'gs') or z - prev > 1.2): wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step onto a barrier-type surface, or steeper than a bank (>1.2 m per 2 m) = wall; grass/sand banks are followed
                 H[i, cell] = z; TY[i, cell] = 'r' if road else kind; prev = z
     return H, TY
 H, TY = scan(Q)
@@ -200,7 +208,16 @@ for i in range(N):
         mid = (k0 + k1) / 2; dist = 0 if k0 <= c <= k1 else min(abs(k0 - c), abs(k1 - c))
         if best is None or dist < best[0]: best = (dist, mid)
     if best and best[0] <= 4: shift[i] = (best[1] - c) * STEP_L
+# only where the road mesh had no rows (bridged gaps); elsewhere the row midpoints are already exact
+from mathutils import kdtree as _kd
+_t = _kd.KDTree(len(R))
+for _k in range(len(R)): _t.insert((R[_k, 0], R[_k, 1], 0), _k)
+_t.balance()
+far = np.array([_t.find((Q[i, 0], Q[i, 1], 0))[2] > 2.5 for i in range(N)], float)
+for _ in range(4): far = np.maximum(far, np.maximum(np.roll(far, 1), np.roll(far, -1)))   # widen a little
+shift *= far
 for _ in range(10): shift = (np.roll(shift, 1) + 2 * shift + np.roll(shift, -1)) / 4
+print('recentre applies to %d of %d samples (no road rows nearby)' % (int(far.sum()), N))
 print('recentred: mean |shift| %.2f m, max %.1f m' % (np.abs(shift).mean(), np.abs(shift).max()))
 Q[:, 0] += RV[:, 0] * shift; Q[:, 1] += RV[:, 1] * shift
 H, TY = scan(Q)
@@ -214,13 +231,6 @@ from mathutils import kdtree
 kd = kdtree.KDTree(N)
 for i in range(N): kd.insert((Q[i, 0], Q[i, 1], 0), i)
 kd.balance()
-def see_through(m):
-    if m is None: return False
-    if getattr(m, 'blend_method', 'OPAQUE') == 'BLEND': return True
-    if m.use_nodes:
-        bs = m.node_tree.nodes.get('Principled BSDF')
-        if bs and bs.inputs['Alpha'].is_linked: return True
-    return False
 segs = set(); rej = {'flat': 0, 'alpha': 0, 'short': 0, 'far': 0, 'height': 0, 'tiny': 0}
 for ob in bpy.context.scene.objects:
     if ob.type != 'MESH' or ob.name in ROADS: continue

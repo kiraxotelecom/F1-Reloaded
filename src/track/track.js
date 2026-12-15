@@ -162,11 +162,11 @@ function groundGrid(T,model){
   for(let i=0;i<N;i+=2){const k=bk(pts[i][0],pts[i][1]);let a=buckets.get(k);if(!a)buckets.set(k,a=[]);a.push(i)}
   const x0=b.minx-pad,z0=b.miny-pad,nx=Math.ceil((b.maxx-b.minx+2*pad)/C)+1,nz=Math.ceil((b.maxy-b.miny+2*pad)/C)+1;
   const H=new Float32Array(nx*nz).fill(NaN);
-  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*C,z=z0+j*C;let h=Infinity;
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*C,z=z0+j*C;let h=Infinity,road=Infinity;
     for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){const a=buckets.get(bk(x+dx*BK,z+dz*BK));if(!a)continue;
       for(const k of a){const p=pts[k],q=nrm(k),rx=x-p[0],rz=z-p[1],s=rx*q[0]+rz*q[1],along=Math.abs(rx*q[1]-rz*q[0]);
-        if(along>6||Math.abs(s)>70)continue;h=Math.min(h,G.heightAt(k,Math.max(-40,Math.min(40,s))))}}
-    if(h<Infinity)H[j*nx+i]=h-0.8}
+        if(along>6||Math.abs(s)>70)continue;h=Math.min(h,G.heightAt(k,Math.max(-40,Math.min(40,s))));road=Math.min(road,T.elev[k])}}
+    if(h<Infinity)H[j*nx+i]=Math.min(h-0.8,road-1)}   // never above (nearest road - 1 m): it can't cover the track
   // fill points far from the track with their neighbours' heights (a few passes), then the lowest road height
   let lo=Infinity;for(const v of H)if(v===v)lo=Math.min(lo,v);
   for(let pass=0;pass<12;pass++){let changed=false;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const id=j*nx+i;if(H[id]===H[id])continue;
