@@ -48,6 +48,8 @@ export function drawHud(ctx,view,R){
   ctx.fillText('Best '+fmt(p.best),20,92);
   ctx.fillText('P'+position(p)+'/'+R.cars.length+'   '+kmh+' km/h',20,114);
   if(p.off){ctx.fillStyle='#e82536';ctx.fillText('OFF TRACK',140,50)}
+  else if(p.boost){ctx.fillStyle='#38d7ff';ctx.font='700 13px sans-serif';ctx.fillText('OVERTAKE',140,50)}
+  else if(p.tow){ctx.fillStyle='#9ab';ctx.font='700 13px sans-serif';ctx.fillText('SLIPSTREAM',132,50)}
   minimap(ctx,W,R);
   if(W>=640)sectors(ctx,W,R);
   ctx.textAlign='center';

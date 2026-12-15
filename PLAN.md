@@ -49,6 +49,8 @@ src/data/           teams.js, drivers.js, tracks.js, tyres.js
 - AI follows a racing line computed per track (a min-curvature offset on the centreline, cached in the JSON) and a speed profile from curvature and grip. There are lane offsets for overtaking (it picks the inside line before braking zones when within about 0.5 s and has a pace advantage), defending (one move), blue flags, and collision avoidance (looks ahead at cars within ±40 m and brakes or offsets). Mistakes are scaled by consistency, and pace is scaled by pace × tyre × fuel × damage.
 - Car-to-car collisions become oriented-box overlap with an impulse (replacing today's circle push), with a spatial grid so 24 cars stay cheap.
 
+- **As built:** cars have team power (`pw`) and downforce (`gr`) in `teams.js`. Drivers have `skill`, `aggr` and `cons` in `drivers.js`, which set their own line, pace variation and late-braking mistakes. Cars use the slipstream, plus overtake mode (+10% power within 1 s). The AI passes on the side with room, preferring the inside of the next corner. It follows at a speed-based gap when blocked, gives a 3 m lane when side by side (the car further back yields at the track edge) and defends once per straight. Collisions use a 5.3 × 1.95 m box. A headless 22-car test at Suzuka gave a realistic finishing order and only light contacts, mostly in slow corners.
+
 **Milestone:** a 24-car standing-start race at Suzuka holds ≥30 fps on the phone, the AI overtakes and the field spreads realistically.
 
 ## Phase 4: Menus (Monoposto style)

@@ -1,6 +1,6 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
 import{mkCar,stepCar,collide}from'./physics.js';
-import{aiControl,targetSpeed}from'./ai.js';
+import{aiControl,targetSpeed,gapTo}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
@@ -21,7 +21,7 @@ function aiLineup(n){
   return[...first,...second].slice(0,Math.max(0,n-1));
 }
 
-// grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). With more cars you start at the back (no AI avoidance until Phase 3).
+// grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). With more cars you start at the back (grid order comes from qualifying in Phase 5).
 export function resetRace(track=race.track){
   const q=+new URLSearchParams(location.search).get('grid');
   const n=Math.max(2,Math.min(24,q||cfg.grid||2)),ai=aiLineup(n),slots=[];
@@ -30,9 +30,9 @@ export function resetRace(track=race.track){
   if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});
   const cars=entries.map((e,k)=>{
     const lane=k%2?2.8:-2.8,back=8+k*8;
-    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false);Object.assign(c,{code:'KIR',team:cfg.team,helmet:0xf2e91a,num:1});return c}
-    const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true);
-    Object.assign(c,{code:e.d.code,team:e.d.team,helmet:e.d.helmet,num:e.d.num,skill:n===2?0.9:e.d.skill});return c});
+    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),T=team(cfg.team);Object.assign(c,{code:'KIR',team:T.id,pw:T.pw,gr:T.gr,helmet:0xf2e91a,num:1});return c}
+    const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
+    Object.assign(c,{code:e.d.code,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',cdown:3.2,raceT:0,laps:3,finished:false,gen:race.gen+1});
 }
@@ -48,12 +48,22 @@ export function updateRace(dt,ctl){
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
   if(cfg.assist==='on'&&!p.done&&!p.off){const sp=Math.hypot(p.vx,p.vy);
-    if(sp>targetSpeed(R.track,p.idx)+1.5){brake=true;gas=false;R.autoBrake=true}}
+    if(sp>targetSpeed(R.track,p.idx,p.gr)+1.5){brake=true;gas=false;R.autoBrake=true}}
+  slipstream(R);
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;
-    const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track);stepCar(c,dt,u.steer,u.gas,u.brake,R)}
+    const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track,R.cars,dt);stepCar(c,dt,u.steer,u.gas,u.brake,R)}
   const C=R.cars;for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++)collide(C[i],C[j]);
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
+}
+
+// slipstream (5-45 m behind, roughly in line -> less drag) and overtake mode (within 1 s of the car ahead -> more power)
+export function slipstream(R){
+  const T=R.track,C=R.cars;
+  for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;
+    for(const o of C){if(o===c)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
+      if(d>5&&d<45&&Math.abs(o.s-c.s)<1.6&&v>30)c.tow=true}
+    if(v>30&&ahead<v*1.0)c.boost=true;else if(ahead>v*1.3||v<20)c.boost=false}
 }
 
 export const position=c=>1+race.cars.filter(o=>o!==c&&o.prog>c.prog).length;
