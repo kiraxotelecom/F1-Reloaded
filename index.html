@@ -8,16 +8,40 @@ html,body{margin:0;height:100%;background:#0b121e;overflow:hidden;touch-action:n
 canvas{position:fixed;left:0;top:0;width:100vw;height:100vh}#c{pointer-events:none}
 .btn{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));width:84px;height:84px;border-radius:50%;background:rgba(255,255,255,.14);border:2px solid rgba(255,255,255,.35);color:#fff;font:700 22px/80px sans-serif;text-align:center}
 .btn.on{background:rgba(242,233,26,.55)}
-#L{left:18px}#R{left:118px}#G{right:18px;width:96px;height:96px;line-height:92px;background:rgba(10,166,76,.3)}#B{right:128px;background:rgba(232,37,54,.3)}
+#G{right:max(18px,env(safe-area-inset-right));width:110px;height:110px;line-height:106px;background:rgba(10,166,76,.3)}
+#B{left:max(18px,env(safe-area-inset-left));width:110px;height:110px;line-height:106px;background:rgba(232,37,54,.3)}
+#L{left:max(18px,env(safe-area-inset-left));bottom:150px;width:72px;height:72px;line-height:68px}#R{left:calc(max(18px,env(safe-area-inset-left)) + 84px);bottom:150px;width:72px;height:72px;line-height:68px}
+body.tilt #L,body.tilt #R{display:none}
+.top{position:fixed;top:10px;width:48px;height:48px;line-height:44px;font-size:14px;bottom:auto}
+#K{left:calc(50% - 54px)}#S{left:calc(50% + 6px);font-size:22px}
+#set{position:fixed;inset:0;display:none;background:rgba(11,18,30,.94);color:#fff;overflow:auto;padding:20px max(24px,env(safe-area-inset-left));box-sizing:border-box}
+#set h2{color:#f2e91a;margin:0 0 12px}#set h3{margin:18px 0 6px;color:#f2e91a;font-size:15px}
+#set label{display:block;margin:8px 0;font-size:15px}#set button{font:600 15px sans-serif;padding:8px 14px;margin:4px 6px 4px 0;border-radius:8px;border:1px solid #fff5;background:#ffffff22;color:#fff}
+#set button.sel{background:#f2e91a;color:#0b121e}#set p{font-size:13px;opacity:.85;margin:4px 0;max-width:640px}#set a{color:#38d7ff}
+#tiltdbg{font:12px monospace;opacity:.7}
 #msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;text-align:center;background:rgba(11,18,30,.8);cursor:pointer}
 #msg h1{font-size:44px;margin:0 0 8px;color:#f2e91a}#msg p{margin:4px;font-size:16px;opacity:.85}
 </style></head><body>
 <canvas id="gl"></canvas><canvas id="c"></canvas>
 <div class="btn" id="L">◀</div><div class="btn" id="R">▶</div>
-<div class="btn" id="K" style="left:50%;margin-left:-32px;width:64px;height:64px;line-height:60px;font-size:15px">CAM</div><div class="btn" id="B">BRK</div><div class="btn" id="G">GAS</div>
-<div id="msg"><h1>F1 MOBILE</h1><p>3 laps vs 1 AI rival</p><p>Touch: ◀ ▶ steer · GAS · BRK · CAM<br>Keys: ←/→ or A/D · ↑/W gas · ↓/S brake · C camera · R restart</p><p><b>Tap to start</b></p></div>
+<div class="btn top" id="K">CAM</div><div class="btn top" id="S">⚙</div><div class="btn" id="B">BRK</div><div class="btn" id="G">GAS</div>
+<div id="msg"><h1>F1 MOBILE</h1><p>3 laps vs 1 AI rival</p><p>Hold the phone in landscape. Tilt to steer (or ◀ ▶ in ⚙ Settings)<br>BRK left thumb · GAS right thumb · CAM camera · ⚙ settings &amp; credits</p><p>Keys: ←/→ steer · ↑ gas · ↓ brake · C camera · R restart</p><p id="load"><b>Loading car…</b></p></div>
+<div id="set"><h2>Settings</h2>
+<h3>Steering</h3><button data-steer="tilt">Tilt phone</button><button data-steer="buttons">◀ ▶ buttons</button>
+<label>Tilt sensitivity (full lock at <span id="lockv"></span>°) <input id="lock" type="range" min="10" max="45" step="1"></label>
+<label><input id="inv" type="checkbox"> Invert tilt direction</label>
+<button id="cal">Set current angle as centre</button> <span id="tiltdbg"></span>
+<h3>Camera</h3><button data-cam="0">Chase</button><button data-cam="1">Far chase</button><button data-cam="2">Cockpit</button>
+<h3>About</h3>
+<p><b>F1 Mobile</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>
+<p>Car model: <a href="https://sketchfab.com/3d-models/2026-redbull-rb22-0a3d24a58e0549d591a5a48c22eec383" target="_blank" rel="noopener">“2026 Redbull RB22”</a> by <a href="https://sketchfab.com/Tyler_Dave" target="_blank" rel="noopener">Dave Love (Tyler_Dave)</a>, licensed under <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>. Modified: simplified mesh and compressed textures. Red Bull is a trademark of its owner.</p>
+<p>3D engine: three.js (MIT).</p>
+<button id="close" class="sel">Back to race</button></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 <script type="module">
-import * as THREE from './lib/three.module.min.js';
+import * as THREE from 'three';
+import {GLTFLoader} from './lib/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from './lib/addons/environments/RoomEnvironment.js';
 let renderer,cam3;
 const cv=document.getElementById('c'),ctx=cv.getContext('2d'),msg=document.getElementById('msg');
 let W,H,DPR;function resize(){DPR=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;if(renderer){renderer.setPixelRatio(DPR);renderer.setSize(W,H,false);cam3.aspect=W/H;cam3.updateProjectionMatrix()}}
@@ -42,7 +66,9 @@ const M=((i)=>(i%N+N)%N);
 const glc=document.getElementById('gl');
 renderer=new THREE.WebGLRenderer({canvas:glc,antialias:true});
 renderer.setPixelRatio(DPR);renderer.setSize(W,H,false);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,500,2600);
+const scene=new THREE.Scene();renderer.toneMapping=THREE.ACESFilmicToneMapping;
+{const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture}
+scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,500,2600);
 cam3=new THREE.PerspectiveCamera(70,W/H,2,5000);
 scene.add(new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0));
 const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun);
@@ -96,7 +122,15 @@ function mkMesh(color){
  add(new THREE.SphereGeometry(3.1,12,10),L(0xf2e91a),-2,10,0);
  const halo=add(new THREE.TorusGeometry(4.2,0.5,6,14,Math.PI),dark,0,10.5,0);halo.rotation.set(0,Math.PI/2,0);
  scene.add(g);return g}
-const meshP=mkMesh(0xf2e91a),meshA=mkMesh(0xe82536);
+let meshP=mkMesh(0xf2e91a),meshA=mkMesh(0xe82536),carReady=false;
+new GLTFLoader().load('assets/rb22.glb',g=>{
+ const base=g.scene;const box=new THREE.Box3().setFromObject(base),c=box.getCenter(new THREE.Vector3());
+ const S=54/(box.max.z-box.min.z);base.position.set(-c.x*S,-box.min.y*S,-c.z*S);base.scale.setScalar(S);
+ const mk=tint=>{const w=new THREE.Group(),inner=new THREE.Group();const m=base.clone(true);
+  if(tint)m.traverse(o=>{if(o.isMesh&&/paint|color/.test(o.material.name)){o.material=o.material.clone();o.material.color.set(tint)}});
+  inner.add(m);inner.rotation.y=Math.PI/2;w.add(inner);scene.add(w);return w};
+ scene.remove(meshP,meshA);meshP=mk(null);meshA=mk(0xff9a3c);carReady=true;document.getElementById('load').innerHTML='<b>Tap to start</b>'},
+ undefined,e=>{console.error(e);document.getElementById('load').innerHTML='<b>Tap to start</b> (simple car – model failed to load)';carReady=true});
 let ch=0,chInit=false;
 function render3d(){
  for(const[c,m]of[[player,meshP],[rival,meshA]]){m.position.set(c.x,0,c.y);m.rotation.y=-c.h}
@@ -122,14 +156,40 @@ function reset(){player=mkCar('YOU','#f2e91a',-28,6,false);rival=mkCar('AI','#e8
 let LAPS=3;
 
 const keys={},touch={L:0,R:0,G:0,B:0};
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()==='c')camMode=(camMode+1)%3;if(e.key.toLowerCase()==='r')reset();if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.toLowerCase()==='c'){camMode=(camMode+1)%3;save()}if(e.key.toLowerCase()==='r')reset();if(e.key.startsWith('Arrow'))e.preventDefault()});
 addEventListener('keyup',e=>keys[e.key.toLowerCase()]=0);
 ['L','R','G','B'].forEach(id=>{const el=document.getElementById(id);
  const on=e=>{e.preventDefault();touch[id]=1;el.classList.add('on')},off=e=>{e.preventDefault();touch[id]=0;el.classList.remove('on')};
  el.addEventListener('pointerdown',on);['pointerup','pointercancel','pointerleave'].forEach(ev=>el.addEventListener(ev,off));
  el.addEventListener('contextmenu',e=>e.preventDefault())});
-let camMode=0;const kb=document.getElementById('K');kb.addEventListener('pointerdown',e=>{e.preventDefault();camMode=(camMode+1)%3});
-msg.addEventListener('pointerdown',()=>{msg.style.display='none';reset()});
+const cfg=Object.assign({steer:'tilt',lock:25,inv:false,cam:0,centre:0},JSON.parse(localStorage.f1cfg||'{}'));
+let camMode=cfg.cam,paused=false,tiltRaw=null,tiltSteer=0;
+const save=()=>{cfg.cam=camMode;localStorage.f1cfg=JSON.stringify(cfg)};
+const $=id=>document.getElementById(id),setEl=$('set');
+function syncUI(){document.body.classList.toggle('tilt',cfg.steer==='tilt');
+ setEl.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
+ setEl.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===camMode));
+ $('lock').value=cfg.lock;$('lockv').textContent=cfg.lock;$('inv').checked=cfg.inv;save()}
+const isIOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function askMotion(){try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){const r=await DeviceMotionEvent.requestPermission();if(r!=='granted')return false}}catch(e){return false}return true}
+addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g||g.x==null)return;
+ const a=(screen.orientation&&screen.orientation.angle!=null)?screen.orientation.angle:(window.orientation||0);
+ let v=a===90?g.y:(a===270||a===-90)?-g.y:-g.x; if(isIOS)v=-v;
+ tiltRaw=Math.asin(Math.max(-1,Math.min(1,v/9.81)))*180/Math.PI;
+ let d=(tiltRaw-cfg.centre)*(cfg.inv?-1:1);d=Math.abs(d)<1.5?0:d-Math.sign(d)*1.5;
+ tiltSteer=Math.max(-1,Math.min(1,d/cfg.lock));
+ if(paused)$('tiltdbg').textContent='tilt '+tiltRaw.toFixed(1)+'° → steer '+tiltSteer.toFixed(2)});
+setEl.addEventListener('click',async e=>{const b=e.target;
+ if(b.dataset.steer){cfg.steer=b.dataset.steer;if(cfg.steer==='tilt')await askMotion()}
+ if(b.dataset.cam)camMode=+b.dataset.cam;
+ if(b.id==='cal'&&tiltRaw!=null)cfg.centre=tiltRaw;
+ if(b.id==='close'){setEl.style.display='none';paused=false;last=performance.now()}
+ syncUI()});
+$('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;syncUI()});$('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;syncUI()});
+$('S').addEventListener('pointerdown',e=>{e.preventDefault();paused=true;setEl.style.display='block';syncUI()});
+const kb=$('K');kb.addEventListener('pointerdown',e=>{e.preventDefault();camMode=(camMode+1)%3;save()});
+syncUI();
+msg.addEventListener('pointerdown',async()=>{if(!carReady)return;if(cfg.steer==='tilt')await askMotion();msg.style.display='none';reset()});
 
 function nearest(c){ // search near last idx
  let best=1e18,bi=c.idx;
@@ -188,6 +248,7 @@ function update(dt){
  if(state==='count'){cdown-=dt;if(cdown<=0){state='race';raceT=0}return}
  raceT+=dt;
  let st=(keys.arrowright||keys.d||touch.R?1:0)-(keys.arrowleft||keys.a||touch.L?1:0);
+ if(!st&&cfg.steer==='tilt'&&tiltRaw!=null)st=tiltSteer;
  let gas=keys.arrowup||keys.w||touch.G,br=keys.arrowdown||keys.s||touch.B;
  if(player.done){gas=0;br=1;st=0}
  stepCar(player,dt,st,gas,br);
@@ -228,6 +289,6 @@ function draw(){
   ctx.fillStyle='#fff';ctx.font='600 18px sans-serif';ctx.fillText('Race '+fmt(player.finT)+'  ·  Best lap '+fmt(player.best),W/2,H*0.38);ctx.fillText('Tap here or press R to race again',W/2,H*0.46)}
 }
 document.getElementById('gl').addEventListener('pointerdown',()=>{if(state==='end')reset()});cv.style.pointerEvents='none';
-function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(player){update(dt);draw()}requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(player){if(!paused)update(dt);draw()}requestAnimationFrame(frame)}
 reset();requestAnimationFrame(frame);
 </script></body></html>
