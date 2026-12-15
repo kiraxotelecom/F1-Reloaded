@@ -88,6 +88,11 @@ Matches the references and stays readable on a 6" landscape screen:
 
 **Milestone:** a 10-lap race with a mid-race rain shower where tyre choice and a pit stop decide the result.
 
+## Audio (alongside Phases 4–7)
+- **Source: Envato** (music and sound effects), downloaded by the user into `~/Downloads`. On "check downloads", files go to `assets/src/audio/` (gitignored). Register each item to this project in Envato.
+- Convert to AAC `.m4a` (plays in iOS Safari and Android Chrome) with macOS `afconvert`: 96 kbps for music, 64 kbps mono for sound effects. Output goes to `assets/audio/`.
+- Web Audio API (`src/audio.js`): engine loops crossfaded and pitched by RPM (player plus nearby AI, 3D-panned), gear shifts, tyre squeal from slip, kerb rumble, collisions, rain, pit limiter, UI clicks, and menu and podium music. Separate volume sliders for music and effects, saved in `f1r.cfg`. Audio starts on the first tap, as phones require.
+
 ## Phase 8: Performance pass (budget enforced from Phase 0)
 | | Mid-range phone | MacBook (Radeon Pro 555X) |
 |---|---|---|
