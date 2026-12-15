@@ -85,7 +85,7 @@ Matches the references and stays readable on a 6" landscape screen:
 - **Fuel:** mass falls over the race, giving lap-time gain.
 - **ERS:** battery store, harvest on braking, deploy modes. **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
 - **Setup effects:** wings trade top speed for corner grip, brake balance changes lock-up and rotation, and aero balance moves under- and oversteer.
-- **Pit stops:** pit lane with speed limiter, box at the team garage, tyre change and front-wing repair, and AI strategies (1–2 stops).
+- **Pit stops:** pit lane with speed limiter, box at the team garage, and AI strategies (1–2 stops). **A pit stop fixes everything:** new tyres, both wings and all damage repaired, and fuel and battery topped up. **Restarting a race always gives every car a fresh, fully repaired car.**
 - **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
 - **Safety Car / VSC:** a heavy crash or a stopped car deploys a VSC (delta speed) or the Safety Car (Mercedes SLS model). The field queues behind it without overtaking, AI cars pit under it, and there's a restart. It shows on the timing tower and minimap.
 - **Damage:** contact speed above a threshold detaches the front or rear wing node (it becomes a short-lived physics debris object). Downforce loss and steering pull follow, and the wing can be fixed in the pits.
