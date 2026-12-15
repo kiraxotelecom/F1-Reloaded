@@ -103,7 +103,11 @@ export function buildTrack(d,info){
 const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
 
 // per-model material tweaks (by material name)
-const MODEL_TWEAKS={suzuka:{'282_94':{opacity:0.3}}}; // white haze overlay on the start straight
+const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay (made the asphalt look patchy/smoothed)
+  '282_28':{opacity:0.3}}};                                 // tyre/skid marks: subtle rubber, not dirt
+// removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
+// on the start straight); upright pieces (trees) stay
+const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
 const MODEL_GRASS={suzuka:'282_60'};                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
@@ -116,6 +120,7 @@ async function buildModelTrack(T,scene){
     for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent)mt.depthWrite=false;   // keep the artist's blending (road overlays are soft see-through layers)
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
   repaintBillboards(T.id,m,T);
+  clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
   group.add(m);
   if(T.ground)group.add(groundGrid(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
@@ -124,6 +129,26 @@ async function buildModelTrack(T,scene){
   group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
   group.add(sponsorBoards(T,{model:true}));
   scene.add(group);return group;
+}
+
+// Remove triangles of the given materials whose centre lies on the drivable road (+1 m), e.g. grass cards
+// the model scattered over the asphalt. Other copies of those materials (off the road) stay.
+function clearOverRoad(T,root,rules){
+  if(!rules||!rules.length)return;
+  const v=new THREE.Vector3(),v1=new THREE.Vector3(),v2=new THREE.Vector3(),byName=Object.fromEntries(rules.map(r=>[r.name,r]));
+  root.traverse(o=>{if(!o.isMesh||!o.geometry.index)return;const mats=[].concat(o.material),geo=o.geometry,idx=geo.index,pos=geo.attributes.position;
+    const groups=geo.groups.length?geo.groups:[{start:0,count:idx.count,materialIndex:0}];let n=0,hint=0;
+    for(const g of groups){const rule=byName[mats[g.materialIndex]?.name];if(!rule)continue;
+      for(let t=g.start;t<g.start+g.count;t+=3){let cx=0,cz=0;
+        if(rule.flatOnly){v.fromBufferAttribute(pos,idx.getX(t)).applyMatrix4(o.matrixWorld);v1.fromBufferAttribute(pos,idx.getX(t+1)).applyMatrix4(o.matrixWorld).sub(v);v2.fromBufferAttribute(pos,idx.getX(t+2)).applyMatrix4(o.matrixWorld).sub(v);
+          v1.cross(v2);if(Math.abs(v1.y)<0.9*v1.length())continue}
+        for(let k=0;k<3;k++){v.fromBufferAttribute(pos,idx.getX(t+k)).applyMatrix4(o.matrixWorld);cx+=v.x/3;cz+=v.z/3}
+        // nearest centreline sample (cheap: search near the last hit, then everywhere if far)
+        let best=1e18,bi=hint;for(let k=-40;k<=40;k++){const i=T.M(hint+k),p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+        if(best>2500)for(let i=0;i<T.N;i+=3){const p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+        hint=bi;const pr=T.project(cx,cz,bi);
+        if(pr.s>-pr.wl-1&&pr.s<pr.wr+1){const a=idx.getX(t);idx.setX(t+1,a);idx.setX(t+2,a);n++}}}   // collapse the triangle
+    if(n)idx.needsUpdate=true});
 }
 
 // Some model circuits have gaps in their terrain near the track. A 10 m ground grid fills them, textured like the

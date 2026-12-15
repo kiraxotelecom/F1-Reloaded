@@ -164,23 +164,47 @@ def hits(x, y, ztop):
             out.append((loc.z, KIND.get(mname, 'a'), ob.name in ROADS))
         z = loc.z - 0.05
     return out
-H = np.zeros((N, NL), np.float32); TY = np.full((N, NL), 'g')
+def right_vecs(Q):
+    d = np.roll(Q[:, :2], -1, 0) - Q[:, :2]; l = np.linalg.norm(d, axis=1, keepdims=True); l[l == 0] = 1; d /= l
+    return np.stack([d[:, 1], -d[:, 0]], 1)                 # right of travel in model space
+def scan(Q):
+    """heights + surface letters across the track; 'r' = the model's road mesh (asphalt)"""
+    N = len(Q); RV = right_vecs(Q); H = np.zeros((N, NL), np.float32); TY = np.full((N, NL), 'g')
+    for i in range(N):
+        rx, ry = RV[i]; c = NL // 2; zc = Q[i, 2]
+        for side in (1, -1):
+            prev, wall = zc, False
+            for k in range(0 if side == 1 else 1, c + 1):
+                cell = c + side * k; off = side * k * STEP_L
+                if wall: H[i, cell] = prev; TY[i, cell] = 'w'; continue
+                hs = [h for h in hits(Q[i, 0] + rx * off, Q[i, 1] + ry * off, zc + 12) if prev - 8 < h[0] < prev + 3.5]
+                if not hs: H[i, cell] = prev; TY[i, cell] = 'g'; continue
+                z, kind, road = max(hs, key=lambda h: h[0])
+                under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
+                if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
+                if z - prev > 0.45 and k > 2 and kind not in 'gs' and not road: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up onto a barrier-type surface; grass/sand banks are followed
+                H[i, cell] = z; TY[i, cell] = 'r' if road else kind; prev = z
+    return H, TY
+H, TY = scan(Q)
+# second pass: move the centreline to the middle of the road surface (road mesh + kerbs) where it drifted
+# (e.g. a straight bridged across a gap in the road mesh), then scan again
+c = NL // 2; shift = np.zeros(N); RV = right_vecs(Q)
 for i in range(N):
-    j = (i + 1) % N; dx, dy = Q[j, 0] - Q[i, 0], Q[j, 1] - Q[i, 1]; l = math.hypot(dx, dy) or 1
-    rx, ry = dy / l, -dx / l                         # right of travel in model space
-    c = NL // 2; zc = Q[i, 2]; H[i, c] = zc; TY[i, c] = 'a'
-    for side in (1, -1):
-        prev, wall = zc, False
-        for k in range(1, c + 1):
-            cell = c + side * k; off = side * k * STEP_L
-            if wall: H[i, cell] = prev; TY[i, cell] = 'w'; continue
-            hs = [h for h in hits(Q[i, 0] + rx * off, Q[i, 1] + ry * off, zc + 12) if prev - 8 < h[0] < prev + 3.5]
-            if not hs: H[i, cell] = prev; TY[i, cell] = 'g'; continue
-            z, kind, road = max(hs, key=lambda h: h[0])
-            under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
-            if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
-            if z - prev > 0.45 and k > 2 and kind not in 'gs' and not road: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up onto a barrier-type surface; grass/sand banks are followed
-            H[i, cell] = z; TY[i, cell] = 'a' if road else kind; prev = z
+    row = TY[i]; best = None
+    for k0 in range(NL):
+        if row[k0] not in 'rk': continue
+        if k0 > 0 and row[k0 - 1] in 'rk': continue
+        k1 = k0
+        while k1 + 1 < NL and row[k1 + 1] in 'rk': k1 += 1
+        if (row[k0:k1 + 1] == 'r').sum() < 2: continue           # needs real road mesh, not just a kerb
+        mid = (k0 + k1) / 2; dist = 0 if k0 <= c <= k1 else min(abs(k0 - c), abs(k1 - c))
+        if best is None or dist < best[0]: best = (dist, mid)
+    if best and best[0] <= 4: shift[i] = (best[1] - c) * STEP_L
+for _ in range(10): shift = (np.roll(shift, 1) + 2 * shift + np.roll(shift, -1)) / 4
+print('recentred: mean |shift| %.2f m, max %.1f m' % (np.abs(shift).mean(), np.abs(shift).max()))
+Q[:, 0] += RV[:, 0] * shift; Q[:, 1] += RV[:, 1] * shift
+H, TY = scan(Q)
+TY[TY == 'r'] = 'a'
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
 prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'h': [int(round((v - z0) * 10)) for v in H.ravel()], 't': ''.join(TY.ravel())}
 kinds = {k: int((TY == k).sum()) for k in 'akgsw'}; print('profile cells', kinds)
