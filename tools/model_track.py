@@ -179,7 +179,7 @@ for i in range(N):
             z, kind, road = max(hs, key=lambda h: h[0])
             under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
             if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
-            if z - prev > 0.45 and k > 2: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up = barrier
+            if z - prev > 0.45 and k > 2 and kind not in 'gs' and not road: wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step up onto a barrier-type surface; grass/sand banks are followed
             H[i, cell] = z; TY[i, cell] = 'a' if road else kind; prev = z
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
 prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'h': [int(round((v - z0) * 10)) for v in H.ravel()], 't': ''.join(TY.ravel())}

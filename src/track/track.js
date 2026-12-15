@@ -19,7 +19,7 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
     for(let k=c;k<n;k++)if(t[i*n+k]==='w'){R=P.off0+k*P.step;break}
     wallL[i]=L;wallR[i]=R}
   const zAt=(i,s)=>{const fx=Math.max(0,Math.min(n-1.001,(s-P.off0)/P.step)),k=Math.floor(fx),f=fx-k;return h[i*n+k]*(1-f)+h[i*n+k+1]*f};
-  return{raw:P,wallL,wallR,
+  return{raw:P,wallL,wallR,heightAt:(i,s)=>zAt(i,s),
     // height, surface, pitch slope and roll slope at sample i (+t along the step), lateral offset s
     at(i,t0,s,step){const j=M(i+1),z=zAt(i,s)*(1-t0)+zAt(j,s)*t0;
       const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
@@ -117,7 +117,7 @@ async function buildModelTrack(T,scene){
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
   repaintBillboards(T.id,m,T);
   group.add(m);
-  if(T.ground)group.add(terrainSkirt(T,m));
+  if(T.ground)group.add(groundGrid(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
   ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground);
@@ -126,23 +126,35 @@ async function buildModelTrack(T,scene){
   scene.add(group);return group;
 }
 
-// Some model circuits have gaps in their terrain near the track. A skirt built from the ground scan (real heights,
-// -40..+40 m, 4 m grid) sits 30 cm under the model's ground, textured like its grass, so gaps show ground, not void.
-function terrainSkirt(T,model){
-  const P=T.ground,{N,M,pts,nrm,step}=T,prof=T.ground.raw,n=prof.n,cols=[],grass=MODEL_GRASS[T.id];
+// Some model circuits have gaps in their terrain near the track. A 10 m ground grid fills them, textured like the
+// model's grass. Each grid point takes the LOWEST ground height of every track section near it (minus 0.8 m), so it
+// always stays below every road - where sections cross or run side by side it can never hang over the other one.
+function groundGrid(T,model){
+  const{N,pts,nrm,bounds:b}=T,G=T.ground,C=10,pad=60,grass=MODEL_GRASS[T.id];
   let mat=null;if(grass)model.traverse(o=>{if(!mat&&o.isMesh)for(const mm of[].concat(o.material))if(mm.name===grass)mat=mm});
-  const mtl=new THREE.MeshLambertMaterial({color:mat?0xffffff:(T.info.env?.ground??0x4f6b34),map:mat?mat.map:null});
-  for(let k=0;k<n;k+=2)cols.push(k);if(cols[cols.length-1]!==n-1)cols.push(n-1);
-  const pos=[],uv=[],idx=[],rows=[];for(let i=0;i<N;i+=2)rows.push(i);
-  for(const i of rows){const p=pts[i],q=nrm(i);
-    for(const k of cols){const off=prof.off0+k*prof.step,ch=prof.t[i*n+k];
-      const y=P.raw.h[i*n+k]/10-(ch==='w'?3:0.3),x=p[0]+q[0]*off,z=p[1]+q[1]*off;pos.push(x,y,z);uv.push(x/8,z/8)}}
-  const C=cols.length;
-  for(let r=0;r<rows.length;r++){const r2=(r+1)%rows.length;for(let c=0;c<C-1;c++){const a=r*C+c,b=r*C+c+1,d=r2*C+c,e=r2*C+c+1;idx.push(a,d,b,b,d,e)}}
+  const BK=40,buckets=new Map(),bk=(x,z)=>Math.floor(x/BK)*100003+Math.floor(z/BK);
+  for(let i=0;i<N;i+=2){const k=bk(pts[i][0],pts[i][1]);let a=buckets.get(k);if(!a)buckets.set(k,a=[]);a.push(i)}
+  const x0=b.minx-pad,z0=b.miny-pad,nx=Math.ceil((b.maxx-b.minx+2*pad)/C)+1,nz=Math.ceil((b.maxy-b.miny+2*pad)/C)+1;
+  const H=new Float32Array(nx*nz).fill(NaN);
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*C,z=z0+j*C;let h=Infinity;
+    for(let dx=-2;dx<=2;dx++)for(let dz=-2;dz<=2;dz++){const a=buckets.get(bk(x+dx*BK,z+dz*BK));if(!a)continue;
+      for(const k of a){const p=pts[k],q=nrm(k),rx=x-p[0],rz=z-p[1],s=rx*q[0]+rz*q[1],along=Math.abs(rx*q[1]-rz*q[0]);
+        if(along>6||Math.abs(s)>70)continue;h=Math.min(h,G.heightAt(k,Math.max(-40,Math.min(40,s))))}}
+    if(h<Infinity)H[j*nx+i]=h-0.8}
+  // fill points far from the track with their neighbours' heights (a few passes), then the lowest road height
+  let lo=Infinity;for(const v of H)if(v===v)lo=Math.min(lo,v);
+  for(let pass=0;pass<12;pass++){let changed=false;for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const id=j*nx+i;if(H[id]===H[id])continue;
+    let s=0,n=0;for(const[di,dj]of[[1,0],[-1,0],[0,1],[0,-1]]){const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=nx||jj>=nz)continue;const v=H[jj*nx+ii];if(v===v){s+=v;n++}}
+    if(n){H[id]=Math.min(s/n,lo+20);changed=true}}if(!changed)break}
+  for(let k=0;k<H.length;k++)if(H[k]!==H[k])H[k]=lo-2;
+  const pos=[],uv=[],idx=[];
+  for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const x=x0+i*C,z=z0+j*C;pos.push(x,H[j*nx+i],z);uv.push(x/8,z/8)}
+  for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){const a=j*nx+i,b2=a+1,c=a+nx,d=c+1;idx.push(a,c,b2,b2,c,d)}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setIndex(idx);g.computeVertexNormals();
-  if(mtl.map){mtl.map=mtl.map.clone();mtl.map.wrapS=mtl.map.wrapT=THREE.RepeatWrapping;mtl.map.needsUpdate=true}
-  const mesh=new THREE.Mesh(g,mtl);mesh.material.side=THREE.DoubleSide;return mesh;
+  const mtl=new THREE.MeshLambertMaterial({color:mat?0xffffff:(T.info.env?.ground??0x4f6b34)});
+  if(mat&&mat.map){mtl.map=mat.map.clone();mtl.map.wrapS=mtl.map.wrapT=THREE.RepeatWrapping;mtl.map.needsUpdate=true}
+  return new THREE.Mesh(g,mtl);
 }
 
 export async function buildTrackMesh(T,scene){
