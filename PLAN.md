@@ -89,6 +89,7 @@ Matches the references and stays readable on a 6" landscape screen:
 - **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
 - **Safety Car / VSC:** a heavy crash or a stopped car deploys a VSC (delta speed) or the Safety Car (Mercedes SLS model). The field queues behind it without overtaking, AI cars pit under it, and there's a restart. It shows on the timing tower and minimap.
 - **Damage:** contact speed above a threshold detaches the front or rear wing node (it becomes a short-lived physics debris object). Downforce loss and steering pull follow, and the wing can be fixed in the pits.
+- **Surface feel:** grass/gravel get camera and body shake (stronger on gravel), small steering wobble, dust/grass spray behind the rear wheels, kerb rumble, and phone vibration on Android (iOS Safari has none). Grass/gravel tyre sounds come with audio.
 - **Cameras:** chase, far chase, T-cam, cockpit (with halo and a simple wheel/dash), plus a TV replay cam later if time allows.
 
 **Milestone:** a 10-lap race with a mid-race rain shower where tyre choice and a pit stop decide the result.
