@@ -93,7 +93,7 @@ export function buildTrack(d,info){
       for(let m=z.from;m<=z.to+0.01;m+=step){const i=M(Math.round(m/step));let r=z.r,l=z.l;
         if(z.surf==='p'){   // run-off: only up to where the pit lane's asphalt or the pit wall starts in this row (follows its shape)
           let q=0;for(;q<P.n;q++){const off=P.off0+q*P.step;if(off<z.l)continue;const ch=t[i*P.n+q];if(ch!=='a'&&ch!=='k'){l=Math.max(z.l,off-P.step/2);break}}   // start where the track's asphalt ends
-          r=l;for(;q<P.n;q++){const off=P.off0+q*P.step;if(off>z.r+2)break;const ch=t[i*P.n+q];if(ch==='a'||ch==='w'){r=off-P.step/2;break}}}
+          r=z.r;for(;q<P.n;q++){const off=P.off0+q*P.step;if(off>z.r+2)break;const ch=t[i*P.n+q];if(ch==='a'||ch==='w'){r=off-P.step/2;break}}}
         edges.push([l,r]);
         for(let q=0;q<P.n;q++){const off=P.off0+q*P.step,ch=t[i*P.n+q];
           if(off>=l-0.5&&off<=r+0.5&&ch!=='w'&&!(z.surf==='p'&&(ch==='a'||ch==='k')))t[i*P.n+q]=z.surf||'a'}}}
@@ -124,7 +124,7 @@ const MODEL_GRASS={suzuka:'282_60'};
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
 const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'},
-  {from:-155,to:130,l:4.6,r:21,mat:'282_69',surf:'p',tint:0x9c9c9c,lift:0.12}]};   // grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
+  {from:-155,to:130,l:4.6,r:21,surf:'p',skin:['282_62','282_60','Merged_materials']}]};   // grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
@@ -137,7 +137,7 @@ async function buildModelTrack(T,scene){
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
   repaintBillboards(T.id,m,T);
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
-  for(const pv of T.pave||[])group.add(paveStrip(T,m,pv.z,pv.edges));
+  for(const pv of T.pave||[])group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
   group.add(m);
   if(T.ground)group.add(groundGrid(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
@@ -150,6 +150,47 @@ async function buildModelTrack(T,scene){
 
 // Remove triangles of the given materials whose centre lies on the drivable road (+1 m), e.g. grass cards
 // the model scattered over the asphalt. Other copies of those materials (off the road) stay.
+// Run-off areas: the model's own grass triangles inside the area become dark tarmac (exact shapes, no blocks)
+let tarmacTex=null;
+function tarmacTexture(){if(tarmacTex)return tarmacTex;const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+  g.fillStyle='#4a4c4f';g.fillRect(0,0,256,256);
+  for(let k=0;k<9000;k++){const v=60+Math.random()*40|0;g.fillStyle=`rgba(${v},${v},${v+2},${0.25+Math.random()*0.4})`;g.fillRect(Math.random()*256,Math.random()*256,1+Math.random()*1.5,1+Math.random()*1.5)}
+  tarmacTex=new THREE.CanvasTexture(c);tarmacTex.wrapS=tarmacTex.wrapT=THREE.RepeatWrapping;tarmacTex.colorSpace=THREE.SRGBColorSpace;tarmacTex.anisotropy=4;return tarmacTex}
+function reskin(T,model,{z,edges:E}){
+  // widest extent of the neighbouring rows: one short row (stray wall/asphalt cell) must not leave a gap
+  const edges=E.map((_,k)=>{let l=1e9,r=-1e9;for(let j=Math.max(0,k-2);j<=Math.min(E.length-1,k+2);j++){l=Math.min(l,E[j][0]);r=Math.max(r,E[j][1])}return[l,r]});
+  model.updateMatrixWorld(true);const L=T.N*T.step,skin=new Set(z.skin),out=[],v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()],e1=new THREE.Vector3(),e2=new THREE.Vector3();
+  let bx0=1e9,bx1=-1e9,bz0=1e9,bz1=-1e9;for(let m=z.from;m<=z.to;m+=T.step){const p=T.pts[T.M(Math.round(m/T.step))];bx0=Math.min(bx0,p[0]);bx1=Math.max(bx1,p[0]);bz0=Math.min(bz0,p[1]);bz1=Math.max(bz1,p[1])}
+  bx0-=30;bx1+=30;bz0-=30;bz1+=30;let hint=T.M(Math.round(z.from/T.step));
+  const edgeAt=mm=>{const f=(mm-z.from)/T.step,k=Math.max(0,Math.min(edges.length-1,Math.floor(f))),k1=Math.min(edges.length-1,k+1),u=Math.max(0,Math.min(1,f-k));
+    return[edges[k][0]+(edges[k1][0]-edges[k][0])*u,edges[k][1]+(edges[k1][1]-edges[k][1])*u]};
+  model.traverse(o=>{if(!o.isMesh||!o.geometry.index)return;const mats=[].concat(o.material),geo=o.geometry,idx=geo.index,pos=geo.attributes.position;
+    const groups=geo.groups.length?geo.groups:[{start:0,count:idx.count,materialIndex:0}];let n=0;
+    for(const g of groups){if(!skin.has(mats[g.materialIndex]?.name))continue;
+      for(let t=g.start;t<g.start+g.count;t+=3){if(idx.getX(t)===idx.getX(t+1))continue;
+        for(let k=0;k<3;k++)v[k].fromBufferAttribute(pos,idx.getX(t+k)).applyMatrix4(o.matrixWorld);
+        const cx=(v[0].x+v[1].x+v[2].x)/3,cz=(v[0].z+v[1].z+v[2].z)/3;if(cx<bx0||cx>bx1||cz<bz0||cz>bz1)continue;
+        e1.subVectors(v[1],v[0]);e2.subVectors(v[2],v[0]);e1.cross(e2);if(Math.abs(e1.y)<0.9*e1.length())continue;   // flat ground only
+        let best=1e18,bi=hint;for(let k=-40;k<=40;k++){const i=T.M(hint+k),p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+        if(best>900)for(let i=0;i<T.N;i++){const p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+        hint=bi;let mm=bi*T.step;if(mm>L/2)mm-=L;if(mm<z.from-3||mm>z.to+3)continue;
+        const pr=T.project(cx,cz,bi),[el,er]=edgeAt(mm);if(pr.s<el-1.5||pr.s>er+1.5)continue;
+        for(let k=0;k<3;k++)out.push(v[k].x,v[k].y+0.02,v[k].z);
+        const a=idx.getX(t);idx.setX(t+1,a);idx.setX(t+2,a);n++}}
+    if(n)idx.needsUpdate=true});
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(out,3));
+  const uv=[];for(let k=0;k<out.length;k+=3)uv.push(out[k]/6,out[k+2]/6);g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({map:tarmacTexture(),roughness:0.92,metalness:0,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
+  const mesh=new THREE.Mesh(g,mat);mesh.name='runoff_tarmac';mesh.receiveShadow=true;mesh.userData.tris=out.length/9;
+  // under-layer 8 cm below the ground: hidden by the model, shows only through holes in it (instead of the fallback grass)
+  const cols=6,P=[],U=[],I=[];let rows=0;
+  for(let k=0;k<edges.length;k++,rows++){const m=z.from+k*T.step,i=T.M(Math.round(m/T.step)),p=T.pts[i],n=T.nrm(i),[el,er]=edges[k];
+    for(let c=0;c<=cols;c++){const off=el-1.5+(er-el+3)*c/cols,h=T.ground.at(i,0,Math.max(-40,Math.min(40,off)),T.step).z-0.08,x=p[0]+n[0]*off,zz=p[1]+n[1]*off;P.push(x,h,zz);U.push(x/6,zz/6)}}
+  for(let r=0;r<rows-1;r++)for(let c=0;c<cols;c++){const a=r*(cols+1)+c,b2=a+cols+1;I.push(a,b2,a+1,a+1,b2,b2+1)}
+  const ug=new THREE.BufferGeometry();ug.setAttribute('position',new THREE.Float32BufferAttribute(P,3));ug.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));ug.setIndex(I);ug.computeVertexNormals();
+  const under=new THREE.Mesh(ug,new THREE.MeshStandardMaterial({map:tarmacTexture(),roughness:0.92,metalness:0,side:THREE.DoubleSide}));under.name='runoff_under';
+  const grp=new THREE.Group();grp.add(mesh,under);return grp}
+
 function paveStrip(T,model,z,edges){
   let src=null;model.traverse(o=>{if(!src&&o.isMesh)for(const mm of[].concat(o.material))if(mm.name===z.mat)src=mm});
   const mat=src?src.clone():new THREE.MeshStandardMaterial({color:0x55585c,roughness:0.92});
