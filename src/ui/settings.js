@@ -19,6 +19,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam,onQuality}){
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
     el.querySelectorAll('[data-assist]').forEach(b=>b.classList.toggle('sel',b.dataset.assist===cfg.assist));
+    el.querySelectorAll('[data-sassist]').forEach(b=>b.classList.toggle('sel',b.dataset.sassist===cfg.sassist));
     el.querySelectorAll('[data-line]').forEach(b=>b.classList.toggle('sel',b.dataset.line===cfg.line));
     el.querySelectorAll('[data-track]').forEach(b=>b.classList.toggle('sel',b.dataset.track===cfg.track));
     el.querySelectorAll('[data-team]').forEach(b=>b.classList.toggle('sel',b.dataset.team===cfg.team));
@@ -28,6 +29,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam,onQuality}){
     if(b.dataset.steer){cfg.steer=b.dataset.steer;if(cfg.steer==='tilt')await askMotion()}
     if(b.dataset.cam)cfg.cam=+b.dataset.cam;
     if(b.dataset.assist)cfg.assist=b.dataset.assist;
+    if(b.dataset.sassist)cfg.sassist=b.dataset.sassist;
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     const tb=b.closest&&b.closest('[data-team]');if(tb&&tb.dataset.team!==cfg.team){cfg.team=tb.dataset.team;sync();onTeam()}
     if(b.dataset.line)cfg.line=b.dataset.line;

@@ -111,3 +111,21 @@ export function aiControl(c,T,cars,dt){
   target=Math.min(target,capV);
   return{steer,gas:sp<target&&(sp<15||Math.abs(steer)<0.95),brake:sp>target+1.5};
 }
+
+// ---- steering assist for the player: aim at a point ahead on a guide lane and blend with the player's input ----
+// low: follow the bend in the current lane, keep off the edges; medium: + drift toward the racing line; high: the line
+export const STEER_ASSIST={low:{k:0.35,toLine:0},medium:{k:0.55,toLine:0.25},high:{k:0.8,toLine:1.2}};
+export function assistSteer(c,T,input,level,dt){
+  const L=STEER_ASSIST[level],sp=Math.hypot(c.vx,c.vy);
+  if(!L||sp<4||(c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h))<0){c.asLat=null;return input}
+  const i=c.idx,ll=lineLat(T,i);
+  if(c.asLat==null)c.asLat=c.s-ll;
+  c.asLat+=((c.s-ll)-c.asLat)*Math.min(1,dt*(1+6*Math.abs(input)));   // the lane follows where the player steers to
+  c.asLat-=c.asLat*Math.min(1,dt*L.toLine);                          // and drifts toward the racing line
+  const Ld=10+0.4*sp,j=T.M(i+Math.round(Ld/T.step)),lp=T.line.pts[j],n=T.nrm(j),m=1.5;
+  const lat=Math.max(-(T.wl[j]-m),Math.min(T.wr[j]-m,lineLat(T,j)+c.asLat))-lineLat(T,j);
+  const tx=lp[0]+n[0]*lat,ty=lp[1]+n[1]*lat;
+  let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;
+  const guide=Math.max(-1,Math.min(1,Math.atan(2*Math.sin(al)/Ld*WB)/steerMax(sp)));
+  const k=L.k*(1-0.5*Math.min(1,Math.abs(input)));                   // strong input = the player overrides
+  return Math.max(-1,Math.min(1,input+k*(guide-input)))}

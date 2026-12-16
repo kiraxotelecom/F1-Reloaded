@@ -1,10 +1,10 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
 import{mkCar,stepCar,collide}from'./physics.js';
-import{aiControl,targetSpeed,gapTo}from'./ai.js';
+import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'on',line:'full',team:'red_bull',grid:2,quality:'auto'};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'on',sassist:'low',line:'full',team:'red_bull',grid:2,quality:'auto'};
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
   try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
@@ -49,6 +49,7 @@ export function updateRace(dt,ctl){
   R.autoBrake=false;
   if(cfg.assist==='on'&&!p.done&&!p.off){const sp=Math.hypot(p.vx,p.vy);
     if(sp>targetSpeed(R.track,p.idx,p.gr)+1.5){brake=true;gas=false;R.autoBrake=true}}
+  if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;

@@ -1,7 +1,7 @@
 // Car model. Units: metres, m/s, m/s². x/y = ground plane, z = height, h = heading (rad).
 // Arcade bicycle model: steering sets yaw rate, capped by grip (mechanical + downforce).
 // surfaces: grip, traction, drag d0 + d1·v (m/s²). Gravel: ~2 g from 300 km/h, crawl out at up to ~75 km/h.
-export const SURF={a:{grip:1,trac:1,d0:0,d1:0},k:{grip:1,trac:1,d0:0,d1:0},
+export const SURF={a:{grip:1,trac:1,d0:0,d1:0},k:{grip:1,trac:1,d0:0,d1:0},p:{grip:1,trac:1,d0:0,d1:0},
   g:{grip:0.55,trac:0.7,d0:0.5,d1:0.2},s:{grip:0.45,trac:0.55,d0:1,d1:0.3}};
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
