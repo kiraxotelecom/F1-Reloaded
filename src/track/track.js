@@ -23,6 +23,17 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
   // driving surface: the model's triangles are noisy (every mesh edge is a small step), so smooth the heights
   // along the track over ~10 m (1-2-3-2-1 over 5 m samples, barrier cells left out) and keep within 6 cm of the
   // real surface: hills and crests stay, mesh noise goes. Pitch/bank come from this and are blended across the step.
+  // drivable cells can't stick up above the road: per row, fit a line (camber) through the asphalt cells and cap asphalt
+  // at +3 cm and kerbs at +5 cm over it (the model has raised markings/sausage kerbs/scan spikes that bounced the car)
+  for(let i=0;i<N;i++){const lim=Math.max(roadL[i],roadR[i])+4,xs=[],ys=[];
+    for(let k=0;k<n;k++){const so=P.off0+k*P.step;if(Math.abs(so)<=lim&&t[i*n+k]==='a'){xs.push(so);ys.push(h[i*n+k])}}
+    if(xs.length<3)continue;let A=0,B=0,use=xs.map(()=>true);
+    for(let pass=0;pass<3;pass++){let n0=0,sx=0,sy=0,sxx=0,sxy=0;xs.forEach((x,q)=>{if(!use[q])return;n0++;sx+=x;sy+=ys[q];sxx+=x*x;sxy+=x*ys[q]});
+      if(n0<2)break;const den=n0*sxx-sx*sx;B=den?(n0*sxy-sx*sy)/den:0;A=(sy-B*sx)/n0;
+      const r=xs.map((x,q)=>Math.abs(ys[q]-A-B*x)),med=[...r].sort((a,b)=>a-b)[r.length>>1];use=r.map(v=>v<=Math.max(0.04,2.5*med))}
+    for(let k=0;k<n;k++){const so=P.off0+k*P.step,ty=t[i*n+k],inRoad=so>-roadL[i]+0.3&&so<roadR[i]-0.3;
+      if(!inRoad&&(Math.abs(so)>lim||(ty!=='a'&&ty!=='k')))continue;   // inside the road mesh every cell is driven as asphalt
+      const cap=A+B*so+(ty==='k'?0.05:0.03);if(h[i*n+k]>cap)h[i*n+k]=cap}}
   const hs=new Float32Array(h.length),W=[1,2,3,2,1];
   for(let i=0;i<N;i++)for(let k=0;k<n;k++){const id=i*n+k;if(t[id]==='w'){hs[id]=h[id];continue}
     let a=0,w=0;for(let d=-2;d<=2;d++){const jd=M(i+d)*n+k;if(t[jd]==='w')continue;a+=h[jd]*W[d+2];w+=W[d+2]}
