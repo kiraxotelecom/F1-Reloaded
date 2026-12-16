@@ -225,7 +225,7 @@ Q[:, 0] += RV[:, 0] * shift; Q[:, 1] += RV[:, 1] * shift
 H, TY = scan(Q)
 TY[TY == 'r'] = 'a'
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
-prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'h': [int(round((v - z0) * 10)) for v in H.ravel()], 't': ''.join(TY.ravel())}
+prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'hu': 100, 'h': [int(round((v - z0) * 100)) for v in H.ravel()], 't': ''.join(TY.ravel())}
 kinds = {k: int((TY == k).sum()) for k in 'akgsw'}; print('profile cells', kinds)
 
 # ---- solid barriers: vertical, opaque faces standing at ground level near the road -> 2D collision lines ----

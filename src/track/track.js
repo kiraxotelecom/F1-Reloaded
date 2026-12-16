@@ -13,7 +13,7 @@ const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_M
 // Ground profile (model circuits): every centreline sample has heights + surface letters across the track
 // (columns off0 .. off0+(n-1)*step metres, left to right of travel). a asphalt, k kerb, g grass, s gravel, w barrier.
 function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's road mesh (always asphalt)
-  const n=P.n,h=Float32Array.from(P.h,v=>v/10),t=P.t,wallL=new Float32Array(N),wallR=new Float32Array(N),c=n>>1;
+  const n=P.n,hu=P.hu||10,h=Float32Array.from(P.h,v=>v/hu),t=P.t,wallL=new Float32Array(N),wallR=new Float32Array(N),c=n>>1;
   for(let i=0;i<N;i++){let L=-(c+1)*P.step,R=(c+1)*P.step;
     for(let k=c;k>=0;k--)if(t[i*n+k]==='w'){L=P.off0+k*P.step;break}
     for(let k=c;k<n;k++)if(t[i*n+k]==='w'){R=P.off0+k*P.step;break}
@@ -31,7 +31,9 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
   const slopeAt=(i,s,step)=>(zs(M(i+1),s)-zs(M(i-1),s))/(2*step),bankAt=(i,s)=>(zs(i,s+2)-zs(i,s-2))/4;
   return{raw:P,wallL,wallR,heightAt:(i,s)=>zAt(i,s),
     // height, surface, pitch slope and roll slope at sample i (+t along the step), lateral offset s
-    at(i,t0,s,step){const j=M(i+1),z=zs(i,s)*(1-t0)+zs(j,s)*t0;
+    at(i,t0,s,step){const j=M(i+1),a=zs(M(i-1),s),b=zs(i,s),c2=zs(j,s),d=zs(M(i+2),s),u=t0,u2=u*u,u3=u2*u;
+      // Catmull-Rom along the track: no kink at every 5 m sample (linear steps buzzed the body at speed)
+      const z=0.5*(2*b+(c2-a)*u+(2*a-5*b+4*c2-d)*u2+(3*b-a-3*c2+d)*u3);
       const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
       const onRoad=s>-roadL[i]+0.3&&s<roadR[i]-0.3,kind=onRoad||t[i*n+fx]==='w'?'a':t[i*n+fx];
       return{z,kind,slope:slopeAt(i,s,step)*(1-t0)+slopeAt(j,s,step)*t0,bank:bankAt(i,s)*(1-t0)+bankAt(j,s)*t0}}};
