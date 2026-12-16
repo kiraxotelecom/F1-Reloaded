@@ -74,9 +74,9 @@ const driverParts=(()=>{let g=null;return()=>g||(g={
 export function addDriver(car,helmetColor,suitColor=0xf4f4f4,arms=true,visor=true){
   const P=driverParts(),d=new THREE.Group(),L=c=>new THREE.MeshLambertMaterial({color:c});
   const helmet=new THREE.Mesh(P.helmet,new THREE.MeshStandardMaterial({color:helmetColor,roughness:0.35,metalness:0.1}));
-  helmet.position.set(-0.13,0.93,0);d.add(helmet);
+  helmet.position.set(-0.13,0.93,0);helmet.userData.head=true;d.add(helmet);
   if(visor){const v=new THREE.Mesh(P.visor,new THREE.MeshStandardMaterial({color:0x111418,roughness:0.1,metalness:0.6}));
-    v.rotation.y=-Math.PI/2;v.position.copy(helmet.position);d.add(v)}
+    v.rotation.y=-Math.PI/2;v.position.copy(helmet.position);v.userData.head=true;d.add(v)}
   const suit=L(suitColor),glove=L(0xffffff),v=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
   if(arms)for(const s of[-1,1]){
     const sh=new THREE.Vector3(-0.3,0.66,0.2*s),gp=new THREE.Vector3(0.43,0.63,0.125*s);

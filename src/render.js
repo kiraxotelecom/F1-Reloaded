@@ -48,8 +48,8 @@ addEventListener('resize',resize);resize();
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.16,y:0.8,look:25,lookY:0.45,fov:62}];
-let ch=null,camY=0,lastMode=-1,lastT=performance.now();
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.95,look:25,lookY:0.4,fov:62}];
+let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // suspension feel: k = stiffness, d = damping (critical ~ 2*sqrt(k)), tilt = max pitch/roll (rad), tiltRate = how fast tilt follows
 export const SUSP={k:90,d:16,tilt:0.07,tiltRate:6};
 export function resetCamera(){ch=null}
@@ -75,10 +75,13 @@ export function renderFrame(cars,meshes,mode,p){
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=ONBOARD[mode];
-    if(ob){ // fixed to the car
-      const fx=Math.cos(p.h),fz=Math.sin(p.h),pz=p.zVis??p.z;ch=p.h;camY=pz;
-      camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);
-      camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look);
+    // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
+    const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
+    if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
+    if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
+      const pz=p.zVis??p.z;ch=p.h;camY=pz;
+      if(pm){pm.updateMatrixWorld();camera.position.set(ob.x,ob.y,0).applyMatrix4(pm.matrixWorld);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(pm.matrixWorld))}
+      else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;
     }else{
       const C=CHASE[mode]||CHASE[0];
