@@ -190,5 +190,36 @@
     "barriers1.003"
    ]
   }
+ },
+ "monza": {
+  "source": "monza/monza_circuit_1998_layout.glb",
+  "roads": [
+   "Object_110",
+   "Object_109",
+   "Object_107"
+  ],
+  "centre": "mesh",
+  "fit": {
+   "rot": "86,106",
+   "range": 300,
+   "no_mirror": true
+  },
+  "scan_ignore": [],
+  "road_max_z": 22,
+  "prep": {
+   "drop": [
+    "logoansa_0",
+    "logoansa_11",
+    "logoansa_12",
+    "logoansa_13",
+    "logoansa_48",
+    "logoansa_49",
+    "logoansa_92",
+    "logoansa_96",
+    "logoansa_97",
+    "logoansa_54"
+   ],
+   "simplify": false
+  }
  }
 }

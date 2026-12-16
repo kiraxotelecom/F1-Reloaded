@@ -60,28 +60,31 @@ J = json.load(open(JPATH))
 # fit the surveyed centreline (old data: real shape, start line at index 0) onto it, then move every sample to the
 # middle of the road across it. ----
 def mesh_centreline():
-    G = 0.5; meshes = []
+    G = 0.5; meshes = []; ZMAX = CFG.get('road_max_z', 1e9)
     for name in ROADS:
         ro = bpy.data.objects[name]; me = ro.data; mw = ro.matrix_world
         V = np.array([tuple(mw @ v.co) for v in me.vertices], np.float64)
         T = [(p.vertices[0], p.vertices[k], p.vertices[k + 1]) for p in me.polygons for k in range(1, len(p.vertices) - 1)]
         meshes.append((V, T))
-    allV = np.concatenate([v for v, _ in meshes]); lo = allV[:, :2].min(0) - 50; hi = allV[:, :2].max(0) + 50
+    allV = np.concatenate([v for v, _ in meshes]); lo = allV[:, :2].min(0) - 50; hi = allV[:, :2].max(0) + 50; lo0 = lo.copy()
     nx, ny = (np.ceil((hi - lo) / G)).astype(int)
-    Z = np.full((ny, nx), np.nan, np.float32)
+    Z = np.full((ny, nx), np.nan, np.float32); Zlo = np.full((ny, nx), np.nan, np.float32)   # top and bottom road layer
     for V, T in meshes:
         for a, b, c in T:
             P = V[[a, b, c]]; x0, y0 = np.floor((P[:, :2].min(0) - lo) / G).astype(int); x1, y1 = np.ceil((P[:, :2].max(0) - lo) / G).astype(int)
             if x1 - x0 > 2000 or y1 - y0 > 2000: continue
             gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); px = lo[0] + (gx + 0.5) * G; py = lo[1] + (gy + 0.5) * G
             (ax, ay, az), (bx, by, bz), (cx, cy, cz) = P
+            nrm_ = np.cross(P[1] - P[0], P[2] - P[0]); ln_ = np.linalg.norm(nrm_)
+            if ln_ < 1e-9 or abs(nrm_[2]) / ln_ < 0.94: continue   # steeper than 20°: banked oval / walls, not an F1 road
+            if P[:, 2].max() > ZMAX: continue                           # model_tracks.json road_max_z: e.g. a bridge deck in a road object
             d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
             if abs(d) < 1e-9: continue
             l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / d; l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / d; l3 = 1 - l1 - l2
             m = (l1 >= -1e-6) & (l2 >= -1e-6) & (l3 >= -1e-6) & (gx < nx) & (gy < ny) & (gx >= 0) & (gy >= 0)
             if not m.any(): continue
             zz = (l1 * az + l2 * bz + l3 * cz)[m]; yy, xx = gy[m], gx[m]; cur = Z[yy, xx]
-            Z[yy, xx] = np.where(np.isnan(cur) | (zz > cur), zz, cur)
+            Z[yy, xx] = np.where(np.isnan(cur) | (zz > cur), zz, cur); cl = Zlo[yy, xx]; Zlo[yy, xx] = np.where(np.isnan(cl) | (zz < cl), zz, cl)
     occ = ~np.isnan(Z); print('road raster %.1f ha' % (occ.sum() * G * G / 1e4))
     def on(px, py):
         ix = np.floor((px - lo[0]) / G).astype(int); iy = np.floor((py - lo[1]) / G).astype(int)
@@ -92,16 +95,22 @@ def mesh_centreline():
     C2 = 2.0; ox, oy = (np.ceil((hi - lo) / C2)).astype(int)
     occ2 = np.zeros((oy + 1, ox + 1), bool); iy, ix = np.nonzero(occ); occ2[(iy * G / C2).astype(int), (ix * G / C2).astype(int)] = True
     oc = np.array([ix.mean(), iy.mean()]) * G + lo
+    # FIT_RANGE: shift search (m) around the road's centroid; FIT_ROT='a,b': rotations to try (deg); both from model_tracks.json 'fit'
+    FIT = CFG.get('fit', {}); TR = int(os.environ.get('FIT_RANGE', FIT.get('range', 160))); TS = 8 if TR <= 200 else 16
+    ROT = [int(v) for v in str(os.environ.get('FIT_ROT', FIT.get('rot', '0,358'))).split(',')]
+    MIRS = (1, -1) if not (os.environ.get('NO_MIRROR') or FIT.get('no_mirror')) else (1,)
+    if TS > 8:   # coarse steps: widen the road so a sample between steps still lands on it
+        for _ in range(int(TS / 2 / C2)):
+            o = occ2.copy(); o[1:] |= occ2[:-1]; o[:-1] |= occ2[1:]; o[:, 1:] |= occ2[:, :-1]; o[:, :-1] |= occ2[:, 1:]; occ2 = o
     sub = rc[::4]; best = (-1,)
-    TR = int(os.environ.get('FIT_RANGE', 160)); MIRS = (1, -1) if not os.environ.get('NO_MIRROR') else (1,)
     for mir in MIRS:
         for sc in (0.96, 0.98, 1.0, 1.02, 1.04):
-            for deg in range(0, 360, 2):
+            for deg in range(ROT[0], ROT[1] + 1, 2):
                 a = math.radians(deg); ca, sa = math.cos(a), math.sin(a)
                 q = np.stack([(sub[:, 0] * mir) * ca - sub[:, 1] * sa, (sub[:, 0] * mir) * sa + sub[:, 1] * ca], 1) * sc + oc
-                for dx in range(-TR, TR + 1, 8):
+                for dx in range(-TR, TR + 1, TS):
                     qx = ((q[:, 0] + dx - lo[0]) / C2).astype(int); okx = (qx >= 0) & (qx <= ox)
-                    for dy in range(-TR, TR + 1, 8):
+                    for dy in range(-TR, TR + 1, TS):
                         qy = ((q[:, 1] + dy - lo[1]) / C2).astype(int); ok = okx & (qy >= 0) & (qy <= oy)
                         s = int(occ2[qy[ok], qx[ok]].sum())
                         if s > best[0]: best = (s, mir, sc, deg, dx, dy)
@@ -147,17 +156,48 @@ def mesh_centreline():
         Q = Q + n * sh[:, None]
         Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
         Q = resample(Q, 5.0)
+    # snake: where the model's layout differs from the survey (e.g. an older chicane), walk off-road samples onto the
+    # nearest road (up to 25 m across) in small steps, smoothing as they go, until the whole lap lies on the road
+    for it in range(60):
+        n, mid, wid, hit = runs(Q, 25); good = hit & (wid > 6) & (wid < WMAX)
+        off = ~on(Q[:, 0], Q[:, 1])            # only samples off the road move (on-road ones may sit under a crossing road)
+        if not off.any(): break
+        sh = np.where(good & off, np.clip(mid, -2, 2), 0.0)
+        for _ in range(2): sh = (np.roll(sh, 1) + 2 * sh + np.roll(sh, -1)) / 4
+        Q = Q + n * sh[:, None]; Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4; Q = resample(Q, 5.0)
+    print('snake: %d iterations, %d samples still off the road' % (it + 1, int((~on(Q[:, 0], Q[:, 1])).sum())))
+    for it in range(3):   # centre again where the snake moved things
+        n, mid, wid, hit = runs(Q); ok = hit & (wid > 6) & (wid < WMAX)
+        idx = np.arange(len(Q)); sh = np.interp(idx, idx[ok], np.clip(mid[ok], -3, 3), period=len(Q))
+        for _ in range(3): sh = (np.roll(sh, 1) + 2 * sh + np.roll(sh, -1)) / 4
+        Q = resample(Q + n * sh[:, None], 5.0)
     n, mid, wid, hit = runs(Q); ok = hit & (wid > 6) & (wid < WMAX); idx = np.arange(len(Q))
     print('final: on road %.3f, mean |mid| %.2f m, max |mid| %.1f, width median %.1f, unclear samples %d' % (ok.mean(), np.abs(mid[ok]).mean(), np.abs(mid[ok]).max(), np.median(wid[ok]), (~ok).sum()))
     W = np.interp(idx, idx[ok], wid[ok], period=len(Q)); W = np.minimum(W, 18)
-    ix = ((Q[:, 0] - lo[0]) / G).astype(int); iy = ((Q[:, 1] - lo[1]) / G).astype(int); zz = np.full(len(Q), np.nan)
+    # height along the lap: where roads cross (Monza's oval over the GP track) take the layer that continues from the
+    # previous sample, starting where there is only one layer
+    ix = ((Q[:, 0] - lo[0]) / G).astype(int); iy = ((Q[:, 1] - lo[1]) / G).astype(int); zt = np.full(len(Q), np.nan); zb = zt.copy()
     for i in range(len(Q)):
-        win = Z[max(0, iy[i] - 4):iy[i] + 5, max(0, ix[i] - 4):ix[i] + 5]
-        if np.isfinite(win).any(): zz[i] = np.nanmedian(win)
-    good = np.isfinite(zz); zz = np.interp(idx, idx[good], zz[good], period=len(Q))
+        w1 = Z[max(0, iy[i] - 4):iy[i] + 5, max(0, ix[i] - 4):ix[i] + 5]; w2 = Zlo[max(0, iy[i] - 4):iy[i] + 5, max(0, ix[i] - 4):ix[i] + 5]
+        if np.isfinite(w1).any(): zt[i] = np.nanmedian(w1); zb[i] = np.nanmedian(w2)
+    good = np.isfinite(zt); zt = np.interp(idx, idx[good], zt[good], period=len(Q)); zb = np.interp(idx, idx[good], zb[good], period=len(Q))
+    single = np.abs(zt - zb) < 0.5; k0 = int(np.argmax(single)); zz = zt.copy(); prev = zt[k0]; crossed = 0
+    for j in range(len(Q)):
+        i = (k0 + j) % len(Q)
+        zz[i] = zt[i] if abs(zt[i] - prev) <= abs(zb[i] - prev) else zb[i]; crossed += zz[i] != zt[i]; prev = zz[i]
+    print('samples on the lower of two road layers (under a bridge):', int(crossed))
+    # a crossing road with no road mesh under it (only the deck above is road): heights far off the running median
+    # (±150 m) along the lap are bridges; interpolate under them
+    med = np.array([np.median(np.take(zz, range(i - 30, i + 31), mode='wrap')) for i in range(len(Q))])
+    good = np.abs(zz - med) < 1.5 + 0.0 * med
+    for _ in range(2): good &= np.roll(good, 1) & np.roll(good, -1) | ~(~np.roll(good, 1) | ~np.roll(good, -1)) & good
+    print('height spikes removed (bridges over the lap):', int((~good).sum()))
+    global BRIDGE_XY; BRIDGE_XY = Q[~good].copy()
+    zz = np.interp(idx, idx[good], zz[good], period=len(Q))
     if DEBUG:
+        if os.environ.get('ZOOM'): zx, zy, zr = map(float, os.environ['ZOOM'].split(',')); lo = np.array([zx - zr, zy - zr]); hi = np.array([zx + zr, zy + zr])
         S = 2048; sc_ = (S - 1) / (hi - lo).max(); img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
-        yy, xx = np.nonzero(occ); px = (xx * G * sc_).astype(int); py = (S - 1 - yy * G * sc_).astype(int)
+        yy, xx = np.nonzero(occ); gx_, gy_ = lo0[0] + xx * G, lo0[1] + yy * G; px = ((gx_ - lo[0]) * sc_).astype(int); py = ((hi[1] - gy_) * sc_).astype(int)
         k = (px >= 0) & (px < S) & (py >= 0) & (py < S); img[py[k], px[k]] = (0.4, 0.4, 0.4, 1)
         for i, p in enumerate(Q):
             x, y = int((p[0] - lo[0]) * sc_), int((hi[1] - p[1]) * sc_)
@@ -168,6 +208,7 @@ def mesh_centreline():
     return np.column_stack([Q, zz, W])
 
 MESH_MODE = os.environ.get('CENTRE') == 'mesh'
+BRIDGE_XY = np.zeros((0, 2))
 if MESH_MODE: C_mesh = mesh_centreline()
 
 if MESH_MODE:
@@ -356,6 +397,27 @@ print('recentred: mean |shift| %.2f m, max %.1f m' % (np.abs(shift).mean(), np.a
 Q[:, 0] += RV[:, 0] * shift; Q[:, 1] += RV[:, 1] * shift
 if far.any(): H, TY = scan(Q)
 TY[TY == 'r'] = 'a'
+# lone spikes (posts, signs, marker boards standing in the grass): a cell far above its neighbours across and along
+nsp = 0
+for i in range(N):
+    for k in range(1, NL - 1):
+        if TY[i, k] == 'w': continue
+        a, b = H[i, k - 1], H[i, k + 1]; p_, q_ = H[(i - 1) % N, k], H[(i + 1) % N, k]
+        if H[i, k] - max(a, b) > 0.25 and H[i, k] - max(p_, q_) > 0.25: H[i, k] = (a + b) / 2; nsp += 1
+print('lone spikes flattened:', nsp)
+# under a bridge with no road mesh (Monza's GP track under the oval): flat asphalt at the centreline height, as wide as
+# the road either side (MODEL_PAVE in track.js draws the road there)
+if MESH_MODE and len(BRIDGE_XY):
+    from mathutils import kdtree as _kd2
+    _tb = _kd2.KDTree(len(BRIDGE_XY))
+    for _k, (bx, by) in enumerate(BRIDGE_XY): _tb.insert((bx, by, 0), _k)
+    _tb.balance(); nb = 0
+    for i in range(N):
+        if _tb.find((Q[i, 0], Q[i, 1], 0))[2] > 6: continue
+        hw = 6.0; nb += 1
+        for k in range(NL):
+            if abs(OFF0 + k * STEP_L) <= hw: H[i, k] = Q[i, 2]; TY[i, k] = 'a'
+    print('flattened %d samples under bridges' % nb)
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
 prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'hu': 100, 'h': [int(round((v - z0) * 100)) for v in H.ravel()], 't': ''.join(TY.ravel())}
 kinds = {k: int((TY == k).sum()) for k in 'akgsw'}; print('profile cells', kinds)
@@ -389,6 +451,15 @@ for ob in bpy.context.scene.objects:
         q = lambda v: (round(v.x * 4) / 4, round(-v.y * 4) / 4)   # game coords (x, z = -Y), 25 cm grid
         p0, p1 = q(a0), q(a1)
         if p0 != p1: segs.add((min(p0, p1), max(p0, p1), round(zmin, 1), round(zmax, 1)))   # + base/top height (only walls at the car's level block it)
+if MESH_MODE and len(BRIDGE_XY):   # banks/abutments standing across the road under a bridge are not walls (the road runs through)
+    RVb = right_vecs(Q); before = len(segs); keep = set()
+    for sg in segs:
+        mx, my = (sg[0][0] + sg[1][0]) / 2, -(sg[0][1] + sg[1][1]) / 2
+        if _tb.find((mx, my, 0))[2] < 12:
+            co, i, dd = kd.find((mx, my, 0)); lat = (mx - Q[i, 0]) * RVb[i, 0] + (my - Q[i, 1]) * RVb[i, 1]
+            if abs(lat) < 6.5: continue
+        keep.add(sg)
+    segs = keep; print('walls dropped under bridges:', before - len(segs))
 walls = [v for (p0, p1, zb, zt) in segs for v in (p0[0], p0[1], p1[0], p1[1], round(zb - z0, 1), round(zt - z0, 1))]
 print('barrier segments', len(segs), 'rejected', rej)
 J.update({'pts': [[round(float(x), 2), round(float(-y), 2)] for x, y in Q[:, :2]],

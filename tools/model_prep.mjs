@@ -6,7 +6,7 @@
 // Settings per track in tools/model_tracks.json (prep; material names): drop = removed; ratio = simplify to that share of triangles (normals dropped first so
 // hard-edged parts weld and collapse, then recomputed); thin = [share, near m]: separate pieces (tree cards, poles,
 // marshal posts) further than `near` from the track keep only that share; keep = never simplified (road, kerbs, lines).
-// Everything else is simplified at DEFAULT ratio with locked borders (no gaps between terrain pieces).
+// Everything else is simplified at DEFAULT ratio (terrain: locked borders, no gaps between pieces); simplify:false = none.
 import{createRequire}from'module';
 import{readFileSync}from'fs';
 const req=createRequire((process.env.GT_DEPS||'.')+'/');
@@ -33,7 +33,7 @@ for(const mesh of root.listMeshes())for(const prim of mesh.listPrimitives()){
   if(cfg.plain?.includes(name))for(const s of prim.listSemantics())if(s.startsWith('TEXCOORD')){const a=prim.getAttribute(s),z=new Float32Array(a.getCount()*2).fill(0.5);a.setArray(z)}
   weldPrimitive(prim,{});
   if(cfg.thin?.[name]){thin(prim,owner.get(mesh),...cfg.thin[name])}
-  else if(!(cfg.keep||[]).includes(name)){const r=cfg.ratio?.[name]??DEFAULT;
+  else if(cfg.simplify!==false&&!(cfg.keep||[]).includes(name)){const r=cfg.ratio?.[name]??DEFAULT;
     const lock=(cfg.terrain||[]).includes(name);   // terrain pieces meet each other: keep their borders (no gaps)
     simplifyPrimitive(prim,{simplifier:MeshoptSimplifier,ratio:r,error:lock?0.002:0.01,lockBorder:lock})}
   const t1=tris(prim);after+=t1;per[name]=[(per[name]?.[0]||0)+t0,(per[name]?.[1]||0)+t1]}

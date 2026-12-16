@@ -159,7 +159,7 @@ const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
 const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
-const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001'};   // texture for the fallback ground grid
+const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
