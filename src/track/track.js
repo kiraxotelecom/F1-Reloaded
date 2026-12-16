@@ -90,12 +90,13 @@ export function buildTrack(d,info){
   if(d.walls&&d.walls.length)T.walls=makeWalls(d.walls);
   if(d.prof&&MODEL_PAVE[d.id]){const P=d.prof,t=P.t.split('');T.pave=[];
     for(const z of MODEL_PAVE[d.id]){const edges=[];T.pave.push({z,edges});
-      for(let m=z.from;m<=z.to+0.01;m+=step){const i=M(Math.round(m/step));let r=z.r;
-        if(z.surf==='p'){r=z.l;   // run-off island: only up to where the pit lane's asphalt starts in this row (follows its shape)
-          for(let q=0;q<P.n;q++){const off=P.off0+q*P.step;if(off<z.l+1)continue;if(off>z.r+2)break;if(t[i*P.n+q]==='a'){r=off-P.step/2;break}}}
-        edges.push(r);
+      for(let m=z.from;m<=z.to+0.01;m+=step){const i=M(Math.round(m/step));let r=z.r,l=z.l;
+        if(z.surf==='p'){   // run-off: only up to where the pit lane's asphalt or the pit wall starts in this row (follows its shape)
+          let q=0;for(;q<P.n;q++){const off=P.off0+q*P.step;if(off<z.l)continue;const ch=t[i*P.n+q];if(ch!=='a'&&ch!=='k'){l=Math.max(z.l,off-P.step/2);break}}   // start where the track's asphalt ends
+          r=l;for(;q<P.n;q++){const off=P.off0+q*P.step;if(off>z.r+2)break;const ch=t[i*P.n+q];if(ch==='a'||ch==='w'){r=off-P.step/2;break}}}
+        edges.push([l,r]);
         for(let q=0;q<P.n;q++){const off=P.off0+q*P.step,ch=t[i*P.n+q];
-          if(off>=z.l-0.5&&off<=r+0.5&&ch!=='w'&&!(z.surf==='p'&&(ch==='a'||ch==='k')))t[i*P.n+q]=z.surf||'a'}}}
+          if(off>=l-0.5&&off<=r+0.5&&ch!=='w'&&!(z.surf==='p'&&(ch==='a'||ch==='k')))t[i*P.n+q]=z.surf||'a'}}}
     P.t=t.join('')}
   if(d.prof){T.ground=makeGround(d.prof,N,M,d.wl,d.wr);
     // drivable half-widths from the scan: asphalt/kerb continuing out from the centre (1-cell gaps allowed)
@@ -123,7 +124,7 @@ const MODEL_GRASS={suzuka:'282_60'};
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
 const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'},
-  {from:-80,to:130,l:4.6,r:17,mat:'282_69',surf:'p',tint:0x9c9c9c,lift:0.12}]};   // grass island between track and pit exit                 // terrain material reused for the hole-filling skirt
+  {from:-155,to:130,l:4.6,r:21,mat:'282_69',surf:'p',tint:0x9c9c9c,lift:0.12}]};   // grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
@@ -157,8 +158,8 @@ function paveStrip(T,model,z,edges){
   if(mat.map){mat.map=mat.map.clone();mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;mat.map.repeat.set(1,1);mat.map.offset.set(0,0);mat.map.needsUpdate=true}
   const cols=8,pos=[],uv=[],ind=[];let rows=0,along=0;
   for(let m=z.from;m<=z.to+0.01;m+=T.step,rows++){const i=T.M(Math.round(m/T.step)),p=T.pts[i],n=T.nrm(i);
-    const er=edges?edges[rows]??z.r:z.r;
-    for(let c=0;c<=cols;c++){const off=z.l+(er-z.l)*c/cols;
+    const[el,er]=edges&&edges[rows]?edges[rows]:[z.l,z.r];
+    for(let c=0;c<=cols;c++){const off=el+(er-el)*c/cols;
       const h=T.ground?T.ground.at(i,0,off,T.step).z:T.elev[i];
       pos.push(p[0]+n[0]*off,h+(z.lift||0.025),p[1]+n[1]*off);uv.push(0.3+0.4*c/cols,along/12)/* road textures span edge line to edge line across u: plain middle only */}
     along+=T.step}
