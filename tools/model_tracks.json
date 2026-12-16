@@ -117,5 +117,78 @@
     "doted_line.001"
    ]
   }
+ },
+ "silverstone": {
+  "source": "silverstone/silverstone_circuit_2024_layout.glb",
+  "roads": [
+   "Object_77"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "groove.001",
+   "groove2.001",
+   "groove3.001"
+  ],
+  "prep": {
+   "drop": [
+    "groove3.001",
+    "tractor.001",
+    "MB_Sprinter_2014.001",
+    "cameraman.001",
+    "Gazebo_Tent.001",
+    "TV_Stuff.001"
+   ],
+   "ratio": {
+    "barriers1.003": 0.1,
+    "Curb_new.001": 0.15,
+    "structures.003": 0.2,
+    "misc.001": 0.2,
+    "fences1.003": 0.25,
+    "gstands1.003": 0.25,
+    "jersey.003": 0.3,
+    "tyreswall.002": 0.3,
+    "barriers1.001": 0.3,
+    "box1_multimap.001": 0.3
+   },
+   "thin": {
+    "metals1.003": [
+     0.04,
+     0
+    ],
+    "objects1.001": [
+     0.04,
+     0
+    ],
+    "trees.001": [
+     0.1,
+     12
+    ],
+    "marshall.003": [
+     0.15,
+     0
+    ]
+   },
+   "terrain": [
+    "grass.001",
+    "top2.001",
+    "sand-bordini.001",
+    "sand_new.001",
+    "grass_NM.001",
+    "top2_NM.001",
+    "asph_pitlane.001",
+    "tile1.001",
+    "tile1B.001",
+    "Curb_new.001"
+   ],
+   "keep": [
+    "asphalt.001",
+    "groove.001",
+    "groove2.001",
+    "curb.001"
+   ],
+   "plain": [
+    "barriers1.003"
+   ]
+  }
  }
 }

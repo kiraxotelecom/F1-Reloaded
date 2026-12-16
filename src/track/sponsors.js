@@ -60,6 +60,7 @@ export const MODEL_BILLBOARDS={
   spa:{'texts.001':{atlas:[['mindstrike',0,0.5,0.295,0.684],['kiravault_dark',0.298,0.5,0.596,0.684],['lamara',0,0.6875,0.498,0.869],
       ['kiravault_light',0,0.873,0.498,1],['shanix',0.5,0.6875,0.747,1],['kiravault_light',0.791,0.336,1,0.498],['kiravault_dark',0.803,0,1,0.336]]},
     'texts_new.001':{atlas:[['kiravault_light',0,0,0.5,0.2],['kiravault_dark',0.5,0,1,0.2],['mindstrike',0,0.2,0.5,0.4],['lamara',0.5,0.2,1,0.4]]}},
+  silverstone:{'ADV_add.001':{atlas:[['kiravault_light',0,0.2,1,0.4],['kiravault_dark',0,0.6,1,0.8]]}},
 };
 function atlasTexture(old,rects,tag){
   const key='atlas|'+tag;if(cache.has(key))return cache.get(key);
