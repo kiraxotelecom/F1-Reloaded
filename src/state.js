@@ -4,13 +4,19 @@ import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',grid:2,quality:'auto'};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',grid:2,quality:'auto',
+  setup:{wing:6,bb:56,aero:50,tyre:'mid'}}; // setup: stored only (physics effects in Phase 7)
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
 }
 export const cfg=loadCfg();
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
+
+// human drivers, one per slot (slot 1 = 2-player, later)
+const DRV_KEY='f1r.drivers',DRV_DEFAULTS=[{name:'Player 1',code:'KIR',helmet:'#f2e91a',suit:'#f4f4f4'},{name:'Player 2',code:'PL2',helmet:'#38d7ff',suit:'#f4f4f4'}];
+export const drivers=(()=>{let s=[];try{s=JSON.parse(localStorage.getItem(DRV_KEY)||'[]')}catch(e){}return DRV_DEFAULTS.map((d,i)=>({...d,...s[i]}))})();
+export const saveDrivers=()=>localStorage.setItem(DRV_KEY,JSON.stringify(drivers));
 
 export const race={track:null,state:'idle',cars:[],player:null,cdown:0,raceT:0,laps:3,finished:false,autoBrake:false,gen:0};
 
@@ -30,7 +36,7 @@ export function resetRace(track=race.track){
   if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});
   const cars=entries.map((e,k)=>{
     const lane=k%2?2.8:-2.8,back=8+k*8;
-    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),T=team(cfg.team);Object.assign(c,{code:'KIR',team:T.id,pw:T.pw,gr:T.gr,helmet:0xf2e91a,num:1});return c}
+    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),T=team(cfg.team);const D=drivers[0];Object.assign(c,{code:D.code||'YOU',name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:D.suit,num:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
   const player=cars.find(c=>!c.ai);

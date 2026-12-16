@@ -14,10 +14,16 @@ function loadGLB(url){
   return files.get(url);
 }
 const tinted=new Map(); // team id -> {original material -> tinted clone}
+// drop cached detailed (_hi) models except the given teams' (the menu turntable loads one per team browsed)
+export function releaseCars(keepTeams=[]){
+  const keep=new Set(keepTeams.map(id=>`assets/cars/${team(id).model}_hi.glb`));
+  for(const url of[...files.keys()])if(url.endsWith('_hi.glb')&&!keep.has(url))files.delete(url);
+  tinted.clear();
+}
 
 // Team car: assets/cars/<model>.glb (AI: baked LOD1 + lod2 node) or <model>_hi.glb (player: full detail).
 // Returned group: nose +x, wheels on y=0. userData: nodes (wheel_FL.., wing_front, wing_rear, lod2), lod.
-export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,arms=false}={}){
+export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4,arms=false}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
   const m=base.clone(true);
   if(T.tint!=null){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
@@ -27,7 +33,7 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,arms=false}={
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
   const w=new THREE.Group();w.add(inner);
-  const driver=addDriver(w,helmet,0xf4f4f4,arms,hi); // AI: helmet only (one draw call)
+  const driver=addDriver(w,helmet,suit,arms,hi); // AI: helmet only (one draw call)
   w.userData={nodes,driver,lod:0,spin:0};
   setLod(w,1);return w;
 }

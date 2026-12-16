@@ -59,5 +59,5 @@ export function drawHud(ctx,view,R){
     const pos=p.finPos||position(p);
     ctx.fillStyle='#f2e91a';ctx.font='800 44px sans-serif';ctx.fillText(pos===1?'YOU WIN! P1':'FINISHED P'+pos+' / '+R.cars.length,W/2,H*0.31);
     ctx.fillStyle='#fff';ctx.font='600 18px sans-serif';ctx.fillText('Race '+fmt(p.finT)+'  ·  Best lap '+fmt(p.best),W/2,H*0.38);
-    ctx.fillText('Tap here or press R to race again',W/2,H*0.46)}
+    ctx.fillText(p.name?p.name+' · '+p.code:'',W/2,H*0.46)}
 }

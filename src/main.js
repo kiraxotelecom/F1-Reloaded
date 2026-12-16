@@ -2,65 +2,76 @@
 import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
-import{team}from'./data/teams.js';
 import{makeTeamCar,fallbackCar}from'./cars.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
+import{initMenu}from'./ui/menu.js';
 import{initDebug}from'./debug.js';
 
-const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id),msg=$('msg');
-let paused=false,ready=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
+const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
+let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
 
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
-initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onTrack:switchTrack,
-  onTeam(){const p=race.player;if(p){const T=team(cfg.team);Object.assign(p,{team:T.id,pw:T.pw,gr:T.gr});buildMeshes()}}});
+const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu});
+const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
-addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r'&&ready)newRace()});
-$('gl').addEventListener('pointerdown',()=>{if(race.state==='end')newRace()});
+addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r')newRace()});
+$('again').addEventListener('click',newRace);$('tomenu').addEventListener('click',toMenu);
 // Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
 function goLandscape(){const d=document.documentElement;try{const p=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null;
   if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}}
-msg.addEventListener('pointerdown',async()=>{if(!ready)return;goLandscape();if(cfg.steer==='tilt')await askMotion();msg.style.display='none';newRace()});
 
 function setMeshes(list){meshes.forEach(m=>scene.remove(m));meshes=list;meshes.forEach(m=>scene.add(m))}
 // one model per car (team model cached per file; your car uses the detailed _hi version)
 async function buildMeshes(){
   const gen=race.gen,cars=race.cars;
-  const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,arms:!c.ai})
+  const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai})
     .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
   if(race.gen===gen&&race.cars===cars)setMeshes(list);
 }
 function newRace(){resetRace();buildMeshes()}
 
+// menu -> race: called from the track screen's START (a tap, so fullscreen and the iOS motion prompt are allowed)
+async function startRace(id){
+  goLandscape();const motion=cfg.steer==='tilt'?askMotion():null;
+  if(!await switchTrack(id))return;
+  await motion;menu.close();inMenu=false;paused=false;acc=0;last=performance.now();
+}
+// race -> menu: free the circuit and the cars
+function toMenu(){
+  inMenu=true;setMeshes([]);unloadTrack(trackGroup,scene);trackGroup=null;race.gen++;
+  Object.assign(race,{state:'idle',cars:[],player:null});drawHud(hudCtx,view,race);
+  $('end').classList.remove('on');endShown=false;menu.open('main');
+}
+
 function frame(now){
+  requestAnimationFrame(frame);
+  if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
+  if((race.state==='end')!==endShown){endShown=race.state==='end';$('end').classList.toggle('on',endShown)}
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();
-  requestAnimationFrame(frame);
 }
 
 // load a circuit, dispose the previous one, put the cars on its grid
 let trackGroup=null;
 async function switchTrack(id){
-  let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track – staying on '+(race.track?race.track.name:'the current one'));return}
+  let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track');return false}
   const g=await buildTrackMesh(t,scene);unloadTrack(trackGroup,scene);trackGroup=g;applyEnv(t.info.env);
-  const waiting=msg.style.display!=='none';
   resetRace(t);resetCamera();acc=0;buildMeshes();
-  if(waiting)race.state='idle'; // cars sit on the grid behind the start screen
+  return true;
 }
 
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
 if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='suzuka';
-await switchTrack(cfg.track);
+menu.open('main');
 requestAnimationFrame(frame);
-
-$('load').innerHTML='<b>Tap to start</b>';ready=true;
