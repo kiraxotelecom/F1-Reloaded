@@ -4,10 +4,10 @@ import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'on',sassist:'low',ckh:'mid',line:'full',team:'red_bull',grid:2,quality:'auto'};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',grid:2,quality:'auto'};
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
 }
 export const cfg=loadCfg();
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
@@ -47,8 +47,7 @@ export function updateRace(dt,ctl){
   if(p.done){gas=0;brake=1;steer=0}
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
-  if(cfg.assist==='on'&&!p.done&&!p.off){const sp=Math.hypot(p.vx,p.vy);
-    if(sp>targetSpeed(R.track,p.idx,p.gr)+1.5){brake=true;gas=false;R.autoBrake=true}}
+  if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
   if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   stepCar(p,dt,steer,gas,brake,R);
@@ -60,6 +59,16 @@ export function updateRace(dt,ctl){
 }
 
 // slipstream (5-45 m behind, roughly in line -> less drag) and overtake mode (within 1 s of the car ahead -> more power)
+// auto-braking (player only): brakes for corners when faster than the racing line's safe speed (the AI's speed profile).
+// The player's own brake always wins; while it brakes, the throttle is cut (on a phone GAS is held all the time).
+// low: only hard corners (safe speed < 65 m/s = 234 km/h), 60% brake, 8% + 2.5 m/s margin
+// medium: every corner, 70% brake, 4% + 1.5 m/s margin; high: full brake to the safe speed (the old "On")
+export const AUTO_BRAKE={low:{hard:65,mul:1.08,add:2.5,force:0.6},medium:{hard:Infinity,mul:1.04,add:1.5,force:0.7},high:{hard:Infinity,mul:1,add:1.5,force:1}};
+export function autoBrake(p,T,level){
+  const L=AUTO_BRAKE[level];if(!L)return 0;   // also on grass: helps rejoin
+  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,p.gr);
+  return v<L.hard&&sp>v*L.mul+L.add?L.force:0;
+}
 export function slipstream(R){
   const T=R.track,C=R.cars;
   for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;
