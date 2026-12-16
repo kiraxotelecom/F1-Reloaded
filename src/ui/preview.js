@@ -33,8 +33,11 @@ export function createPreview(){
   drv.traverse(o=>{if(o.geometry&&o.geometry.type==='CylinderGeometry'){own.push(o.material);o.material=suit}});
   drv.traverse(o=>{if(o.isMesh&&o.material!==suit&&!own.includes(o.material))own.push(o.material)}); // helmet/visor/glove materials are per call
 
-  let mode=null,car=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null;
-  function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()}
+  let mode=null,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null;
+  function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;place()}
+  // camera on a fixed direction from the target; pulled back on narrow boxes so the subject still fits
+  function place(){if(!view)return;const[x,y,z]=view.dir,k=view.dist*Math.max(1,view.aspect/camera.aspect);
+    camera.fov=view.fov;camera.position.set(x*k,view.look[1]+y*k,z*k);camera.lookAt(...view.look);camera.updateProjectionMatrix()}
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'){table.rotation.y=spin}else if(mode==='driver'){bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5}
     renderer.render(scene,camera)}
@@ -42,16 +45,18 @@ export function createPreview(){
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
   return{
     showDriver(el,helmet,suitC){mode='driver';scene.remove(table);scene.add(bust);this.colours(helmet,suitC);
-      camera.fov=30;camera.position.set(2.4,1.3,0.7);camera.lookAt(0.02,0.62,0);camera.updateProjectionMatrix();attach(el)},
+      view={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1};attach(el)},
     colours(helmet,suitC){helmetMat.color.set(helmet);suit.color.set(suitC)},
-    async showCar(el,teamId,opts,onLoad){mode='car';scene.remove(bust);scene.add(table);
-      camera.fov=30;camera.position.set(6.4,2.5,6.4);camera.lookAt(0,0.2,0);camera.updateProjectionMatrix();attach(el);
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';scene.remove(bust);scene.add(table);
+      view=v==='hero'?{fov:28,dir:[0.72,0.2,0.66],dist:10,look:[0,-0.5,0],aspect:1.5}:{fov:30,dir:[0.69,0.22,0.69],dist:8.2,look:[0,0.2,0],aspect:1.6};
+      attach(el);
+      const key=teamId+opts.helmet+opts.suit;if(car&&key===carKey){token++;onLoad&&onLoad(true);return}
       const my=++token;let m;
       try{m=await makeTeamCar(teamId,{hi:true,...opts})}catch(e){console.error(e);onLoad&&onLoad(false);return}
       if(my!==token||!scene)return;
-      if(car)table.remove(car);car=m;car.position.y=0.06;table.add(car);onLoad&&onLoad(true)},
+      if(car)table.remove(car);car=m;carKey=key;car.position.y=0.06;table.add(car);onLoad&&onLoad(true)},
     pause(){cancelAnimationFrame(raf);raf=0;ro&&ro.disconnect();canvas.remove();host=null},
-    dispose(){this.pause();token++;if(car)table.remove(car);car=null;
+    dispose(){this.pause();token++;if(car)table.remove(car);car=null;carKey='';
       own.forEach(o=>o.dispose());env.dispose();renderer.dispose();renderer.forceContextLoss()}
   };
 }

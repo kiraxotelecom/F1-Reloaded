@@ -1,129 +1,170 @@
-// Front-end menus (Phase 4): main menu -> driver -> team/car -> setup -> track -> race.
-// DOM screens in #menu; the driver/car screens share one 3D preview (ui/preview.js), disposed when the menus close.
+// Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
+// DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
 import{cfg,saveCfg,drivers,saveDrivers}from'../state.js';
-import{TEAMS,team}from'../data/teams.js';
+import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{createPreview}from'./preview.js';
 
 const $=id=>document.getElementById(id);
 const COLOURS=['#f2e91a','#ff8000','#e8002d','#ff5aa8','#7a2ff0','#1e2a55','#2a55ff','#38d7ff','#00d7b6','#1fa34a','#f4f4f4','#8e9093','#111111'];
-const TYRES=[{id:'soft',n:'Soft',c:'#e8262f',sets:2},{id:'mid',n:'Medium',c:'#f2d21a',sets:3},{id:'hard',n:'Hard',c:'#f4f4f4',sets:2},
-  {id:'inter',n:'Inter',c:'#2bb34a',sets:4},{id:'wet',n:'Wet',c:'#2a7bff',sets:3}];
+const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast. Best for short races.'},
+  {id:'mid',n:'Medium',k:'M',c:'#ffd21f',sets:3,grip:82,dur:65,d:'Balanced grip and life. The safe choice.'},
+  {id:'hard',n:'Hard',k:'H',c:'#f4f4f4',sets:2,grip:70,dur:90,d:'Lasts the longest, slow to warm up.'},
+  {id:'inter',n:'Inter',k:'I',c:'#2bd14a',sets:4,grip:60,dur:70,d:'For a damp track or light rain.'},
+  {id:'wet',n:'Wet',k:'W',c:'#2a8bff',sets:3,grip:45,dur:80,d:'Heavy rain only. Slow on a dry track.'}];
 const SLIDERS=[{k:'wing',n:'Wings',min:1,max:11,lo:'Speed',hi:'Grip',f:v=>v},
-  {k:'bb',n:'Brake balance',min:50,max:70,lo:'Rear',hi:'Front',f:v=>v+'% F'},
-  {k:'aero',n:'Aero balance',min:40,max:60,lo:'Rear',hi:'Front',f:v=>v+'% F'}];
+  {k:'bb',n:'Brake bias',min:50,max:70,lo:'Rear',hi:'Front',f:v=>v+'%'},
+  {k:'aero',n:'Aero balance',min:40,max:60,lo:'Rear',hi:'Front',f:v=>v+'%'}];
+const SETUP_DEFAULT={wing:6,bb:56,aero:50};
+const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
 const QUICK_LAPS=3;
+const ICON={
+  quick:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
+  gp:'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8 20h8M10 16h4v4h-4z"/>',
+  champ:'<path d="M3 20h18M5 20v-6h4v6M10 20V8h4v12M15 20v-8h4v8"/>',
+  fp:'<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4M12 3v3"/>',
+  set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
+  mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const hd=(title,back=true)=>`<div class="hd">${back?'<button class="back" data-back aria-label="Back">‹</button>':''}<div class="tab">${title}</div><div class="steps"></div></div>`;
-const arrows=(id)=>`<button class="arr" data-prev="${id}" aria-label="Previous">‹</button>`;
-const arrowsR=(id)=>`<button class="arr" data-next="${id}" aria-label="Next">›</button>`;
-const picker=(id,label)=>`<div class="pick">${arrows(id)}<div class="chip" id="${id}"><span>${label}</span></div>${arrowsR(id)}</div>`;
+const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
+const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
+  <div class="ttl"><h1>${title}</h1><p>${sub}</p></div><div class="hr">${right}</div></div>`;
+const picker=(id,label)=>`<div class="pick"><button class="arr" data-prev="${id}" aria-label="Previous"></button><div class="chip" id="${id}"><span>${label}</span></div><button class="arr" data-next="${id}" aria-label="Next"></button></div>`;
+const tile=(k,title,sub,attr,cls='')=>`<button class="tile ${cls}" ${attr}>${svg(k)}<div><b>${title}</b><small>${sub}</small></div></button>`;
+const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
+const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
 
 export function initMenu({onStart,onSettings}){
   const root=$('menu');
   root.innerHTML=`
-<section class="scr" id="m-main"><div class="hd"><div class="logo">F1 <b>RELOADED</b></div></div>
- <div class="tiles">
-  <button class="tile hot" data-go="quick"><b>Quick Race</b><small>${QUICK_LAPS} laps · pick car &amp; track</small></button>
-  <button class="tile" data-soon="Grand Prix"><b>Grand Prix</b><small>coming in Phase 5</small></button>
-  <button class="tile" data-soon="Championship"><b>Championship</b><small>coming in Phase 5</small></button>
-  <button class="tile" data-soon="Free Practice"><b>Free Practice</b><small>coming in Phase 5</small></button>
-  <button class="tile" data-settings><b>Settings</b><small>controls · camera · assists</small></button>
-  <button class="tile off" disabled><b>2-Player</b><small>later</small></button>
- </div><div class="toast" id="m-toast"></div></section>
-<section class="scr" id="m-driver">${hd('Driver')}
- <div class="body two"><div class="pvbox" id="pv-driver"></div>
-  <div class="form"><div class="row"><label class="fld grow"><small>Name</small><input id="d-name" maxlength="18" autocomplete="off" spellcheck="false"></label>
-   <label class="fld code"><small>Code</small><input id="d-code" maxlength="3" autocomplete="off" spellcheck="false"></label></div>
-   <div class="row">${picker('d-helmet','Helmet')}${picker('d-suit','Suit')}</div></div></div>
- <button class="cont" data-cont>Continue</button></section>
-<section class="scr" id="m-team">${hd('Team')}
- <div class="body"><div class="pvbox full" id="pv-car"><div class="ttab" id="t-name"></div><div class="tinfo" id="t-info"></div><div class="spin" id="t-load">Loading car…</div>
-  <button class="arr side l" data-prev="team" aria-label="Previous team">‹</button><button class="arr side r" data-next="team" aria-label="Next team">›</button></div></div>
- <button class="cont" data-cont>Continue</button></section>
-<section class="scr" id="m-setup">${hd('Car setup')}
- <div class="body two"><div class="sliders">${SLIDERS.map(s=>`<label class="sl"><span class="sn">${s.n}<em id="s-${s.k}v"></em></span>
-   <input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><span class="ends"><i>${s.lo}</i><i>${s.hi}</i></span></label>`).join('')}</div>
-  <div class="side-col"><div class="banner" id="s-cond"></div><div class="tyres">${TYRES.map(t=>`<button class="tyre" data-tyre="${t.id}">
-   <i style="--c:${t.c}"></i><b>${t.n}</b><small>×${t.sets} sets</small></button>`).join('')}</div><p class="note">Stored with your car · handling effects arrive in a later update</p></div></div>
- <button class="cont" data-cont>Continue</button></section>
-<section class="scr" id="m-track">${hd('Track')}
- <div class="body two"><div class="tmap">${arrows('track')}<div class="mapbox"><canvas id="k-map"></canvas></div>${arrowsR('track')}</div>
-  <div class="side-col"><div class="ttab" id="k-name"></div><div class="kinfo" id="k-info"></div></div></div>
- <button class="cont" data-cont id="k-go">Start race</button></section>
+<section class="scr" id="m-main"><div class="hd"><div class="logo"><svg class="mk" viewBox="0 0 100 26" aria-label="F1"><path d="M12 0H70C60 0 54 4 49 9L48 10H22L18 14H44L38 20H14L8 26H0Z"/><path d="M80 0H88L66 26H58Z"/><path d="M92 0H100L78 26H70Z"/></svg><span>RELOADED</span></div><div class="hr"><div class="me"></div></div></div>
+ <div class="mmain"><div class="tiles">
+  ${tile('quick','Quick Race',`${QUICK_LAPS} laps · pick car &amp; track`,'data-go="quick"','hot')}
+  ${tile('gp','Grand Prix','Practice · Quali · Race','data-soon="Grand Prix"')}
+  ${tile('champ','Championship','Full season','data-soon="Championship"')}
+  ${tile('fp','Free Practice','Learn the track','data-soon="Free Practice"')}
+  ${tile('set','Settings','Controls · camera · assists','data-settings')}
+  ${tile('mp','2-Player','Coming later','disabled','off')}
+ </div><div class="hero" id="pv-main"><div class="spin" id="h-load">Loading car…</div>
+  <div class="ready"><div>Ready to race<b id="h-what"></b></div><button data-now>Race now</button></div></div></div>
+ <div class="toast" id="m-toast"></div></section>
+<section class="scr" id="m-driver">${hd('Driver','Quick race // <b>Driver profile</b> // Player 1')}
+ <div class="body"><div class="lpanel pnl">
+   <div class="row"><label class="fld grow"><span class="lbl">Name</span><input id="d-name" maxlength="18" autocomplete="off" spellcheck="false"></label>
+    <label class="fld code"><span class="lbl">Code</span><input id="d-code" maxlength="3" autocomplete="off" spellcheck="false"></label></div>
+   <div class="row">${picker('d-helmet','Helmet')}${picker('d-suit','Suit')}</div></div>
+  <div class="hero" id="pv-driver"><div class="wm" id="d-wm"></div></div></div>
+ <div class="ft"><div class="ftl">Saved on this phone</div><button class="cont" data-cont>Continue</button></div></section>
+<section class="scr" id="m-team">${hd('Team','Quick race // <b>Choose your car</b>')}
+ <div class="body"><div class="lpanel pnl" id="t-info"></div><div class="hero" id="pv-car"><div class="spin" id="t-load">Loading car…</div></div></div>
+ <div class="ft"><div class="strip" id="t-strip"></div><button class="cont" data-cont>Continue</button></div></section>
+<section class="scr" id="m-track">${hd('Circuit','Quick race // <b>Select track</b> // 2026 calendar')}
+ <div class="body"><div class="thero pnl"><div class="tinfo" id="k-info"></div><div class="tmap"><canvas id="k-map"></canvas></div></div>
+  <div class="rpanel pnl" id="k-cfg"></div></div>
+ <div class="ft"><div class="strip" id="k-strip"></div><button class="cont" data-cont id="k-go">Continue</button></div></section>
+<section class="scr" id="m-setup">${hd('Race setup','Quick race // <b>Tyres &amp; car setup</b>','<div class="chip2 cond" id="s-cond"></div>')}
+ <div class="body"><div class="lpanel pnl" style="flex-basis:52%"><h3>Tyres</h3><div class="tyres">${TYRES.map(t=>`<button class="tyre" data-tyre="${t.id}" style="--c:${t.c}">
+   <i>${t.k}</i><b>${t.n}</b><small>×${t.sets} sets</small></button>`).join('')}</div><div class="tdesc" id="s-tdesc"></div></div>
+  <div class="spanel pnl">${SLIDERS.map(s=>`<label class="sl"><span class="sn">${s.n}<i>${s.lo} ↔ ${s.hi}</i></span>
+   <input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div></div>
+ <div class="ft"><div class="ftl"><button class="gbtn" data-reset>Reset to default</button>Setup is stored · handling effects come in a later update</div><button class="cont" data-cont>Start race</button></div></section>
 <div class="busy" id="m-busy"></div>`;
 
   const D=drivers[0],S=cfg.setup;
-  let cur=null,pv=null,teamIdx=Math.max(0,TEAMS.findIndex(t=>t.id===cfg.team)),trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track)),toastT=0,mapTok=0;
-  const FLOW=['main','driver','team','setup','track'];
+  let cur=null,pv=null,toastT=0,mapTok=0;
+  const teamIdx=()=>Math.max(0,TEAMS.findIndex(t=>t.id===cfg.team));
+  let trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track&&!t.soon));
+  const FLOW=['main','driver','team','track','setup'];
   const preview=()=>pv||(pv=createPreview());
+  const team=()=>TEAMS[teamIdx()];
 
   function show(name){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    const k=FLOW.indexOf(name);root.querySelectorAll('#m-'+name+' .steps').forEach(el=>el.innerHTML=FLOW.slice(1).map((_,i)=>`<i class="${i<k?'done':''}"></i>`).join(''));
+    root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${D.helmet}"></i><div><b>${esc(D.code)}</b><span>${esc(D.name)}</span></div>`);
+    if(name==='main'){const t=trackInfo(cfg.track);$('h-what').textContent=team().name+' · '+(t?t.name:'');showCar('pv-main','h-load','hero')}
     if(name==='driver'){$('d-name').value=D.name;$('d-code').value=D.code;paintDriver();preview().showDriver($('pv-driver'),D.helmet,D.suit)}
-    if(name==='team')showTeam();
+    if(name==='team'){paintTeam();showCar('pv-car','t-load','team')}
+    if(name==='track')showTrack(true);
     if(name==='setup')paintSetup();
-    if(name==='track')showTrack();
   }
+  function showCar(host,load,view){const T=team();$(load).style.display='block';
+    preview().showCar($(host),T.id,{helmet:D.helmet,suit:D.suit,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
   // driver
-  function paintDriver(){$('d-helmet').style.background=D.helmet;$('d-suit').style.background=D.suit;
-    $('d-helmet').classList.toggle('lite',lum(D.helmet)>0.6);$('d-suit').classList.toggle('lite',lum(D.suit)>0.6);pv&&pv.colours(D.helmet,D.suit)}
   const lum=h=>{const n=parseInt(h.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255};
+  function paintDriver(){for(const k of['helmet','suit']){const el=$('d-'+k);el.style.background=D[k];el.classList.toggle('lite',lum(D[k])>0.6)}
+    $('d-wm').textContent=D.code;pv&&pv.colours(D.helmet,D.suit)}
   $('d-name').addEventListener('input',e=>{D.name=e.target.value.trim()||'Player 1';saveDrivers()});
-  $('d-code').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3);e.target.value=v;if(v.length===3){D.code=v;saveDrivers()}});
+  $('d-code').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3);e.target.value=v;if(v.length===3){D.code=v;saveDrivers();paintDriver()}});
   $('d-code').addEventListener('blur',e=>{e.target.value=D.code});
   // team
-  function showTeam(){const T=TEAMS[teamIdx];cfg.team=T.id;saveCfg();
-    $('t-name').innerHTML=`<i style="background:${T.color}"></i>${esc(T.name)}`;
-    const bar=(n,v)=>`<div class="bar"><span>${n}</span><b><u style="width:${Math.round((v-0.94)/0.06*100)}%"></u></b></div>`;
-    $('t-info').innerHTML=`<div class="carname">${esc(T.car)}</div>${bar('Power',T.pw)}${bar('Grip',T.gr)}`;
-    $('t-load').style.display='block';
-    preview().showCar($('pv-car'),T.id,{helmet:D.helmet,suit:D.suit,arms:true},ok=>{if(TEAMS[teamIdx]===T)$('t-load').style.display=ok?'none':'block'})}
-  // setup
-  function paintSetup(){for(const s of SLIDERS){$('s-'+s.k).value=S[s.k];$('s-'+s.k+'v').textContent=s.f(S[s.k])}
-    root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
-    const t=trackInfo(cfg.track);$('s-cond').innerHTML=`<b>DRY</b> · ${t?esc(t.name):''} · air ${t&&t.env.night?24:t&&t.env.sun[1]<12?27:23}°C`}
-  for(const s of SLIDERS)$('s-'+s.k).addEventListener('input',e=>{S[s.k]=+e.target.value;$('s-'+s.k+'v').textContent=s.f(S[s.k]);saveCfg()});
+  $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card" data-team="${t.id}" style="width:150px"><i class="sw" style="background:${t.color}"></i><div><b>${esc(t.name)}</b><small>${esc(t.car.replace(/ \(.*\)/,''))}</small></div></button>`).join('');
+  function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
+    $('t-info').innerHTML=`<h3 class="lbl">Constructor</h3><div class="tname" style="box-shadow:inset 4px 0 0 ${T.color};padding-left:12px">${esc(T.name)}</div><div class="tcar">${esc(T.car)}</div>
+      <div class="ovr"><div class="badge"><b>${Math.round((pw+gr)/2)}</b><small>OVR</small></div><div class="stats">${stat('Power',pw)}${stat('Grip',gr)}</div></div>`;
+    root.querySelectorAll('[data-team]').forEach(b=>b.classList.toggle('sel',b.dataset.team===T.id));
+    const s=root.querySelector(`[data-team="${T.id}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
   // track
   const maps=new Map();
   const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length}).catch(()=>null)),maps.get(id));
-  async function showTrack(){const T=TRACKS[trackIdx],my=++mapTok;
-    $('k-name').innerHTML=`<span class="flag">${T.flag}</span>${esc(T.name)}`;
+  // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
+  function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
+    const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;
+    c.width=w*dpr;c.height=h*dpr;x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);if(!d)return;
+    let a=1/0,b=1/0,A=-1/0,B=-1/0;for(const[px,py]of d.pts){a=Math.min(a,px);b=Math.min(b,py);A=Math.max(A,px);B=Math.max(B,py)}
+    const s=Math.min((w-2*pad)/(A-a),(h-2*pad)/(B-b)),ox=(w-(A-a)*s)/2,oy=(h-(B-b)*s)/2,X=p=>ox+(p[0]-a)*s,Y=p=>oy+(p[1]-b)*s,n=d.pts.length;
+    x.lineJoin=x.lineCap='round';
+    const path=(i0,i1)=>{x.beginPath();for(let i=i0;i<=i1;i++){const p=d.pts[i%n];i===i0?x.moveTo(X(p),Y(p)):x.lineTo(X(p),Y(p))}};
+    if(!sectors){path(0,n);x.strokeStyle='#e8e8ec';x.lineWidth=lw;x.stroke();return}
+    path(0,n);x.strokeStyle='#000';x.lineWidth=lw+5;x.stroke();
+    const cut=[0,Math.round(sectors[0]*n),Math.round(sectors[1]*n),n],col=['#ff3b3b','#38b6ff','#ffd21f'];
+    for(let k=0;k<3;k++){path(cut[k],cut[k+1]);x.strokeStyle=col[k];x.lineWidth=lw;if(glow){x.shadowColor=col[k];x.shadowBlur=12}x.stroke();x.shadowBlur=0}
+    const p0=d.pts[0],p1=d.pts[3];x.save();x.translate(X(p0),Y(p0));x.rotate(Math.atan2(Y(p1)-Y(p0),X(p1)-X(p0)));
+    for(let i=0;i<4;i++){x.fillStyle=i%2?'#000':'#fff';x.fillRect(-3,-10+i*5,6,5)}x.restore()}
+  function buildTrackStrip(){$('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="card" data-tk="${i}" style="width:176px"${t.soon?' data-soonk':''}><canvas></canvas><div><b>${t.flag} ${esc(t.name.replace('Circuit of the Americas','COTA'))}</b><small id="k-len-${t.id}">${t.soon?'Coming soon':'&nbsp;'}</small></div></button>`).join('');
+    TRACKS.forEach((t,i)=>{if(t.soon)return;mapData(t.id).then(d=>{const b=root.querySelector(`[data-tk="${i}"]`);if(!b||!d)return;drawMap(b.querySelector('canvas'),d,{pad:3,lw:1.6});$('k-len-'+t.id).textContent=(d.length/1000).toFixed(3)+' km'})})}
+  let stripBuilt=false;
+  async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=AIR[T.id]??24,tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon';
+    root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
+    if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
     $('k-go').disabled=!!T.soon;
-    const info=len=>`<div>${esc(T.country)}</div><div class="kv"><span>Length</span><b>${len?(len/1000).toFixed(3)+' km':'–'}</b></div>
-      <div class="kv"><span>Quick race</span><b>${QUICK_LAPS} laps</b></div><div class="kv"><span>Grand Prix</span><b>${T.laps} laps</b></div>${T.soon?'<div class="soon">Coming soon</div>':''}`;
+    const info=len=>`<h2>${esc(T.name)}</h2><div class="ctry"><span style="font-size:20px">${T.flag}</span>${esc(T.country)}</div>
+      <div class="kv"><span>Length</span><b>${len?(len/1000).toFixed(3)+' km':'–'}</b></div><div class="kv"><span>Quick race</span><b>${QUICK_LAPS} laps</b></div>
+      <div class="kv"><span>Grand Prix</span><b>${T.laps} laps</b></div>${T.soon?'<div class="soon">Coming soon</div>':''}`;
     $('k-info').innerHTML=info(null);
-    const c=$('k-map'),box=c.parentNode,dpr=Math.min(devicePixelRatio||1,2),w=box.clientWidth,h=box.clientHeight,x=c.getContext('2d');
-    c.width=w*dpr;c.height=h*dpr;x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);
+    $('k-cfg').innerHTML=`<h3>Race configuration</h3><div class="cfg"><span class="lbl">Time of day</span><b>${tod}</b></div><div class="cfg"><span class="lbl">Weather</span><b>${e.night?'☾':'☀'} Dry · ${air}° air · ${air+(e.sun[1]>20?12:4)}° track</b></div>
+      <div class="cfg"><span class="lbl">Grid</span><b>${Math.max(2,cfg.grid||2)} cars</b></div>`;
+    const c=$('k-map');drawMap(c,null);
     if(T.soon)return;
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
-    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d.length);
-    let a=1/0,b=1/0,A=-1/0,B=-1/0;for(const[px,py]of d.pts){a=Math.min(a,px);b=Math.min(b,py);A=Math.max(A,px);B=Math.max(B,py)}
-    const s=Math.min((w-24)/(A-a),(h-24)/(B-b)),ox=(w-(A-a)*s)/2,oy=(h-(B-b)*s)/2,X=p=>ox+(p[0]-a)*s,Y=p=>oy+(p[1]-b)*s;
-    x.lineJoin='round';x.beginPath();d.pts.forEach((p,i)=>i?x.lineTo(X(p),Y(p)):x.moveTo(X(p),Y(p)));x.closePath();
-    x.strokeStyle='#000a';x.lineWidth=9;x.stroke();x.strokeStyle='#f4f4f4';x.lineWidth=4;x.stroke();
-    const p0=d.pts[0],p1=d.pts[3];const ang=Math.atan2(Y(p1)-Y(p0),X(p1)-X(p0));
-    x.save();x.translate(X(p0),Y(p0));x.rotate(ang);x.fillStyle='#d6141e';x.fillRect(-3,-9,6,18);x.restore()}
+    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d.length);drawMap(c,d,{pad:14,lw:4,sectors:T.sectors,glow:true})}
+  // setup
+  function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
+    root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
+    const ty=TYRES.find(t=>t.id===S.tyre)||TYRES[1];
+    $('s-tdesc').innerHTML=`<p><b style="color:${ty.c}">${ty.n}</b>${ty.d}</p><div class="stats">${stat('Grip',ty.grip)}${stat('Life',ty.dur)}</div>`;
+    const t=trackInfo(cfg.track),air=AIR[cfg.track]??24;
+    $('s-cond').innerHTML=t?`<span>${t.env.night?'☾':'☀'} <b>Dry</b></span><span>Track <b>${air+(t.env.sun[1]>20?12:4)}°C</b></span><span>Air <b>${air}°C</b></span><span>${t.flag} <b>${esc(t.name)}</b></span>`:''}
+  for(const s of SLIDERS)$('s-'+s.k).addEventListener('input',e=>{S[s.k]=+e.target.value;saveCfg();paintSetup()});
 
   function toast(t){const el=$('m-toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1800)}
-  root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
-    if(b.dataset.go==='quick')show('driver');
-    if(b.dataset.soon)toast(b.dataset.soon+' – coming in Phase 5');
-    if(b.dataset.settings!=null)onSettings();
-    if(b.dataset.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
-    const step=b.dataset.prev?-1:b.dataset.next?1:0,what=b.dataset.prev||b.dataset.next;
-    if(step&&what==='team'){teamIdx=(teamIdx+step+TEAMS.length)%TEAMS.length;showTeam()}
-    if(step&&what==='track'){trackIdx=(trackIdx+step+TRACKS.length)%TRACKS.length;showTrack()}
+  async function start(id){busy('Loading '+trackInfo(id).name+'…');try{await onStart(id)}finally{busy('')}}
+  root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const ds=b.dataset;
+    if(ds.go==='quick')show('driver');
+    if(ds.soon)toast(ds.soon+' – coming in Phase 5');
+    if(ds.settings!=null)onSettings();
+    if(ds.now!=null)start(cfg.track);
+    if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
+    if(ds.team&&ds.team!==cfg.team){cfg.team=ds.team;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
+    if(ds.tk!=null&&+ds.tk!==trackIdx){trackIdx=+ds.tk;showTrack(false)}
+    const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(step&&(what==='d-helmet'||what==='d-suit')){const k=what==='d-helmet'?'helmet':'suit',i=COLOURS.indexOf(D[k]);
       D[k]=COLOURS[(i+step+COLOURS.length)%COLOURS.length];saveDrivers();paintDriver()}
-    if(b.dataset.tyre){S.tyre=b.dataset.tyre;saveCfg();paintSetup()}
-    if(b.dataset.cont!=null){
-      if(cur==='track'){const T=TRACKS[trackIdx];if(T.soon)return;cfg.track=T.id;saveCfg();
-        busy('Loading '+T.name+'…');try{await onStart(T.id)}finally{busy('')}}
-      else show(FLOW[FLOW.indexOf(cur)+1])}});
+    if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
+    if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
+    if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()});
   function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
 
