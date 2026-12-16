@@ -3,6 +3,19 @@
 // surfaces: grip, traction, drag d0 + d1·v (m/s²). Gravel: ~2 g from 300 km/h, crawl out at up to ~75 km/h.
 export const SURF={a:{grip:1,trac:1,d0:0,d1:0},k:{grip:1,trac:1,d0:0,d1:0},p:{grip:1,trac:1,d0:0,d1:0},
   g:{grip:0.55,trac:0.7,d0:0.5,d1:0.2},s:{grip:0.45,trac:0.55,d0:1,d1:0.3}};
+// visual suspension, stepped with the physics (fixed 120 Hz): the body follows the ground through a spring-damper.
+// k stiffness, d damping (d >= 2*sqrt(k): settles once, no bobbing), tilt = max body pitch/roll (rad), tiltRate = how fast tilt follows
+export const SUSP={k:60,d:18,tilt:0.035,tiltRate:6};
+export function suspStep(c,dt){
+  if(c.zs===undefined){c.zs=c.z;c.vz=0;c.zp=c.z;c.ps=0;c.rs=0}
+  const gv=(c.z-c.zp)/dt;c.zp=c.z;                                       // ground vertical speed (slopes at speed)
+  if(Math.abs(c.z-c.zs)>1.5){c.zs=c.z;c.vz=gv}                          // teleports / big drops: snap
+  c.vz+=((c.z-c.zs)*SUSP.k-(c.vz-gv)*SUSP.d)*dt;c.zs+=c.vz*dt;           // damped relative to the ground: no lag on climbs
+  if(c.zs<c.z-0.03){c.zs=c.z-0.03;if(c.vz<gv)c.vz=gv}                   // never sink into the ground
+  else if(c.zs>c.z+0.12){c.zs=c.z+0.12;if(c.vz>gv)c.vz=gv}
+  const lim=SUSP.tilt,tp=Math.max(-lim,Math.min(lim,c.pitch||0)),tr=Math.max(-lim,Math.min(lim,c.roll||0)),a=Math.min(1,dt*SUSP.tiltRate);
+  c.ps+=(tp-c.ps)*a;c.rs+=(tr-c.rs)*a;
+}
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
 const POWER=950,TRACTION=13,DRAG=10.33/(92*92); // POWER = W/kg; DRAG makes top speed = MAXV

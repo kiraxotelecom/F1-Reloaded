@@ -52,24 +52,15 @@ const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
 export const COCKPIT={low:{x:-0.16,y:0.8,lookY:0.45},mid:{x:-0.18,y:0.95,lookY:0.4},high:{x:-0.24,y:1.1,lookY:0.33}};;
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
-// suspension feel: k = stiffness, d = damping (critical ~ 2*sqrt(k)), tilt = max pitch/roll (rad), tiltRate = how fast tilt follows
-export const SUSP={k:90,d:16,tilt:0.07,tiltRate:6};
+const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
+const _o=new THREE.Object3D();_o.rotation.order='YZX';
 export function resetCamera(){ch=null}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
-    // suspension: the body follows the ground through a spring-damper (no jolts on kerbs/steps), tilt limited
-    const u0=m.userData;if(u0.zs===undefined){u0.zs=c.z;u0.vz=0;u0.zp=c.z;u0.ps=0;u0.rs=0}
-    const k=SUSP.k,dmp=SUSP.d,dtc=Math.min(rdt,0.05);
-    const gv=dtc>0?(c.z-u0.zp)/dtc:0;u0.zp=c.z;                            // ground vertical speed (slopes at speed)
-    if(Math.abs(c.z-u0.zs)>1.5){u0.zs=c.z;u0.vz=gv}                       // teleports / big drops: snap
-    u0.vz+=((c.z-u0.zs)*k-(u0.vz-gv)*dmp)*dtc;u0.zs+=u0.vz*dtc;            // damp relative to the ground: no lag on climbs
-    if(u0.zs<c.z-0.03){u0.zs=c.z-0.03;if(u0.vz<gv)u0.vz=gv}               // never sink into the ground
-    else if(u0.zs>c.z+0.12){u0.zs=c.z+0.12;if(u0.vz>gv)u0.vz=gv}
-    const lim=SUSP.tilt,tp=Math.max(-lim,Math.min(lim,c.pitch||0)),tr=Math.max(-lim,Math.min(lim,c.roll||0));
-    u0.ps+=(tp-u0.ps)*Math.min(1,dtc*SUSP.tiltRate);u0.rs+=(tr-u0.rs)*Math.min(1,dtc*SUSP.tiltRate);
-    c.zVis=u0.zs;
-    m.position.set(c.x,u0.zs,c.y);m.rotation.order='YZX';m.rotation.set(u0.rs,-c.h,u0.ps);
+    // body height and tilt come from the fixed-step suspension (physics.js suspStep)
+    const zb=c.zs??c.z;c.zVis=zb;
+    m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
     setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
@@ -82,7 +73,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
-      if(pm){pm.updateMatrixWorld();camera.position.set(ob.x,ob.y,0).applyMatrix4(pm.matrixWorld);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(pm.matrixWorld))}
+      if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
+        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(_o.matrix))}
       else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;
     }else{

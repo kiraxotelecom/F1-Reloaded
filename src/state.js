@@ -1,5 +1,5 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
-import{mkCar,stepCar,collide}from'./physics.js';
+import{mkCar,stepCar,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
@@ -40,7 +40,7 @@ export function resetRace(track=race.track){
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
-  if(R.state==='count'){R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
+  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
   R.raceT+=dt;
   const p=R.player;
   let{steer,gas,brake}=ctl;
@@ -55,6 +55,7 @@ export function updateRace(dt,ctl){
   for(const c of R.cars){if(!c.ai)continue;
     const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track,R.cars,dt);stepCar(c,dt,u.steer,u.gas,u.brake,R)}
   const C=R.cars;for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++)collide(C[i],C[j]);
+  for(const c of C)suspStep(c,dt);
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
 }
 

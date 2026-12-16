@@ -18,13 +18,23 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
     for(let k=c;k>=0;k--)if(t[i*n+k]==='w'){L=P.off0+k*P.step;break}
     for(let k=c;k<n;k++)if(t[i*n+k]==='w'){R=P.off0+k*P.step;break}
     wallL[i]=L;wallR[i]=R}
-  const zAt=(i,s)=>{const fx=Math.max(0,Math.min(n-1.001,(s-P.off0)/P.step)),k=Math.floor(fx),f=fx-k;return h[i*n+k]*(1-f)+h[i*n+k+1]*f};
+  const lerp=(H,i,s)=>{const fx=Math.max(0,Math.min(n-1.001,(s-P.off0)/P.step)),k=Math.floor(fx),f=fx-k;return H[i*n+k]*(1-f)+H[i*n+k+1]*f};
+  const zAt=(i,s)=>lerp(h,i,s);
+  // driving surface: the model's triangles are noisy (every mesh edge is a small step), so smooth the heights
+  // along the track over ~10 m (1-2-3-2-1 over 5 m samples, barrier cells left out) and keep within 6 cm of the
+  // real surface: hills and crests stay, mesh noise goes. Pitch/bank come from this and are blended across the step.
+  const hs=new Float32Array(h.length),W=[1,2,3,2,1];
+  for(let i=0;i<N;i++)for(let k=0;k<n;k++){const id=i*n+k;if(t[id]==='w'){hs[id]=h[id];continue}
+    let a=0,w=0;for(let d=-2;d<=2;d++){const jd=M(i+d)*n+k;if(t[jd]==='w')continue;a+=h[jd]*W[d+2];w+=W[d+2]}
+    hs[id]=h[id]+Math.max(-0.06,Math.min(0.06,a/w-h[id]))}
+  const zs=(i,s)=>lerp(hs,i,s);
+  const slopeAt=(i,s,step)=>(zs(M(i+1),s)-zs(M(i-1),s))/(2*step),bankAt=(i,s)=>(zs(i,s+2)-zs(i,s-2))/4;
   return{raw:P,wallL,wallR,heightAt:(i,s)=>zAt(i,s),
     // height, surface, pitch slope and roll slope at sample i (+t along the step), lateral offset s
-    at(i,t0,s,step){const j=M(i+1),z=zAt(i,s)*(1-t0)+zAt(j,s)*t0;
+    at(i,t0,s,step){const j=M(i+1),z=zs(i,s)*(1-t0)+zs(j,s)*t0;
       const fx=Math.round(Math.max(0,Math.min(n-1,(s-P.off0)/P.step)));
       const onRoad=s>-roadL[i]+0.3&&s<roadR[i]-0.3,kind=onRoad||t[i*n+fx]==='w'?'a':t[i*n+fx];
-      return{z,kind,slope:(zAt(j,s)-zAt(M(i-1),s))/(2*step),bank:(zAt(i,s+1)-zAt(i,s-1))/2}}};
+      return{z,kind,slope:slopeAt(i,s,step)*(1-t0)+slopeAt(j,s,step)*t0,bank:bankAt(i,s)*(1-t0)+bankAt(j,s)*t0}}};
 }
 
 // Solid barriers (model circuits): 2D line segments [x1,z1,x2,z2,baseY,topY,...] in a 10 m grid for fast lookups
