@@ -14,6 +14,7 @@ from collections import defaultdict
 args = sys.argv[sys.argv.index('--') + 1:]
 MODEL, TID, ROADS = args[0], args[1], args[2].split(',')
 DEBUG = args[3] if len(args) > 3 else None
+HIDDEN = {'suzuka': {'282_94'}}.get(TID, set())   # materials the game hides (MODEL_TWEAKS visible:false): not ground
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 JPATH = os.path.join(ROOT, 'src', 'track', 'data', TID + '.json')
 
@@ -168,9 +169,10 @@ def hits(x, y, ztop):
         if not ok: break
         mat_ = ob.data.materials[ob.data.polygons[fi].material_index] if ob.type == 'MESH' and ob.data.materials else None
         # ground only: skip see-through cards (fences, fabric, foliage, grass blades) and steep faces
-        if nrm.z > 0.42 and not (see_through(mat_) and KIND.get(mat_.name if mat_ else '', 'a') == 'g'):   # kerbs may be see-through too: keep them
+        if mat_ is not None and mat_.name in HIDDEN: pass
+        elif nrm.z > 0.42 and not (see_through(mat_) and KIND.get(mat_.name if mat_ else '', 'a') == 'g'):   # kerbs may be see-through too: keep them
             out.append((loc.z, KIND.get(mat_.name if mat_ else '', 'a'), ob.name in ROADS))
-        z = loc.z - 0.05
+        z = loc.z - 0.005   # small step: the haze layer lies only 1-4 cm above the asphalt
     return out
 def right_vecs(Q):
     d = np.roll(Q[:, :2], -1, 0) - Q[:, :2]; l = np.linalg.norm(d, axis=1, keepdims=True); l[l == 0] = 1; d /= l
@@ -197,17 +199,6 @@ H, TY = scan(Q)
 # second pass: move the centreline to the middle of the road surface (road mesh + kerbs) where it drifted
 # (e.g. a straight bridged across a gap in the road mesh), then scan again
 c = NL // 2; shift = np.zeros(N); RV = right_vecs(Q)
-for i in range(N):
-    row = TY[i]; best = None
-    for k0 in range(NL):
-        if row[k0] not in 'rk': continue
-        if k0 > 0 and row[k0 - 1] in 'rk': continue
-        k1 = k0
-        while k1 + 1 < NL and row[k1 + 1] in 'rk': k1 += 1
-        if (row[k0:k1 + 1] == 'r').sum() < 2: continue           # needs real road mesh, not just a kerb
-        mid = (k0 + k1) / 2; dist = 0 if k0 <= c <= k1 else min(abs(k0 - c), abs(k1 - c))
-        if best is None or dist < best[0]: best = (dist, mid)
-    if best and best[0] <= 4: shift[i] = (best[1] - c) * STEP_L
 # only where the road mesh had no rows (bridged gaps); elsewhere the row midpoints are already exact
 from mathutils import kdtree as _kd
 _t = _kd.KDTree(len(R))
@@ -215,7 +206,18 @@ for _k in range(len(R)): _t.insert((R[_k, 0], R[_k, 1], 0), _k)
 _t.balance()
 far = np.array([_t.find((Q[i, 0], Q[i, 1], 0))[2] > 2.5 for i in range(N)], float)
 for _ in range(4): far = np.maximum(far, np.maximum(np.roll(far, 1), np.roll(far, -1)))   # widen a little
-shift *= far
+for i in range(N):
+    if not far[i]: continue
+    row = TY[i]; best = None
+    for k0 in range(NL):
+        if row[k0] not in 'rak': continue                         # in gaps the asphalt is often another mesh: plain asphalt counts
+        if k0 > 0 and row[k0 - 1] in 'rak': continue
+        k1 = k0
+        while k1 + 1 < NL and row[k1 + 1] in 'rak': k1 += 1
+        if (np.isin(row[k0:k1 + 1], ['r', 'a'])).sum() < 3: continue   # needs real asphalt, not just a kerb
+        mid = (k0 + k1) / 2; dist = 0 if k0 <= c <= k1 else min(abs(k0 - c), abs(k1 - c))
+        if best is None or dist < best[0]: best = (dist, mid)
+    if best and best[0] <= 2: shift[i] = float(np.clip((best[1] - c) * STEP_L, -6, 6))   # nearby run only: never jump to the pit lane
 for _ in range(10): shift = (np.roll(shift, 1) + 2 * shift + np.roll(shift, -1)) / 4
 print('recentre applies to %d of %d samples (no road rows nearby)' % (int(far.sum()), N))
 print('recentred: mean |shift| %.2f m, max %.1f m' % (np.abs(shift).mean(), np.abs(shift).max()))

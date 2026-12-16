@@ -88,6 +88,10 @@ export function buildTrack(d,info){
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
   const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
   if(d.walls&&d.walls.length)T.walls=makeWalls(d.walls);
+  if(d.prof&&MODEL_PAVE[d.id]){const P=d.prof,t=P.t.split('');
+    for(const z of MODEL_PAVE[d.id])for(let m=z.from;m<=z.to;m+=step){const i=M(Math.round(m/step));
+      for(let q=0;q<P.n;q++){const off=P.off0+q*P.step;if(off>=z.l-0.5&&off<=z.r+0.5&&t[i*P.n+q]!=='w')t[i*P.n+q]='a'}}
+    P.t=t.join('')}
   if(d.prof){T.ground=makeGround(d.prof,N,M,d.wl,d.wr);
     // drivable half-widths from the scan: asphalt/kerb continuing out from the centre (1-cell gaps allowed)
     const P=d.prof,n=P.n,c=n>>1,ext=(i,dir)=>{let k=c,gap=0;
@@ -109,7 +113,10 @@ const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
 const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
-const MODEL_GRASS={suzuka:'282_60'};                 // terrain material reused for the hole-filling skirt
+const MODEL_GRASS={suzuka:'282_60'};
+// Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
+// counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
+const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'}]};                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
@@ -122,6 +129,7 @@ async function buildModelTrack(T,scene){
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
   repaintBillboards(T.id,m,T);
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
+  for(const z of MODEL_PAVE[T.id]||[])group.add(paveStrip(T,m,z));
   group.add(m);
   if(T.ground)group.add(groundGrid(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
@@ -134,21 +142,42 @@ async function buildModelTrack(T,scene){
 
 // Remove triangles of the given materials whose centre lies on the drivable road (+1 m), e.g. grass cards
 // the model scattered over the asphalt. Other copies of those materials (off the road) stay.
+function paveStrip(T,model,z){
+  let src=null;model.traverse(o=>{if(!src&&o.isMesh)for(const mm of[].concat(o.material))if(mm.name===z.mat)src=mm});
+  const mat=src?src.clone():new THREE.MeshStandardMaterial({color:0x55585c,roughness:0.92});
+  mat.polygonOffset=true;mat.polygonOffsetFactor=-2;mat.polygonOffsetUnits=-2;
+  if(mat.map){mat.map=mat.map.clone();mat.map.wrapS=mat.map.wrapT=THREE.RepeatWrapping;mat.map.repeat.set(1,1);mat.map.offset.set(0,0);mat.map.needsUpdate=true}
+  const cols=8,pos=[],uv=[],ind=[];let rows=0,along=0;
+  for(let m=z.from;m<=z.to+0.01;m+=T.step,rows++){const i=T.M(Math.round(m/T.step)),p=T.pts[i],n=T.nrm(i);
+    for(let c=0;c<=cols;c++){const off=z.l+(z.r-z.l)*c/cols;
+      const h=T.ground?T.ground.at(i,0,off,T.step).z:T.elev[i];
+      pos.push(p[0]+n[0]*off,h+0.025,p[1]+n[1]*off);uv.push(0.3+0.4*c/cols,along/12)/* road textures span edge line to edge line across u: plain middle only */}
+    along+=T.step}
+  for(let r=0;r<rows-1;r++)for(let c=0;c<cols;c++){const a=r*(cols+1)+c,b=a+cols+1;ind.push(a,b,a+1,a+1,b,b+1)}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ind);g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,mat);mesh.receiveShadow=true;mesh.name='pave';return mesh}
+
 function clearOverRoad(T,root,rules){
   if(!rules||!rules.length)return;
+  root.updateMatrixWorld(true);   // quantized models carry their scale in node transforms: world matrices must be current
   const v=new THREE.Vector3(),v1=new THREE.Vector3(),v2=new THREE.Vector3(),byName=Object.fromEntries(rules.map(r=>[r.name,r]));
   root.traverse(o=>{if(!o.isMesh||!o.geometry.index)return;const mats=[].concat(o.material),geo=o.geometry,idx=geo.index,pos=geo.attributes.position;
     const groups=geo.groups.length?geo.groups:[{start:0,count:idx.count,materialIndex:0}];let n=0,hint=0;
     for(const g of groups){const rule=byName[mats[g.materialIndex]?.name];if(!rule)continue;
-      for(let t=g.start;t<g.start+g.count;t+=3){let cx=0,cz=0;
+      for(let t=g.start;t<g.start+g.count;t+=3){
         if(rule.flatOnly){v.fromBufferAttribute(pos,idx.getX(t)).applyMatrix4(o.matrixWorld);v1.fromBufferAttribute(pos,idx.getX(t+1)).applyMatrix4(o.matrixWorld).sub(v);v2.fromBufferAttribute(pos,idx.getX(t+2)).applyMatrix4(o.matrixWorld).sub(v);
           v1.cross(v2);if(Math.abs(v1.y)<0.9*v1.length())continue}
-        for(let k=0;k<3;k++){v.fromBufferAttribute(pos,idx.getX(t+k)).applyMatrix4(o.matrixWorld);cx+=v.x/3;cz+=v.z/3}
-        // nearest centreline sample (cheap: search near the last hit, then everywhere if far)
-        let best=1e18,bi=hint;for(let k=-40;k<=40;k++){const i=T.M(hint+k),p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
-        if(best>2500)for(let i=0;i<T.N;i+=3){const p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
-        hint=bi;const pr=T.project(cx,cz,bi);
-        if(pr.s>-pr.wl-1&&pr.s<pr.wr+1){const a=idx.getX(t);idx.setX(t+1,a);idx.setX(t+2,a);n++}}}   // collapse the triangle
+        // test corners, edge midpoints and centre: big (simplified) triangles can reach over the road from beside it
+        const P=[];for(let k=0;k<3;k++){v.fromBufferAttribute(pos,idx.getX(t+k)).applyMatrix4(o.matrixWorld);P.push([v.x,v.z])}
+        // flat ground skins: only remove triangles centred on the road (the ground beside it has nothing underneath)
+        if(rule.flatOnly)P.splice(0,3,[(P[0][0]+P[1][0]+P[2][0])/3,(P[0][1]+P[1][1]+P[2][1])/3]);else P.push([(P[0][0]+P[1][0])/2,(P[0][1]+P[1][1])/2],[(P[1][0]+P[2][0])/2,(P[1][1]+P[2][1])/2],[(P[2][0]+P[0][0])/2,(P[2][1]+P[0][1])/2],[(P[0][0]+P[1][0]+P[2][0])/3,(P[0][1]+P[1][1]+P[2][1])/3]);
+        let hit=false;
+        for(const[cx,cz]of P){
+          let best=1e18,bi=hint;for(let k=-40;k<=40;k++){const i=T.M(hint+k),p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+          if(best>2500)for(let i=0;i<T.N;i+=3){const p=T.pts[i],d=(p[0]-cx)**2+(p[1]-cz)**2;if(d<best){best=d;bi=i}}
+          hint=bi;if(best>2500)continue;const pr=T.project(cx,cz,bi);
+          const mg=rule.flatOnly?-0.5:1;if(pr.s>-pr.wl-mg&&pr.s<pr.wr+mg){hit=true;break}}
+        if(hit){const a=idx.getX(t);idx.setX(t+1,a);idx.setX(t+2,a);n++}}}   // collapse the triangle
     if(n)idx.needsUpdate=true});
 }
 

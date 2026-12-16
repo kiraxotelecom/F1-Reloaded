@@ -58,6 +58,7 @@ export const MODEL_BILLBOARDS={
 };
 export function repaintBillboards(trackId,root,T){
   const map=MODEL_BILLBOARDS[trackId];if(!map)return 0;let n=0;
+  root.updateMatrixWorld(true);
   if(T)root.traverse(o=>{if(o.isMesh)orientSigns(o,map,T)});
   root.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){
     let d=map[m.name];if(!d)continue;const region=d.region||null;d=d.d||d;const old=m.map,asp=old&&old.image?old.image.width/old.image.height:4;

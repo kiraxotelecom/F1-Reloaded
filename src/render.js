@@ -57,10 +57,13 @@ export function renderFrame(cars,meshes,mode,p){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // suspension: the body follows the ground through a spring-damper (no jolts on kerbs/steps), tilt limited
-    const u0=m.userData;if(u0.zs===undefined){u0.zs=c.z;u0.vz=0;u0.ps=0;u0.rs=0}
+    const u0=m.userData;if(u0.zs===undefined){u0.zs=c.z;u0.vz=0;u0.zp=c.z;u0.ps=0;u0.rs=0}
     const k=SUSP.k,dmp=SUSP.d,dtc=Math.min(rdt,0.05);
-    u0.vz+=((c.z-u0.zs)*k-u0.vz*dmp)*dtc;u0.zs+=u0.vz*dtc;
-    if(Math.abs(c.z-u0.zs)>1.5){u0.zs=c.z;u0.vz=0}                       // teleports / big drops: snap
+    const gv=dtc>0?(c.z-u0.zp)/dtc:0;u0.zp=c.z;                            // ground vertical speed (slopes at speed)
+    if(Math.abs(c.z-u0.zs)>1.5){u0.zs=c.z;u0.vz=gv}                       // teleports / big drops: snap
+    u0.vz+=((c.z-u0.zs)*k-(u0.vz-gv)*dmp)*dtc;u0.zs+=u0.vz*dtc;            // damp relative to the ground: no lag on climbs
+    if(u0.zs<c.z-0.03){u0.zs=c.z-0.03;if(u0.vz<gv)u0.vz=gv}               // never sink into the ground
+    else if(u0.zs>c.z+0.12){u0.zs=c.z+0.12;if(u0.vz>gv)u0.vz=gv}
     const lim=SUSP.tilt,tp=Math.max(-lim,Math.min(lim,c.pitch||0)),tr=Math.max(-lim,Math.min(lim,c.roll||0));
     u0.ps+=(tp-u0.ps)*Math.min(1,dtc*SUSP.tiltRate);u0.rs+=(tr-u0.rs)*Math.min(1,dtc*SUSP.tiltRate);
     c.zVis=u0.zs;
