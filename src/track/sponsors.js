@@ -53,15 +53,34 @@ export function sponsorTexture(design,aspect=8,flipY=true,tag='',region=null){
 }
 
 // circuit models: their own billboard materials -> our sponsors (material name -> design)
+// {atlas:[[design,u0,v0,u1,v1],...]}: the material's texture is an atlas of several boards; only those rectangles (texture
+// fractions, top-left origin) are repainted, the rest (circuit name, numbers) stays
 export const MODEL_BILLBOARDS={
   suzuka:{'282_55':'kiravault_dark','282_88':'shanix','282_52':'lamara','282_26':{d:'mindstrike',region:[0.55,0.97]}},
+  spa:{'texts.001':{atlas:[['mindstrike',0,0.5,0.295,0.684],['kiravault_dark',0.298,0.5,0.596,0.684],['lamara',0,0.6875,0.498,0.869],
+      ['kiravault_light',0,0.873,0.498,1],['shanix',0.5,0.6875,0.747,1],['kiravault_light',0.791,0.336,1,0.498],['kiravault_dark',0.803,0,1,0.336]]},
+    'texts_new.001':{atlas:[['kiravault_light',0,0,0.5,0.2],['kiravault_dark',0.5,0,1,0.2],['mindstrike',0,0.2,0.5,0.4],['lamara',0.5,0.2,1,0.4]]}},
 };
+function atlasTexture(old,rects,tag){
+  const key='atlas|'+tag;if(cache.has(key))return cache.get(key);
+  const src=old.image,W=src.width,H=src.height,c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d'),tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;tex.flipY=false;
+  const draw=()=>{g.clearRect(0,0,W,H);g.drawImage(src,0,0,W,H);
+    for(const[d,u0,v0,u1,v1]of rects){g.save();g.beginPath();g.rect(u0*W,v0*H,(u1-u0)*W,(v1-v0)*H);g.clip();g.translate(u0*W,v0*H);DESIGNS[d](g,(u1-u0)*W,(v1-v0)*H);g.restore()}
+    tex.needsUpdate=true};draw();
+  for(const id of Object.keys(IMG)){const im=img(id);if(!im.complete)im.addEventListener('load',draw)}
+  cache.set(key,tex);return tex;
+}
 export function repaintBillboards(trackId,root,T){
   const map=MODEL_BILLBOARDS[trackId];if(!map)return 0;let n=0;
   root.updateMatrixWorld(true);
   if(T)root.traverse(o=>{if(o.isMesh)orientSigns(o,map,T)});
   root.traverse(o=>{if(!o.isMesh)return;for(const m of Array.isArray(o.material)?o.material:[o.material]){
-    let d=map[m.name];if(!d)continue;const region=d.region||null;d=d.d||d;const old=m.map,asp=old&&old.image?old.image.width/old.image.height:4;
+    let d=map[m.name];if(!d)continue;
+    if(d.atlas){const old=m.map;if(!old||!old.image)continue;const t=atlasTexture(old,d.atlas,m.name);
+      t.wrapS=old.wrapS;t.wrapT=old.wrapT;t.offset.copy(old.offset);t.repeat.copy(old.repeat);t.rotation=old.rotation;t.center.copy(old.center);t.channel=old.channel;
+      m.map=t;m.needsUpdate=true;n++;continue}
+    const region=d.region||null;d=d.d||d;const old=m.map,asp=old&&old.image?old.image.width/old.image.height:4;
     const t=sponsorTexture(d,asp,false,m.name,region);
     if(old){t.wrapS=old.wrapS;t.wrapT=old.wrapT;t.offset.copy(old.offset);t.repeat.copy(old.repeat);t.rotation=old.rotation;t.center.copy(old.center);t.channel=old.channel}
     m.map=t;m.color.set(0xffffff);
@@ -75,7 +94,7 @@ function orientSigns(mesh,map,T){
   const geo=mesh.geometry,mats=[].concat(mesh.material),idx=geo.index,pos=geo.attributes.position;let uv=geo.attributes.uv;
   if(!uv||!idx)return;
   const groups=geo.groups.length?geo.groups:[{start:0,count:idx.count,materialIndex:0}];
-  const want=groups.filter(g=>map[mats[g.materialIndex]?.name]);if(!want.length)return;
+  const want=groups.filter(g=>{const d=map[mats[g.materialIndex]?.name];return d&&!d.atlas});if(!want.length)return;   // atlases: the artist's UVs already read right
   if(!(uv.array instanceof Float32Array)||uv.normalized){const f=new Float32Array(uv.count*2);for(let i=0;i<uv.count;i++){f[2*i]=uv.getX(i);f[2*i+1]=uv.getY(i)}uv=new THREE.BufferAttribute(f,2);geo.setAttribute('uv',uv)}
   const v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()],e1=new THREE.Vector3(),e2=new THREE.Vector3(),nrm=new THREE.Vector3(),tan=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),f=new THREE.Vector3(),r=new THREE.Vector3();
   const flip=new Set(),keep=new Set();

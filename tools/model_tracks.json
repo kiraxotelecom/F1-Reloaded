@@ -1,0 +1,121 @@
+{
+ "_doc": "Per-circuit build settings for tools/model_track.py (physics data) and tools/model_prep.mjs (phone model). Material names as in the source glb. source: under assets/src/tracks/. roads: the asphalt objects. centre: 'uv' (road UV rows, Suzuka) or 'mesh' (fit the surveyed centreline onto the road mesh). scan_ignore: materials the ground scan skips (haze, rubber decals). prep: see model_prep.mjs; its drop list is also ignored by the scan and the barrier extraction.",
+ "suzuka": {
+  "source": "suzuka/suzuka_circuit_2001_layout.glb",
+  "roads": [
+   "Object_74",
+   "Object_69"
+  ],
+  "centre": "uv",
+  "scan_ignore": [
+   "282_94"
+  ]
+ },
+ "spa": {
+  "source": "spa/circuit_de_spa-francorchamps_2022_layout.glb",
+  "roads": [
+   "Object_104",
+   "Object_74"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "groove1.001",
+   "groove2.001",
+   "groove3.001",
+   "groove_custom.001"
+  ],
+  "prep": {
+   "drop": [
+    "groove3.001",
+    "new_AO.001",
+    "new_AO2.001",
+    "Vehicles.001",
+    "Cone.001",
+    "concrete-barrie-raw.001",
+    "digitalflag_pole.001",
+    "Null.001",
+    "LED_Display.001"
+   ],
+   "plain": [
+    "grails.001"
+   ],
+   "ratio": {
+    "grails.001": 0.1,
+    "bushesB.001": 0.08,
+    "box1_multimap.001": 0.3,
+    "jersey.001": 0.3,
+    "walls.001": 0.4,
+    "barriers.001": 0.4,
+    "fences.001": 0.25
+   },
+   "thin": {
+    "trees1_2022.001": [
+     0.07,
+     10
+    ],
+    "trees2_2022.001": [
+     0.07,
+     10
+    ],
+    "metals1.001": [
+     0.06,
+     0
+    ],
+    "objects1.001": [
+     0.06,
+     0
+    ],
+    "marshal-post.001": [
+     0.1,
+     0
+    ],
+    "box1-ppix.001": [
+     0.1,
+     0
+    ],
+    "houses1.001": [
+     0.2,
+     30
+    ],
+    "houses5.001": [
+     0.2,
+     30
+    ],
+    "houses12.001": [
+     0.2,
+     30
+    ]
+   },
+   "terrain": [
+    "GRASS.001",
+    "grass-side1.001",
+    "grass-side2.001",
+    "grass-side4.001",
+    "grass-side1B.001",
+    "grass-ext-shad.001",
+    "top-ext.001",
+    "carpet.001",
+    "carpet-full.001",
+    "road-ext-tile.001",
+    "asph-pitlane-old.001",
+    "asph_pitlane_old.001"
+   ],
+   "keep": [
+    "asph.001",
+    "asph_new.001",
+    "groove1.001",
+    "groove2.001",
+    "groove_custom.001",
+    "sand.001",
+    "sand_new.001",
+    "kerb_new.001",
+    "CURB_B.001",
+    "line.001",
+    "grilles.001",
+    "asph_patch_joint.001",
+    "asph-grv.001",
+    "doted_line.001"
+   ]
+  }
+ }
+}

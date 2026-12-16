@@ -1,6 +1,7 @@
 """Build a track's physics data (centreline, widths, heights) from a 3D circuit model's own road mesh.
 
-  Blender -b --factory-startup --python tools/model_track.py -- <model.glb> <track id> <road object[,more]> [debug.png]
+  Blender -b --factory-startup --python tools/model_track.py -- <model.glb> <track id> [<road object[,more]> | -] [debug.png]
+(road objects, centre mode and ignored materials default to tools/model_tracks.json)
 
 The road object's texture runs across the road (u = 0 left edge, 1 right edge) and along it (v), so every
 cross-section row has a left and a right edge vertex with the same v. Their midpoint is the road centre.
@@ -12,12 +13,18 @@ import bpy, sys, os, json, math, numpy as np
 from collections import defaultdict
 
 args = sys.argv[sys.argv.index('--') + 1:]
-MODEL, TID, ROADS = args[0], args[1], args[2].split(',')
+MODEL, TID = args[0], args[1]
 DEBUG = args[3] if len(args) > 3 else None
-HIDDEN = {'suzuka': {'282_94'}}.get(TID, set())   # materials the game hides (MODEL_TWEAKS visible:false): not ground
+ROADS = args[2].split(',') if len(args) > 2 and args[2] != '-' else None
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 JPATH = os.path.join(ROOT, 'src', 'track', 'data', TID + '.json')
+# per-track settings (tools/model_tracks.json): materials the ground scan ignores = scan_ignore (haze, rubber decals a few
+# mm over the asphalt whose colour reads as kerb/grass) + everything model_prep.mjs drops from the game model
+CFG = json.load(open(os.path.join(ROOT, 'tools', 'model_tracks.json'))).get(TID, {})
+HIDDEN = set(CFG.get('scan_ignore', [])) | set(CFG.get('prep', {}).get('drop', []))
+if CFG.get('centre') == 'mesh': os.environ.setdefault('CENTRE', 'mesh')
 
+ROADS = ROADS or CFG['roads']
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=MODEL)
 
@@ -46,78 +53,195 @@ for name in ROADS:
             pR = min((mw @ me.vertices[j].co for j in right[v]), key=lambda q: (q - pL).length)
             w = (pR - pL).length
             if 6 < w < 30: rows.append(((pL.x + pR.x) / 2, (pL.y + pR.y) / 2, (pL.z + pR.z) / 2, w, base + fd(vi), v))
-R = np.array(rows); print('rows', len(R), 'width median', round(float(np.median(R[:, 3])), 1))
-
-# ---- chain rows into a loop (any start), bridging straight gaps (e.g. a main straight built as another mesh) ----
+R = np.array(rows) if rows else np.zeros((0, 6)); print('rows', len(R))
 J = json.load(open(JPATH))
-def chain(start, h):
-    used = np.zeros(len(R), bool); used[start] = True; order = [start]; pos = R[start, :3]; travelled = 0.0
-    while True:
-        d = R[:, :3] - pos; dist = np.linalg.norm(d[:, :2], axis=1); ahead = d[:, :2] @ h
-        cur = order[-1]
-        # 1) next row of the same strip (mesh order), going the way we're heading
-        same = (~used) & (R[:, 4] == R[cur, 4]) & (dist > 0.3) & (dist < 60) & (ahead > 0.2 * dist)
-        if same.any():
-            dv = np.abs(R[:, 5] - R[cur, 5]); k = int(np.argmin(np.where(same, dv * 1000 + dist, np.inf)))
-            nh = d[k, :2] / dist[k]; h = h * 0.3 + nh * 0.7; h /= np.linalg.norm(h)
-            travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
-            used |= (R[:, 4] == R[cur, 4]) & (np.abs(R[:, 5] - R[cur, 5]) < 1e-4)
-            if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
-            continue
-        lat = np.abs(d[:, 0] * h[1] - d[:, 1] * h[0])
-        ok = (~used) & (dist > 0.3) & (dist < 80) & (ahead > 0.85 * dist) & (np.abs(d[:, 2]) < 2 + 0.08 * dist)
-        if not ok.any():  # tight chicane: allow a sharper turn over a short distance
-            ok = (~used) & (dist > 0.3) & (dist < 35) & (ahead > 0.25 * dist) & (np.abs(d[:, 2]) < 2.5)
-        if not ok.any():  # gap: look far ahead in a narrow cone (straights)
-            ok = (~used) & (dist < 500) & (ahead > 0.985 * dist) & (lat < 12) & (np.abs(d[:, 2]) < 3 + 0.05 * dist)
-            if travelled > 1000: ok |= (np.arange(len(R)) == start) & (dist < 500) & (ahead > 0.9 * dist)
-        if not ok.any(): break
-        wavg = np.mean(R[order[-12:], 3])  # prefer rows as wide as the road so far (pit lanes / access roads are narrower)
-        k = int(np.argmin(np.where(ok, dist + 5 * lat + 4 * np.abs(R[:, 3] - wavg), np.inf)))
-        if k == start: break
-        nh = d[k, :2] / dist[k]; h = h * 0.5 + nh * 0.5; h /= np.linalg.norm(h)
-        travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
-        used |= (np.linalg.norm(R[:, :2] - pos[:2], axis=1) < 2.5) & (np.abs(R[:, 2] - pos[2]) < 2.5)
-        if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
-    return order, travelled, float(np.linalg.norm(R[start, :2] - pos[:2]))
-# seed on a long, straight-ish part: a row whose neighbours line up
-seed = int(np.argmax(R[:, 3] > 0))
-nb = np.argsort(np.linalg.norm(R[:, :2] - R[seed, :2], axis=1))[1:6]; h0 = R[nb[-1], :2] - R[seed, :2]; h0 /= np.linalg.norm(h0)
-order, travelled, gap = chain(seed, h0)
-print(f'chained {len(order)} rows over {travelled:.0f} m; closing gap {gap:.1f} m (survey lap {J.get("length")} m)')
-if DEBUG:  # scatter plot: all rows grey, chain red, start blue
-    S = 2048; lo = R[:, :2].min(0) - 20; hi = R[:, :2].max(0) + 20
-    if os.environ.get('ZOOM'): zx, zy, zr = map(float, os.environ['ZOOM'].split(',')); lo = np.array([zx - zr, zy - zr]); hi = np.array([zx + zr, zy + zr])
-    sc = (S - 1) / (hi - lo).max(); print("PLOT lo", lo.round(1).tolist(), "hi", hi.round(1).tolist(), "sc", round(float(sc), 4))
-    img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
-    def dot(p, c, r=2):
-        x, y = int((p[0] - lo[0]) * sc), int((hi[1] - p[1]) * sc)
-        if r <= x < S - r and r <= y < S - r: img[y - r:y + r + 1, x - r:x + r + 1] = c
-    for p in R: dot(p, (0.35, 0.35, 0.35, 1), 1)
-    for k in order: dot(R[k], (1, 0.1, 0.1, 1), 2)
-    dot(R[seed], (0.2, 0.5, 1, 1), 6)
-    im = bpy.data.images.new('dbg', S, S); im.pixels[:] = img[::-1].ravel(); im.filepath_raw = DEBUG; im.file_format = 'PNG'; im.save()
-    if os.environ.get('PLOT_ONLY'): sys.exit(0)
 
-if travelled < 0.7 * J.get('length', 5000) or gap > 500:
-    print('NOT CLOSED - data not written'); sys.exit(1)
-# start/finish: middle of the longest gap between consecutive rows (the main straight) unless START="x,y" is given
-C = R[order]
-segl = np.linalg.norm(np.roll(C[:, :2], -1, 0) - C[:, :2], axis=1)
-if os.environ.get('START'):
-    sx, sy = map(float, os.environ['START'].split(',')); k0 = int(np.argmin(np.linalg.norm(C[:, :2] - [sx, sy], axis=1)))
-    C = np.roll(C, -k0, 0)
+# ---- CENTRE=mesh: for models whose road UVs tile (no left/right edge rows). Rasterise the road mesh from above,
+# fit the surveyed centreline (old data: real shape, start line at index 0) onto it, then move every sample to the
+# middle of the road across it. ----
+def mesh_centreline():
+    G = 0.5; meshes = []
+    for name in ROADS:
+        ro = bpy.data.objects[name]; me = ro.data; mw = ro.matrix_world
+        V = np.array([tuple(mw @ v.co) for v in me.vertices], np.float64)
+        T = [(p.vertices[0], p.vertices[k], p.vertices[k + 1]) for p in me.polygons for k in range(1, len(p.vertices) - 1)]
+        meshes.append((V, T))
+    allV = np.concatenate([v for v, _ in meshes]); lo = allV[:, :2].min(0) - 50; hi = allV[:, :2].max(0) + 50
+    nx, ny = (np.ceil((hi - lo) / G)).astype(int)
+    Z = np.full((ny, nx), np.nan, np.float32)
+    for V, T in meshes:
+        for a, b, c in T:
+            P = V[[a, b, c]]; x0, y0 = np.floor((P[:, :2].min(0) - lo) / G).astype(int); x1, y1 = np.ceil((P[:, :2].max(0) - lo) / G).astype(int)
+            if x1 - x0 > 2000 or y1 - y0 > 2000: continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1), np.arange(y0, y1 + 1)); px = lo[0] + (gx + 0.5) * G; py = lo[1] + (gy + 0.5) * G
+            (ax, ay, az), (bx, by, bz), (cx, cy, cz) = P
+            d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy)
+            if abs(d) < 1e-9: continue
+            l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / d; l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / d; l3 = 1 - l1 - l2
+            m = (l1 >= -1e-6) & (l2 >= -1e-6) & (l3 >= -1e-6) & (gx < nx) & (gy < ny) & (gx >= 0) & (gy >= 0)
+            if not m.any(): continue
+            zz = (l1 * az + l2 * bz + l3 * cz)[m]; yy, xx = gy[m], gx[m]; cur = Z[yy, xx]
+            Z[yy, xx] = np.where(np.isnan(cur) | (zz > cur), zz, cur)
+    occ = ~np.isnan(Z); print('road raster %.1f ha' % (occ.sum() * G * G / 1e4))
+    def on(px, py):
+        ix = np.floor((px - lo[0]) / G).astype(int); iy = np.floor((py - lo[1]) / G).astype(int)
+        ok = (ix >= 0) & (iy >= 0) & (ix < nx) & (iy < ny); r = np.zeros(px.shape, bool); r[ok] = occ[iy[ok], ix[ok]]; return r
+    ref = np.array(J['pts'], np.float64); ref[:, 1] *= -1                   # game (x, z) -> model (X, Y)
+    rc = ref - ref.mean(0)
+    # coarse search: mirror, scale, rotation, translation; score = share of points on the road (2 m cells)
+    C2 = 2.0; ox, oy = (np.ceil((hi - lo) / C2)).astype(int)
+    occ2 = np.zeros((oy + 1, ox + 1), bool); iy, ix = np.nonzero(occ); occ2[(iy * G / C2).astype(int), (ix * G / C2).astype(int)] = True
+    oc = np.array([ix.mean(), iy.mean()]) * G + lo
+    sub = rc[::4]; best = (-1,)
+    TR = int(os.environ.get('FIT_RANGE', 160)); MIRS = (1, -1) if not os.environ.get('NO_MIRROR') else (1,)
+    for mir in MIRS:
+        for sc in (0.96, 0.98, 1.0, 1.02, 1.04):
+            for deg in range(0, 360, 2):
+                a = math.radians(deg); ca, sa = math.cos(a), math.sin(a)
+                q = np.stack([(sub[:, 0] * mir) * ca - sub[:, 1] * sa, (sub[:, 0] * mir) * sa + sub[:, 1] * ca], 1) * sc + oc
+                for dx in range(-TR, TR + 1, 8):
+                    qx = ((q[:, 0] + dx - lo[0]) / C2).astype(int); okx = (qx >= 0) & (qx <= ox)
+                    for dy in range(-TR, TR + 1, 8):
+                        qy = ((q[:, 1] + dy - lo[1]) / C2).astype(int); ok = okx & (qy >= 0) & (qy <= oy)
+                        s = int(occ2[qy[ok], qx[ok]].sum())
+                        if s > best[0]: best = (s, mir, sc, deg, dx, dy)
+    s, mir, sc, deg, dx, dy = best; print('coarse fit', round(s / len(sub), 3), 'mirror', mir, 'scale', sc, 'rot', deg, 'shift', dx, dy)
+    if mir < 0: print('WARNING: the model is mirrored relative to the survey')
+    a = math.radians(deg); ca, sa = math.cos(a), math.sin(a)
+    Q = np.stack([(rc[:, 0] * mir) * ca - rc[:, 1] * sa, (rc[:, 0] * mir) * sa + rc[:, 1] * ca], 1) * sc + oc + [dx, dy]
+    def resample(Q, step=5.0):
+        seg = np.linalg.norm(np.roll(Q, -1, 0) - Q, axis=1); cum = np.concatenate([[0], np.cumsum(seg)]); L = cum[-1]; N = int(round(L / step)); ss = np.arange(N) * L / N
+        idx = np.clip(np.searchsorted(cum, ss, side='right') - 1, 0, len(Q) - 1); t = (ss - cum[idx]) / np.maximum(seg[idx], 1e-6)
+        return Q[idx] + (Q[(idx + 1) % len(Q)] - Q[idx]) * t[:, None]
+    offs = np.arange(-40, 40.01, 0.25); c0 = len(offs) // 2
+    def runs(Q, reach=8):
+        d = np.roll(Q, -1, 0) - np.roll(Q, 1, 0); d /= np.linalg.norm(d, axis=1, keepdims=True); n = np.stack([d[:, 1], -d[:, 0]], 1)
+        M = on(Q[:, :1] + n[:, :1] * offs, Q[:, 1:] + n[:, 1:] * offs); mid = np.zeros(len(Q)); wid = np.zeros(len(Q)); hit = np.zeros(len(Q), bool)
+        for i in range(len(Q)):
+            m = M[i]
+            if not m.any(): continue
+            k = c0
+            if not m[c0]:
+                cand = np.nonzero(m)[0]; k = cand[np.argmin(np.abs(cand - c0))]
+                if abs(k - c0) * 0.25 > reach: continue
+            k0 = k1 = k
+            while k0 > 0 and (m[k0 - 1] or (k0 > 1 and m[k0 - 2])): k0 -= 1      # 1-cell holes bridged
+            while k1 < len(offs) - 1 and (m[k1 + 1] or (k1 < len(offs) - 2 and m[k1 + 2])): k1 += 1
+            mid[i] = (offs[k0] + offs[k1]) / 2; wid[i] = offs[k1] - offs[k0] + 0.25; hit[i] = True
+        return n, mid, wid, hit
+    WMAX = float(os.environ.get('WMAX', 22))
+    for it in range(8):
+        Q = resample(Q, 5.0); n, mid, wid, hit = runs(Q, 30 if it < 2 else 8)
+        ok = hit & (wid > 6) & (wid < WMAX)          # wider = run-off / pit lane joined on: no correspondence there
+        tgt = Q + n * mid[:, None]
+        A, B = Q[ok], tgt[ok]; ma, mb = A.mean(0), B.mean(0); H = (A - ma).T @ (B - mb); U, S_, Vt = np.linalg.svd(H)
+        Rm = (U @ Vt).T
+        if np.linalg.det(Rm) < 0: Vt[-1] *= -1; Rm = (U @ Vt).T
+        s_ = S_.sum() / ((A - ma) ** 2).sum(); Q = (Q - ma) @ Rm.T * s_ + mb
+        print('fit iter', it, 'on-road', round(ok.mean(), 3), 'mean |mid| %.2f' % np.abs(mid[ok]).mean(), 'scale %.4f' % s_)
+    # local re-centring: per-sample lateral shift to the road middle (smoothed; interpolated where the width is unclear)
+    for it in range(4):
+        n, mid, wid, hit = runs(Q); ok = hit & (wid > 6) & (wid < WMAX)
+        idx = np.arange(len(Q)); sh = np.interp(idx, idx[ok], np.clip(mid[ok], -6, 6), period=len(Q))
+        for _ in range(3): sh = (np.roll(sh, 1) + 2 * sh + np.roll(sh, -1)) / 4
+        Q = Q + n * sh[:, None]
+        Q = (np.roll(Q, 1, 0) + 2 * Q + np.roll(Q, -1, 0)) / 4
+        Q = resample(Q, 5.0)
+    n, mid, wid, hit = runs(Q); ok = hit & (wid > 6) & (wid < WMAX); idx = np.arange(len(Q))
+    print('final: on road %.3f, mean |mid| %.2f m, max |mid| %.1f, width median %.1f, unclear samples %d' % (ok.mean(), np.abs(mid[ok]).mean(), np.abs(mid[ok]).max(), np.median(wid[ok]), (~ok).sum()))
+    W = np.interp(idx, idx[ok], wid[ok], period=len(Q)); W = np.minimum(W, 18)
+    ix = ((Q[:, 0] - lo[0]) / G).astype(int); iy = ((Q[:, 1] - lo[1]) / G).astype(int); zz = np.full(len(Q), np.nan)
+    for i in range(len(Q)):
+        win = Z[max(0, iy[i] - 4):iy[i] + 5, max(0, ix[i] - 4):ix[i] + 5]
+        if np.isfinite(win).any(): zz[i] = np.nanmedian(win)
+    good = np.isfinite(zz); zz = np.interp(idx, idx[good], zz[good], period=len(Q))
+    if DEBUG:
+        S = 2048; sc_ = (S - 1) / (hi - lo).max(); img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
+        yy, xx = np.nonzero(occ); px = (xx * G * sc_).astype(int); py = (S - 1 - yy * G * sc_).astype(int)
+        k = (px >= 0) & (px < S) & (py >= 0) & (py < S); img[py[k], px[k]] = (0.4, 0.4, 0.4, 1)
+        for i, p in enumerate(Q):
+            x, y = int((p[0] - lo[0]) * sc_), int((hi[1] - p[1]) * sc_)
+            if 2 <= x < S - 2 and 2 <= y < S - 2: img[y - 1:y + 2, x - 1:x + 2] = (1, 0.1, 0.1, 1) if ok[i] else (1, 1, 0, 1)
+        x, y = int((Q[0, 0] - lo[0]) * sc_), int((hi[1] - Q[0, 1]) * sc_); img[max(0, y - 6):y + 7, max(0, x - 6):x + 7] = (0.2, 0.5, 1, 1)
+        im = bpy.data.images.new('dbg', S, S); im.pixels[:] = img[::-1].ravel(); im.filepath_raw = DEBUG; im.file_format = 'PNG'; im.save()
+        if os.environ.get('PLOT_ONLY'): sys.exit(0)
+    return np.column_stack([Q, zz, W])
+
+MESH_MODE = os.environ.get('CENTRE') == 'mesh'
+if MESH_MODE: C_mesh = mesh_centreline()
+
+if MESH_MODE:
+    C = C_mesh
 else:
-    g = int(np.argmax(segl)); mid = (C[g] + C[(g + 1) % len(C)]) / 2
-    C = np.concatenate([[mid], np.roll(C, -(g + 1), 0)])
-    print(f'start/finish in the middle of a {segl[g]:.0f} m straight')
-# direction: first corner must turn the same way as in the surveyed data (game coords: z = -Y)
-def turn_sum(pts, metres=900):
-    d = np.diff(pts, axis=0); a = np.arctan2(d[:, 1], d[:, 0]); da = (np.diff(a) + np.pi) % (2 * np.pi) - np.pi
-    cl = np.cumsum(np.linalg.norm(d, axis=1))[1:]; return float(da[cl < metres].sum())
-game = np.stack([C[:, 0], -C[:, 1]], 1); ref = np.array(J['pts'])
-if np.sign(turn_sum(game)) != np.sign(turn_sum(ref)):
-    C = np.concatenate([C[:1], C[1:][::-1]]); print('reversed direction to match the real lap')
+    # ---- chain rows into a loop (any start), bridging straight gaps (e.g. a main straight built as another mesh) ----
+    def chain(start, h):
+        used = np.zeros(len(R), bool); used[start] = True; order = [start]; pos = R[start, :3]; travelled = 0.0
+        while True:
+            d = R[:, :3] - pos; dist = np.linalg.norm(d[:, :2], axis=1); ahead = d[:, :2] @ h
+            cur = order[-1]
+            # 1) next row of the same strip (mesh order), going the way we're heading
+            same = (~used) & (R[:, 4] == R[cur, 4]) & (dist > 0.3) & (dist < 60) & (ahead > 0.2 * dist)
+            if same.any():
+                dv = np.abs(R[:, 5] - R[cur, 5]); k = int(np.argmin(np.where(same, dv * 1000 + dist, np.inf)))
+                nh = d[k, :2] / dist[k]; h = h * 0.3 + nh * 0.7; h /= np.linalg.norm(h)
+                travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
+                used |= (R[:, 4] == R[cur, 4]) & (np.abs(R[:, 5] - R[cur, 5]) < 1e-4)
+                if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
+                continue
+            lat = np.abs(d[:, 0] * h[1] - d[:, 1] * h[0])
+            ok = (~used) & (dist > 0.3) & (dist < 80) & (ahead > 0.85 * dist) & (np.abs(d[:, 2]) < 2 + 0.08 * dist)
+            if not ok.any():  # tight chicane: allow a sharper turn over a short distance
+                ok = (~used) & (dist > 0.3) & (dist < 35) & (ahead > 0.25 * dist) & (np.abs(d[:, 2]) < 2.5)
+            if not ok.any():  # gap: look far ahead in a narrow cone (straights)
+                ok = (~used) & (dist < 500) & (ahead > 0.985 * dist) & (lat < 12) & (np.abs(d[:, 2]) < 3 + 0.05 * dist)
+                if travelled > 1000: ok |= (np.arange(len(R)) == start) & (dist < 500) & (ahead > 0.9 * dist)
+            if not ok.any(): break
+            wavg = np.mean(R[order[-12:], 3])  # prefer rows as wide as the road so far (pit lanes / access roads are narrower)
+            k = int(np.argmin(np.where(ok, dist + 5 * lat + 4 * np.abs(R[:, 3] - wavg), np.inf)))
+            if k == start: break
+            nh = d[k, :2] / dist[k]; h = h * 0.5 + nh * 0.5; h /= np.linalg.norm(h)
+            travelled += dist[k]; pos = R[k, :3]; order.append(k); used[k] = True
+            used |= (np.linalg.norm(R[:, :2] - pos[:2], axis=1) < 2.5) & (np.abs(R[:, 2] - pos[2]) < 2.5)
+            if travelled > 1500 and np.linalg.norm(R[start, :2] - pos[:2]) < 40: break
+        return order, travelled, float(np.linalg.norm(R[start, :2] - pos[:2]))
+    # seed on a long, straight-ish part: a row whose neighbours line up
+    seed = int(np.argmax(R[:, 3] > 0))
+    nb = np.argsort(np.linalg.norm(R[:, :2] - R[seed, :2], axis=1))[1:6]; h0 = R[nb[-1], :2] - R[seed, :2]; h0 /= np.linalg.norm(h0)
+    order, travelled, gap = chain(seed, h0)
+    print(f'chained {len(order)} rows over {travelled:.0f} m; closing gap {gap:.1f} m (survey lap {J.get("length")} m)')
+    if DEBUG:  # scatter plot: all rows grey, chain red, start blue
+        S = 2048; lo = R[:, :2].min(0) - 20; hi = R[:, :2].max(0) + 20
+        if os.environ.get('ZOOM'): zx, zy, zr = map(float, os.environ['ZOOM'].split(',')); lo = np.array([zx - zr, zy - zr]); hi = np.array([zx + zr, zy + zr])
+        sc = (S - 1) / (hi - lo).max(); print("PLOT lo", lo.round(1).tolist(), "hi", hi.round(1).tolist(), "sc", round(float(sc), 4))
+        img = np.zeros((S, S, 4), np.float32); img[..., 3] = 1
+        def dot(p, c, r=2):
+            x, y = int((p[0] - lo[0]) * sc), int((hi[1] - p[1]) * sc)
+            if r <= x < S - r and r <= y < S - r: img[y - r:y + r + 1, x - r:x + r + 1] = c
+        for p in R: dot(p, (0.35, 0.35, 0.35, 1), 1)
+        for k in order: dot(R[k], (1, 0.1, 0.1, 1), 2)
+        dot(R[seed], (0.2, 0.5, 1, 1), 6)
+        im = bpy.data.images.new('dbg', S, S); im.pixels[:] = img[::-1].ravel(); im.filepath_raw = DEBUG; im.file_format = 'PNG'; im.save()
+        if os.environ.get('PLOT_ONLY'): sys.exit(0)
+
+    if travelled < 0.7 * J.get('length', 5000) or gap > 500:
+        print('NOT CLOSED - data not written'); sys.exit(1)
+    # start/finish: middle of the longest gap between consecutive rows (the main straight) unless START="x,y" is given
+    C = R[order]
+    segl = np.linalg.norm(np.roll(C[:, :2], -1, 0) - C[:, :2], axis=1)
+    if os.environ.get('START'):
+        sx, sy = map(float, os.environ['START'].split(',')); k0 = int(np.argmin(np.linalg.norm(C[:, :2] - [sx, sy], axis=1)))
+        C = np.roll(C, -k0, 0)
+    else:
+        g = int(np.argmax(segl)); mid = (C[g] + C[(g + 1) % len(C)]) / 2
+        C = np.concatenate([[mid], np.roll(C, -(g + 1), 0)])
+        print(f'start/finish in the middle of a {segl[g]:.0f} m straight')
+    # direction: first corner must turn the same way as in the surveyed data (game coords: z = -Y)
+    def turn_sum(pts, metres=900):
+        d = np.diff(pts, axis=0); a = np.arctan2(d[:, 1], d[:, 0]); da = (np.diff(a) + np.pi) % (2 * np.pi) - np.pi
+        cl = np.cumsum(np.linalg.norm(d, axis=1))[1:]; return float(da[cl < metres].sum())
+    game = np.stack([C[:, 0], -C[:, 1]], 1); ref = np.array(J['pts'])
+    if np.sign(turn_sum(game)) != np.sign(turn_sum(ref)):
+        C = np.concatenate([C[:1], C[1:][::-1]]); print('reversed direction to match the real lap')
 # ---- resample to ~5 m, smooth, write ----
 P = C[:, :2]; seg = np.linalg.norm(np.roll(P, -1, 0) - P, axis=1); cum = np.concatenate([[0], np.cumsum(seg)])
 L = cum[-1]; N = int(round(L / 5)); ss = np.arange(N) * L / N
@@ -153,6 +277,14 @@ def mat_kind():
         kinds[m.name] = k
     return kinds
 KIND = mat_kind()
+# material names say more than texture colours where the model has them (game-style models: kerb_new, sand, GRASS...)
+NAME_KIND = [('groove', None), ('tree', 'g'), ('bush', 'g'), ('hedge', 'g'), ('kerb', 'k'), ('curb', 'k'), ('rumble', 'k'), ('sausage', 'k'), ('asph', 'a'), ('gravel', 's'), ('grv', 's'), ('sand', 's'),
+             ('grass', 'g'), ('carpet', 'g'), ('turf', 'g'), ('tarmac', 'a'), ('road', 'a'), ('line', 'a'), ('pit', 'a')]
+for _m in KIND:
+    for key, k in NAME_KIND:
+        if key in _m.lower():
+            if k: KIND[_m] = k
+            break; print("KINDS", sorted(KIND.items()))
 dg = bpy.context.evaluated_depsgraph_get(); scn = bpy.context.scene
 OFF0, STEP_L, NL = -40.0, 2.0, 41
 def see_through(m):
@@ -201,10 +333,10 @@ H, TY = scan(Q)
 c = NL // 2; shift = np.zeros(N); RV = right_vecs(Q)
 # only where the road mesh had no rows (bridged gaps); elsewhere the row midpoints are already exact
 from mathutils import kdtree as _kd
-_t = _kd.KDTree(len(R))
+_t = _kd.KDTree(max(1, len(R)))
 for _k in range(len(R)): _t.insert((R[_k, 0], R[_k, 1], 0), _k)
 _t.balance()
-far = np.array([_t.find((Q[i, 0], Q[i, 1], 0))[2] > 2.5 for i in range(N)], float)
+far = np.zeros(N) if MESH_MODE else np.array([_t.find((Q[i, 0], Q[i, 1], 0))[2] > 2.5 for i in range(N)], float)   # mesh mode: already centred on the road mesh
 for _ in range(4): far = np.maximum(far, np.maximum(np.roll(far, 1), np.roll(far, -1)))   # widen a little
 for i in range(N):
     if not far[i]: continue
@@ -222,7 +354,7 @@ for _ in range(10): shift = (np.roll(shift, 1) + 2 * shift + np.roll(shift, -1))
 print('recentre applies to %d of %d samples (no road rows nearby)' % (int(far.sum()), N))
 print('recentred: mean |shift| %.2f m, max %.1f m' % (np.abs(shift).mean(), np.abs(shift).max()))
 Q[:, 0] += RV[:, 0] * shift; Q[:, 1] += RV[:, 1] * shift
-H, TY = scan(Q)
+if far.any(): H, TY = scan(Q)
 TY[TY == 'r'] = 'a'
 # columns run from left (-40 m) to right (+40 m) of travel; model right == game right (x = X, z = -Y)
 prof = {'off0': OFF0, 'step': STEP_L, 'n': NL, 'hu': 100, 'h': [int(round((v - z0) * 100)) for v in H.ravel()], 't': ''.join(TY.ravel())}
@@ -241,6 +373,7 @@ for ob in bpy.context.scene.objects:
         n = (nm @ poly.normal).normalized()
         if abs(n.z) > 0.35: rej['flat'] += 1; continue
         m = mats[poly.material_index] if mats and poly.material_index < len(mats) else None
+        if m is not None and m.name in HIDDEN: rej['alpha'] += 1; continue      # not in the game model
         if see_through(m): rej['alpha'] += 1; continue
         vs = [mw @ me.vertices[v].co for v in poly.vertices]
         zmin, zmax = min(v.z for v in vs), max(v.z for v in vs)
