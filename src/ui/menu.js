@@ -33,12 +33,13 @@ const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button cl
 const picker=(id,label)=>`<div class="pick"><button class="arr" data-prev="${id}" aria-label="Previous"></button><div class="chip" id="${id}"><span>${label}</span></div><button class="arr" data-next="${id}" aria-label="Next"></button></div>`;
 const tile=(k,title,sub,attr,cls='')=>`<button class="tile ${cls}" ${attr}>${svg(k)}<div><b>${title}</b><small>${sub}</small></div></button>`;
 const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
+const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
 const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
 
 export function initMenu({onStart,onSettings}){
   const root=$('menu');
   root.innerHTML=`
-<section class="scr" id="m-main"><div class="hd"><div class="logo"><svg class="mk" viewBox="0 0 100 26" aria-label="F1"><path d="M12 0H70C60 0 54 4 49 9L48 10H22L18 14H44L38 20H14L8 26H0Z"/><path d="M80 0H88L66 26H58Z"/><path d="M92 0H100L78 26H70Z"/></svg><span>RELOADED</span></div><div class="hr"><div class="me"></div></div></div>
+<section class="scr" id="m-main"><div class="hd"><div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div><div class="hr"><div class="me"></div></div></div>
  <div class="mmain"><div class="tiles">
   ${tile('quick','Quick Race',`${QUICK_LAPS} laps · pick car &amp; track`,'data-go="quick"','hot')}
   ${tile('gp','Grand Prix','Practice · Quali · Race','data-soon="Grand Prix"')}
@@ -47,7 +48,7 @@ export function initMenu({onStart,onSettings}){
   ${tile('set','Settings','Controls · camera · assists','data-settings')}
   ${tile('mp','2-Player','Coming later','disabled','off')}
  </div><div class="hero" id="pv-main"><div class="spin" id="h-load">Loading car…</div>
-  <div class="ready"><div>Ready to race<b id="h-what"></b></div><button data-now>Race now</button></div></div></div>
+  <div class="ready"><img id="h-logo" alt=""><div>Ready to race<b id="h-what"></b></div><button data-now>Race now</button></div></div></div>
  <div class="toast" id="m-toast"></div></section>
 <section class="scr" id="m-driver">${hd('Driver','Quick race // <b>Driver profile</b> // Player 1')}
  <div class="body"><div class="lpanel pnl">
@@ -83,7 +84,7 @@ export function initMenu({onStart,onSettings}){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${D.helmet}"></i><div><b>${esc(D.code)}</b><span>${esc(D.name)}</span></div>`);
-    if(name==='main'){const t=trackInfo(cfg.track);$('h-what').textContent=team().name+' · '+(t?t.name:'');showCar('pv-main','h-load','hero')}
+    if(name==='main'){const t=trackInfo(cfg.track);$('h-what').textContent=team().name+' · '+(t?t.name:'');$('h-logo').src=logo(team().id);showCar('pv-main','h-load','hero')}
     if(name==='driver'){$('d-name').value=D.name;$('d-code').value=D.code;paintDriver();preview().showDriver($('pv-driver'),D.helmet,D.suit)}
     if(name==='team'){paintTeam();showCar('pv-car','t-load','team')}
     if(name==='track')showTrack(true);
@@ -99,9 +100,9 @@ export function initMenu({onStart,onSettings}){
   $('d-code').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3);e.target.value=v;if(v.length===3){D.code=v;saveDrivers();paintDriver()}});
   $('d-code').addEventListener('blur',e=>{e.target.value=D.code});
   // team
-  $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card" data-team="${t.id}" style="width:150px"><i class="sw" style="background:${t.color}"></i><div><b>${esc(t.name)}</b><small>${esc(t.car.replace(/ \(.*\)/,''))}</small></div></button>`).join('');
+  $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
-    $('t-info').innerHTML=`<h3 class="lbl">Constructor</h3><div class="tname" style="box-shadow:inset 4px 0 0 ${T.color};padding-left:12px">${esc(T.name)}</div><div class="tcar">${esc(T.car)}</div>
+    $('t-info').innerHTML=`<img class="tlogo" src="${logo(T.id)}" alt="${esc(T.name)}"><div class="tcar"><b style="color:#fff">${esc(T.name)}</b> · ${esc(T.car)}</div>
       <div class="ovr"><div class="badge"><b>${Math.round((pw+gr)/2)}</b><small>OVR</small></div><div class="stats">${stat('Power',pw)}${stat('Grip',gr)}</div></div>`;
     root.querySelectorAll('[data-team]').forEach(b=>b.classList.toggle('sel',b.dataset.team===T.id));
     const s=root.querySelector(`[data-team="${T.id}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}

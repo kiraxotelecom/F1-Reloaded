@@ -66,7 +66,7 @@ body.tilt #L,body.tilt #R{display:none}
 .chip2{background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 12px;font-size:12px;text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
 .chip2 b{font-size:15px}
 .logo{display:flex;align-items:center;gap:12px;font:italic 900 30px/1 var(--ff);letter-spacing:1px}
-.logo .mk{width:100px;height:26px;fill:var(--red)}
+.logo .mk{height:34px;mix-blend-mode:screen} /* cropped from the players' team-grid image; screen drops its dark background */
 .logo span{color:#fff;font-style:italic;letter-spacing:2px;padding-left:12px;border-left:2px solid #ffffff40}
 .ft{display:flex;align-items:center;gap:10px;min-width:0}
 .ftl{flex:1;min-width:0;display:flex;align-items:center;gap:10px;color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.5px}
@@ -122,6 +122,9 @@ body.tilt #L,body.tilt #R{display:none}
 .card{flex:none;height:66px;border-radius:6px;background:var(--panel)!important;border:1px solid var(--line)!important;text-align:left;padding:0 12px;display:flex;align-items:center;gap:10px;position:relative;overflow:hidden}
 .card .sw{flex:none;width:8px;height:44px;border-radius:2px;transform:skewX(-14deg);box-shadow:0 0 0 1px #fff4}
 .card b{display:block;font-size:13px;font-weight:800;text-transform:uppercase;white-space:nowrap}.card small{display:block;font-size:10px;color:var(--dim);white-space:nowrap}
+.logo-card{width:170px;padding:0!important;overflow:hidden}.logo-card img{display:block;width:100%;height:100%;object-fit:cover}
+.tlogo{display:block;width:100%;max-width:200px;aspect-ratio:320/116;object-fit:cover;border-radius:4px;margin-bottom:2px}
+.ready img{flex:none;height:44px;aspect-ratio:320/116;border-radius:3px;object-fit:cover}
 .card canvas{position:static;flex:none;width:58px;height:44px}
 .card.sel::after{content:'✓';position:absolute;right:6px;top:4px;width:16px;height:16px;border-radius:50%;background:var(--red);font-size:10px;line-height:16px;text-align:center}
 .spin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:var(--dim);font-weight:600;font-size:13px}
@@ -198,6 +201,7 @@ body.tilt #L,body.tilt #R{display:none}
 <p>Suzuka circuit model: <a href="https://sketchfab.com/3d-models/suzuka-circuit-2001-layout-0b1085d93dfa4e81aab2c83c26bf185b" target="_blank" rel="noopener">“Suzuka Circuit 2001 layout”</a> by <a href="https://sketchfab.com/Tyler_Dave" target="_blank" rel="noopener">Dave Love (Tyler_Dave)</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; simplified, textures compressed.</p>
 <p>Sponsors: KiraVault, MindStrike, La’ Mara Image | Motion and Shanix Boutique &amp; Collection (the players’ own brands).</p>
 <p>Circuit layouts: <a href="https://github.com/TUMFTM/racetrack-database" target="_blank" rel="noopener">TUMFTM racetrack-database</a> (TU Munich), licensed under LGPL-3.0. Resampled and smoothed; elevation added.</p>
+<p>Driver model: <a href="https://sketchfab.com/3d-models/race-car-driver-low-poly-0fedfae53537473ba2ee3d9b722e0c66" target="_blank" rel="noopener">“Race Car Driver - Low Poly”</a> by <a href="https://sketchfab.com/tomkart" target="_blank" rel="noopener">tomkart</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; textures compressed, helmet and suit recoloured.</p>
 <p>3D engine: three.js (MIT).</p>
 <button id="close" class="sel">Back to race</button><button id="quit">Quit to menu</button></div>
 </div>

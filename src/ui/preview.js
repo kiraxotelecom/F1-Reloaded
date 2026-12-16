@@ -3,6 +3,7 @@
 // geometry/materials here, only what this file creates.
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
+import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{makeTeamCar,addDriver}from'../cars.js';
 
 export function createPreview(){
@@ -33,21 +34,36 @@ export function createPreview(){
   drv.traverse(o=>{if(o.geometry&&o.geometry.type==='CylinderGeometry'){own.push(o.material);o.material=suit}});
   drv.traverse(o=>{if(o.isMesh&&o.material!==suit&&!own.includes(o.material))own.push(o.material)}); // helmet/visor/glove materials are per call
 
+  // driver figure: assets/drivers/driver.glb ("Race Car Driver - Low Poly" by tomkart, CC BY 4.0); helmet and suit tinted.
+  // The simple bust above stays as the fallback until it loads (and if it fails).
+  const figure=new THREE.Group();let figMats=null;
+  new GLTFLoader().load('assets/drivers/driver.glb',g=>{
+    const m=g.scene,box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),k=1.75/sz.y;
+    m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);figure.add(m);figMats={helmet:[],suit:[]};
+    m.traverse(o=>{if(!o.isMesh)return;const mt=o.material=o.material.clone();own.push(o.geometry,mt);mt.map&&own.push(mt.map);
+      const k=/Helemt$/.test(mt.name)?'helmet':/DriverSuit/.test(mt.name)?'suit':null;
+      if(k){figMats[k].push(mt);mt.map=null;mt.roughness=k==='helmet'?0.3:0.75;mt.metalness=0.05}}); // plain colour so any helmet/suit colour reads true
+    applyColours();if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}},undefined,e=>console.warn('driver model',e));
+  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.25,0.1,0.96],dist:3.6,look:[0,0.92,0],aspect:0.6};
+  function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
+  let colours=['#fff','#fff'];
+  function applyColours(){helmetMat.color.set(colours[0]);suit.color.set(colours[1]);
+    if(figMats){figMats.helmet.forEach(m=>m.color.set(colours[0]));figMats.suit.forEach(m=>m.color.set(colours[1]))}}
   let mode=null,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null;
   function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;place()}
   // camera on a fixed direction from the target; pulled back on narrow boxes so the subject still fits
   function place(){if(!view)return;const[x,y,z]=view.dir,k=view.dist*Math.max(1,view.aspect/camera.aspect);
     camera.fov=view.fov;camera.position.set(x*k,view.look[1]+y*k,z*k);camera.lookAt(...view.look);camera.updateProjectionMatrix()}
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
-    if(mode==='car'){table.rotation.y=spin}else if(mode==='driver'){bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5}
+    if(mode==='car'){table.rotation.y=spin}else if(mode==='driver'){bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.9)*0.6}
     renderer.render(scene,camera)}
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
   return{
-    showDriver(el,helmet,suitC){mode='driver';scene.remove(table);scene.add(bust);this.colours(helmet,suitC);
-      view={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1};attach(el)},
-    colours(helmet,suitC){helmetMat.color.set(helmet);suit.color.set(suitC)},
-    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';scene.remove(bust);scene.add(table);
+    showDriver(el,helmet,suitC){mode='driver';scene.remove(table);scene.add(figMats?figure:bust);this.colours(helmet,suitC);
+      attach(el);driverView()},
+    colours(helmet,suitC){colours=[helmet,suitC];applyColours()},
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';scene.remove(bust);scene.remove(figure);scene.add(table);
       view=v==='hero'?{fov:28,dir:[0.72,0.2,0.66],dist:10,look:[0,-0.5,0],aspect:1.5}:{fov:30,dir:[0.69,0.22,0.69],dist:8.2,look:[0,0.2,0],aspect:1.6};
       attach(el);
       const key=teamId+opts.helmet+opts.suit;if(car&&key===carKey){token++;onLoad&&onLoad(true);return}
