@@ -42,9 +42,9 @@ export function createPreview(){
     m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);figure.add(m);figMats={helmet:[],suit:[]};
     m.traverse(o=>{if(!o.isMesh)return;const mt=o.material=o.material.clone();own.push(o.geometry,mt);mt.map&&own.push(mt.map);
       const k=/Helemt$/.test(mt.name)?'helmet':/DriverSuit/.test(mt.name)?'suit':null;
-      if(k){figMats[k].push(mt);mt.map=null;mt.roughness=k==='helmet'?0.3:0.75;mt.metalness=0.05}}); // plain colour so any helmet/suit colour reads true
+      if(k){figMats[k].push(mt);if(k==='helmet')mt.map=null;mt.roughness=k==='helmet'?0.3:0.75;mt.metalness=0.05}}); // helmet plain colour; suit texture is greyscale (tools/blender_driver.py) so the team colour tints it
     applyColours();if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}},undefined,e=>console.warn('driver model',e));
-  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.25,0.1,0.96],dist:3.6,look:[0,0.92,0],aspect:0.6};
+  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.3,0.08,0.95],dist:2.9,look:[0,1.08,0],aspect:0.75};
   function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
   let colours=['#fff','#fff'];
   function applyColours(){helmetMat.color.set(colours[0]);suit.color.set(colours[1]);

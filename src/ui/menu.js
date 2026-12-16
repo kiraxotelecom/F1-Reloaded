@@ -1,13 +1,13 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
-import{cfg,saveCfg,drivers,saveDrivers}from'../state.js';
+import{cfg,saveCfg,playerDriver}from'../state.js';
+import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{createPreview}from'./preview.js';
 
 const $=id=>document.getElementById(id);
-const COLOURS=['#f2e91a','#ff8000','#e8002d','#ff5aa8','#7a2ff0','#1e2a55','#2a55ff','#38d7ff','#00d7b6','#1fa34a','#f4f4f4','#8e9093','#111111'];
 const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast. Best for short races.'},
   {id:'mid',n:'Medium',k:'M',c:'#ffd21f',sets:3,grip:82,dur:65,d:'Balanced grip and life. The safe choice.'},
   {id:'hard',n:'Hard',k:'H',c:'#f4f4f4',sets:2,grip:70,dur:90,d:'Lasts the longest, slow to warm up.'},
@@ -30,7 +30,6 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
   <div class="ttl"><h1>${title}</h1><p>${sub}</p></div><div class="hr">${right}</div></div>`;
-const picker=(id,label)=>`<div class="pick"><button class="arr" data-prev="${id}" aria-label="Previous"></button><div class="chip" id="${id}"><span>${label}</span></div><button class="arr" data-next="${id}" aria-label="Next"></button></div>`;
 const tile=(k,title,sub,attr,cls='')=>`<button class="tile ${cls}" ${attr}>${svg(k)}<div><b>${title}</b><small>${sub}</small></div></button>`;
 const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
 const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
@@ -50,13 +49,10 @@ export function initMenu({onStart,onSettings}){
  </div><div class="hero" id="pv-main"><div class="spin" id="h-load">Loading car…</div>
   <div class="ready"><img id="h-logo" alt=""><div>Ready to race<b id="h-what"></b></div><button data-now>Race now</button></div></div></div>
  <div class="toast" id="m-toast"></div></section>
-<section class="scr" id="m-driver">${hd('Driver','Quick race // <b>Driver profile</b> // Player 1')}
- <div class="body"><div class="lpanel pnl">
-   <div class="row"><label class="fld grow"><span class="lbl">Name</span><input id="d-name" maxlength="18" autocomplete="off" spellcheck="false"></label>
-    <label class="fld code"><span class="lbl">Code</span><input id="d-code" maxlength="3" autocomplete="off" spellcheck="false"></label></div>
-   <div class="row">${picker('d-helmet','Helmet')}${picker('d-suit','Suit')}</div></div>
+<section class="scr" id="m-driver">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid')}
+ <div class="body"><div class="lpanel pnl" id="d-info"></div>
   <div class="hero" id="pv-driver"><div class="wm" id="d-wm"></div></div></div>
- <div class="ft"><div class="ftl">Saved on this phone</div><button class="cont" data-cont>Continue</button></div></section>
+ <div class="ft"><div class="strip" id="d-strip"></div><button class="cont" data-cont>Continue</button></div></section>
 <section class="scr" id="m-team">${hd('Team','Quick race // <b>Choose your car</b>')}
  <div class="body"><div class="lpanel pnl" id="t-info"></div><div class="hero" id="pv-car"><div class="spin" id="t-load">Loading car…</div></div></div>
  <div class="ft"><div class="strip" id="t-strip"></div><button class="cont" data-cont>Continue</button></div></section>
@@ -72,7 +68,8 @@ export function initMenu({onStart,onSettings}){
  <div class="ft"><div class="ftl"><button class="gbtn" data-reset>Reset to default</button>Setup is stored · handling effects come in a later update</div><button class="cont" data-cont>Start race</button></div></section>
 <div class="busy" id="m-busy"></div>`;
 
-  const D=drivers[0],S=cfg.setup;
+  const S=cfg.setup;
+  const drv=()=>playerDriver();
   let cur=null,pv=null,toastT=0,mapTok=0;
   const teamIdx=()=>Math.max(0,TEAMS.findIndex(t=>t.id===cfg.team));
   let trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track&&!t.soon));
@@ -83,22 +80,31 @@ export function initMenu({onStart,onSettings}){
   function show(name){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${D.helmet}"></i><div><b>${esc(D.code)}</b><span>${esc(D.name)}</span></div>`);
+    const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(P.helmet)}"></i><div><b>#${P.num} ${esc(P.code)}</b><span>${esc(P.name)}</span></div>`);
     if(name==='main'){const t=trackInfo(cfg.track);$('h-what').textContent=team().name+' · '+(t?t.name:'');$('h-logo').src=logo(team().id);showCar('pv-main','h-load','hero')}
-    if(name==='driver'){$('d-name').value=D.name;$('d-code').value=D.code;paintDriver();preview().showDriver($('pv-driver'),D.helmet,D.suit)}
+    if(name==='driver'){paintDriver(true)}
     if(name==='team'){paintTeam();showCar('pv-car','t-load','team')}
     if(name==='track')showTrack(true);
     if(name==='setup')paintSetup();
   }
   function showCar(host,load,view){const T=team();$(load).style.display='block';
-    preview().showCar($(host),T.id,{helmet:D.helmet,suit:D.suit,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
+    const P=drv();preview().showCar($(host),T.id,{helmet:P.helmet,suit:T.color,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
   // driver
-  const lum=h=>{const n=parseInt(h.slice(1),16);return(0.299*(n>>16)+0.587*(n>>8&255)+0.114*(n&255))/255};
-  function paintDriver(){for(const k of['helmet','suit']){const el=$('d-'+k);el.style.background=D[k];el.classList.toggle('lite',lum(D[k])>0.6)}
-    $('d-wm').textContent=D.code;pv&&pv.colours(D.helmet,D.suit)}
-  $('d-name').addEventListener('input',e=>{D.name=e.target.value.trim()||'Player 1';saveDrivers()});
-  $('d-code').addEventListener('input',e=>{const v=e.target.value.toUpperCase().replace(/[^A-Z]/g,'').slice(0,3);e.target.value=v;if(v.length===3){D.code=v;saveDrivers();paintDriver()}});
-  $('d-code').addEventListener('blur',e=>{e.target.value=D.code});
+  // driver: pick a real 2026 grid driver (custom drivers come with multiplayer); the team follows the driver
+  const hex=c=>'#'+(+c).toString(16).padStart(6,'0');
+  const r100=v=>Math.round(Math.max(40,Math.min(99,v)));
+  $('d-strip').innerHTML=DRIVERS.map(d=>{const T=TEAMS.find(t=>t.id===d.team);const sur=d.name.split(' ').slice(1).join(' ');
+    return`<button class="card dcard" data-drv="${d.code}" style="--tc:${T.color}"><em>${d.num}</em><div><b>${esc(sur)}</b><small>${esc(T.name)}</small></div></button>`}).join('');
+  function paintDriver(load){const d=drv(),T=TEAMS.find(t=>t.id===d.team),[first,...rest]=d.name.split(' ');
+    const pace=r100(60+(d.skill-0.9)/0.1*39),craft=r100(60+d.aggr*39),cons=r100(60+d.cons*39),ovr=Math.round((pace*2+craft+cons)/4);
+    $('d-info').innerHTML=`<div class="dname"><span>${esc(first)}</span><b>${esc(rest.join(' '))}</b></div>
+      <div class="dteam"><img src="${logo(T.id)}" alt=""><div><b>#${d.num}</b> · ${esc(T.name)}</div></div>
+      <div class="ovr"><div class="badge"><b>${ovr}</b><small>OVR</small></div><div class="stats">${stat('Pace',pace)}${stat('Racecraft',craft)}${stat('Consist.',cons)}</div></div>`;
+    $('d-wm').textContent=d.num+' '+rest.join(' ').toUpperCase();
+    root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
+    const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
+    root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
+    if(load)preview().showDriver($('pv-driver'),hex(d.helmet),T.color);else pv&&pv.colours(hex(d.helmet),T.color)}
   // team
   $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
@@ -158,15 +164,13 @@ export function initMenu({onStart,onSettings}){
     if(ds.settings!=null)onSettings();
     if(ds.now!=null)start(cfg.track);
     if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
-    if(ds.team&&ds.team!==cfg.team){cfg.team=ds.team;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
+    if(ds.drv&&ds.drv!==cfg.driver){cfg.driver=ds.drv;cfg.team=DRIVERS.find(d=>d.code===ds.drv).team;saveCfg();paintDriver(false)}
+    if(ds.team&&ds.team!==cfg.team){cfg.team=ds.team;if(drv().team!==ds.team)cfg.driver=DRIVERS.find(d=>d.team===ds.team).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
     if(ds.tk!=null&&+ds.tk!==trackIdx){trackIdx=+ds.tk;showTrack(false)}
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
-    if(step&&(what==='d-helmet'||what==='d-suit')){const k=what==='d-helmet'?'helmet':'suit',i=COLOURS.indexOf(D[k]);
-      D[k]=COLOURS[(i+step+COLOURS.length)%COLOURS.length];saveDrivers();paintDriver()}
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
-  root.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()});
   function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
 
   return{

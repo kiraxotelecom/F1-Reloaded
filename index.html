@@ -107,9 +107,14 @@ body.tilt #L,body.tilt #R{display:none}
 .pick .arr{border:0!important;border-radius:0;width:56px;background:rgba(255,255,255,.05)!important}
 .chip{flex:1;min-width:40px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font:800 10px/1 var(--ff);text-transform:uppercase;letter-spacing:.5px;text-shadow:0 1px 2px #000}
 .chip.lite span{color:#111;text-shadow:none}
-.wm{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:italic 900 min(30vh,150px)/1 var(--ff);color:transparent;
+.wm{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;font:italic 900 min(24vh,112px)/1 var(--ff);color:transparent;
  -webkit-text-stroke:2px rgba(255,255,255,.16);letter-spacing:4px;pointer-events:none;white-space:nowrap}
 .wm::after{content:'';position:absolute;inset:0;background:linear-gradient(118deg,transparent 30%,rgba(225,6,0,.18) 30% 34%,transparent 34%)}
+/* driver selection */
+.dname span{display:block;font-size:20px;font-weight:300;text-transform:uppercase;line-height:1}.dname b{display:block;font-size:30px;font-weight:900;text-transform:uppercase;line-height:1.05}
+.dteam{display:flex;align-items:center;gap:10px;font-size:13px;color:#ddd;text-transform:uppercase}.dteam img{height:34px;aspect-ratio:320/116;border-radius:3px;object-fit:cover}.dteam b{color:#fff;font-size:16px}
+.dcard{width:142px;background:linear-gradient(135deg,color-mix(in srgb,var(--tc) 55%,#111) 0%,#15171c 70%)!important}
+.dcard em{flex:none;font:italic 900 24px/1 var(--ff);min-width:34px;text-shadow:0 1px 3px #000}.dcard b{font-size:12px}
 /* team */
 .tname{font:900 26px/1.05 var(--ff);text-transform:uppercase}.tcar{font-size:13px;color:var(--dim);margin-top:2px}
 .ovr{display:flex;gap:12px;align-items:center;margin-top:4px}
