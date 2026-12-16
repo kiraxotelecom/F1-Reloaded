@@ -48,12 +48,14 @@ addEventListener('resize',resize);resize();
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.95,look:25,lookY:0.4,fov:62}];
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.95,look:25,lookY:0.4,fov:62}]
+// cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
+export const COCKPIT={low:{x:-0.16,y:0.8,lookY:0.45},mid:{x:-0.18,y:0.95,lookY:0.4},high:{x:-0.24,y:1.1,lookY:0.33}};;
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // suspension feel: k = stiffness, d = damping (critical ~ 2*sqrt(k)), tilt = max pitch/roll (rad), tiltRate = how fast tilt follows
 export const SUSP={k:90,d:16,tilt:0.07,tiltRate:6};
 export function resetCamera(){ch=null}
-export function renderFrame(cars,meshes,mode,p){
+export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // suspension: the body follows the ground through a spring-damper (no jolts on kerbs/steps), tilt limited
@@ -74,7 +76,7 @@ export function renderFrame(cars,meshes,mode,p){
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2)});
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
-    const sp=Math.hypot(p.vx,p.vy),ob=ONBOARD[mode];
+    const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
     const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}

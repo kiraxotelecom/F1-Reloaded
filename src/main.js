@@ -41,7 +41,7 @@ function frame(now){
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
-  renderFrame(race.cars,meshes,cfg.cam,race.player);
+  renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();
   requestAnimationFrame(frame);

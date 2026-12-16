@@ -17,6 +17,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam,onQuality}){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
+    el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
     el.querySelectorAll('[data-assist]').forEach(b=>b.classList.toggle('sel',b.dataset.assist===cfg.assist));
     el.querySelectorAll('[data-sassist]').forEach(b=>b.classList.toggle('sel',b.dataset.sassist===cfg.sassist));
@@ -28,6 +29,7 @@ export function initSettings({onOpen,onClose,onTrack,onTeam,onQuality}){
   el.addEventListener('click',async e=>{const b=e.target;
     if(b.dataset.steer){cfg.steer=b.dataset.steer;if(cfg.steer==='tilt')await askMotion()}
     if(b.dataset.cam)cfg.cam=+b.dataset.cam;
+    if(b.dataset.ckh){cfg.ckh=b.dataset.ckh;cfg.cam=3}
     if(b.dataset.assist)cfg.assist=b.dataset.assist;
     if(b.dataset.sassist)cfg.sassist=b.dataset.sassist;
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
