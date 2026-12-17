@@ -67,6 +67,8 @@ export const MODEL_BILLBOARDS={
     ...Object.fromEntries([['twallw_lg','kiravault_dark'],['twallr_pzero','mindstrike'],['twallr_ubs','lamara'],['twallw_ubs','kiravault_light'],['twallw_pirelli','shanix']]
       .map(([m,d])=>[m,{atlas:[[d,0,0.5,1,1]]}]))},   // LG, UBS, Pirelli, DHL, Hublot boards; tyre-wall covers
   marina_bay:{'11001Mtl_84':'kiravault_dark'},   // Singapore Airlines
+  sepang:{'Sepang691Mtl_18':'kiravault_light','Sepang691Mtl_19':'kiravault_dark','Sepang691Mtl_43':'lamara','Sepang691Mtl_47':'mindstrike','Sepang691Mtl_61':'shanix','Sepang691Mtl_62':'kiravault_dark','Sepang691Mtl_64':'kiravault_light','Sepang691Mtl_65':'lamara','Sepang691Mtl_66':'mindstrike','Sepang691Mtl_67':'kiravault_dark','Sepang691Mtl_68':'shanix','Sepang691Mtl_69':'kiravault_light','Sepang691Mtl_81':'lamara','Sepang691Mtl_91':'mindstrike','Sepang691Mtl_96':'kiravault_dark'},   // Allianz, UBS, Rolex, Petronas, Assetto Corsa
+  nurburgring:{'Object221Mtl.002':'kiravault_light','Object4321Mtl.002':'kiravault_dark','Object5321Mtl':'lamara','Tube0042Mtl.002':'mindstrike'},   // BMW boards, Dorint, the arena's Mercedes star
   silverstone:{'ADV_add.001':{atlas:[['kiravault_light',0,0.2,1,0.4],['kiravault_dark',0,0.6,1,0.8]]}},
 };
 function atlasTexture(old,rects,tag){

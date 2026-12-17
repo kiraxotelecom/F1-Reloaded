@@ -168,11 +168,12 @@ const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay
   silverstone:{'asphalt.001':{roughness:0.92,metalness:0}},
   bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}},
   cota:Object.fromEntries(['roada','roada_drs','roadlinewhite','roadpit','roadpitb','roadpitlane','offtracka'].map(n=>[n,{roughness:0.92,metalness:0,color:new THREE.Color(0x5c5c5c)}])),
-  marina_bay:{'11001Mtl_14':{roughness:0.92,metalness:0}}};   // its asphalt texture is a light detail map
+  marina_bay:{'11001Mtl_14':{roughness:0.92,metalness:0}},
+  sepang:{'Sepang691Mtl_22':{roughness:0.92,metalness:0}},nurburgring:{'Object6521Mtl.002':{roughness:0.92,metalness:0}}};   // its asphalt texture is a light detail map
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
-const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}],cota:[{name:'grassc'}]};
-const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',cota:'grassa',marina_bay:'11001Mtl_95'};   // texture for the fallback ground grid
+const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}],cota:[{name:'grassc'}],sepang:[{name:'Sepang691Mtl_0',flatOnly:true}]};   // Sepang: terrain grass lying over the road at T5
+const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',cota:'grassa',marina_bay:'11001Mtl_95',sepang:'Sepang691Mtl_0',nurburgring:'Object6921Mtl.002'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.

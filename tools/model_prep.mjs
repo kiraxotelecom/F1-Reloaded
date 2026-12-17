@@ -14,7 +14,7 @@ const req=createRequire((process.env.GT_DEPS||'.')+'/');
 const{NodeIO}=req('@gltf-transform/core'),{ALL_EXTENSIONS}=req('@gltf-transform/extensions');
 const{simplifyPrimitive,weldPrimitive,prune,normals}=req('@gltf-transform/functions'),{MeshoptSimplifier}=req('meshoptimizer');
 
-const PREP=Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL('./model_tracks.json',import.meta.url)))).filter(([k,v])=>v.prep).map(([k,v])=>[k,v.prep]));
+const PREP=Object.fromEntries(Object.entries(JSON.parse(readFileSync(new URL('./model_tracks.json',import.meta.url)))).filter(([k,v])=>v.prep).map(([k,v])=>[k,{...v.prep,scale:v.scale}]));
 const DEFAULT=0.5;
 
 const[,,src,out,id]=process.argv,cfg=PREP[id];if(!cfg)throw new Error('no PREP entry for '+id);
@@ -59,6 +59,8 @@ function thin(prim,node,keep,NEAR){
   const outI=[];for(let t=0;t<I.length;t+=3)if(ok.get(f(I[t])))outI.push(I[t],I[t+1],I[t+2]);
   idx.setArray(new(I.constructor)(outI));
 }
+if(cfg.scale)for(const sc of root.listScenes())for(const n of sc.listChildren()){   // model built at the wrong size: scale about the origin
+  n.setScale(n.getScale().map(v=>v*cfg.scale));n.setTranslation(n.getTranslation().map(v=>v*cfg.scale))}
 await doc.transform(prune(),normals({overwrite:false}));
 for(const[k,[a,b]]of Object.entries(per).sort((x,y)=>y[1][1]-x[1][1]).slice(0,70))console.log(String(b).padStart(7),'/',String(a).padStart(7),k);
 console.log('TRIS',before,'->',after);

@@ -31,6 +31,12 @@ def is_road(ob, mat): return ob.name in ROAD_OBJS or (mat is not None and mat.na
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=MODEL)
 
+if CFG.get('scale'):   # model built at the wrong size (model_tracks.json 'scale'): scale the whole scene about the origin
+    import mathutils as _mu
+    for _ob in bpy.context.scene.objects:
+        if _ob.parent is None: _ob.matrix_world = _mu.Matrix.Scale(CFG['scale'], 4) @ _ob.matrix_world
+    bpy.context.view_layer.update()
+
 # ---- rows: (centre xyz, width) from left/right edge vertices sharing a v value ----
 rows = []
 for name in [r for r in ROADS if r in bpy.data.objects]:
@@ -177,6 +183,14 @@ def mesh_centreline():
         idx = np.arange(len(Q)); sh = np.interp(idx, idx[ok], np.clip(mid[ok], -3, 3), period=len(Q))
         for _ in range(3): sh = (np.roll(sh, 1) + 2 * sh + np.roll(sh, -1)) / 4
         Q = resample(Q + n * sh[:, None], 5.0)
+    # where the road is too wide to tell its middle (grid + pit lane side by side), straighten the line instead of
+    # leaving the wiggles of the reference: unclear samples relax toward their neighbours
+    n, mid, wid, hit = runs(Q); unclear = ~(hit & (wid > 6) & (wid < WMAX))
+    dq = np.roll(Q, -5, 0) - np.roll(Q, 5, 0); hd = np.arctan2(dq[:, 1], dq[:, 0]); bend = np.abs((np.roll(hd, -5) - np.roll(hd, 5) + np.pi) % (2 * np.pi) - np.pi)
+    unclear &= bend < math.radians(12)   # straights only: wide paved run-off in a corner must not be cut across
+    soft = unclear | np.roll(unclear, 1) | np.roll(unclear, -1) | np.roll(unclear, 2) | np.roll(unclear, -2)
+    for _ in range(80): Q = np.where(soft[:, None], (np.roll(Q, 1, 0) + np.roll(Q, -1, 0)) / 2, Q)
+    Q = resample(Q, 5.0)
     n, mid, wid, hit = runs(Q); ok = hit & (wid > 6) & (wid < WMAX); idx = np.arange(len(Q))
     print('final: on road %.3f, mean |mid| %.2f m, max |mid| %.1f, width median %.1f, unclear samples %d' % (ok.mean(), np.abs(mid[ok]).mean(), np.abs(mid[ok]).max(), np.median(wid[ok]), (~ok).sum()))
     W = np.interp(idx, idx[ok], wid[ok], period=len(Q)); W = np.minimum(W, 18)
@@ -381,7 +395,7 @@ def scan(Q):
                 z, kind, road = max(hs, key=lambda h: h[0])
                 under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
                 if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
-                if k > 2 and not road and ((z - prev > 0.45 and kind not in BANKS) or z - prev > 1.2): wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step onto a barrier-type surface, or steeper than a bank (>1.2 m per 2 m) = wall; grass/sand banks are followed
+                if k > 2 and not road and ((z - prev > 0.45 and kind not in BANKS) or z - prev > 1.2 or (CFG.get('drops_are_walls') and prev - z > 1.2)): wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step onto a barrier-type surface, or steeper than a bank (>1.2 m per 2 m) = wall; grass/sand banks are followed
                 H[i, cell] = z; TY[i, cell] = 'r' if road else kind; prev = z
     return H, TY
 H, TY = scan(Q)
