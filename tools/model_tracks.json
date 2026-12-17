@@ -1,0 +1,810 @@
+{
+ "_doc": "Per-circuit build settings for tools/model_track.py (physics data) and tools/model_prep.mjs (phone model). Material names as in the source glb. source: under assets/src/tracks/. roads: the asphalt objects. centre: 'uv' (road UV rows, Suzuka) or 'mesh' (fit the surveyed centreline onto the road mesh). scan_ignore: materials the ground scan skips (haze, rubber decals). prep: see model_prep.mjs; its drop list is also ignored by the scan and the barrier extraction.",
+ "suzuka": {
+  "source": "suzuka/suzuka_circuit_2001_layout.glb",
+  "roads": [
+   "Object_74",
+   "Object_69"
+  ],
+  "centre": "uv",
+  "scan_ignore": [
+   "282_94"
+  ]
+ },
+ "spa": {
+  "source": "spa/circuit_de_spa-francorchamps_2022_layout.glb",
+  "roads": [
+   "Object_104",
+   "Object_74"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "groove1.001",
+   "groove2.001",
+   "groove3.001",
+   "groove_custom.001"
+  ],
+  "prep": {
+   "drop": [
+    "groove3.001",
+    "new_AO.001",
+    "new_AO2.001",
+    "Vehicles.001",
+    "Cone.001",
+    "concrete-barrie-raw.001",
+    "digitalflag_pole.001",
+    "Null.001",
+    "LED_Display.001"
+   ],
+   "ratio": {
+    "grails.001": 0.5,
+    "bushesB.001": 0.5,
+    "fences.001": 0.6
+   },
+   "thin": {
+    "trees1_2022.001": [
+     0.5,
+     40
+    ],
+    "trees2_2022.001": [
+     0.5,
+     40
+    ],
+    "metals1.001": [
+     0.5,
+     0
+    ],
+    "objects1.001": [
+     0.5,
+     0
+    ]
+   },
+   "terrain": [
+    "GRASS.001",
+    "grass-side1.001",
+    "grass-side2.001",
+    "grass-side4.001",
+    "grass-side1B.001",
+    "grass-ext-shad.001",
+    "top-ext.001",
+    "carpet.001",
+    "carpet-full.001",
+    "road-ext-tile.001",
+    "asph-pitlane-old.001",
+    "asph_pitlane_old.001"
+   ],
+   "keep": [
+    "asph.001",
+    "asph_new.001",
+    "groove1.001",
+    "groove2.001",
+    "groove_custom.001",
+    "sand.001",
+    "sand_new.001",
+    "kerb_new.001",
+    "CURB_B.001",
+    "line.001",
+    "grilles.001",
+    "asph_patch_joint.001",
+    "asph-grv.001",
+    "doted_line.001"
+   ]
+  }
+ },
+ "silverstone": {
+  "source": "silverstone/silverstone_circuit_2024_layout.glb",
+  "roads": [
+   "Object_77"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "groove.001",
+   "groove2.001",
+   "groove3.001"
+  ],
+  "prep": {
+   "drop": [
+    "groove3.001",
+    "tractor.001",
+    "MB_Sprinter_2014.001",
+    "cameraman.001",
+    "Gazebo_Tent.001",
+    "TV_Stuff.001"
+   ],
+   "ratio": {
+    "barriers1.003": 0.5,
+    "Curb_new.001": 0.5
+   },
+   "thin": {
+    "metals1.003": [
+     0.5,
+     0
+    ],
+    "objects1.001": [
+     0.5,
+     0
+    ],
+    "trees.001": [
+     0.6,
+     40
+    ]
+   },
+   "terrain": [
+    "grass.001",
+    "top2.001",
+    "sand-bordini.001",
+    "sand_new.001",
+    "grass_NM.001",
+    "top2_NM.001",
+    "asph_pitlane.001",
+    "tile1.001",
+    "tile1B.001",
+    "Curb_new.001"
+   ],
+   "keep": [
+    "asphalt.001",
+    "groove.001",
+    "groove2.001",
+    "curb.001"
+   ]
+  }
+ },
+ "monza": {
+  "source": "monza/monza_circuit_1998_layout.glb",
+  "roads": [
+   "Object_110",
+   "Object_109",
+   "Object_107"
+  ],
+  "centre": "mesh",
+  "fit": {
+   "rot": "86,106",
+   "range": 300,
+   "no_mirror": true
+  },
+  "scan_ignore": [],
+  "road_max_z": 22,
+  "prep": {
+   "drop": [
+    "logoansa_0",
+    "logoansa_11",
+    "logoansa_12",
+    "logoansa_13",
+    "logoansa_48",
+    "logoansa_49",
+    "logoansa_92",
+    "logoansa_96",
+    "logoansa_97",
+    "logoansa_54"
+   ],
+   "simplify": false
+  }
+ },
+ "bahrain": {
+  "source": "bahrain/bahrain_international_circuit.glb",
+  "roads": [
+   "Object_172"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [],
+  "prep": {
+   "drop": [
+    "Material_41.001_44",
+    "Material_41.001_25",
+    "Material_41.001_26",
+    "Material_41.001_67",
+    "Material_41.001_60",
+    "Material_41.001_50",
+    "Material_41.001_87",
+    "Material_41.001_88"
+   ],
+   "terrain": [
+    "Bahrainv3001791Mtl_7",
+    "Material_41.001_72",
+    "Material_41.001_9",
+    "Material_41.001_90",
+    "Material_41.001_8",
+    "Material_41.001_76",
+    "Material_41.001_93"
+   ],
+   "keep": [
+    "Material_41.001_71",
+    "Material_41.001_37",
+    "Material_41.001_61",
+    "Material_41.001_10",
+    "Material_41.001_6",
+    "Material_41.001_91"
+   ],
+   "simplify": false
+  }
+ },
+ "cota": {
+  "source": "cota/austin-circuit-of-the-americas-2012-layout.zip (source/Untitled_compressed.glb inside; unzip to a temp folder)",
+  "roads": [
+   "mat:roada",
+   "mat:roadlinewhite",
+   "mat:roada_drs"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "skidmark",
+   "decal01",
+   "decal02",
+   "decal03",
+   "shadow",
+   "decalpitgrid",
+   "grassc"
+  ],
+  "prep": {
+   "drop": [
+    "10_-_Default",
+    "ConoAma",
+    "CP",
+    "VDCpromo",
+    "04_-_Default",
+    "Material__7405"
+   ],
+   "simplify": false
+  }
+ },
+ "marina_bay": {
+  "source": "marina_bay/marina_bay_street_circuit.glb",
+  "roads": [
+   "Object_19"
+  ],
+  "centre": "mesh",
+  "fit": {
+   "rot": "0,0",
+   "range": 40,
+   "no_mirror": true
+  },
+  "piece_note": "OpenStreetMap (ODbL) raceway ways 303311924, 686335806, 686335807 (pit straight), 465064165 in racing order, metres east/north of 1.29N 103.86E; tools/trace_ref.py",
+  "piece": {
+   "pts": [
+    [
+     120.3,
+     -50.3
+    ],
+    [
+     134.3,
+     -56.3
+    ],
+    [
+     138.8,
+     -61.1
+    ],
+    [
+     142.1,
+     -69.6
+    ],
+    [
+     142.1,
+     -73.4
+    ],
+    [
+     142.1,
+     -86.7
+    ],
+    [
+     142.3,
+     -95.9
+    ],
+    [
+     144.5,
+     -104.6
+    ],
+    [
+     148.3,
+     -114.1
+    ],
+    [
+     154.6,
+     -121.9
+    ],
+    [
+     164.2,
+     -127.5
+    ],
+    [
+     175.4,
+     -130.2
+    ],
+    [
+     203.7,
+     -133.4
+    ],
+    [
+     216.1,
+     -134.8
+    ],
+    [
+     308.8,
+     -144.2
+    ],
+    [
+     316.1,
+     -144.6
+    ],
+    [
+     394.8,
+     -147.5
+    ],
+    [
+     431.0,
+     -149.3
+    ],
+    [
+     437.9,
+     -148.8
+    ],
+    [
+     442.0,
+     -147.3
+    ],
+    [
+     445.4,
+     -144.0
+    ],
+    [
+     450.7,
+     -137.5
+    ],
+    [
+     489.5,
+     -76.8
+    ],
+    [
+     494.3,
+     -67.1
+    ],
+    [
+     496.3,
+     -55.4
+    ],
+    [
+     495.0,
+     -38.6
+    ],
+    [
+     484.6,
+     51.5
+    ],
+    [
+     468.7,
+     188.5
+    ],
+    [
+     429.1,
+     453.4
+    ],
+    [
+     428.5,
+     462.9
+    ],
+    [
+     426.6,
+     474.9
+    ],
+    [
+     422.0,
+     481.0
+    ],
+    [
+     414.1,
+     485.1
+    ],
+    [
+     403.2,
+     485.2
+    ],
+    [
+     393.4,
+     484.4
+    ],
+    [
+     379.7,
+     485.5
+    ],
+    [
+     365.3,
+     489.9
+    ],
+    [
+     339.0,
+     503.4
+    ],
+    [
+     336.9,
+     506.5
+    ],
+    [
+     331.7,
+     515.1
+    ],
+    [
+     327.0,
+     524.8
+    ],
+    [
+     320.4,
+     532.7
+    ],
+    [
+     312.8,
+     536.7
+    ],
+    [
+     304.2,
+     538.7
+    ],
+    [
+     295.9,
+     538.7
+    ],
+    [
+     288.3,
+     536.5
+    ],
+    [
+     279.9,
+     529.7
+    ],
+    [
+     275.6,
+     523.7
+    ],
+    [
+     270.5,
+     516.3
+    ],
+    [
+     265.6,
+     505.7
+    ]
+   ],
+   "start": 27
+  },
+  "scan_ignore": [],
+  "street": true
+ },
+ "sepang": {
+  "source": "extra_sepang/sepang_international_circuit_2025_layout.glb",
+  "roads": [
+   "Object_27"
+  ],
+  "centre": "mesh",
+  "fit": {
+   "rot": "0,0",
+   "range": 40,
+   "no_mirror": true
+  },
+  "seed": [
+   -20,
+   41,
+   3.5
+  ],
+  "seed_note": "middle of the pit straight, heading east into the T1 right hairpin (read off a top-view plot); tools/trace_ref.py",
+  "scan_ignore": [],
+  "prep": {
+   "drop": [],
+   "simplify": false
+  },
+  "avoid": [
+   [
+    -430,
+    -12,
+    10
+   ],
+   [
+    -405,
+    -28,
+    12
+   ],
+   [
+    -112,
+    15,
+    9
+   ]
+  ],
+  "avoid_note": "pit-lane entry on the outside of the T15 hairpin; pit-lane side of the pit-wall nose on the main straight"
+ },
+ "nurburgring": {
+  "source": "extra_nurburgring/nurburgring_gp_2016_layout.glb",
+  "roads": [
+   "Object_24"
+  ],
+  "centre": "mesh",
+  "fit": {
+   "rot": "-4,4",
+   "range": 200,
+   "no_mirror": true
+  },
+  "scan_ignore": [],
+  "scale": 1.291,
+  "prep": {
+   "drop": [],
+   "simplify": false
+  },
+  "route": [
+   [
+    37.9,
+    630.3
+   ],
+   [
+    37.9,
+    508.0
+   ],
+   [
+    35.6,
+    385.7
+   ],
+   [
+    23.3,
+    263.4
+   ],
+   [
+    6.1,
+    194.9
+   ],
+   [
+    -18.3,
+    202.2
+   ],
+   [
+    -42.8,
+    263.4
+   ],
+   [
+    -55.0,
+    312.3
+   ],
+   [
+    -91.7,
+    336.7
+   ],
+   [
+    -128.4,
+    331.9
+   ],
+   [
+    -165.1,
+    287.8
+   ],
+   [
+    -206.6,
+    226.7
+   ],
+   [
+    -226.2,
+    177.7
+   ],
+   [
+    -201.8,
+    153.3
+   ],
+   [
+    -165.1,
+    165.6
+   ],
+   [
+    -128.4,
+    194.9
+   ],
+   [
+    -103.9,
+    190.0
+   ],
+   [
+    -74.6,
+    145.9
+   ],
+   [
+    -30.5,
+    92.2
+   ],
+   [
+    6.1,
+    43.2
+   ],
+   [
+    42.9,
+    -18.0
+   ],
+   [
+    74.7,
+    -91.3
+   ],
+   [
+    104.0,
+    -152.5
+   ],
+   [
+    145.6,
+    -189.2
+   ],
+   [
+    201.9,
+    -181.8
+   ],
+   [
+    263.0,
+    -159.9
+   ],
+   [
+    307.1,
+    -181.8
+   ],
+   [
+    311.9,
+    -238.1
+   ],
+   [
+    292.4,
+    -323.8
+   ],
+   [
+    275.3,
+    -421.6
+   ],
+   [
+    270.3,
+    -543.9
+   ],
+   [
+    287.5,
+    -641.8
+   ],
+   [
+    299.8,
+    -710.3
+   ],
+   [
+    263.0,
+    -739.6
+   ],
+   [
+    231.2,
+    -715.2
+   ],
+   [
+    226.4,
+    -617.3
+   ],
+   [
+    226.4,
+    -446.0
+   ],
+   [
+    201.9,
+    -384.9
+   ],
+   [
+    153.0,
+    -348.3
+   ],
+   [
+    104.0,
+    -311.5
+   ],
+   [
+    72.2,
+    -250.4
+   ],
+   [
+    37.9,
+    -177.0
+   ],
+   [
+    6.1,
+    -115.8
+   ],
+   [
+    -25.7,
+    -54.6
+   ],
+   [
+    -59.9,
+    13.8
+   ],
+   [
+    -91.7,
+    48.1
+   ],
+   [
+    -152.8,
+    38.3
+   ],
+   [
+    -226.2,
+    13.8
+   ],
+   [
+    -280.0,
+    6.5
+   ],
+   [
+    -311.8,
+    43.2
+   ],
+   [
+    -324.1,
+    165.6
+   ],
+   [
+    -336.3,
+    336.7
+   ],
+   [
+    -336.3,
+    422.4
+   ],
+   [
+    -299.7,
+    508.0
+   ],
+   [
+    -250.7,
+    593.6
+   ],
+   [
+    -201.8,
+    679.3
+   ],
+   [
+    -152.8,
+    764.9
+   ],
+   [
+    -128.4,
+    813.8
+   ],
+   [
+    -133.3,
+    838.3
+   ],
+   [
+    -152.8,
+    850.6
+   ],
+   [
+    -145.5,
+    894.5
+   ],
+   [
+    -116.2,
+    923.9
+   ],
+   [
+    -79.4,
+    985.1
+   ],
+   [
+    -42.8,
+    1046.2
+   ],
+   [
+    -18.3,
+    1070.7
+   ],
+   [
+    11.1,
+    1063.3
+   ],
+   [
+    30.6,
+    1026.7
+   ],
+   [
+    35.6,
+    875.0
+   ],
+   [
+    37.9,
+    752.7
+   ]
+  ],
+  "route_note": "hand-drawn from a top-view plot of the road (GP layout with Mercedes Arena, NGK chicane); racing order, start straight first",
+  "scale_note": "the model is ~0.775 of real size (road 8.5 m wide, lap 4.0 km); scaled so the GP lap is 5.15 km",
+  "drops_are_walls": true
+ }
+}

@@ -24,7 +24,8 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
   // along the track over ~10 m (1-2-3-2-1 over 5 m samples, barrier cells left out) and keep within 6 cm of the
   // real surface: hills and crests stay, mesh noise goes. Pitch/bank come from this and are blended across the step.
   // drivable cells can't stick up above the road: per row, fit a line (camber) through the asphalt cells and cap asphalt
-  // at +3 cm and kerbs at +5 cm over it (the model has raised markings/sausage kerbs/scan spikes that bounced the car)
+  // at +3 cm and kerbs at +5 cm over it (the model has raised markings/sausage kerbs/scan spikes that bounced the car);
+  // then the cells inside the road mesh follow a quadratic fit across the row (camber/crown without 2 m kinks)
   for(let i=0;i<N;i++){const lim=Math.max(roadL[i],roadR[i])+4,xs=[],ys=[];
     for(let k=0;k<n;k++){const so=P.off0+k*P.step;if(Math.abs(so)<=lim&&t[i*n+k]==='a'){xs.push(so);ys.push(h[i*n+k])}}
     if(xs.length<3)continue;let A=0,B=0,use=xs.map(()=>true);
@@ -33,7 +34,12 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
       const r=xs.map((x,q)=>Math.abs(ys[q]-A-B*x)),med=[...r].sort((a,b)=>a-b)[r.length>>1];use=r.map(v=>v<=Math.max(0.04,2.5*med))}
     for(let k=0;k<n;k++){const so=P.off0+k*P.step,ty=t[i*n+k],inRoad=so>-roadL[i]+0.3&&so<roadR[i]-0.3;
       if(!inRoad&&(Math.abs(so)>lim||(ty!=='a'&&ty!=='k')))continue;   // inside the road mesh every cell is driven as asphalt
-      const cap=A+B*so+(ty==='k'?0.05:0.03);if(h[i*n+k]>cap)h[i*n+k]=cap}}
+      const cap=A+B*so+(ty==='k'?0.05:0.03);if(h[i*n+k]>cap)h[i*n+k]=cap}
+    // inside the road mesh: a smooth camber/crown (quadratic least squares) instead of 2 m steps (kinks between cells)
+    const q=[];for(let k=0;k<n;k++){const so=P.off0+k*P.step;if(so>-roadL[i]+0.3&&so<roadR[i]-0.3&&t[i*n+k]!=='w')q.push([so,h[i*n+k],k])}
+    if(q.length>=4){let S=[0,0,0,0,0],Y=[0,0,0];for(const[x,y]of q){let p=1;for(let e=0;e<5;e++){S[e]+=p;if(e<3)Y[e]+=y*p;p*=x}}
+      const M3=[[S[0],S[1],S[2]],[S[1],S[2],S[3]],[S[2],S[3],S[4]]],det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]),D=det(M3);
+      if(Math.abs(D)>1e-9){const co=[0,1,2].map(c=>det(M3.map((r,ri)=>r.map((v,ci)=>ci===c?Y[ri]:v)))/D);for(const[x,,k]of q)h[i*n+k]=co[0]+co[1]*x+co[2]*x*x}}}
   const hs=new Float32Array(h.length),W=[1,2,3,2,1];
   for(let i=0;i<N;i++)for(let k=0;k<n;k++){const id=i*n+k;if(t[id]==='w'){hs[id]=h[id];continue}
     let a=0,w=0;for(let d=-2;d<=2;d++){const jd=M(i+d)*n+k;if(t[jd]==='w')continue;a+=h[jd]*W[d+2];w+=W[d+2]}
@@ -66,7 +72,18 @@ function makeWalls(flat){
         if(d<r&&(!best||r-d>best.depth))best=d>1e-4?{nx:ex/d,nz:ez/d,depth:r-d}:{nx:-dz/Math.sqrt(L2),nz:dx/Math.sqrt(L2),depth:r}}}
     return best;
   }
-  return{count:seg.length/6,contact};
+  // distance along a ray (x,z)+(dx,dz)*d, d<=maxd, to the first segment standing at height y (base below y+1, top above y+0.3)
+  function rayDist(x,z,dx,dz,maxd,y){
+    let best=maxd;const seen=new Set();
+    for(let d=0;d<=maxd+C;d+=C/2){const gx=Math.floor((x+dx*d)/C),gz=Math.floor((z+dz*d)/C);
+      for(let ox=-1;ox<=1;ox++)for(let oz=-1;oz<=1;oz++){const a=grid.get(key(gx+ox,gz+oz));if(!a)continue;
+        for(const k of a){if(seen.has(k))continue;seen.add(k);if(seg[k+5]<y+0.3||seg[k+4]>y+1)continue;
+          const ax=seg[k],az=seg[k+1],ex=seg[k+2]-ax,ez=seg[k+3]-az,den=dx*ez-dz*ex;if(Math.abs(den)<1e-9)continue;
+          const t=((ax-x)*ez-(az-z)*ex)/den,u=((ax-x)*dz-(az-z)*dx)/den;if(t>0&&t<best&&u>=0&&u<=1)best=t}}
+      if(d>best)break}
+    return best;
+  }
+  return{count:seg.length/6,contact,rayDist};
 }
 
 export async function loadTrack(id){
@@ -126,8 +143,14 @@ export function buildTrack(d,info){
     const P=d.prof,n=P.n,c=n>>1,ext=(i,dir)=>{let k=c,gap=0;
       for(let q=c+dir;q>=0&&q<n;q+=dir){const ch=P.t[i*n+q];if(ch==='a'||ch==='k'){k=q;gap=0}else if(++gap>1||ch==='w')break}
       return Math.abs(k-c)*P.step+P.step/2};
-    const L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,Math.min(wl[i]+2,ext(i,-1))));R.push(Math.max(3.5,Math.min(wr[i]+2,ext(i,1))))}
-    for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}}
+    // and never past a solid barrier (thin walls between the track and a pit exit don't show in the 2 m scan)
+    const wallAt=(i,dir,m)=>{if(!T.walls)return m;const q=nrm(i);let d=m;   // also half-way to each neighbour: thin posts stand between samples
+      for(const j of[M(i-1),i,M(i+1)]){const a=pts[i],b=pts[j],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;d=Math.min(d,T.walls.rayDist(x,z,q[0]*dir,q[1]*dir,d,elev[i]))}
+      return d-0.9};   // room for the car body at an angle
+    const L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+2,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+2,ext(i,1)))))}
+    const L0=L.slice(),R0=R.slice();
+    for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
+    for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
   T.line=computeLine(T);
   return T;
 }
@@ -135,14 +158,22 @@ export function buildTrack(d,info){
 // ---------- mesh ----------
 const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
 
-// per-model material tweaks (by material name)
+// Per-circuit tables, keyed by track id then material name (names as in assets/tracks/<id>.glb; gltf-transform's dedup
+// can merge identical materials under one name, e.g. Spa's asph.001 is drawn as asph-grv.001).
+// per-model material tweaks
 const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay (made the asphalt look patchy/smoothed)
   '282_28':{opacity:0.3},                                  // tyre/skid marks: subtle rubber, not dirt
-  '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}}}; // matte asphalt (no sun glare)
+  '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}},  // matte asphalt (no sun glare)
+  spa:{'asph-grv.001':{roughness:0.92,metalness:0},'asph_new.001':{roughness:0.92,metalness:0}},
+  silverstone:{'asphalt.001':{roughness:0.92,metalness:0}},
+  bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}},
+  cota:Object.fromEntries(['roada','roada_drs','roadlinewhite','roadpit','roadpitb','roadpitlane','offtracka'].map(n=>[n,{roughness:0.92,metalness:0,color:new THREE.Color(0x5c5c5c)}])),
+  marina_bay:{'11001Mtl_14':{roughness:0.92,metalness:0}},
+  sepang:{'Sepang691Mtl_22':{roughness:0.92,metalness:0}},nurburgring:{'Object6521Mtl.002':{roughness:0.92,metalness:0}}};   // its asphalt texture is a light detail map
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
-const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
-const MODEL_GRASS={suzuka:'282_60'};
+const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}],cota:[{name:'grassc'}],sepang:[{name:'Sepang691Mtl_0',flatOnly:true}]};   // Sepang: terrain grass lying over the road at T5
+const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',cota:'grassa',marina_bay:'11001Mtl_95',sepang:'Sepang691Mtl_0',nurburgring:'Object6921Mtl.002'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
@@ -156,7 +187,8 @@ async function buildModelTrack(T,scene){
   const g=await new Promise((res,rej)=>new GLTFLoader().load('assets/tracks/'+T.model.file,res,undefined,rej));
   const m=g.scene;m.position.y=T.model.y;
   m.traverse(o=>{if(o.isMesh&&o.material){const ms=Array.isArray(o.material)?o.material:[o.material];
-    for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent)mt.depthWrite=false;   // keep the artist's blending (road overlays are soft see-through layers)
+    for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent){mt.depthWrite=false;mt.forceSinglePass=true;   // keep the artist's blending (road overlays are soft see-through layers); one draw, not back+front
+        mt.polygonOffset=true;mt.polygonOffsetFactor=-1;mt.polygonOffsetUnits=-4}   // decals lie 1-3 cm over the road: quantized positions would let the road poke through
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
   repaintBillboards(T.id,m,T);
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
