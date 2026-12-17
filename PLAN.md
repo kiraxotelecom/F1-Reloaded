@@ -75,6 +75,13 @@ Our own design, using the players' reference screens as the quality bar (dark gl
 
 **Milestone:** every screen reads at a glance on a laptop, and each one has the 3D scene behind it.
 
+## Phase 4c: Driver roster (after the v2 hero driver is approved)
+The v2 driver (`assets/drivers/driver_v2.glb` + `helmet_v2.glb`, built by `tools/driver_v2/`) is the template.
+1. **Game loader:** load v2 in the menus/podium, attach the helmet to `Socket_HelmetHand` / `Socket_HelmetHead`, recolour suit, gloves, boots and helmet from `assets/drivers/v2_livery/*_mask.png`, swap team name/logo decal textures.
+2. **Per-driver faces:** batch the `tools/driver_v2` scripts with per-driver parameters (MPFB phenotype and ethnicity mix, skin, hair style/colour, eye colour, stubble), exporting one head GLB per driver on the shared skeleton and kit.
+3. **Portraits:** pre-rendered Blender headshots for the driver cards.
+4. **Animation:** victory clips (trophy lift, fist pump, champagne) on the shared skeleton plus the ARKit face morphs; pit-crew and grid engineers reuse the body and rig with a crew uniform.
+
 ## Phase 5: Modes and sessions
 - **Free Practice:** timed session, garage start, unlimited laps, live sector times.
 - **Qualifying:** a session clock and timing tower (position, code, flag, gap or OUT LAP/P), S1/S2/S3 with purple, green and yellow colouring, current/best/fastest/delta, garage start and pit return, and a skip-time button that sims the AI laps. The grid comes from the result.
