@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R}from'./cars.js';
+import{updateDash}from'./dash.js';
 
 export const view={W:0,H:0,DPR:1};
 export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
@@ -65,7 +66,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
     setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
-    if(u.sw)u.sw.rotation.x=(c.steer||0)*1.4});   // steering wheel + driver's hands: ~80 deg at full lock
+    if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now)}});   // wheel + hands: ~80 deg at full lock
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];

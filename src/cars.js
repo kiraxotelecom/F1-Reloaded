@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 
 import{team}from'./data/teams.js';
+import{makeDash}from'./dash.js';
 
 export const CAR_LEN=5.4,WHEEL_R=0.36; // metres (tools/blender_split.py normalises every car to this)
 export const LOD2_DIST=55;            // beyond this AI cars switch to the merged ~2k-tri node
@@ -48,6 +49,7 @@ function steeringRig(w,driver){
   _b.makeEmpty();parts.forEach(o=>_b.expandByObject(o));const c=_b.getCenter(new THREE.Vector3()),wheelHalf=(_b.max.z-_b.min.z)/2;
   const pivot=new THREE.Group();pivot.position.copy(c);w.add(pivot);w.updateMatrixWorld(true);
   parts.forEach(o=>pivot.attach(o));
+  pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()));   // wheel box in pivot space
   const hands=driver&&driver.getObjectByName('hands');
   if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
     _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);
