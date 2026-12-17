@@ -25,12 +25,15 @@ HIDDEN = set(CFG.get('scan_ignore', [])) | set(CFG.get('prep', {}).get('drop', [
 if CFG.get('centre') == 'mesh': os.environ.setdefault('CENTRE', 'mesh')
 
 ROADS = ROADS or CFG['roads']
+# road entries: object names, or 'mat:<material>' for models that are one big mesh (COTA)
+ROAD_MATS = {r[4:] for r in ROADS if r.startswith('mat:')}; ROAD_OBJS = {r for r in ROADS if not r.startswith('mat:')}
+def is_road(ob, mat): return ob.name in ROAD_OBJS or (mat is not None and mat.name in ROAD_MATS)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=MODEL)
 
 # ---- rows: (centre xyz, width) from left/right edge vertices sharing a v value ----
 rows = []
-for name in ROADS:
+for name in [r for r in ROADS if r in bpy.data.objects]:
     ro = bpy.data.objects[name]; me = ro.data; uvl = me.uv_layers.active.data; mw = ro.matrix_world
     # connected pieces of the road mesh (strips)
     par = list(range(len(me.vertices)))
@@ -61,10 +64,13 @@ J = json.load(open(JPATH))
 # middle of the road across it. ----
 def mesh_centreline():
     G = 0.5; meshes = []; ZMAX = CFG.get('road_max_z', 1e9)
-    for name in ROADS:
-        ro = bpy.data.objects[name]; me = ro.data; mw = ro.matrix_world
-        V = np.array([tuple(mw @ v.co) for v in me.vertices], np.float64)
-        T = [(p.vertices[0], p.vertices[k], p.vertices[k + 1]) for p in me.polygons for k in range(1, len(p.vertices) - 1)]
+    for ro in bpy.context.scene.objects:
+        if ro.type != 'MESH': continue
+        me = ro.data; mats = me.materials
+        sel = [p for p in me.polygons if is_road(ro, mats[p.material_index] if mats and p.material_index < len(mats) else None)]
+        if not sel: continue
+        mw = ro.matrix_world; V = np.array([tuple(mw @ v.co) for v in me.vertices], np.float64)
+        T = [(p.vertices[0], p.vertices[k], p.vertices[k + 1]) for p in sel for k in range(1, len(p.vertices) - 1)]
         meshes.append((V, T))
     allV = np.concatenate([v for v, _ in meshes]); lo = allV[:, :2].min(0) - 50; hi = allV[:, :2].max(0) + 50; lo0 = lo.copy()
     nx, ny = (np.ceil((hi - lo) / G)).astype(int)
@@ -189,8 +195,17 @@ def mesh_centreline():
     # a crossing road with no road mesh under it (only the deck above is road): heights far off the running median
     # (±150 m) along the lap are bridges; interpolate under them
     med = np.array([np.median(np.take(zz, range(i - 30, i + 31), mode='wrap')) for i in range(len(Q))])
-    good = np.abs(zz - med) < 1.5 + 0.0 * med
-    for _ in range(2): good &= np.roll(good, 1) & np.roll(good, -1) | ~(~np.roll(good, 1) | ~np.roll(good, -1)) & good
+    # only stretches that start/end with a jump (> 1.2 m between 5 m samples: a deck edge, not a hill) count
+    high = (zz - med) > 1.5; jump = np.abs(zz - np.roll(zz, 1)) > 1.2; bad = np.zeros(len(Q), bool); Nq = len(Q); i = 0
+    while i < Nq:
+        if high[i] and not high[i - 1]:
+            j = i
+            while high[(j + 1) % Nq] and j - i < Nq: j += 1
+            if jump[i] or jump[(j + 1) % Nq]:
+                for k in range(i, j + 1): bad[k % Nq] = True
+            i = j + 1
+        else: i += 1
+    good = ~bad
     print('height spikes removed (bridges over the lap):', int((~good).sum()))
     global BRIDGE_XY; BRIDGE_XY = Q[~good].copy()
     zz = np.interp(idx, idx[good], zz[good], period=len(Q))
@@ -344,7 +359,7 @@ def hits(x, y, ztop):
         # ground only: skip see-through cards (fences, fabric, foliage, grass blades) and steep faces
         if mat_ is not None and mat_.name in HIDDEN: pass
         elif nrm.z > 0.42 and not (see_through(mat_) and KIND.get(mat_.name if mat_ else '', 'a') == 'g'):   # kerbs may be see-through too: keep them
-            out.append((loc.z, KIND.get(mat_.name if mat_ else '', 'a'), ob.name in ROADS))
+            out.append((loc.z, KIND.get(mat_.name if mat_ else '', 'a'), is_road(ob, mat_)))
         z = loc.z - 0.005   # small step: the haze layer lies only 1-4 cm above the asphalt
     return out
 def right_vecs(Q):

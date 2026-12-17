@@ -144,9 +144,13 @@ export function buildTrack(d,info){
       for(let q=c+dir;q>=0&&q<n;q+=dir){const ch=P.t[i*n+q];if(ch==='a'||ch==='k'){k=q;gap=0}else if(++gap>1||ch==='w')break}
       return Math.abs(k-c)*P.step+P.step/2};
     // and never past a solid barrier (thin walls between the track and a pit exit don't show in the 2 m scan)
-    const wallAt=(i,dir,m)=>{if(!T.walls)return m;const p=pts[i],q=nrm(i);return T.walls.rayDist(p[0],p[1],q[0]*dir,q[1]*dir,m,elev[i])-0.4};
+    const wallAt=(i,dir,m)=>{if(!T.walls)return m;const q=nrm(i);let d=m;   // also half-way to each neighbour: thin posts stand between samples
+      for(const j of[M(i-1),i,M(i+1)]){const a=pts[i],b=pts[j],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;d=Math.min(d,T.walls.rayDist(x,z,q[0]*dir,q[1]*dir,d,elev[i]))}
+      return d-0.4};
     const L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+2,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+2,ext(i,1)))))}
-    for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}}
+    const L0=L.slice(),R0=R.slice();
+    for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
+    for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
   T.line=computeLine(T);
   return T;
 }
@@ -162,11 +166,12 @@ const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay
   '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}},  // matte asphalt (no sun glare)
   spa:{'asph-grv.001':{roughness:0.92,metalness:0},'asph_new.001':{roughness:0.92,metalness:0}},
   silverstone:{'asphalt.001':{roughness:0.92,metalness:0}},
-  bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}}};
+  bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}},
+  cota:Object.fromEntries(['roada','roada_drs','roadlinewhite','roadpit','roadpitb','roadpitlane','offtracka'].map(n=>[n,{roughness:0.92,metalness:0,color:new THREE.Color(0x5c5c5c)}]))};   // its asphalt texture is a light detail map
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
-const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
-const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7'};   // texture for the fallback ground grid
+const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}],cota:[{name:'grassc'}]};
+const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',cota:'grassa'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.

@@ -259,5 +259,34 @@
    ],
    "simplify": false
   }
+ },
+ "cota": {
+  "source": "cota/austin-circuit-of-the-americas-2012-layout.zip (source/Untitled_compressed.glb inside; unzip to a temp folder)",
+  "roads": [
+   "mat:roada",
+   "mat:roadlinewhite",
+   "mat:roada_drs"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [
+   "skidmark",
+   "decal01",
+   "decal02",
+   "decal03",
+   "shadow",
+   "decalpitgrid",
+   "grassc"
+  ],
+  "prep": {
+   "drop": [
+    "10_-_Default",
+    "ConoAma",
+    "CP",
+    "VDCpromo",
+    "04_-_Default",
+    "Material__7405"
+   ],
+   "simplify": false
+  }
  }
 }
