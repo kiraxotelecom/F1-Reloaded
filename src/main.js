@@ -8,7 +8,7 @@ import{readControls,askMotion}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
-import{showResults}from'./ui/results.js';
+import{showResults,hideResults}from'./ui/results.js';
 import{initDebug}from'./debug.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
@@ -44,7 +44,7 @@ async function startRace(id){
 }
 // race -> menu: free the circuit and the cars
 function toMenu(){
-  inMenu=true;setMeshes([]);unloadTrack(trackGroup,scene);trackGroup=null;race.gen++;
+  inMenu=true;hideResults();setMeshes([]);unloadTrack(trackGroup,scene);trackGroup=null;race.gen++;
   Object.assign(race,{state:'idle',cars:[],player:null});drawHud(hudCtx,view,race);
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
@@ -56,7 +56,7 @@ function frame(now){
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
-  if((race.state==='end')!==endShown){endShown=race.state==='end';if(endShown)showResults(race);$('end').classList.toggle('on',endShown)}
+  if((race.state==='end')!==endShown){endShown=race.state==='end';if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();

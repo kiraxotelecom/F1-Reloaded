@@ -1,6 +1,10 @@
 // End-of-race results overlay (#end): classification and the player's race stats.
 import{fmt}from'../hud.js';
 import{team}from'../data/teams.js';
+import{createPodium}from'./podium.js';
+let podium=null;
+const hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
+export function hideResults(){if(podium){podium.dispose();podium=null}}
 
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -11,6 +15,8 @@ export function showResults(R){
   const order=[...R.cars].sort((a,b)=>a.done&&b.done?a.finT-b.finT:a.done?-1:b.done?1:b.prog-a.prog);
   const lead=order[0],v=lead.done&&lead.finT?R.laps*T.pts.length/lead.finT:1;
   const gap=c=>c===lead?fmt(c.finT):c.done?'+'+(c.finT-lead.finT).toFixed(3)+'s':'+'+((lead.prog-c.prog)/v+Math.max(0,R.raceT-lead.finT)).toFixed(1)+'s';
+  hideResults();   // 3D podium with the top three in their liveries behind the panels
+  podium=createPodium($('end'),order.slice(0,3).map(c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id}}));
   $('r-title').textContent=pos===1?'Victory!':pos<=3?'Podium! P'+pos:'Finished P'+pos;
   $('r-title').className=pos<=3?'':'plain';
   $('r-sub').textContent=`${T.info.flag||''} ${T.name} // ${R.laps} laps // ${p.name||p.code}`;

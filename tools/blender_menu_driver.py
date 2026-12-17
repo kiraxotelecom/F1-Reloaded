@@ -8,7 +8,8 @@ Vertex colour 'livery' (COLOR_0): R side factor, G helmet front, B helmet height
 """
 import bpy,bmesh,sys,math
 from mathutils import Vector,Quaternion
-SRC,SP,DST,REN=sys.argv[sys.argv.index('--')+1:]
+ARGS=sys.argv[sys.argv.index('--')+1:];SRC,SP,DST,REN=ARGS[:4]
+POSE=ARGS[4] if len(ARGS)>4 else 'menu'   # menu: cap + helmet under the arm (white_mesh.glb); podium: helmet on, arms down (white_mesh (1).glb)
 FONTS='/System/Library/Fonts/Supplemental/'
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC)
@@ -45,12 +46,24 @@ for m in MATS:body.data.materials.append(m)
 SUIT,HELM,GLOVE,BOOT,SKIN,CAP=range(6)
 bm=bmesh.new();bm.from_mesh(body.data);bm.faces.ensure_lookup_table();bm.verts.ensure_lookup_table()
 # helmet under the arm: a sphere fitted to the front-most surface inside its box (x -0.36..-0.04, z 0.03..0.38)
-hv=[f.calc_center_median() for f in bm.faces if -0.36<f.calc_center_median().x<-0.04 and 0.03<f.calc_center_median().z<0.38]
-hx=(min(v.x for v in hv)+max(v.x for v in hv))/2;hz=(min(v.z for v in hv)+max(v.z for v in hv))/2;HR=(max(v.x for v in hv)-min(v.x for v in hv))/2
-hy=min(v.y for v in hv)+HR;HC=Vector((hx,hy,hz));print('HELMET',HC,HR)
+if POSE=='podium':   # helmet worn: everything above the collar (z 0.63); centre/radius from its bounds
+  hv=[f.calc_center_median() for f in bm.faces if f.calc_center_median().z>0.64]
+  hx=(min(v.x for v in hv)+max(v.x for v in hv))/2;HR=(max(v.x for v in hv)-min(v.x for v in hv))/2;hz=max(v.z for v in hv)-HR
+  hy=(min(v.y for v in hv)+max(v.y for v in hv))/2
+else:
+  hv=[f.calc_center_median() for f in bm.faces if -0.36<f.calc_center_median().x<-0.04 and 0.03<f.calc_center_median().z<0.38]
+  hx=(min(v.x for v in hv)+max(v.x for v in hv))/2;hz=(min(v.z for v in hv)+max(v.z for v in hv))/2;HR=(max(v.x for v in hv)-min(v.x for v in hv))/2
+  hy=min(v.y for v in hv)+HR
+HC=Vector((hx,hy,hz));print('HELMET',HC,HR)
 def in_helmet(c):return (c-HC).length<HR*1.04
 for f in bm.faces:
   c=f.calc_center_median();ax=abs(c.x)
+  if POSE=='podium':
+    if c.z>0.625:k=HELM
+    elif c.z<-0.84:k=BOOT
+    elif ax>0.2 and -0.26<c.z<-0.03:k=GLOVE
+    else:k=SUIT
+    f.material_index=k;continue
   if c.z>0.81:k=CAP
   elif c.z>0.63 and ax<0.12:k=SKIN
   elif in_helmet(c):k=HELM
@@ -129,25 +142,43 @@ def logo(size,center,normal,offset=0.004,mat=None,aspect=1.0,name='kv'):
   bpy.ops.mesh.primitive_grid_add(x_subdivisions=10,y_subdivisions=6,size=size);o=bpy.context.active_object;o.name=name;o.scale.y=1/aspect;bpy.ops.object.transform_apply(scale=True)
   o.data.materials.append(mat or KV);place(o,center,normal,offset);parts.append(o);return o
 F=(0,-1,0);B=(0,1,0)
-# chest, like a real race suit: La' Mara (upper left), KiraVault badge (upper right), MINDSTRIKE / KIRAVAULT across the chest
-text("La' Mara",'Brush Script.ttf',0.05,(-0.095,0,0.505),F)
-text('IMAGE | MOTION','DIN Alternate Bold.ttf',0.016,(-0.095,0,0.468),F,mat=ACC)
-logo(0.11,(0.1,0,0.5),F,mat=TEAM,aspect=320/116,name='team_logo')                       # team badge, upper right chest
-logo(0.13,(0,0,0.56),B,mat=TEAM,aspect=320/116,name='team_logo_back',offset=0.005)  # and across the shoulders
-text('MINDSTRIKE','Impact.ttf',0.07,(0,0,0.385),F,space=1.05)
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.042,(0.035,0,0.318),F,mat=ACC,space=1.3)
-text('SHANIX','Bodoni 72 Smallcaps Book.ttf',0.03,(0.06,0,0.132),F,space=1.3)        # belt
-text('MINDSTRIKE','Impact.ttf',0.026,(0.33,0,0.42),(1,-0.2,0),spin=math.pi/2)          # free arm sleeve
-text('Shanix Boutique','Brush Script.ttf',0.038,(0.11,0,-0.16),F,offset=0.006)                         # thigh
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.04,(-0.13,0,-0.45),(-0.5,-0.85,0),spin=-math.pi/2,space=1.2)
-logo(0.05,(0,0,0.86),(0,-1,0.15),offset=0.003)                                          # cap
-# back
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.07,(0,0,0.46),B,space=1.2)
-logo(0.1,(0,0,0.33),B)
-text("La' Mara",'Brush Script.ttf',0.07,(0,0,0.18),B)
-# helmet under the arm
-logo(0.05,(-0.2,0,0.33),(0,-0.6,0.8),offset=0.003)
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.022,(-0.2,0,0.295),F,mat=ACC,offset=0.003)
+if POSE=='podium':
+  text("La' Mara",'Brush Script.ttf',0.05,(-0.095,0,0.5),F)
+  text('IMAGE | MOTION','DIN Alternate Bold.ttf',0.016,(-0.095,0,0.463),F,mat=ACC)
+  logo(0.11,(0.1,0,0.5),F,mat=TEAM,aspect=320/116,name='team_logo')
+  logo(0.13,(0,0,0.56),B,mat=TEAM,aspect=320/116,name='team_logo_back',offset=0.005)
+  text('MINDSTRIKE','Impact.ttf',0.07,(0,0,0.385),F,space=1.05)
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.042,(0.0,0,0.318),F,mat=ACC,space=1.3)
+  text('SHANIX','Bodoni 72 Smallcaps Book.ttf',0.03,(0.0,0,0.132),F,space=1.3)
+  for s_ in(1,-1):text('MINDSTRIKE','Impact.ttf',0.026,(0.3*s_,0,0.42),(s_,-0.2,0),spin=math.pi/2*s_)
+  text('Shanix Boutique','Brush Script.ttf',0.038,(0.11,0,-0.16),F,offset=0.006)
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.04,(-0.13,0,-0.45),(-0.5,-0.85,0),spin=-math.pi/2,space=1.2)
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.07,(0,0,0.46),B,space=1.2)
+  logo(0.1,(0,0,0.33),B)
+  text("La' Mara",'Brush Script.ttf',0.07,(0,0,0.18),B)
+  logo(0.06,(0,0,0.92),(0,-0.55,0.85),offset=0.003)                                   # helmet crown
+  for s_ in(1,-1):text('KIRAVAULT','DIN Condensed Bold.ttf',0.028,(HC.x+HR*0.95*s_,0,HC.z+0.02),(s_,0,0),mat=ACC,offset=0.003,spin=0)
+else:
+  # chest, like a real race suit: La' Mara (upper left), KiraVault badge (upper right), MINDSTRIKE / KIRAVAULT across the chest
+  text("La' Mara",'Brush Script.ttf',0.05,(-0.095,0,0.505),F)
+  text('IMAGE | MOTION','DIN Alternate Bold.ttf',0.016,(-0.095,0,0.468),F,mat=ACC)
+  logo(0.11,(0.1,0,0.5),F,mat=TEAM,aspect=320/116,name='team_logo')                       # team badge, upper right chest
+  logo(0.13,(0,0,0.56),B,mat=TEAM,aspect=320/116,name='team_logo_back',offset=0.005)  # and across the shoulders
+  text('MINDSTRIKE','Impact.ttf',0.07,(0,0,0.385),F,space=1.05)
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.042,(0.035,0,0.318),F,mat=ACC,space=1.3)
+  text('SHANIX','Bodoni 72 Smallcaps Book.ttf',0.03,(0.06,0,0.132),F,space=1.3)        # belt
+  text('MINDSTRIKE','Impact.ttf',0.026,(0.33,0,0.42),(1,-0.2,0),spin=math.pi/2)          # free arm sleeve
+  text('Shanix Boutique','Brush Script.ttf',0.038,(0.11,0,-0.16),F,offset=0.006)                         # thigh
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.04,(-0.13,0,-0.45),(-0.5,-0.85,0),spin=-math.pi/2,space=1.2)
+  logo(0.05,(0,0,0.86),(0,-1,0.15),offset=0.003)                                          # cap
+  # back
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.07,(0,0,0.46),B,space=1.2)
+  logo(0.1,(0,0,0.33),B)
+  text("La' Mara",'Brush Script.ttf',0.07,(0,0,0.18),B)
+  # helmet under the arm
+  logo(0.05,(-0.2,0,0.33),(0,-0.6,0.8),offset=0.003)
+  text('KIRAVAULT','DIN Condensed Bold.ttf',0.022,(-0.2,0,0.295),F,mat=ACC,offset=0.003)
+
 # ---- export ----
 for o in sc.objects:o.select_set(False)
 dg=bpy.context.evaluated_depsgraph_get();tris=0

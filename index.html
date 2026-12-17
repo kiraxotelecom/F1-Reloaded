@@ -174,8 +174,9 @@ body.tilt #L,body.tilt #R{display:none}
 .rhd{text-align:center}.rhd h2{margin:0;font:900 44px/1 var(--ff);letter-spacing:2px;text-transform:uppercase;
  background:linear-gradient(180deg,#fff3c4,#e5b53a 55%,#a6761c);-webkit-background-clip:text;background-clip:text;color:transparent}
 .rhd h2.plain{background:none;color:#fff}.rhd p{margin:4px 0 0;font-size:12px;color:var(--dim);text-transform:uppercase;letter-spacing:.6px}
-.rbody{display:flex;gap:12px;min-height:0;justify-content:center}
-.rlist{flex:0 1 430px;overflow-y:auto;padding:6px}.rstats{flex:0 1 260px;padding:10px 12px;overflow-y:auto}
+.rbody{display:flex;gap:12px;min-height:0;justify-content:space-between;align-items:flex-start}
+.rlist{flex:0 1 360px;overflow-y:auto;padding:6px;max-height:100%}.rstats{flex:0 1 240px;padding:10px 12px;overflow-y:auto}
+#end canvas.podium{position:absolute;inset:0;width:100%;height:100%;z-index:0}#end>:not(canvas){position:relative;z-index:1}
 .rrow{display:grid;grid-template-columns:40px 8px 1fr auto;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:4px;font-size:14px}
 .rrow+.rrow{margin-top:3px}.rrow .p{font-weight:900;font-size:16px}.rrow i{height:22px;border-radius:2px;transform:skewX(-14deg)}
 .rrow span{font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rrow span small{color:var(--dim);font-weight:400;margin-left:8px;text-transform:none}
