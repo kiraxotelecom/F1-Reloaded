@@ -36,54 +36,27 @@
     "Null.001",
     "LED_Display.001"
    ],
-   "plain": [
-    "grails.001"
-   ],
    "ratio": {
-    "grails.001": 0.1,
-    "bushesB.001": 0.08,
-    "box1_multimap.001": 0.3,
-    "jersey.001": 0.3,
-    "walls.001": 0.4,
-    "barriers.001": 0.4,
-    "fences.001": 0.25
+    "grails.001": 0.5,
+    "bushesB.001": 0.5,
+    "fences.001": 0.6
    },
    "thin": {
     "trees1_2022.001": [
-     0.07,
-     10
+     0.5,
+     40
     ],
     "trees2_2022.001": [
-     0.07,
-     10
+     0.5,
+     40
     ],
     "metals1.001": [
-     0.06,
+     0.5,
      0
     ],
     "objects1.001": [
-     0.06,
+     0.5,
      0
-    ],
-    "marshal-post.001": [
-     0.1,
-     0
-    ],
-    "box1-ppix.001": [
-     0.1,
-     0
-    ],
-    "houses1.001": [
-     0.2,
-     30
-    ],
-    "houses5.001": [
-     0.2,
-     30
-    ],
-    "houses12.001": [
-     0.2,
-     30
     ]
    },
    "terrain": [
@@ -139,33 +112,21 @@
     "TV_Stuff.001"
    ],
    "ratio": {
-    "barriers1.003": 0.1,
-    "Curb_new.001": 0.15,
-    "structures.003": 0.2,
-    "misc.001": 0.2,
-    "fences1.003": 0.25,
-    "gstands1.003": 0.25,
-    "jersey.003": 0.3,
-    "tyreswall.002": 0.3,
-    "barriers1.001": 0.3,
-    "box1_multimap.001": 0.3
+    "barriers1.003": 0.5,
+    "Curb_new.001": 0.5
    },
    "thin": {
     "metals1.003": [
-     0.04,
+     0.5,
      0
     ],
     "objects1.001": [
-     0.04,
+     0.5,
      0
     ],
     "trees.001": [
-     0.1,
-     12
-    ],
-    "marshall.003": [
-     0.15,
-     0
+     0.6,
+     40
     ]
    },
    "terrain": [
@@ -185,9 +146,6 @@
     "groove.001",
     "groove2.001",
     "curb.001"
-   ],
-   "plain": [
-    "barriers1.003"
    ]
   }
  },
