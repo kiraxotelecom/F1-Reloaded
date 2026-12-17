@@ -63,6 +63,18 @@ DOM screens with the Monoposto look: a dark carbon background, red angled title 
 
 **Milestone:** go from the main menu through driver, car, setup and track into a race, and back.
 
+## Phase 4b: Menu design pass (PC first)
+Our own design, using the players' reference screens as the quality bar (dark glass panels, red highlight on the selection, big 3D hero).
+1. **Garage backdrop:** a 3D pit garage or photo backdrop (Envato) behind the driver, car and podium, plus an HDRI environment for real reflections.
+2. **One card system:** shared styles for driver, team, circuit and tyre cards (number, team colour, logo, rating); hover/selected states and smooth transitions between screens.
+3. **Main menu hero:** the player's car and helmet-on driver in the garage; a "continue" card for the last car and track.
+4. **Driver and team screens:** driver and car together on the turntable (like a livery showroom), rotate and zoom with the mouse, Teams / Drivers tabs.
+5. **Circuit and setup screens:** a large lit track map with sectors and corner names, a weather/time panel, setup presets and tyre detail.
+6. **Results:** podium camera move, full classification table and race rewards panel.
+7. **Polish:** menu sounds and music, keyboard and gamepad navigation, 1080p/1440p layouts.
+
+**Milestone:** every screen reads at a glance on a laptop, and each one has the 3D scene behind it.
+
 ## Phase 5: Modes and sessions
 - **Free Practice:** timed session, garage start, unlimited laps, live sector times.
 - **Qualifying:** a session clock and timing tower (position, code, flag, gap or OUT LAP/P), S1/S2/S3 with purple, green and yellow colouring, current/best/fastest/delta, garage start and pit return, and a skip-time button that sims the AI laps. The grid comes from the result.
