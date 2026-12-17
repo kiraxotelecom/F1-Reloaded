@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
 import{loadFigure}from'./livery.js';
+import{loadGarage}from'./garage.js';
 import{makeTeamCar,addDriver}from'../cars.js';
 
 export function createPreview(){
@@ -12,8 +13,12 @@ export function createPreview(){
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.toneMapping=THREE.ACESFilmicToneMapping;
   const scene=new THREE.Scene(),pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();
   scene.environment=env;
+  // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
+  let garage=null,dead=false;
+  loadGarage(renderer).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);scene.environment=g.env;key.intensity=1.2}).catch(e=>console.warn('garage',e));
   scene.add(new THREE.HemisphereLight(0xffffff,0x303038,0.9));
   const key=new THREE.DirectionalLight(0xffffff,1.8);key.position.set(4,7,5);scene.add(key);
+  const ROOM=6.3;   // stay inside the garage walls (+-7 m): pull in and widen the lens instead
   const camera=new THREE.PerspectiveCamera(32,1,0.05,100);
   const own=[]; // geometries/materials made here (disposed on close)
   const mk=(geo,mat)=>{own.push(geo,mat);return new THREE.Mesh(geo,mat)};
@@ -45,8 +50,9 @@ export function createPreview(){
   let mode=null,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null;
   function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;place()}
   // camera on a fixed direction from the target; pulled back on narrow boxes so the subject still fits
-  function place(){if(!view)return;const[x,y,z]=view.dir,k=view.dist*Math.max(1,view.aspect/camera.aspect);
-    camera.fov=view.fov;camera.position.set(x*k,view.look[1]+y*k,z*k);camera.lookAt(...view.look);camera.updateProjectionMatrix()}
+  function place(){if(!view)return;const[x,y,z]=view.dir;let k=view.dist*Math.max(1,view.aspect/camera.aspect),fov=view.fov;
+    const r=Math.hypot(x,z)*k;if(r>ROOM){const f=ROOM/r;k*=f;fov=2*Math.atan(Math.tan(fov*Math.PI/360)/f)*180/Math.PI}
+    camera.fov=fov;camera.position.set(x*k,view.look[1]+y*k,z*k);camera.lookAt(...view.look);camera.updateProjectionMatrix()}
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'){table.rotation.y=spin}else if(mode==='driver'){bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.9)*0.6}
     renderer.render(scene,camera)}
@@ -66,6 +72,6 @@ export function createPreview(){
       if(car)table.remove(car);car=m;carKey=key;car.position.y=0.06;table.add(car);onLoad&&onLoad(true)},
     pause(){cancelAnimationFrame(raf);raf=0;ro&&ro.disconnect();canvas.remove();host=null},
     dispose(){this.pause();token++;if(car)table.remove(car);car=null;carKey='';
-      own.forEach(o=>o.dispose());env.dispose();renderer.dispose();renderer.forceContextLoss()}
+      dead=true;garage&&garage.dispose();own.forEach(o=>o.dispose());env.dispose();renderer.dispose();renderer.forceContextLoss()}
   };
 }
