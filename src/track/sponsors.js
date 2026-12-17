@@ -66,6 +66,7 @@ export const MODEL_BILLBOARDS={
     sign_dhl:'lamara',lglight:'kiravault_dark',lg:'mindstrike',bboard_lg:'shanix',ubs:'kiravault_light',hublot_clock_a:{atlas:[['kiravault_light',0,0,1,0.5]]},
     ...Object.fromEntries([['twallw_lg','kiravault_dark'],['twallr_pzero','mindstrike'],['twallr_ubs','lamara'],['twallw_ubs','kiravault_light'],['twallw_pirelli','shanix']]
       .map(([m,d])=>[m,{atlas:[[d,0,0.5,1,1]]}]))},   // LG, UBS, Pirelli, DHL, Hublot boards; tyre-wall covers
+  marina_bay:{'11001Mtl_84':'kiravault_dark'},   // Singapore Airlines
   silverstone:{'ADV_add.001':{atlas:[['kiravault_light',0,0.2,1,0.4],['kiravault_dark',0,0.6,1,0.8]]}},
 };
 function atlasTexture(old,rects,tag){

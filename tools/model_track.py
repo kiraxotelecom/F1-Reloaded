@@ -333,6 +333,7 @@ def mat_kind():
         kinds[m.name] = k
     return kinds
 KIND = mat_kind()
+BANKS = 'g' if CFG.get('street') else 'gs'   # street circuits: no gravel banks, a beige step is a concrete block
 # material names say more than texture colours where the model has them (game-style models: kerb_new, sand, GRASS...)
 NAME_KIND = [('groove', None), ('tree', 'g'), ('bush', 'g'), ('hedge', 'g'), ('kerb', 'k'), ('curb', 'k'), ('rumble', 'k'), ('sausage', 'k'), ('asph', 'a'), ('gravel', 's'), ('grv', 's'), ('sand', 's'),
              ('grass', 'g'), ('carpet', 'g'), ('turf', 'g'), ('tarmac', 'a'), ('road', 'a'), ('line', 'a'), ('pit', 'a')]
@@ -380,7 +381,7 @@ def scan(Q):
                 z, kind, road = max(hs, key=lambda h: h[0])
                 under = [h for h in hs if z - 0.35 <= h[0] <= z and (h[2] or h[1] in 'ak')]   # road just under a grass skin
                 if under and kind not in 'ak' and not road: z, kind, road = max(under, key=lambda h: h[0])
-                if k > 2 and not road and ((z - prev > 0.45 and kind not in 'gs') or z - prev > 1.2): wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step onto a barrier-type surface, or steeper than a bank (>1.2 m per 2 m) = wall; grass/sand banks are followed
+                if k > 2 and not road and ((z - prev > 0.45 and kind not in BANKS) or z - prev > 1.2): wall = True; H[i, cell] = prev; TY[i, cell] = 'w'; continue   # step onto a barrier-type surface, or steeper than a bank (>1.2 m per 2 m) = wall; grass/sand banks are followed
                 H[i, cell] = z; TY[i, cell] = 'r' if road else kind; prev = z
     return H, TY
 H, TY = scan(Q)
