@@ -64,7 +64,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
     setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
-    if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2)});
+    if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
+    if(u.sw)u.sw.rotation.x=(c.steer||0)*1.4});   // steering wheel + driver's hands: ~80 deg at full lock
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];

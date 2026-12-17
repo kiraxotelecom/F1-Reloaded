@@ -57,7 +57,17 @@ for f in bm.faces:
   f.material_index=k_
 bm.to_mesh(body.data);bm.free()
 bpy.ops.object.shade_smooth()
+# forearms + gloves -> separate node 'hands' (the game snaps it to the car's steering wheel and turns it with the steering)
+bm=bmesh.new();bm.from_mesh(body.data)
+for f in bm.faces:
+  c=f.calc_center_median();x=c.x-SHIFT
+  f.select=0.17<x<0.62 and 0.4<c.z<0.72 and abs(c.y)<0.26
+bm.to_mesh(body.data);bm.free()
+bpy.context.view_layer.objects.active=body;body.select_set(True)
+bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.separate(type='SELECTED');bpy.ops.object.mode_set(mode='OBJECT')
+hands=[o for o in sc.objects if o.type=='MESH' and o!=body][0];hands.name='hands';print('HANDS faces',len(hands.data.polygons))
 body.data.calc_loop_triangles();print('TRIS',len(body.data.loop_triangles))
+for o in sc.objects:o.select_set(False)
 bpy.ops.export_scene.gltf(filepath=DST,export_format='GLB',export_yup=True,export_apply=True)
 # review: side + front with markers at the cockpit targets
 for p,r in((HELMET,HELMET_R),(GRIPS+Vector((0,0.125,0)),0.04),(GRIPS-Vector((0,0.125,0)),0.04)):

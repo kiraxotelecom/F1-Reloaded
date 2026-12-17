@@ -35,10 +35,27 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   const w=new THREE.Group();w.add(inner);
   // player (hi + arms): seated driver model, hands on the wheel; AI: helmet only (one draw call)
   const driver=arms&&hi?await inCarDriver(w,helmet,suit).catch(e=>{console.warn('in-car driver',e);return addDriver(w,helmet,suit,arms,hi)}):addDriver(w,helmet,suit,arms,hi);
-  w.userData={nodes,driver,lod:0,spin:0};
+  w.userData={nodes,driver,lod:0,spin:0,sw:arms&&hi?steeringRig(w,driver):null};
   setLod(w,1);return w;
 }
 
+// player car: pivot the model's own steering wheel (its sw / steeringwheel materials) at its centre, move the driver so his
+// gloves sit on it and put the forearms+gloves ('hands' node of incar.glb) on the same pivot. render.js turns it with the steering.
+const SW_MAT=/(^|_)sw(_|\.|$)|steeringwheel/i,_b=new THREE.Box3(),_v=new THREE.Vector3();
+function steeringRig(w,driver){
+  w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
+  if(!parts.length)return null;
+  _b.makeEmpty();parts.forEach(o=>_b.expandByObject(o));const c=_b.getCenter(new THREE.Vector3()),wheelHalf=(_b.max.z-_b.min.z)/2;
+  const pivot=new THREE.Group();pivot.position.copy(c);w.add(pivot);w.updateMatrixWorld(true);
+  parts.forEach(o=>pivot.attach(o));
+  const hands=driver&&driver.getObjectByName('hands');
+  if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
+    _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);
+    const half=(_b.max.z-_b.min.z)/2,d=c.clone().sub(_b.getCenter(_v));d.z=0;d.clampLength(0,0.1);
+    driver.position.add(d);w.updateMatrixWorld(true);pivot.attach(hands);
+    if(half>wheelHalf)hands.scale.z=Math.max(0.4,(wheelHalf+0.01)/half)}  // the model's hands are wider apart than these wheels
+  return pivot;
+}
 // 1 = full nodes, 2 = merged distant node (no driver, no wheel animation)
 export function setLod(car,lod){
   const u=car.userData;if(!u.nodes||u.lod===lod)return;u.lod=lod;
