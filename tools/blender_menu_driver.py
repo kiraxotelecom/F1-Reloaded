@@ -3,7 +3,8 @@
 Base: white_mesh.glb (the players' own image-to-3D of their reference driver).
 
 Blender 4.5:  Blender -b --factory-startup --python tools/blender_menu_driver.py -- scene.gltf assets/sponsors out.glb render_prefix
-Material names are read by src/ui/preview.js: SuitBase SuitPanel SuitPiping Helmet HelmetAccent Visor Gloves Boots SponsorText SponsorAccent Sponsor_kv Skin Cap
+Material names are read by src/ui/preview.js: Suit Helmet Gloves Boots Skin Cap SponsorText SponsorAccent Sponsor_kv.
+Vertex colour 'livery' (COLOR_0): R side factor, G helmet front, B helmet height, A baked ambient occlusion.
 """
 import bpy,bmesh,sys,math
 from mathutils import Vector,Quaternion
@@ -36,61 +37,70 @@ body.data.materials.clear()
 def M(name,rgb,rough=0.6,metal=0.0):
   m=bpy.data.materials.new(name);m.use_nodes=True;b=m.node_tree.nodes['Principled BSDF']
   b.inputs['Base Color'].default_value=(*rgb,1);b.inputs['Roughness'].default_value=rough;b.inputs['Metallic'].default_value=metal;return m
-# review colours = the reference suit (navy / teal / orange); the game re-tints per team
-MATS=[M('SuitBase',(0.02,0.03,0.09),0.75),M('SuitPanel',(0.05,0.55,0.6),0.7),M('SuitPiping',(0.9,0.3,0.05),0.6),
-      M('Helmet',(0.05,0.5,0.6),0.25,0.1),M('HelmetAccent',(0.9,0.3,0.05),0.25,0.1),M('Visor',(0.01,0.01,0.012),0.05,0.6),
-      M('Gloves',(0.02,0.03,0.08),0.8),M('Boots',(0.02,0.03,0.08),0.5),M('Skin',(0.62,0.45,0.36),0.6),M('Cap',(0.02,0.03,0.09),0.7)]
+# One material per part. The suit's panels/piping and the helmet's visor/stripe are drawn per pixel in the game (preview.js)
+# from the per-vertex 'livery' attribute below, so their edges are smooth instead of following triangles.
+MATS=[M('Suit',(0.05,0.08,0.2),0.75),M('Helmet',(0.05,0.5,0.6),0.25,0.1),M('Gloves',(0.02,0.03,0.08),0.8),M('Boots',(0.02,0.03,0.08),0.5),
+      M('Skin',(0.62,0.45,0.36),0.55),M('Cap',(0.02,0.03,0.09),0.7)]
 for m in MATS:body.data.materials.append(m)
-BASE,PANEL,PIPE,HELM,HACC,VISOR,GLOVE,BOOT,SKIN,CAP=range(10)
-# ---- livery regions (z up, front -Y, height ~1.96 = 1.8 m); landmarks measured from front/side renders of white_mesh.glb ----
-# normals from a heavily smoothed copy (same topology) so panels follow the body's broad shape, not surface noise
-tmp=body.copy();tmp.data=body.data.copy();sc.collection.objects.link(tmp);sm=tmp.modifiers.new('sm','SMOOTH');sm.factor=1.0;sm.iterations=60
-dg=bpy.context.evaluated_depsgraph_get();ev=tmp.evaluated_get(dg).data;SN=[p.normal.copy() for p in ev.polygons]
-bpy.data.objects.remove(tmp,do_unlink=True)
-bm=bmesh.new();bm.from_mesh(body.data);bm.faces.ensure_lookup_table()
+SUIT,HELM,GLOVE,BOOT,SKIN,CAP=range(6)
+bm=bmesh.new();bm.from_mesh(body.data);bm.faces.ensure_lookup_table();bm.verts.ensure_lookup_table()
 # helmet under the arm: a sphere fitted to the front-most surface inside its box (x -0.36..-0.04, z 0.03..0.38)
 hv=[f.calc_center_median() for f in bm.faces if -0.36<f.calc_center_median().x<-0.04 and 0.03<f.calc_center_median().z<0.38]
 hx=(min(v.x for v in hv)+max(v.x for v in hv))/2;hz=(min(v.z for v in hv)+max(v.z for v in hv))/2;HR=(max(v.x for v in hv)-min(v.x for v in hv))/2
 hy=min(v.y for v in hv)+HR;HC=Vector((hx,hy,hz));print('HELMET',HC,HR)
 def in_helmet(c):return (c-HC).length<HR*1.04
 for f in bm.faces:
-  c=f.calc_center_median();n=SN[f.index];ax=abs(c.x);side=abs(n.x)
+  c=f.calc_center_median();ax=abs(c.x)
   if c.z>0.81:k=CAP
-  elif c.z>0.63 and ax<0.12:k=SKIN if (c.z>0.66 or n.y<-0.2) else PANEL
-  elif in_helmet(c):
-    k=HELM
-    if n.y<-0.3 and 0.165<c.z<0.25:k=VISOR
-    elif 0.25<c.z<0.27 or 0.14<c.z<0.165:k=HACC
+  elif c.z>0.63 and ax<0.12:k=SKIN
+  elif in_helmet(c):k=HELM
   elif c.z<-0.84:k=BOOT
   elif (c.x>0.26 and -0.24<c.z<0.05) or (-0.42<c.x<-0.2 and 0.0<c.z<0.2 and c.y<-0.02):k=GLOVE
-  elif c.z>0.585 and ax<0.11:k=PANEL                           # collar
-  else:
-    k=BASE;arm=(ax>0.2 and c.z>0.0)
-    if not arm and c.z<0.56:
-      if side>0.66:k=PANEL
-    if arm and side>0.75 and c.z>0.35:k=PANEL                   # shoulder/upper-arm side panel
-    if 0.112<c.z<0.152 and ax<0.2 and n.y<-0.3:k=PANEL         # belt
+  else:k=SUIT
   f.material_index=k
-# clean the suit panel edges: majority vote among edge neighbours, then piping = panel faces that touch the base
-SUIT={BASE,PANEL}
-for it in range(6):
+# tidy part borders (majority vote among neighbours)
+for it in range(5):
   new={}
   for f in bm.faces:
-    if f.material_index not in SUIT:continue
     cnt={}
     for e in f.edges:
-      for g in e.link_faces:
-        if g.material_index in SUIT:cnt[g.material_index]=cnt.get(g.material_index,0)+1
-    new[f]=max(cnt,key=cnt.get) if cnt else f.material_index
+      for g in e.link_faces:cnt[g.material_index]=cnt.get(g.material_index,0)+1
+    new[f]=max(cnt,key=cnt.get)
   for f,k in new.items():f.material_index=k
-pipe=[f for f in bm.faces if f.material_index==PANEL and f.calc_center_median().z<0.56 and any(g.material_index==BASE for e in f.edges for g in e.link_faces)]
-for f in pipe:f.material_index=PIPE
+# ---- per-vertex livery attribute: R = side (0 front/back centre of the limb or torso cross-section -> 1 at its sides),
+#      G = helmet 'front' (direction from helmet centre), B = helmet height in the band (0.5 = centre), A = ambient occlusion
+suitv=set(v.index for f in bm.faces if f.material_index==SUIT for v in f.verts)
+side=[0.0]*len(bm.verts);bins={}
+for i in suitv:
+  v=bm.verts[i].co;bins.setdefault(round(v.z/0.012),[]).append(i)
+for key,ids in bins.items():
+  ids.sort(key=lambda i:bm.verts[i].co.x);clusters=[[ids[0]]]
+  for a,b in zip(ids,ids[1:]):
+    (clusters[-1].append(b) if bm.verts[b].co.x-bm.verts[a].co.x<0.03 else clusters.append([b]))
+  for cl in clusters:
+    x0=bm.verts[cl[0]].co.x;x1=bm.verts[cl[-1]].co.x;w=max(x1-x0,1e-4)
+    for i in cl:side[i]=abs(2*(bm.verts[i].co.x-x0)/w-1)
+for it in range(6):                                            # soften bin-to-bin noise
+  nxt=side[:]
+  for i in suitv:
+    nb=[e.other_vert(bm.verts[i]).index for e in bm.verts[i].link_edges];nb=[j for j in nb if j in suitv]
+    if nb:nxt[i]=0.5*side[i]+0.5*sum(side[j] for j in nb)/len(nb)
+  side=nxt
 bm.to_mesh(body.data);bm.free()
-# back down from the subdivided count, keeping livery borders (collapse inside each colour region only)
-sel(body);bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='DESELECT')
-dec=body.modifiers.new('dec2','DECIMATE');dec.decimate_type='DISSOLVE';dec.angle_limit=math.radians(2.5);dec.delimit={'MATERIAL','SEAM','SHARP'}
-bpy.ops.object.mode_set(mode='OBJECT');bpy.ops.object.modifier_apply(modifier='dec2')
-tri=body.modifiers.new('tri','TRIANGULATE');bpy.ops.object.modifier_apply(modifier='tri');print('BODY TRIS',len(body.data.polygons))
+me=body.data
+attr=me.color_attributes.new('livery','FLOAT_COLOR','POINT')
+for v in me.vertices:
+  d=(v.co-HC)/HR
+  attr.data[v.index].color=(side[v.index],max(0.0,min(1.0,-d.y)),max(0.0,min(1.0,0.5+0.5*d.z)),1.0)
+# ---- ambient occlusion baked per vertex (Cycles) into A: gives the folds and the face real depth ----
+ao=me.color_attributes.new('ao','FLOAT_COLOR','POINT');me.color_attributes.active_color=ao
+sc.render.engine='CYCLES';sc.cycles.samples=96;sc.cycles.device='CPU'
+sel(body);bpy.ops.object.bake(type='AO',target='VERTEX_COLORS')
+for i,v in enumerate(ao.data):
+  c=attr.data[i].color;attr.data[i].color=(c[0],c[1],c[2],0.35+0.65*v.color[0])
+me.color_attributes.remove(ao);me.color_attributes.active_color=me.color_attributes['livery']
+me.color_attributes.render_color_index=me.color_attributes.active_color_index
+print('BODY TRIS',len(me.polygons)*2)
 # ---- decals: KiraVault image + text sponsors, projected onto the body ----
 def place(o,center,normal,offset,spin=0):
   n=Vector(normal).normalized();q=n.to_track_quat('Z','Y' if abs(n.z)<0.9 else 'X')
@@ -114,23 +124,25 @@ def text(body_,f,size,center,normal,mat=TXT,spin=0,offset=0.004,space=1.0):
 kvimg=bpy.data.images.load(SP+'/kiravault.png');kvimg.pack()
 KV=bpy.data.materials.new('Sponsor_kv');KV.use_nodes=True;nt=KV.node_tree;b=nt.nodes['Principled BSDF']
 tx=nt.nodes.new('ShaderNodeTexImage');tx.image=kvimg;nt.links.new(tx.outputs['Color'],b.inputs['Base Color']);nt.links.new(tx.outputs['Alpha'],b.inputs['Alpha']);b.inputs['Roughness'].default_value=0.5
-def logo(size,center,normal,offset=0.004):
-  bpy.ops.mesh.primitive_grid_add(x_subdivisions=8,y_subdivisions=8,size=size);o=bpy.context.active_object;o.name='kv'
-  o.data.materials.append(KV);place(o,center,normal,offset);parts.append(o);return o
+TEAM=M('TeamLogo',(1,1,1),0.5)   # the game puts the driver's team logo (assets/ui/teams/<id>.jpg) on this material
+def logo(size,center,normal,offset=0.004,mat=None,aspect=1.0,name='kv'):
+  bpy.ops.mesh.primitive_grid_add(x_subdivisions=10,y_subdivisions=6,size=size);o=bpy.context.active_object;o.name=name;o.scale.y=1/aspect;bpy.ops.object.transform_apply(scale=True)
+  o.data.materials.append(mat or KV);place(o,center,normal,offset);parts.append(o);return o
 F=(0,-1,0);B=(0,1,0)
 # chest, like a real race suit: La' Mara (upper left), KiraVault badge (upper right), MINDSTRIKE / KIRAVAULT across the chest
 text("La' Mara",'Brush Script.ttf',0.05,(-0.095,0,0.505),F)
 text('IMAGE | MOTION','DIN Alternate Bold.ttf',0.016,(-0.095,0,0.468),F,mat=ACC)
-logo(0.075,(0.1,0,0.5),F)
+logo(0.11,(0.1,0,0.5),F,mat=TEAM,aspect=320/116,name='team_logo')                       # team badge, upper right chest
+logo(0.13,(0,0,0.56),B,mat=TEAM,aspect=320/116,name='team_logo_back',offset=0.005)  # and across the shoulders
 text('MINDSTRIKE','Impact.ttf',0.07,(0,0,0.385),F,space=1.05)
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.05,(0.0,0,0.315),F,mat=ACC,space=1.35)
+text('KIRAVAULT','DIN Condensed Bold.ttf',0.042,(0.035,0,0.318),F,mat=ACC,space=1.3)
 text('SHANIX','Bodoni 72 Smallcaps Book.ttf',0.03,(0.06,0,0.132),F,space=1.3)        # belt
 text('MINDSTRIKE','Impact.ttf',0.026,(0.33,0,0.42),(1,-0.2,0),spin=math.pi/2)          # free arm sleeve
-text('Shanix Boutique','Brush Script.ttf',0.045,(0.1,0,-0.2),F)                         # thigh
+text('Shanix Boutique','Brush Script.ttf',0.038,(0.11,0,-0.16),F,offset=0.006)                         # thigh
 text('KIRAVAULT','DIN Condensed Bold.ttf',0.04,(-0.13,0,-0.45),(-0.5,-0.85,0),spin=-math.pi/2,space=1.2)
 logo(0.05,(0,0,0.86),(0,-1,0.15),offset=0.003)                                          # cap
 # back
-text('KIRAVAULT','DIN Condensed Bold.ttf',0.08,(0,0,0.47),B,space=1.2)
+text('KIRAVAULT','DIN Condensed Bold.ttf',0.07,(0,0,0.46),B,space=1.2)
 logo(0.1,(0,0,0.33),B)
 text("La' Mara",'Brush Script.ttf',0.07,(0,0,0.18),B)
 # helmet under the arm
@@ -142,7 +154,7 @@ dg=bpy.context.evaluated_depsgraph_get();tris=0
 for o in sc.objects:
   if o.type=='MESH':o.data.calc_loop_triangles();tris+=len(o.data.loop_triangles)
 print('TRIS',tris,sorted(((len(o.data.loop_triangles),o.name) for o in sc.objects if o.type=='MESH'),reverse=True)[:4])
-bpy.ops.export_scene.gltf(filepath=DST,export_format='GLB',export_yup=True,export_apply=True)
+bpy.ops.export_scene.gltf(filepath=DST,export_format='GLB',export_yup=True,export_apply=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False)
 # ---- review renders ----
 sc.render.engine='BLENDER_EEVEE_NEXT';sc.render.resolution_x=600;sc.render.resolution_y=900
 w=bpy.data.worlds.new('w');w.color=(0.55,0.55,0.58);sc.world=w
