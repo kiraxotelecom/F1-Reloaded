@@ -24,7 +24,8 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
   // along the track over ~10 m (1-2-3-2-1 over 5 m samples, barrier cells left out) and keep within 6 cm of the
   // real surface: hills and crests stay, mesh noise goes. Pitch/bank come from this and are blended across the step.
   // drivable cells can't stick up above the road: per row, fit a line (camber) through the asphalt cells and cap asphalt
-  // at +3 cm and kerbs at +5 cm over it (the model has raised markings/sausage kerbs/scan spikes that bounced the car)
+  // at +3 cm and kerbs at +5 cm over it (the model has raised markings/sausage kerbs/scan spikes that bounced the car);
+  // then the cells inside the road mesh follow a quadratic fit across the row (camber/crown without 2 m kinks)
   for(let i=0;i<N;i++){const lim=Math.max(roadL[i],roadR[i])+4,xs=[],ys=[];
     for(let k=0;k<n;k++){const so=P.off0+k*P.step;if(Math.abs(so)<=lim&&t[i*n+k]==='a'){xs.push(so);ys.push(h[i*n+k])}}
     if(xs.length<3)continue;let A=0,B=0,use=xs.map(()=>true);
@@ -33,7 +34,12 @@ function makeGround(P,N,M,roadL,roadR){ // roadL/R: half-widths of the model's r
       const r=xs.map((x,q)=>Math.abs(ys[q]-A-B*x)),med=[...r].sort((a,b)=>a-b)[r.length>>1];use=r.map(v=>v<=Math.max(0.04,2.5*med))}
     for(let k=0;k<n;k++){const so=P.off0+k*P.step,ty=t[i*n+k],inRoad=so>-roadL[i]+0.3&&so<roadR[i]-0.3;
       if(!inRoad&&(Math.abs(so)>lim||(ty!=='a'&&ty!=='k')))continue;   // inside the road mesh every cell is driven as asphalt
-      const cap=A+B*so+(ty==='k'?0.05:0.03);if(h[i*n+k]>cap)h[i*n+k]=cap}}
+      const cap=A+B*so+(ty==='k'?0.05:0.03);if(h[i*n+k]>cap)h[i*n+k]=cap}
+    // inside the road mesh: a smooth camber/crown (quadratic least squares) instead of 2 m steps (kinks between cells)
+    const q=[];for(let k=0;k<n;k++){const so=P.off0+k*P.step;if(so>-roadL[i]+0.3&&so<roadR[i]-0.3&&t[i*n+k]!=='w')q.push([so,h[i*n+k],k])}
+    if(q.length>=4){let S=[0,0,0,0,0],Y=[0,0,0];for(const[x,y]of q){let p=1;for(let e=0;e<5;e++){S[e]+=p;if(e<3)Y[e]+=y*p;p*=x}}
+      const M3=[[S[0],S[1],S[2]],[S[1],S[2],S[3]],[S[2],S[3],S[4]]],det=m=>m[0][0]*(m[1][1]*m[2][2]-m[1][2]*m[2][1])-m[0][1]*(m[1][0]*m[2][2]-m[1][2]*m[2][0])+m[0][2]*(m[1][0]*m[2][1]-m[1][1]*m[2][0]),D=det(M3);
+      if(Math.abs(D)>1e-9){const co=[0,1,2].map(c=>det(M3.map((r,ri)=>r.map((v,ci)=>ci===c?Y[ri]:v)))/D);for(const[x,,k]of q)h[i*n+k]=co[0]+co[1]*x+co[2]*x*x}}}
   const hs=new Float32Array(h.length),W=[1,2,3,2,1];
   for(let i=0;i<N;i++)for(let k=0;k<n;k++){const id=i*n+k;if(t[id]==='w'){hs[id]=h[id];continue}
     let a=0,w=0;for(let d=-2;d<=2;d++){const jd=M(i+d)*n+k;if(t[jd]==='w')continue;a+=h[jd]*W[d+2];w+=W[d+2]}
@@ -155,11 +161,12 @@ const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay
   '282_28':{opacity:0.3},                                  // tyre/skid marks: subtle rubber, not dirt
   '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}},  // matte asphalt (no sun glare)
   spa:{'asph-grv.001':{roughness:0.92,metalness:0},'asph_new.001':{roughness:0.92,metalness:0}},
-  silverstone:{'asphalt.001':{roughness:0.92,metalness:0}}};
+  silverstone:{'asphalt.001':{roughness:0.92,metalness:0}},
+  bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}}};
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
 const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}]};
-const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa'};   // texture for the fallback ground grid
+const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.

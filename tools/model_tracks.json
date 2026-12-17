@@ -221,5 +221,43 @@
    ],
    "simplify": false
   }
+ },
+ "bahrain": {
+  "source": "bahrain/bahrain_international_circuit.glb",
+  "roads": [
+   "Object_172"
+  ],
+  "centre": "mesh",
+  "scan_ignore": [],
+  "prep": {
+   "drop": [
+    "Material_41.001_44",
+    "Material_41.001_25",
+    "Material_41.001_26",
+    "Material_41.001_67",
+    "Material_41.001_60",
+    "Material_41.001_50",
+    "Material_41.001_87",
+    "Material_41.001_88"
+   ],
+   "terrain": [
+    "Bahrainv3001791Mtl_7",
+    "Material_41.001_72",
+    "Material_41.001_9",
+    "Material_41.001_90",
+    "Material_41.001_8",
+    "Material_41.001_76",
+    "Material_41.001_93"
+   ],
+   "keep": [
+    "Material_41.001_71",
+    "Material_41.001_37",
+    "Material_41.001_61",
+    "Material_41.001_10",
+    "Material_41.001_6",
+    "Material_41.001_91"
+   ],
+   "simplify": false
+  }
  }
 }
