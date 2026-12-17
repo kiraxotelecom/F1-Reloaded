@@ -104,7 +104,7 @@ export function initMenu({onStart,onSettings}){
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
-    if(load)preview().showDriver($('pv-driver'),hex(d.helmet),T.color);else pv&&pv.colours(hex(d.helmet),T.color)}
+    const c={helmet:hex(d.helmet),color:T.color,accent:T.accent};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
   // team
   $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);

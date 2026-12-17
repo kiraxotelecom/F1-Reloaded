@@ -1,17 +1,17 @@
-// 2026 teams. pw = engine power, gr = downforce/grip (1.00 = best; edit to taste).
+// 2026 teams (ratings follow the 2026 constructors' result: Mercedes 734 champions, Ferrari 545 second). pw = engine power, gr = downforce/grip (1.00 = best; edit to taste).
 // model = file in assets/cars/ (built by tools/build_cars.sh); tint = repaint of another team's car.
 // All car models are CC BY 4.0 - credited in Settings > About.
 const TD={author:'Dave Love (Tyler_Dave)',authorUrl:'https://sketchfab.com/Tyler_Dave'};
 export const TEAMS=[
-  {id:'red_bull',pw:0.99,gr:0.995,name:'Red Bull',car:'RB22',model:'red_bull',color:'#1e2a55',accent:'#ffcc00',
+  {id:'red_bull',pw:0.99,gr:0.99,name:'Red Bull',car:'RB22',model:'red_bull',color:'#1e2a55',accent:'#ffcc00',
     credit:{...TD,title:'2026 Redbull RB22',url:'https://sketchfab.com/3d-models/2026-redbull-rb22-0a3d24a58e0549d591a5a48c22eec383'}},
   {id:'racing_bulls',pw:0.99,gr:0.98,name:'Racing Bulls',car:'VCARB 03',model:'racing_bulls',color:'#f4f4f4',accent:'#1634cc',
     credit:{author:'ktototam9',authorUrl:'https://sketchfab.com/ktototam9',title:'Racing Bulls 2026 Arvid Lindblad',url:'https://sketchfab.com/3d-models/racing-bulls-2026-arvid-limbland-303e8dc1b861449988c5d7fc0831de79'}},
-  {id:'mercedes',pw:1.0,gr:0.995,name:'Mercedes',car:'W17',model:'mercedes',color:'#00d7b6',accent:'#c0c0c0',
+  {id:'mercedes',pw:1.0,gr:1.0,name:'Mercedes',car:'W17',model:'mercedes',color:'#00d7b6',accent:'#c0c0c0',
     credit:{...TD,title:'2026 Mercedes W17',url:'https://sketchfab.com/3d-models/2026-mercedes-w17-b806f1e70aa343219e7158169549b97b'}},
   {id:'ferrari',pw:0.995,gr:0.995,name:'Ferrari',car:'SF-26',model:'ferrari',color:'#e8002d',accent:'#ffffff',
     credit:{...TD,title:'2026 Ferrari SF-26',url:'https://sketchfab.com/3d-models/2026-ferrari-sf-26-e5ca6cecdc42449283f4bed27360f2a7'}},
-  {id:'mclaren',pw:1.0,gr:1.0,name:'McLaren',car:'MCL39 (2025 stand-in)',model:'mclaren',color:'#ff8000',accent:'#111111',
+  {id:'mclaren',pw:0.99,gr:0.99,name:'McLaren',car:'MCL39 (2025 stand-in)',model:'mclaren',color:'#ff8000',accent:'#111111',
     credit:{author:'Abu Saif',authorUrl:'https://sketchfab.com/abuhossain844',title:'2025 McLaren MCL39',url:'https://sketchfab.com/3d-models/2025-mclaren-mcl39-710fc591067848d0b3068ae3fb160ede'}},
   {id:'aston_martin',pw:0.985,gr:0.985,name:'Aston Martin',car:'AMR26',model:'aston_martin',color:'#229971',accent:'#cedc00',
     credit:{...TD,title:'2026 Aston Martin AMR26',url:'https://sketchfab.com/3d-models/2026-aston-martin-amr26-a50d1c7bc086455c9412470d93fc3fc7'}},

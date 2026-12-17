@@ -33,7 +33,8 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
   const w=new THREE.Group();w.add(inner);
-  const driver=addDriver(w,helmet,suit,arms,hi); // AI: helmet only (one draw call)
+  // player (hi + arms): seated driver model, hands on the wheel; AI: helmet only (one draw call)
+  const driver=arms&&hi?await inCarDriver(w,helmet,suit).catch(e=>{console.warn('in-car driver',e);return addDriver(w,helmet,suit,arms,hi)}):addDriver(w,helmet,suit,arms,hi);
   w.userData={nodes,driver,lod:0,spin:0};
   setLod(w,1);return w;
 }
@@ -73,6 +74,15 @@ export function fallbackCar(color){
   const w=new THREE.Group();w.add(g);return w;
 }
 
+// player's driver: assets/drivers/incar.glb ("Race Car Driver" by tomkart, CC BY 4.0; fitted by tools/blender_incar_driver.py to the
+// same helmet/grip spots as addDriver below). Helmet + visor are marked as head (hidden in the cockpit view).
+async function inCarDriver(car,helmetColor,suitColor){
+  const d=(await loadGLB('assets/drivers/incar.glb')).clone(true);
+  d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();
+    if(n==='Helmet')o.material.color.set(helmetColor);if(n==='Suit')o.material.color.set(suitColor);
+    if(n==='Helmet'||n==='Visor')o.userData.head=true});
+  car.add(d);return d;
+}
 // driver for a GLB car (car-local: nose +x, y up): helmet, arms and gloves on the wheel grips
 const driverParts=(()=>{let g=null;return()=>g||(g={
   helmet:new THREE.SphereGeometry(0.145,16,12),visor:new THREE.SphereGeometry(0.147,16,6,-0.9,1.8,1.25,0.5),

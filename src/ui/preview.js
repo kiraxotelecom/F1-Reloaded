@@ -34,21 +34,25 @@ export function createPreview(){
   drv.traverse(o=>{if(o.geometry&&o.geometry.type==='CylinderGeometry'){own.push(o.material);o.material=suit}});
   drv.traverse(o=>{if(o.isMesh&&o.material!==suit&&!own.includes(o.material))own.push(o.material)}); // helmet/visor/glove materials are per call
 
-  // driver figure: assets/drivers/driver.glb ("Race Car Driver - Low Poly" by tomkart, CC BY 4.0); helmet and suit tinted.
+  // driver figure: assets/drivers/driver.glb (tools/blender_menu_driver.py: the players' reference driver with livery regions and
+  // sponsor text). Materials are named by region and re-tinted per team: base = dark team colour, panels = team colour, piping = accent.
   // The simple bust above stays as the fallback until it loads (and if it fails).
   const figure=new THREE.Group();let figMats=null;
   new GLTFLoader().load('assets/drivers/driver.glb',g=>{
     const m=g.scene,box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),k=1.75/sz.y;
-    m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);figure.add(m);figMats={helmet:[],suit:[]};
+    m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);figure.add(m);figMats={};
     m.traverse(o=>{if(!o.isMesh)return;const mt=o.material=o.material.clone();own.push(o.geometry,mt);mt.map&&own.push(mt.map);
-      const k=/Helemt$/.test(mt.name)?'helmet':/DriverSuit/.test(mt.name)?'suit':null;
-      if(k){figMats[k].push(mt);if(k==='helmet')mt.map=null;mt.roughness=k==='helmet'?0.3:0.75;mt.metalness=0.05}}); // helmet plain colour; suit texture is greyscale (tools/blender_driver.py) so the team colour tints it
+      (figMats[mt.name]||(figMats[mt.name]=[])).push(mt);if(mt.name.startsWith('Sponsor')){mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
     applyColours();if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}},undefined,e=>console.warn('driver model',e));
-  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.3,0.08,0.95],dist:2.9,look:[0,1.08,0],aspect:0.75};
+  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.3,0.06,0.95],dist:3.7,look:[0,0.9,0],aspect:0.55};
   function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
-  let colours=['#fff','#fff'];
-  function applyColours(){helmetMat.color.set(colours[0]);suit.color.set(colours[1]);
-    if(figMats){figMats.helmet.forEach(m=>m.color.set(colours[0]));figMats.suit.forEach(m=>m.color.set(colours[1]))}}
+  let colours={helmet:'#fff',color:'#fff',accent:'#fff'};
+  const tint=(name,c)=>(figMats[name]||[]).forEach(m=>m.color.copy(c));
+  function applyColours(){const{helmet,color,accent}=colours;helmetMat.color.set(helmet);suit.color.set(color);if(!figMats)return;
+    const team=new THREE.Color(color),dark=team.clone().multiplyScalar(0.28),acc=new THREE.Color(accent);
+    if(team.getHSL({}).l>0.75)dark.setRGB(0.07,0.08,0.1);                 // white/silver teams: dark grey base, colour on the panels
+    tint('SuitBase',dark);tint('Cap',dark);tint('Gloves',dark);tint('Boots',dark);tint('SuitPanel',team);tint('SuitPiping',acc);
+    tint('Helmet',new THREE.Color(helmet));tint('HelmetAccent',acc);tint('SponsorAccent',team)}
   let mode=null,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null;
   function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;place()}
   // camera on a fixed direction from the target; pulled back on narrow boxes so the subject still fits
@@ -60,9 +64,9 @@ export function createPreview(){
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
   return{
-    showDriver(el,helmet,suitC){mode='driver';scene.remove(table);scene.add(figMats?figure:bust);this.colours(helmet,suitC);
+    showDriver(el,c){mode='driver';scene.remove(table);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
-    colours(helmet,suitC){colours=[helmet,suitC];applyColours()},
+    colours(c){colours=c;applyColours()},
     async showCar(el,teamId,opts,onLoad,v='team'){mode='car';scene.remove(bust);scene.remove(figure);scene.add(table);
       view=v==='hero'?{fov:28,dir:[0.72,0.2,0.66],dist:10,look:[0,-0.5,0],aspect:1.5}:{fov:30,dir:[0.69,0.22,0.69],dist:8.2,look:[0,0.2,0],aspect:1.6};
       attach(el);
