@@ -85,6 +85,9 @@ def bleed(px, n=6):
             s += np.roll(np.roll(acc, dy, 0), dx, 1); c += np.roll(np.roll(m, dy, 0), dx, 1)
         new = (m == 0) & (c > 0)
         acc[new] = s[new] / c[new][:, None]; m = np.maximum(m, new.astype(np.float32))
+    # everything still empty gets the mean leaf colour: small mip levels then average to green, not black
+    mean = (rgb * al).reshape(-1, 3).sum(0) / max(1e-6, al.sum())
+    acc[m == 0] = mean
     out = px.copy(); out[..., :3] = np.where(al > 0.02, rgb, acc); return out
 
 # ---------- far impostor: 8 views ----------

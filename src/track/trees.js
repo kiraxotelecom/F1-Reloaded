@@ -12,6 +12,7 @@ const DIR='assets/trees/';
 // park_tree: Poly Haven "tree_small_02" (tall, airy crown); bush_tree: "island_tree_02" (low, dense crown). Both CC0.
 const SPECIES=[{id:'park_tree',H:4.5567,R:2.7029,frame:5.6221,hk:1},{id:'bush_tree',H:3.4066,R:2.9669,frame:6.1712,hk:0.55}];
 const RANGE={high:170,medium:90,low:0},TILE=120;
+export const treeOpts={range:null};   // range override (tools: circuit-card stills draw every tree in 3D)
 
 // the model's tree cards: one connected piece per card (bbox centre is the tree's axis), cards within 1.6 m = one tree
 function findTrees(root,names){
@@ -34,11 +35,15 @@ function findTrees(root,names){
   return{trees,hide};
 }
 
+// alpha-tested leaves vanish in the small mip levels (trees thin out with distance): keep their coverage
+const KEEP_COVER=`#include <map_fragment>
+  {vec2 ts=vec2(textureSize(map,0)),dx=dFdx(vMapUv*ts),dy=dFdy(vMapUv*ts);float lod=max(0.0,0.5*log2(max(dot(dx,dx),dot(dy,dy))));diffuseColor.a*=1.0+lod*0.3;}`;
 function nearCut(mt,U,keep){   // 3D trees: drawn only inside the range (instances outside are clipped away)
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uCam;uniform float uR;')
       .replace('#include <project_vertex>',`#include <project_vertex>
-  {vec3 ip=(modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0)).xyz;if(distance(ip.xz,uCam.xz)>uR)gl_Position=vec4(0.0,0.0,-2.0,1.0);}`)};
+  {vec3 ip=(modelMatrix*instanceMatrix*vec4(0.0,0.0,0.0,1.0)).xyz;if(distance(ip.xz,uCam.xz)>uR)gl_Position=vec4(0.0,0.0,-2.0,1.0);}`);
+    if(mt.map&&mt.alphaTest)sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',KEEP_COVER)};
   mt.customProgramCacheKey=()=>'tree-near-'+keep;
 }
 function farMat(map,U){   // impostor: upright billboard turning to the camera, frame picked from the view angle
@@ -55,7 +60,8 @@ function farMat(map,U){   // impostor: upright billboard turning to the camera, 
   float th=atan(-(w.x*sn+w.y*cs),w.x*cs-w.y*sn),fr=mod(floor(th/0.785398+0.5),8.0);
   vMapUv=vec2((uv.x+fr)/8.0,uv.y);
   vec4 mvPosition=viewMatrix*vec4(wp,1.0);gl_Position=projectionMatrix*mvPosition;
-  if(dw<uR-3.0)gl_Position=vec4(0.0,0.0,-2.0,1.0);`)};
+  if(dw<uR-3.0)gl_Position=vec4(0.0,0.0,-2.0,1.0);`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',KEEP_COVER)};
   mt.customProgramCacheKey=()=>'tree-far';
   return mt;
 }
@@ -110,7 +116,7 @@ export async function plantTrees(root,names,T){
       lv.customDepthMaterial=X.depth;near.push({cx,cz,rad,o:[tr,lv]})}}
   const cam=new THREE.Vector3();
   imp0.onBeforeRender=(r,s,camera)=>{cam.setFromMatrixPosition(camera.matrixWorld);U.uCam.value.copy(cam);
-    const R=RANGE[quality.level]??90;U.uR.value=R;
+    const R=treeOpts.range??RANGE[quality.level]??90;U.uR.value=R;
     for(const t of near){const on=R>0&&Math.hypot(t.cx-cam.x,t.cz-cam.z)-t.rad<R;t.o[0].visible=t.o[1].visible=on}};   // next frame's draw list
   for(const o of hide)o.visible=false;
   return{group:g,count:trees.length,dispose(){for(const X of sp){X.far.dispose();X.depth.dispose();X.farMat.dispose();
