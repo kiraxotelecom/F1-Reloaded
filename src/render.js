@@ -117,9 +117,10 @@ addEventListener('resize',resize);resize();
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.95,look:25,lookY:0.4,fov:62}]
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.10,y:0.84,look:25,lookY:0.42,fov:62}]
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
-export const COCKPIT={low:{x:-0.16,y:0.8,lookY:0.45},mid:{x:-0.18,y:0.95,lookY:0.4},high:{x:-0.24,y:1.1,lookY:0.33}};;
+// eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
+export const COCKPIT={low:{x:-0.08,y:0.79,lookY:0.46},mid:{x:-0.10,y:0.84,lookY:0.42},high:{x:-0.14,y:0.92,lookY:0.37}};
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
 const _o=new THREE.Object3D();_o.rotation.order='YZX';

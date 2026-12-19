@@ -30,19 +30,20 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   if(T.tint!=null){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
     m.traverse(o=>{if(!o.isMesh)return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   const nodes={};
-  m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o});
+  m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o;
+    if(o.isMesh&&/cockpit_foam|headrest/i.test(o.material.name||''))o.userData.head=true});   // padding round the driver's head: hidden in the cockpit view like the helmet
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
   const w=new THREE.Group();w.add(inner);
   // player (hi + arms): seated driver model, hands on the wheel; AI: helmet only (one draw call)
-  const driver=arms&&hi?await inCarDriver(w,helmet,suit).catch(e=>{console.warn('in-car driver',e);return addDriver(w,helmet,suit,arms,hi)}):addDriver(w,helmet,suit,arms,hi);
+  const driver=arms&&hi?await inCarDriver(w,helmet,suit,T.accent).catch(e=>{console.warn('in-car driver',e);return addDriver(w,helmet,suit,arms,hi)}):addDriver(w,helmet,suit,arms,hi);
   w.userData={nodes,driver,lod:0,spin:0,sw:arms&&hi?steeringRig(w,driver):null};
   setLod(w,1);return w;
 }
 
 // player car: pivot the model's own steering wheel (its sw / steeringwheel materials) at its centre, move the driver so his
 // gloves sit on it and put the forearms+gloves ('hands' node of incar.glb) on the same pivot. render.js turns it with the steering.
-const SW_MAT=/(^|_)sw(_|\.|$)|steeringwheel/i,_b=new THREE.Box3(),_v=new THREE.Vector3();
+const SW_MAT=/(^|_)sw(_|\.|$)|steering_?wh?ee?l/i,_b=new THREE.Box3(),_v=new THREE.Vector3();
 function steeringRig(w,driver){
   w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
   if(!parts.length)return null;
@@ -54,11 +55,12 @@ function steeringRig(w,driver){
   parts.forEach(o=>pivot.attach(o));
   pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()),screen);   // wheel / screen boxes in pivot space
   const hands=driver&&driver.getObjectByName('hands');
-  if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
+  if(hands&&driver.userData.fitted)pivot.attach(hands);   // posed onto the wheel in Blender: just turn with it
+  else if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
     _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);
     const half=(_b.max.z-_b.min.z)/2,d=c.clone().sub(_b.getCenter(_v));d.z=0;d.clampLength(0,0.1);
     driver.position.add(d);w.updateMatrixWorld(true);pivot.attach(hands);
-    if(half>wheelHalf)hands.scale.z=Math.max(0.4,(wheelHalf+0.01)/half)}  // the model's hands are wider apart than these wheels
+    if(half>wheelHalf+0.08)hands.scale.z=Math.max(0.7,(wheelHalf+0.08)/half)}  // only on unusually narrow wheels (the hands wrap the rim)
   return pivot;
 }
 // 0 = full-detail model (AI cars once upgradeCar has added it; same model as the player's), 1 = baked model,
@@ -83,7 +85,7 @@ export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4}={}){
   const nodes={};m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2;inner.visible=false;w.add(inner);
-  const d=await inCarDriver(w,helmet,suit).catch(()=>null);if(d){d.visible=false;d.traverse(o=>{if(o.isMesh)o.castShadow=true})}
+  const d=await inCarDriver(w,helmet,suit,T.accent).catch(()=>null);if(d){d.visible=false;d.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   const u=w.userData;if(!u.lo)u.lo=u.nodes;Object.assign(u,{hi:true,hiRoot:inner,hiNodes:nodes,hiDriver:d});
   const cur=u.lod;u.lod=-1;setLod(w,cur);
 }
@@ -117,13 +119,31 @@ export function fallbackCar(color){
 
 // player's driver: assets/drivers/incar.glb ("Race Car Driver" by tomkart, CC BY 4.0; fitted by tools/blender_incar_driver.py to the
 // same helmet/grip spots as addDriver below). Helmet + visor are marked as head (hidden in the cockpit view).
-async function inCarDriver(car,helmetColor,suitColor){
-  const d=(await loadGLB('assets/drivers/incar.glb')).clone(true);
-  d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();
-    if(n==='Helmet')o.material.color.set(helmetColor);if(n==='Suit')o.material.color.set(suitColor);
-    if(n==='Helmet'||n==='Visor')o.userData.head=true});
-  car.add(d);return d;
+// seated cockpit driver (tools/pose_incar_driver.py from driver_v2 + helmet_v2): suit, gloves and helmet are tinted
+// through the v2 livery masks (R panel, G piping, B trim) over the texture's own shading; head parts flagged for the cockpit cam
+const MASKS={};
+function maskTex(f){if(!MASKS[f]){const t=new THREE.TextureLoader().load('assets/drivers/v2_livery/'+f);t.flipY=false;t.colorSpace=THREE.NoColorSpace;MASKS[f]=t}return MASKS[f]}
+function liveryTint(mt,mask,cols,decals){
+  const U={uMask:{value:maskTex(mask)},uC0:{value:new THREE.Color(cols[0])},uC1:{value:new THREE.Color(cols[1])},uC2:{value:new THREE.Color(cols[2])},uC3:{value:new THREE.Color(cols[3])},uDec:{value:decals?maskTex(decals):null}};
+  mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uMask'+(decals?',uDec':'')+';uniform vec3 uC0,uC1,uC2,uC3;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+  {vec3 m=texture2D(uMask,vMapUv).rgb;vec3 c=uC0;c=mix(c,uC1,m.r);c=mix(c,uC2,m.g);c=mix(c,uC3,m.b);
+   float l=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));c*=clamp(0.55+l*1.6,0.55,1.25);   // keep the texture's quilting / AO
+   ${decals?'vec4 d=texture2D(uDec,vMapUv);c=mix(c,d.rgb,d.a);':''}diffuseColor.rgb=c;}`)};
+  mt.customProgramCacheKey=()=>'livery-'+mask;mt.needsUpdate=true;
 }
+async function inCarDriver(car,helmetColor,suitColor,accent=0xffffff){
+  const d=(await loadGLB('assets/drivers/incar_v2.glb')).clone(true);
+  const dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
+  d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();o.material.color.set(0xffffff);
+    if(n==='Suit')liveryTint(o.material,'suit_mask.png',[lift(suitColor),accent,accent,dark]);
+    if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',[lift(suitColor),accent,accent,dark]);
+    if(n==='Helmet')liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
+    if(n==='Helmet'||n==='Visor'||n==='HelmetLining')o.userData.head=true});
+  d.userData.fitted=true;car.add(d);return d;
+}
+
 // driver for a GLB car (car-local: nose +x, y up): helmet, arms and gloves on the wheel grips
 const driverParts=(()=>{let g=null;return()=>g||(g={
   helmet:new THREE.SphereGeometry(0.145,16,12),visor:new THREE.SphereGeometry(0.147,16,6,-0.9,1.8,1.25,0.5),

@@ -1,0 +1,170 @@
+# Seated cockpit driver for F1 Reloaded (PLAN Phase M stage 9), built from the v2 driver (assets/drivers/driver_v2.glb,
+# MPFB game_engine skeleton with fingers) and helmet_v2.glb:
+#  - pose: hips low, torso reclined, legs forward, arms solved (two-bone IK) to the steering-wheel grips, fingers curled
+#  - baked to plain meshes (no skinning in the game); gloves + forearms become one 'hands' object (it turns with the wheel)
+#  - materials renamed for the game's tinting (Suit / Gloves / Helmet / Visor); face, hair, cap, boots removed (unseen)
+# Game space (three.js): +x = car nose, +y = up, +z = driver's right.  Blender scene: +x nose, +z up, -y = right.
+# blender -b -P tools/pose_incar_driver.py -- <driver_v2.glb> <helmet_v2.glb> <out.glb> [preview_car.glb preview.png]
+import bpy, sys, math
+from mathutils import Vector, Matrix
+
+a = sys.argv[sys.argv.index('--') + 1:]
+SRC, HELMET, OUT = a[0], a[1], a[2]
+PREV_CAR = a[3] if len(a) > 3 else None
+PREV_PNG = a[4] if len(a) > 4 else None
+
+# ---- targets (game space) ----
+PELVIS = (0.08, 0.10, 0.0)       # hip joint centre: hips forward, low on the floor
+RECLINE = 32                       # torso, degrees back from vertical
+GRIP = (0.46, 0.665, 0.142)        # left/right grip on the wheel (z = +-)
+WRIST_BACK, WRIST_OUT = 0.07, 0.035
+
+def G(x, y, z):                    # game -> blender world
+    return Vector((x, -z, y))
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=SRC)
+arm = [o for o in bpy.data.objects if o.type == 'ARMATURE'][0]
+for n in ['DRV_Cap', 'DRV_HairShells', 'DRV_Eyes', 'DRV_Teeth', 'DRV_Tongue', 'DRV_Eyebrows', 'DRV_Eyelashes', 'DRV_Head', 'DRV_Boots', 'DRV_Decal_CapLogo']:
+    o = bpy.data.objects.get(n)
+    if o: bpy.data.objects.remove(o)
+arm.animation_data_clear()
+for o in bpy.data.objects:
+    if o.type == 'MESH' and o.data.shape_keys: o.shape_key_clear()
+arm.rotation_mode = 'XYZ'; arm.location = (0, 0, 0); arm.rotation_euler = (0, 0, math.radians(90)); arm.scale = (1, 1, 1)   # faces +x
+bpy.context.view_layer.update()
+bpy.context.view_layer.objects.active = arm
+bpy.ops.object.mode_set(mode='POSE')
+for pb in arm.pose.bones: pb.matrix_basis = Matrix.Identity(4)
+bpy.context.view_layer.update()
+W = arm.matrix_world; Wi = W.inverted(); R3 = Wi.to_3x3()
+P = arm.pose.bones
+
+def aim(name, d_world, head_world=None, roll_ref=None):
+    """point bone `name` along d_world (keeping its rest roll as far as possible); optionally move its head"""
+    pb = P[name]; rest = arm.data.bones[name].matrix_local
+    d = (R3 @ d_world).normalized()
+    ry = (rest.to_3x3() @ Vector((0, 1, 0))).normalized()
+    q = ry.rotation_difference(d) @ rest.to_quaternion()
+    head = (Wi @ head_world) if head_world is not None else pb.head.copy()
+    pb.matrix = Matrix.Translation(head) @ q.to_matrix().to_4x4()
+    bpy.context.view_layer.update()
+
+def world_head(n): return W @ P[n].head
+def world_tail(n): return W @ P[n].tail
+
+r = math.radians(RECLINE)
+torso = Vector((-math.sin(r), 0, math.cos(r)))          # leaning back (towards -x)
+aim('pelvis', torso, G(*PELVIS))
+for n in ['spine_01', 'spine_02', 'spine_03']: aim(n, torso)
+aim('neck_01', Vector((-math.sin(math.radians(8)), 0, math.cos(math.radians(8)))))
+aim('head', Vector((0.06, 0, 1)))
+# legs: thighs forward and a little up, knees slightly bent, toes up
+for s in ('l', 'r'):
+    side = 1 if s == 'l' else -1   # driver's left = +y in blender (game -z)
+    aim('thigh_' + s, Vector((0.95, 0.06 * side, 0.3)))
+    aim('calf_' + s, Vector((0.98, 0.0, -0.12)))
+    aim('foot_' + s, Vector((0.25, 0, 0.97)))
+
+# arms: analytic two-bone IK from the shoulder to the wrist target, elbows out and down
+for s in ('l', 'r'):
+    side = 1 if s == 'l' else -1
+    grip = G(GRIP[0], GRIP[1], -GRIP[2] * side)          # game z: left is -z
+    wrist = grip + Vector((-WRIST_BACK, WRIST_OUT * side, -0.015))
+    S = world_head('upperarm_' + s)
+    L1 = (world_tail('upperarm_' + s) - S).length; L2 = (world_tail('lowerarm_' + s) - world_head('lowerarm_' + s)).length
+    D = wrist - S; d = min(D.length, L1 + L2 - 1e-3); u = D.normalized()
+    pole = Vector((-0.15, 0.55 * side, -1.0)); pole = (pole - u * pole.dot(u)).normalized()
+    x = (L1 * L1 - L2 * L2 + d * d) / (2 * d); h = math.sqrt(max(0.0, L1 * L1 - x * x))
+    E = S + u * x + pole * h
+    aim('upperarm_' + s, E - S)
+    aim('lowerarm_' + s, wrist - E)
+    # hand towards the far side of the grip, palm turned in to the rim
+    aim('hand_' + s, (grip + Vector((0.05, -0.02 * side, 0.0))) - world_head('hand_' + s))
+
+# fingers wrap the rim: curl every joint; thumb closes over the front
+CURL = {'01': 48, '02': 62, '03': 46}
+for s in ('l', 'r'):
+    for f in ('index', 'middle', 'ring', 'pinky'):
+        for j, ang in CURL.items():
+            pb = P[f'{f}_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
+    for j, ang in (('01', 18), ('02', 30), ('03', 30)):
+        pb = P[f'thumb_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
+bpy.context.view_layer.update()
+bpy.ops.object.mode_set(mode='OBJECT')
+
+# helmet on the head socket
+sock = bpy.data.objects.get('Socket_HelmetHead')
+bpy.ops.import_scene.gltf(filepath=HELMET)
+helm = [o for o in bpy.context.selected_objects if o.type == 'MESH']
+bpy.context.view_layer.update()
+for o in helm:
+    o.parent = None; o.matrix_world = sock.matrix_world.copy()
+
+# bake: apply the armature on every skinned mesh, then split forearms (+ gloves) into 'hands'
+meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o not in helm]
+for o in meshes:
+    bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
+    hand_groups = [g.index for g in o.vertex_groups if g.name.startswith(('lowerarm_', 'hand_', 'index_', 'middle_', 'ring_', 'pinky_', 'thumb_'))]
+    if o.name == 'DRV_Suit':   # remember which suit vertices belong to the forearms
+        sel = set()
+        for v in o.data.vertices:
+            w = sum(g.weight for g in v.groups if g.group in hand_groups)
+            if w > 0.5: sel.add(v.index)
+        o['forearm'] = list(sel)
+    for m in list(o.modifiers):
+        if m.type == 'ARMATURE': bpy.ops.object.modifier_apply(modifier=m.name)
+    mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
+bpy.data.objects.remove(arm)
+for o in [o for o in bpy.data.objects if o.type == 'EMPTY']: bpy.data.objects.remove(o)
+
+suit = bpy.data.objects['DRV_Suit']; fa = set(suit['forearm'])
+bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = suit; suit.select_set(True)
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+for p in suit.data.polygons: p.select = all(v in fa for v in p.vertices)
+bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+forearms = [o for o in bpy.context.selected_objects if o != suit][0]
+gloves = bpy.data.objects['DRV_Gloves']
+bpy.ops.object.select_all(action='DESELECT'); forearms.select_set(True); gloves.select_set(True); bpy.context.view_layer.objects.active = gloves
+bpy.ops.object.join(); gloves.name = 'hands'
+# the rest of the body (suit + decals) is one object
+body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_')]
+bpy.ops.object.select_all(action='DESELECT')
+for o in body: o.select_set(True)
+bpy.context.view_layer.objects.active = suit; bpy.ops.object.join(); suit.name = 'driver'
+# lighter body (it sits deep in the cockpit)
+dec = suit.modifiers.new('d', 'DECIMATE'); dec.ratio = 0.5
+bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = suit; suit.select_set(True); bpy.ops.object.modifier_apply(modifier='d')
+# material names the game tints / hides
+for m in bpy.data.materials:
+    m.name = {'M_Suit': 'Suit', 'M_Gloves': 'Gloves', 'M_Helmet': 'Helmet', 'M_HelmetVisor': 'Visor'}.get(m.name, m.name)
+for o in [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('Icosphere')]: bpy.data.objects.remove(o)
+for o in helm:
+    if o.name in bpy.data.objects: o.name = 'helmet' if 'Visor' not in o.name else 'visor'
+hc = sum((bpy.data.objects['helmet'].matrix_world @ Vector(c) for c in bpy.data.objects['helmet'].bound_box), Vector()) / 8
+print('[helmet] centre game x %.3f y %.3f  top y %.3f' % (hc.x, hc.z, max((bpy.data.objects['helmet'].matrix_world @ Vector(c)).z for c in bpy.data.objects['helmet'].bound_box)))
+tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
+hb = [bpy.data.objects['hands'].matrix_world @ Vector(c) for c in bpy.data.objects['hands'].bound_box]
+print('[out] objects', [o.name for o in bpy.data.objects], 'faces', tris)
+print('[hands] x %.3f..%.3f  y %.3f..%.3f  z %.3f..%.3f' % (min(v.x for v in hb), max(v.x for v in hb), min(v.y for v in hb), max(v.y for v in hb), min(v.z for v in hb), max(v.z for v in hb)))
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=88)
+
+if PREV_PNG:
+    bpy.ops.import_scene.gltf(filepath=PREV_CAR)
+    car = [o for o in bpy.context.selected_objects]
+    pivot = bpy.data.objects.new('carpivot', None); bpy.context.scene.collection.objects.link(pivot)
+    for o in car:   # game cars are glTF nose +z; the game turns them so the nose is +x (turn the whole car about its origin)
+        if o.parent is None: o.parent = pivot
+    pivot.rotation_euler.z = math.radians(90)
+    sc = bpy.context.scene
+    for e in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE'):
+        try: sc.render.engine = e; break
+        except TypeError: pass
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (0.8, 0.85, 0.9, 1)
+    sun = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sun.data.energy = 3; sun.rotation_euler = (0.6, 0.3, 0.8); sc.collection.objects.link(sun)
+    cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam
+    sc.render.resolution_x, sc.render.resolution_y = 1200, 800
+    for i, (pos, tgt, lens) in enumerate([((0.0, -5.0, 1.0), (0.0, 0.0, 0.55), 45), ((-0.10, 0.0, 0.84), (25.0, 0.0, 0.4), 22), ((0.6, -1.2, 1.4), (0.2, 0.0, 0.6), 35), ((0.95, -0.55, 0.85), (0.45, 0.0, 0.6), 30)]):
+        cam.location = pos; cam.rotation_euler = (Vector(tgt) - Vector(pos)).to_track_quat('-Z', 'Y').to_euler(); cam.data.lens = lens
+        sc.render.filepath = PREV_PNG.replace('.png', f'_{i}.png'); bpy.ops.render.render(write_still=True)
