@@ -44,11 +44,12 @@ export function initMenu({onStart,onSettings}){
   <div class="hr"><div class="me"></div><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div></header>
  <nav class="mnav" aria-label="Main menu"><div class="mlbl">Race hub</div>
   ${mi(0,'Quick Race',`${QUICK_LAPS} laps · pick your driver, car and circuit`,'data-go="quick"')}
-  ${mi(1,'Grand Prix','Practice, qualifying and race on one circuit','data-soon="Grand Prix"','Soon')}
-  ${mi(2,'Championship','A full season, points and standings','data-soon="Championship"','Soon')}
-  ${mi(3,'Free Practice','Unlimited laps to learn the track','data-soon="Free Practice"','Soon')}
-  ${mi(4,'2-Player','Split-screen racing comes later','data-locked','Locked','off')}
-  ${mi(5,'Settings','Controls, camera, graphics and assists','data-settings')}
+  ${mi(1,'Career','Sign with a team and build your legacy','data-soon="Career"','Soon')}
+  ${mi(2,'Grand Prix','Practice, qualifying and race on one circuit','data-soon="Grand Prix"','Soon')}
+  ${mi(3,'Championship','A full season, points and standings','data-soon="Championship"','Soon')}
+  ${mi(4,'Free Practice','Unlimited laps to learn the track','data-soon="Free Practice"','Soon')}
+  ${mi(5,'2-Player','Split-screen racing comes later','data-locked','Locked','off')}
+  ${mi(6,'Settings','Controls, camera, graphics and assists','data-settings')}
  </nav>
  <button class="mcont" data-now id="h-cont"><i class="tc"></i><img id="h-logo" alt=""><div class="cx"><span>Continue</span><b id="h-what"></b><small id="h-sub"></small></div><div class="go">Race now</div></button>
  <div class="mcap" id="h-cap"></div>
@@ -173,7 +174,7 @@ export function initMenu({onStart,onSettings}){
   async function start(id){busy('Loading '+trackInfo(id).name+'…');try{await onStart(id)}finally{busy('')}}
   root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const ds=b.dataset;
     if(ds.go==='quick')show('driver');
-    if(ds.soon)toast(ds.soon+' – coming in Phase 5');
+    if(ds.soon)toast(ds.soon+' – coming soon');
     if(ds.settings!=null){onSettings();requestAnimationFrame(()=>{const c=$('close');c&&c.focus()})}
     if(ds.locked!=null)toast('2-Player – coming later');
     if(ds.now!=null)start(cfg.track);
