@@ -24,8 +24,8 @@ const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50"
  <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c)" stroke-width="5"/><circle cx="50" cy="50" r="27" fill="#1d1f24" stroke="#3a3d44" stroke-width="1.5"/>
  ${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return`<line x1="${50+Math.cos(a)*9}" y1="${50+Math.sin(a)*9}" x2="${50+Math.cos(a)*25}" y2="${50+Math.sin(a)*25}" stroke="#4a4e57" stroke-width="3"/>`}).join('')}
  <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
-// race cameras (cfg.cam 0..3); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
-const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];
+// race cameras (cfg.cam 0..4); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
+const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'},{n:'Wheel cam'}];
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
 const QUICK_LAPS=3;
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)

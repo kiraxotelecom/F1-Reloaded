@@ -96,6 +96,7 @@ export function cameraShake(camera,p,dt,mode){
   if(!p)return;tt+=dt;const sp=Math.hypot(p.vx,p.vy);
   let amp=0.0035*Math.min(1,sp/90)+(p.surf==='k'&&sp>10?0.018:0)+((p.off||p.surf==='g'||p.surf==='s')&&sp>8?0.03:0);
   if(mode===3)amp*=0.6;   // cockpit: the head is braced
+  if(mode===4)amp*=1.5;   // wheel cam: bolted to the chassis next to the tyre
   if(amp<=0)return;
   const n=(f,o)=>Math.sin(tt*f+o)*0.6+Math.sin(tt*f*2.31+o*1.7)*0.4;
   camera.position.y+=n(57,0.3)*amp;camera.position.x+=n(43,1.1)*amp*0.5;camera.rotateZ(n(31,2.2)*amp*0.25);

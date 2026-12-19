@@ -17,7 +17,7 @@ let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now
 
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
-const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
+const cycleCam=()=>{cfg.cam=(cfg.cam+1)%5;saveCfg()};
 const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});

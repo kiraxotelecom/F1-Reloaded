@@ -115,13 +115,20 @@ addEventListener('resize',resize);resize();
 
 
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
-export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
+export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit','Wheel cam'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.10,y:0.84,look:25,lookY:0.42,fov:62}]
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.10,y:0.84,look:25,lookY:0.42,fov:62},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
 // eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
 export const COCKPIT={low:{x:-0.08,y:0.79,lookY:0.46},mid:{x:-0.10,y:0.84,lookY:0.42},high:{x:-0.14,y:0.92,lookY:0.37}};
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+// wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
+const _wv=new THREE.Vector3();
+function wheelCamPos(pm){const u=pm.userData;if(u.wheelCam)return u.wheelCam;const n=u.nodes&&u.nodes.wheel_FL;
+  if(!n)return u.wheelCam=new THREE.Vector3(1.75,0.36,-0.8);
+  pm.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(n);b.getCenter(_wv);u.wheelCam=pm.worldToLocal(_wv.clone());
+  if(u.wheelCam.z>0)u.wheelCam.z*=-1;   // left side of the car (-z)
+  return u.wheelCam}
 const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
 const _o=new THREE.Object3D();_o.rotation.order='YZX';
 export function resetCamera(){ch=null}
@@ -181,7 +188,9 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
-      if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
+      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
+        const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
+      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
         camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(_o.matrix))}
       else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;

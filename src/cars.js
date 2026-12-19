@@ -14,7 +14,12 @@ function loadGLB(url){
   if(!files.has(url))files.set(url,new Promise((res,rej)=>new GLTFLoader().load(url,g=>res(g.scene),undefined,e=>{files.delete(url);rej(e)}))); // failed loads can be retried
   return files.get(url);
 }
-const tinted=new Map(); // team id -> {original material -> tinted clone}
+const tinted=new Map();
+// repaints (team.tint over another team's model): only the body paint where the team names its materials (team.tintMat),
+// so tyres, carbon and the cockpit keep their own colours; the baked distant models have one atlas and get it all
+const tintable=(T,mt,hi)=>!hi||!T.tintMat||new RegExp(T.tintMat,'i').test(mt.name||'');
+// and the base team's sponsor decals can be hidden (team.hideMat)
+const hideBase=(T,m)=>{if(T.hideMat){const re=new RegExp(T.hideMat,'i');m.traverse(o=>{if(o.isMesh&&re.test(o.material.name||''))o.visible=false})}}; // team id -> {original material -> tinted clone}
 // drop cached detailed (_hi) models except the given teams' (the menu turntable loads one per team browsed)
 export function releaseCars(keepTeams=[]){
   const keep=new Set(keepTeams.map(id=>`assets/cars/${team(id).model}_hi.glb`));
@@ -28,7 +33,8 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
   const m=base.clone(true);
   if(T.tint!=null){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
-    m.traverse(o=>{if(!o.isMesh)return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+    m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,hi))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+  if(hi)hideBase(T,m);
   const nodes={};
   m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o;
     if(o.isMesh&&/cockpit_foam|headrest/i.test(o.material.name||''))o.userData.head=true});   // padding round the driver's head: hidden in the cockpit view like the helmet
@@ -44,6 +50,13 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
 // player car: pivot the model's own steering wheel (its sw / steeringwheel materials) at its centre, move the driver so his
 // gloves sit on it and put the forearms+gloves ('hands' node of incar.glb) on the same pivot. render.js turns it with the steering.
 const SW_MAT=/(^|_)sw(_|\.|$)|steering_?wh?ee?l/i,_b=new THREE.Box3(),_v=new THREE.Vector3();
+function handleCentre(parts,w){
+  w.updateMatrixWorld(true);const inv=w.matrixWorld.clone().invert(),pts=[];let zmax=0;
+  for(const o of parts){const P=o.geometry.attributes.position;if(!P)continue;const m=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);
+    for(let i=0;i<P.count;i+=2){_v.fromBufferAttribute(P,i).applyMatrix4(m);pts.push(_v.x,_v.y,_v.z);zmax=Math.max(zmax,Math.abs(_v.z))}}
+  let x=0,y=0,z=0,n=0;for(let i=0;i<pts.length;i+=3)if(Math.abs(pts[i+2])>zmax-0.045){x+=pts[i];y+=pts[i+1];z+=Math.abs(pts[i+2]);n++}
+  return n?{x:x/n,y:y/n,z:z/n}:{x:0.494,y:0.657,z:0.126};
+}
 function steeringRig(w,driver){
   w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
   if(!parts.length)return null;
@@ -55,7 +68,11 @@ function steeringRig(w,driver){
   parts.forEach(o=>pivot.attach(o));
   pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()),screen);   // wheel / screen boxes in pivot space
   const hands=driver&&driver.getObjectByName('hands');
-  if(hands&&driver.userData.fitted)pivot.attach(hands);   // posed onto the wheel in Blender: just turn with it
+  if(hands&&driver.userData.fitted){
+    // the Blender pose grips handles centred at (0.494, 0.657, +-0.126) (the Haas wheel): find this wheel's handles (its
+    // outermost 4.5 cm on each side) and move the gloves (with the forearms) onto them, matching their spacing
+    const H=handleCentre(parts,w);hands.position.x+=H.x-0.494;hands.position.y+=H.y-0.657;hands.scale.z=Math.max(0.75,Math.min(1.25,H.z/0.126));
+    w.updateMatrixWorld(true);pivot.attach(hands)}
   else if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
     _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);
     const half=(_b.max.z-_b.min.z)/2,d=c.clone().sub(_b.getCenter(_v));d.z=0;d.clampLength(0,0.1);
@@ -81,7 +98,8 @@ export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;
   const m=base.clone(true);
   if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
-    m.traverse(o=>{if(!o.isMesh)return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+    m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,true))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+  hideBase(T,m);
   const nodes={};m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2;inner.visible=false;w.add(inner);
