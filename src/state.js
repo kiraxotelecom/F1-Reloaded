@@ -4,11 +4,15 @@ import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
+// control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
+// standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
+export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
+  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
 const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,quality:'auto',
-  setup:{wing:6,bb:56,aero:50,tyre:'mid'}}; // setup: stored only (physics effects in Phase 7)
+  setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};c.v=2;return c}catch(e){return{...CFG_DEFAULTS}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds||{};c.binds={key:{...structuredClone(BIND_DEFAULTS.key),...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}};c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));

@@ -4,7 +4,7 @@ import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
 import{makeTeamCar,fallbackCar}from'./cars.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
-import{readControls,askMotion,readPad,pad}from'./input.js';
+import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
@@ -20,8 +20,10 @@ const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
 const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
-addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();if(k==='c')cycleCam();if(k==='r')newRace();
-  if(k==='escape'&&!e.defaultPrevented&&$('set').style.display!=='block')settings.open(true)});   // Esc pauses (settings closes itself on Esc first)
+addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT'||window.bindCapture)return;
+  if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
+  if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key))newRace();
+  if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 $('again').addEventListener('click',newRace);$('tomenu').addEventListener('click',toMenu);
 // Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
 function goLandscape(){const d=document.documentElement;try{const p=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null;
@@ -50,13 +52,13 @@ function toMenu(){
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
 
-let padCam=false,padStart=false;
+let padCam=false,padStart=false,padRestart=false;
 function frame(now){
   requestAnimationFrame(frame);
   // gamepad in race: Y = camera, Start = pause (settings); steering / throttle / brake come through readControls
-  if(!inMenu){readPad();if(pad.cam&&!padCam&&!paused)cycleCam();
+  if(!inMenu&&!window.bindCapture){readPad();if(pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
     if(pad.start&&!padStart){if($('set').style.display==='block')$('close').click();else settings.open(true)}}
-  padCam=pad.cam;padStart=pad.start;
+  padCam=pad.cam;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}

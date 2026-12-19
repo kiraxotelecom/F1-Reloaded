@@ -371,6 +371,17 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .padv i{position:relative;display:block;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
 .padv u{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--red);box-shadow:0 0 10px var(--red)}
 .padv i.mid::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.4)}
+.kmh small{font-weight:500;letter-spacing:.5px;text-transform:none;color:#7f8590;margin-left:10px}
+.binds{display:grid;grid-template-columns:minmax(0,1.3fr) repeat(3,minmax(0,1fr));gap:6px calc(8*var(--u));align-items:center}
+.binds .bh{font:700 calc(10*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);padding:0 4px 4px}
+.binds .ba{font:800 calc(14*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:.5px}
+.binds button{height:calc(42*var(--u));border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:#fff;cursor:pointer;
+ font:800 calc(13*var(--u))/1 var(--ff);letter-spacing:.5px;transition:border-color .2s,background .2s}
+.binds button:hover,.binds button:focus-visible{border-color:rgba(255,255,255,.45);outline:0}.binds button.none{color:#5c616b}
+.binds button.pad{color:#ff8a7a}.binds button.wait{border-color:var(--red);background:rgba(225,6,0,.2);animation:bindp 1s ease-in-out infinite}
+.binds button.flash{border-color:#4cd964;box-shadow:0 0 12px rgba(76,217,100,.5)}
+@keyframes bindp{50%{box-shadow:0 0 18px rgba(225,6,0,.6)}}
+.bindft{display:flex;align-items:center;gap:16px;margin-top:calc(14*var(--u));font:500 calc(12*var(--u))/1.4 var(--ff);color:#8d939d}.bindft .gbtn{height:auto;padding:calc(10*var(--u)) calc(16*var(--u));color:#fff}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}
@@ -493,8 +504,10 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 <div class="srow"><div class="sl"><b>Tilt sensitivity</b><span>Full lock at <em id="lockv"></em>°: lower is more sensitive.</span></div><input id="lock" class="srng" type="range" min="10" max="45" step="1"></div>
 <div class="srow"><div class="sl"><b>Invert tilt</b><span>Swap left and right when tilting.</span></div><label class="tgl"><input id="inv" type="checkbox"><i></i></label></div>
 <div class="srow"><div class="sl"><b>Tilt centre</b><span>Hold the phone how you like and set it as straight. <em id="tiltdbg"></em></span></div><div class="seg"><button id="cal">Set centre</button></div></div>
-<h4 class="kmh">In race · keyboard / controller</h4><div class="kmapx"><div><kbd>↑</kbd><kbd>W</kbd><span>Throttle</span><b>RT · A</b></div><div><kbd>↓</kbd><kbd>S</kbd><span>Brake</span><b>LT · X</b></div><div><kbd>←</kbd><kbd>→</kbd><span>Steer</span><b>Left stick · D-pad</b></div>
- <div><kbd>C</kbd><span>Change camera</span><b>Y</b></div><div><kbd>Esc</kbd><span>Pause / settings</span><b>Start</b></div><div><kbd>R</kbd><span>Restart race</span></div></div>
+<div class="srow"><div class="sl"><b>Stick dead zone</b><span>How far the stick moves before the car steers: <em id="dzv"></em>.</span></div><input id="padDz" class="srng" type="range" min="2" max="30" step="1"></div>
+<div class="srow"><div class="sl"><b>Steering response</b><span>Linear is direct; higher is gentler around the centre: <em id="crv"></em>.</span></div><input id="padCurve" class="srng" type="range" min="10" max="22" step="1"></div>
+<h4 class="kmh">Key &amp; button bindings <small>click a slot, then press a key or button · Backspace clears · Esc cancels</small></h4>
+<div class="binds" id="binds"></div><div class="bindft"><button id="bindReset" class="gbtn">Reset to default</button><span>The left stick always steers. Menus always use arrows / d-pad, Enter / A and Esc / B.</span></div>
 </section>
 <section class="st-pg" data-pg="camera"><h3>Camera</h3>
 <div class="srow col"><div class="sl"><b>Race camera</b><span>Your default view. Press C during a race to switch.</span></div>

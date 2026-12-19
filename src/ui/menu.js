@@ -397,7 +397,7 @@ export function initMenu({onStart,onSettings}){
   root.addEventListener('focusin',e=>mark(e.target.closest('.mi,.mcont')));
   root.addEventListener('pointerover',e=>{const b=e.target.closest('.mi,.mcont');if(b&&!b.classList.contains('on')){b.focus({preventScroll:true});mark(b)}});
   const DIRS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
-  addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
+  addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on')||window.bindCapture)return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
     else if((e.key==='z'||e.key==='c')&&cur==='track'&&!setOpen()){cycleRegion(e.key==='c'?1:-1)}
@@ -407,7 +407,7 @@ export function initMenu({onStart,onSettings}){
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
   function pollPad(now){padRaf=requestAnimationFrame(pollPad);const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);if(!gp)return;
     const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),ax=gp.axes[0]||0,ay=gp.axes[1]||0;
-    if(!root.classList.contains('on')&&!setOpen()){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7)];return}   // racing: the race reads the pad
+    if(window.bindCapture||(!root.classList.contains('on')&&!setOpen())){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7)];return}   // racing: the race reads the pad
     const dir=b(12)||ay<-0.55?'u':b(13)||ay>0.55?'d':b(14)||ax<-0.55?'l':b(15)||ax>0.55?'r':'';
     if(dir){document.body.classList.add('pad');
       if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;s.value=+s.value+(dir==='r'?1:-1);s.dispatchEvent(new Event('input',{bubbles:true}))}

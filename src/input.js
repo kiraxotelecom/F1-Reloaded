@@ -26,21 +26,25 @@ addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g
   tilt.steer=Math.max(-1,Math.min(1,d/cfg.lock))});
 
 // gamepad (PC): standard mapping (XInput) and generic USB pads (DirectInput: L2/R2 = buttons 6/7, often digital).
-// Left stick or d-pad steers, RT / R2 (or A / button 0) throttle, LT / L2 (or X / button 2) brake; triggers are analog where the pad reports it.
-export const pad={connected:false,id:'',std:false,steer:0,gas:0,brake:0,cam:false,start:false};
+// Buttons come from cfg.binds.pad (remappable in Settings); the left stick always steers; triggers are analog where the pad reports it.
+export const pad={connected:false,id:'',std:false,steer:0,gas:0,brake:0,cam:false,start:false,restart:false,raw:null};
+// is this key bound to an action? (KeyboardEvent.key)
+export const isBound=(action,key)=>cfg.binds.key[action].includes(key.toLowerCase());
 export function readPad(){const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);
   if(!gp){pad.connected=false;pad.steer=pad.gas=pad.brake=0;pad.cam=pad.start=false;return}
   const b=i=>{const x=gp.buttons[i];return x?(x.value||(x.pressed?1:0)):0};
-  pad.connected=true;pad.id=gp.id;pad.std=gp.mapping==='standard';
-  let x=gp.axes[0]||0;const dz=0.12;x=Math.abs(x)<dz?0:Math.sign(x)*(Math.abs(x)-dz)/(1-dz);x=Math.sign(x)*Math.pow(Math.abs(x),1.4);   // dead zone + gentle curve
-  if(b(14)>0.5)x=-1;if(b(15)>0.5)x=1;
-  pad.steer=Math.max(-1,Math.min(1,x));pad.gas=Math.max(b(7),b(0));pad.brake=Math.max(b(6),b(2));
-  pad.cam=b(3)>0.5;pad.start=b(9)>0.5}
+  pad.connected=true;pad.id=gp.id;pad.std=gp.mapping==='standard';pad.raw=gp;
+  const P=cfg.binds.pad,v=i=>i>=0?b(i):0;
+  let x=gp.axes[0]||0;const dz=cfg.padDz;x=Math.abs(x)<dz?0:Math.sign(x)*(Math.abs(x)-dz)/(1-dz);x=Math.sign(x)*Math.pow(Math.abs(x),cfg.padCurve);   // dead zone + response curve
+  if(v(P.left)>0.5)x=-1;if(v(P.right)>0.5)x=1;
+  pad.steer=Math.max(-1,Math.min(1,x));pad.gas=v(P.gas);pad.brake=v(P.brake);
+  pad.cam=v(P.cam)>0.5;pad.start=v(P.pause)>0.5;pad.restart=v(P.restart)>0.5}
 export function readControls(){
   readPad();
-  let steer=(keys.arrowright||keys.d||touch.R?1:0)-(keys.arrowleft||keys.a||touch.L?1:0);
+  const K=cfg.binds.key,on=a=>K[a].some(k=>k&&keys[k]);
+  let steer=(on('right')||touch.R?1:0)-(on('left')||touch.L?1:0);
   if(!steer&&pad.steer)steer=pad.steer;
   if(!steer&&cfg.steer==='tilt'&&tilt.raw!=null)steer=tilt.steer;
-  const kGas=!!(keys.arrowup||keys.w||touch.G),kBrake=!!(keys.arrowdown||keys.s||touch.B);
+  const kGas=!!(on('gas')||touch.G),kBrake=!!(on('brake')||touch.B);
   return{steer,gas:kGas?true:pad.gas>0.04?pad.gas:false,brake:kBrake?true:pad.brake>0.04?pad.brake:false};
 }
