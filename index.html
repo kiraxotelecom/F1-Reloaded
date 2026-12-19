@@ -254,6 +254,14 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .ksec span{display:inline-block;margin-top:calc(8*var(--u));font:900 calc(13*var(--u))/1 var(--ff);color:var(--sc)}.ksec b{display:block;font:600 calc(12*var(--u))/1.3 var(--ff);color:#c4c8d0;white-space:nowrap}
 .kcd{width:calc(244*var(--u))}.kcd b{font-size:calc(14*var(--u))}.kcd canvas{position:static;flex:none;width:calc(62*var(--u));height:calc(48*var(--u))}
 .kcd.soon{opacity:.5}.kcd.soon b{color:#cfd3da}
+.ktabs{position:absolute;left:calc(var(--mx) + min(calc(560*var(--u)),40vw) + 30*var(--u));top:calc(var(--my) + 96*var(--u));display:flex;align-items:center;gap:calc(6*var(--u))}
+.ktabs button{font:700 calc(12*var(--u))/1 var(--ff)!important;letter-spacing:1px;text-transform:uppercase;padding:calc(8*var(--u)) calc(12*var(--u));border-radius:4px;
+ background:rgba(18,20,26,.6)!important;border:1px solid rgba(255,255,255,.1)!important;color:#c4c8d0!important;transition:background .2s,color .2s}
+.ktabs button.on{background:#f2f2f2!important;color:#0b0c10!important}.ktabs button:hover,.ktabs button:focus-visible{border-color:var(--red)!important;outline:0}
+.kcfg{top:calc(var(--my) + 140*var(--u))!important}
+.kmap{top:calc(var(--my) + 210*var(--u))!important}
+.kinfo{margin:calc(14*var(--u)) 0 0;font:500 calc(13*var(--u))/1.45 var(--ff);color:#c9ccd3;font-style:italic;border-left:2px solid var(--red);padding-left:10px}
+.kcd .rnd{display:block;font:700 calc(9*var(--u))/1 var(--ff);font-style:normal;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;margin-bottom:3px}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}

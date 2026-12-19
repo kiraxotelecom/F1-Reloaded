@@ -19,6 +19,39 @@ const SLIDERS=[{k:'wing',n:'Wings',min:1,max:11,lo:'Speed',hi:'Grip',f:v=>v},
 const SETUP_DEFAULT={wing:6,bb:56,aero:50};
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
 const QUICK_LAPS=3;
+// circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
+const CIRCUIT={
+  albert_park:{t:14,r:'asia',st:1,i:'Fast, flowing lakeside layout on temporary roads around Albert Park in Melbourne.'},
+  suzuka:{t:18,r:'asia',i:'Figure-of-eight classic: the Esses demand rhythm and 130R rewards pure commitment.'},
+  bahrain:{t:15,r:'me',i:'Desert circuit under lights: big stops, long straights and hard work for the rear tyres.'},
+  silverstone:{t:18,r:'eu',i:'High-speed former airfield; Maggotts and Becketts is one of the fastest sequences of the year.'},
+  spa:{t:19,r:'eu',i:'The longest lap of the year through the Ardennes: Eau Rouge, big climbs and changeable weather.'},
+  hungaroring:{t:14,r:'eu',i:'Tight and twisty with few straights: overtaking is hard and track position is everything.'},
+  zandvoort:{t:14,r:'eu',i:'Narrow rollercoaster through the seaside dunes, with steeply banked corners.'},
+  monza:{t:11,r:'eu',i:'The Temple of Speed: low downforce, long straights and heavy braking into the chicanes.'},
+  marina_bay:{t:19,r:'asia',st:1,i:'Night race on the streets of Singapore: walls everywhere, heat and humidity.'},
+  cota:{t:20,r:'am',i:'Steep uphill Turn 1 and a fast, sweeping first sector in Austin, Texas.'},
+  yas_marina:{t:16,r:'me',i:'Twilight season finale: long straights and a slow, technical final sector.'},
+  nurburgring:{t:15,r:'eu',i:'Modern Grand Prix circuit in the Eifel hills: wide, cool and often wet.'},
+  sepang:{t:15,r:'asia',i:'Wide and fast with two long straights, tropical heat and sudden rain.'}};
+const REGIONS=[['all','All circuits'],['eu','Europe'],['am','Americas'],['asia','Asia & Pacific'],['me','Middle East'],['st','Street circuits']];
+const inRegion=(t,r)=>r==='all'||(r==='st'?!!(CIRCUIT[t.id]||{}).st:(CIRCUIT[t.id]||{}).r===r);
+// corners from the centreline: smoothed curvature over +-20 m; a corner = a run tighter than ~180 m radius that turns > 20 deg.
+// Canvas y points south (z = -north), so a positive heading change is a right-hander. Flat-out share = radius > 280 m (estimate).
+function analyse(d){const P=d.pts,n=P.length,step=d.length/n,W=4,h=new Float32Array(n),k=new Float32Array(n);
+  for(let i=0;i<n;i++){const a=P[i],b=P[(i+1)%n];h[i]=Math.atan2(b[1]-a[1],b[0]-a[0])}
+  const wrap=x=>Math.atan2(Math.sin(x),Math.cos(x));
+  for(let i=0;i<n;i++)k[i]=wrap(h[(i+W)%n]-h[(i-W+n)%n])/(2*W*step);
+  const sg=new Int8Array(n);let flat=0;for(let i=0;i<n;i++){sg[i]=Math.abs(k[i])>1/180?Math.sign(k[i]):0;if(Math.abs(k[i])<1/280)flat++}
+  // pass 1: bridge short straight gaps (< 40 m) inside one corner (same direction on both sides)
+  for(let i=0;i<n;i++)if(sg[i]&&!sg[(i+1)%n]){let g=1;while(g<9&&!sg[(i+g)%n])g++;if(g<9&&sg[(i+g)%n]===sg[i])for(let q=1;q<g;q++)sg[(i+q)%n]=sg[i]}
+  // pass 2: cut runs of one direction, starting on a straight so no run is split by the lap wrap
+  let st=0;while(st<n&&sg[st])st++;const turns=[];
+  for(let j=0;j<n;){const i=(st+j)%n;if(!sg[i]){j++;continue}const s0=sg[i];let tot=0,pk=i,pv=0;
+    while(j<n&&sg[(st+j)%n]===s0){const ii=(st+j)%n;tot+=k[ii]*step;if(Math.abs(k[ii])>pv){pv=Math.abs(k[ii]);pk=ii}j++}
+    if(Math.abs(tot)>0.35)turns.push({i:pk,dir:s0})}
+  turns.sort((a,b)=>a.i-b.i);
+  return{turns,left:turns.filter(t=>t.dir<0).length,right:turns.filter(t=>t.dir>0).length,flat:Math.round(flat/n*100)}}
 const ICON={
   quick:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
   gp:'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8 20h8M10 16h4v4h-4z"/>',
@@ -80,6 +113,7 @@ export function initMenu({onStart,onSettings}){
  <div class="shd">${hd('Circuit selection','Quick race // <b>Select track</b> // 2026 calendar <em id="k-count"></em>')}</div>
  <aside class="gpanel" id="k-info"></aside>
  <div class="kcfg" id="k-cfg"></div>
+ <div class="ktabs" id="k-tabs"><kbd class="key">Z</kbd><kbd class="pad">LT</kbd>${REGIONS.map(([id,n])=>`<button data-reg="${id}"${id==='all'?' class="on"':''}>${n}</button>`).join('')}<kbd class="key">C</kbd><kbd class="pad">RT</kbd></div>
  <div class="kmap"><canvas id="k-map"></canvas></div>
  <div class="kelev"><canvas id="k-elev"></canvas><span id="k-elev-l"></span></div>
  <div class="sft"><div class="strip" id="k-strip"></div><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
@@ -213,7 +247,7 @@ export function initMenu({onStart,onSettings}){
     for(let k=0;k<3;k++){path(cut[k],cut[k+1]);x.strokeStyle=col[k];x.lineWidth=lw;if(glow){x.shadowColor=col[k];x.shadowBlur=12}x.stroke();x.shadowBlur=0}
     const p0=d.pts[0],p1=d.pts[3];x.save();x.translate(X(p0),Y(p0));x.rotate(Math.atan2(Y(p1)-Y(p0),X(p1)-X(p0)));
     for(let i=0;i<4;i++){x.fillStyle=i%2?'#000':'#fff';x.fillRect(-3,-10+i*5,6,5)}x.restore()}
-  function buildTrackStrip(){$('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="dc kcd${t.soon?' soon':''}" data-tk="${i}" style="--tc:#2c313c;--i:${i}"${t.soon?' data-soonk':''}><canvas></canvas><div><b>${t.flag} ${esc(t.name.replace('Circuit of the Americas','COTA'))}</b><small id="k-len-${t.id}">${t.soon?'Coming soon':'&nbsp;'}</small></div></button>`).join('');
+  function buildTrackStrip(){$('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="dc kcd${t.soon?' soon':''}" data-tk="${i}" style="--tc:#2c313c;--i:${i}"${t.soon?' data-soonk':''}><canvas></canvas><div><em class="rnd">Round ${String(i+1).padStart(2,'0')}</em><b>${t.flag} ${esc(t.name.replace('Circuit of the Americas','COTA'))}</b><small id="k-len-${t.id}">${t.soon?'Coming soon':'&nbsp;'}</small></div></button>`).join('');
     TRACKS.forEach((t,i)=>{if(t.soon)return;mapData(t.id).then(d=>{const b=root.querySelector(`[data-tk="${i}"]`);if(!b||!d)return;drawMap(b.querySelector('canvas'),d,{pad:4,lw:1.8});$('k-len-'+t.id).textContent=(d.length/1000).toFixed(3)+' km'})})}
   let stripBuilt=false;
   // ---- circuit hero: neon sector map that draws itself in, a car dot lapping it (with trail), sector + start markers, and an
@@ -237,6 +271,9 @@ export function initMenu({onStart,onSettings}){
     for(let s=0;s<3;s++){const i1=Math.min(cut[s+1],upto);if(i1<=cut[s])continue;kPath(x,P,cut[s],i1);
       x.strokeStyle=SEC[s];x.shadowColor=SEC[s];x.shadowBlur=22;x.lineWidth=5;x.stroke();x.shadowBlur=0;x.lineWidth=1.6;x.strokeStyle='rgba(255,255,255,.85)';x.stroke()}
     if(k<1)return;
+    // corner apex markers (detected from the centreline; unnumbered, the official numbering differs here and there)
+    const an=K.d.an||(K.d.an=analyse(K.d));for(const t of an.turns){const p=P[t.i],q=P[(t.i+2)%n],ang=Math.atan2(q[1]-p[1],q[0]-p[0])-t.dir*Math.PI/2,ox=Math.cos(ang)*14,oy=Math.sin(ang)*14;
+      x.fillStyle='rgba(255,255,255,.9)';x.beginPath();x.arc(p[0]+ox,p[1]+oy,2.6,0,7);x.fill();x.strokeStyle='rgba(255,255,255,.25)';x.lineWidth=1;x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(p[0]+ox,p[1]+oy);x.stroke()}
     // sector boundaries + labels, start/finish chequer
     for(let s=0;s<3;s++){const i=cut[s]%n,p=P[i],q=P[(i+3)%n],ang=Math.atan2(q[1]-p[1],q[0]-p[0]);x.save();x.translate(p[0],p[1]);x.rotate(ang);
       if(s===0){for(let j=0;j<6;j++){x.fillStyle=j%2?'#000':'#fff';x.fillRect(-4,-15+j*5,8,5)}}else{x.fillStyle=SEC[s];x.fillRect(-2,-13,4,26)}x.restore();
@@ -248,7 +285,7 @@ export function initMenu({onStart,onSettings}){
     const gr=x.createLinearGradient(0,0,0,eh);gr.addColorStop(0,'rgba(225,6,0,.35)');gr.addColorStop(1,'rgba(225,6,0,0)');
     x.beginPath();x.moveTo(0,eh);for(let i=0;i<n;i++)x.lineTo(X(i),Y(el[i]));x.lineTo(ew,eh);x.closePath();x.fillStyle=gr;x.fill();
     for(let s=0;s<3;s++){x.beginPath();for(let i=cut[s];i<Math.min(n,cut[s+1]+1);i++){i===cut[s]?x.moveTo(X(i),Y(el[i])):x.lineTo(X(i),Y(el[i]))}x.strokeStyle=SEC[s];x.lineWidth=2;x.shadowColor=SEC[s];x.shadowBlur=8;x.stroke();x.shadowBlur=0}
-    $('k-elev-l').textContent=`Elevation · ${Math.round(rg)} m change`;K.Y=Y;K.X=X}
+    $('k-elev-l').textContent=`Elevation · ${Math.round(hi-lo)} m change`;K.Y=Y;K.X=X}
   function kFrame(now){kRaf=cur==='track'&&K?requestAnimationFrame(kFrame):0;if(!K)return;const c=$('k-map'),x=c.getContext('2d'),e=$('k-elev'),y=e.getContext('2d');
     x.setTransform(K.dpr,0,0,K.dpr,0,0);y.setTransform(K.dpr,0,0,K.dpr,0,0);
     const k=Math.min(1,(now-K.t0)/1100),ek=1-Math.pow(1-k,3);
@@ -269,14 +306,16 @@ export function initMenu({onStart,onSettings}){
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
     $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
-    const info=d=>{const len=d?d.length:0,el=d&&d.elev?Math.round(Math.max(...d.elev)-Math.min(...d.elev)):null,sl=[T.sectors[0],T.sectors[1]-T.sectors[0],1-T.sectors[1]];
+    const C=CIRCUIT[T.id]||{};let an=null;
+    const info=d=>{an=d?(d.an||(d.an=analyse(d))):null;const len=d?d.length:0,el=d&&d.elev?Math.round(Math.max(...d.elev)-Math.min(...d.elev)):null,sl=[T.sectors[0],T.sectors[1]-T.sectors[0],1-T.sectors[1]];
       return`<div class="gname"><span>Round ${String(trackIdx+1).padStart(2,'0')} · ${esc(T.country)}</span><b>${esc(T.name)}</b></div>
       <div class="gteam"><span style="font-size:calc(30*var(--u))">${T.flag}</span><div><b>${esc(T.country)}</b> · 2026 calendar</div></div><div class="gsep"></div>
       <div class="kstats"><div><span>Length</span><b>${len?(len/1000).toFixed(3):'–'}<small> km</small></b></div><div><span>Grand Prix</span><b>${T.laps}<small> laps</small></b></div>
        <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>Quick race</span><b>${QUICK_LAPS}<small> laps</small></b></div>
-       <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Session</span><b>${tod}</b></div></div>
+       <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Turns</span><b>${C.t||'–'}</b></div>
+       <div><span>Flat-out (est.)</span><b>${an?an.flat:'–'}<small> %</small></b></div><div><span>Type</span><b>${C.st?'Street':'Permanent'}</b></div><div><span>Session</span><b>${tod}</b></div></div>
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
-      ${T.soon?'<div class="soon">Coming soon</div>':''}`};
+      ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
     $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars']]
       .map(([ic,l,v])=>`<div><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
@@ -285,8 +324,14 @@ export function initMenu({onStart,onSettings}){
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
     cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T)}
   new ResizeObserver(()=>{if(K&&cur==='track')kSetup(K.d,K.T)}).observe($('k-map').parentNode);
+  let region='all';
+  function setRegion(r){region=r;root.querySelectorAll('[data-reg]').forEach(b=>b.classList.toggle('on',b.dataset.reg===r));
+    root.querySelectorAll('[data-tk]').forEach(b=>b.style.display=inRegion(TRACKS[+b.dataset.tk],r)?'':'none');
+    if(!inRegion(TRACKS[trackIdx],r)){const i=TRACKS.findIndex(t=>inRegion(t,r)&&!t.soon);if(i>=0)selectTrack(i)}
+    const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
+  function cycleRegion(k){const i=REGIONS.findIndex(r=>r[0]===region);setRegion(REGIONS[(i+k+REGIONS.length)%REGIONS.length][0])}
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
-  function cycleTrack(k){const i=(trackIdx+k+TRACKS.length)%TRACKS.length;selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
+  function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
@@ -308,6 +353,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null)selectTrack(+ds.tk);
+    if(ds.reg)setRegion(ds.reg);
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
@@ -332,6 +378,7 @@ export function initMenu({onStart,onSettings}){
   addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
+    else if((e.key==='z'||e.key==='c')&&cur==='track'&&!setOpen()){cycleRegion(e.key==='c'?1:-1)}
     else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur](e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
@@ -343,12 +390,13 @@ export function initMenu({onStart,onSettings}){
       if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;s.value=+s.value+(dir==='r'?1:-1);s.dispatchEvent(new Event('input',{bubbles:true}))}
         else move(...{u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[dir]);padNext=now+(dir===padHeld?110:380)}}
     padHeld=dir;
-    const A=b(0),B=b(1),LB=b(4),RB=b(5);
+    const A=b(0),B=b(1),LB=b(4),RB=b(5),LT=b(6),RT=b(7);
+    if(cur==='track'&&!setOpen()){if(LT&&!padBtn[4])cycleRegion(-1);if(RT&&!padBtn[5])cycleRegion(1)}
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
     if((cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
-    padBtn=[A,B,LB,RB]}
+    padBtn=[A,B,LB,RB,LT,RT]}
   // team showroom: drag the garage to turn the car, wheel to zoom
   {const el=$('pv-car');let lx=null;
     el.addEventListener('pointerdown',e=>{if(!pv)return;lx=e.clientX;el.setPointerCapture(e.pointerId);el.classList.add('drag');pv.grab(true)});

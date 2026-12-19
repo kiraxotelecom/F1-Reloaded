@@ -91,6 +91,18 @@ Screens and menus come first; then we edit and refine the drivers themselves, us
 
 **Milestone:** each driver on the grid is recognisable from the driver selection screen without reading the name.
 
+## Phase 4e: Track realism pass (one circuit at a time, PC budget)
+The circuits were simplified for phones; the target is now the car's quality on a modest PC (5th-gen i5, integrated GPU, 4 GB RAM).
+Done one circuit per pass, Suzuka first, each one finished and checked before the next:
+1. **Surfaces:** PBR asphalt (with racing-line rubber and patching), painted kerbs, grass, gravel and run-off with real texture detail; tiled textures, not one baked atlas.
+2. **Trackside:** grandstands, pit building, barriers, catch fencing, marshal posts, trees and hills shaped from the elevation data; repeated objects instanced.
+3. **Lighting:** HDRI sky per circuit and time of day, baked ambient occlusion, soft shadows near the car.
+4. **Budget:** LODs and per-circuit texture limits checked on the target PC (frame time, memory), not the old phone limits.
+5. **Circuit card:** re-render that circuit's aerial backdrop for the circuit screen (`tools/render_circuit_card.py`) once the pass is done.
+6. **Missing models:** Albert Park, Hungaroring, Zandvoort and Yas Marina get 3D models in their own pass.
+
+**Milestone:** each upgraded circuit looks as real as the car in a screenshot, and runs smoothly on the target PC.
+
 ## Phase 5: Modes and sessions
 - **Free Practice:** timed session, garage start, unlimited laps, live sector times.
 - **Qualifying:** a session clock and timing tower (position, code, flag, gap or OUT LAP/P), S1/S2/S3 with purple, green and yellow colouring, current/best/fastest/delta, garage start and pit return, and a skip-time button that sims the AI laps. The grid comes from the result.
