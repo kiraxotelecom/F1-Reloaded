@@ -6,6 +6,7 @@ import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{createPreview}from'./preview.js';
+import{rotateStart}from'../track/track.js';
 
 const $=id=>document.getElementById(id);
 const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast. Best for short races.'},
@@ -239,7 +240,7 @@ export function initMenu({onStart,onSettings}){
     const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
-  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
+  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
   // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
   function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
     const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;

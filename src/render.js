@@ -132,11 +132,24 @@ function introCam(T,p){
   P(-30,0,0,_il[0]);P(-40,0,1,_il[1]);_il[2].set(p.x,(p.zVis??p.z)+1,p.y);_il[3].set(p.x+Math.cos(p.h)*20,(p.zVis??p.z)+1,p.y+Math.sin(p.h)*20);
   camera.position.copy(_cp.getPoint(e));camera.lookAt(_cl.getPoint(e));camera.fov=48+t*14;
 }
+// contact shadow under every car (soft ambient occlusion where the car meets the road, darkest under the tyres): keeps
+// cars grounded in shade, where the sun shadow disappears
+const contactTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');
+  const blob=(x,y,rx,ry,a)=>{const gr=g.createRadialGradient(0,0,0,0,0,1);gr.addColorStop(0,`rgba(0,0,0,${a})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.save();g.translate(x,y);g.scale(rx,ry);g.fillStyle=gr;g.beginPath();g.arc(0,0,1,0,7);g.fill();g.restore()};
+  blob(64,128,58,124,0.55);for(const[x,y]of[[22,50],[106,50],[22,206],[106,206]])blob(x,y,22,34,0.75);   // body, then the four tyres
+  const t=new THREE.CanvasTexture(c);return t})();
+const contactMat=new THREE.MeshBasicMaterial({map:contactTex,transparent:true,depthWrite:false,color:0x000000,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+contactMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','vec4 sampledDiffuseColor=texture2D(map,vMapUv);diffuseColor=vec4(0.0,0.0,0.0,sampledDiffuseColor.a);')};
+const contactGeo=new THREE.PlaneGeometry(2.5,5.9).rotateX(-Math.PI/2).rotateY(Math.PI/2);   // 5.9 m along the car (local x), 2.5 m across
+const contacts=new Map();
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
+  for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
     const zb=c.zs??c.z;c.zVis=zb;
+    let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,c.z+0.03,c.y);cs.rotation.set(0,-c.h,0);
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);

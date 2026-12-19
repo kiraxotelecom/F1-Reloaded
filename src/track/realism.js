@@ -14,7 +14,7 @@ import{speedProfile}from'../ai.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
-const REAL={monza:{kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
+const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 // new 3D kerbs (PLAN Phase M stage 3): wherever the model has a kerb strip, a real one is built at F1 size: 1.25 m wide
 // from the road edge, flush at the track side, ramping to 5 cm with a rounded outer lip; the model's thin strips are hidden
@@ -166,6 +166,22 @@ const avgOf=t=>new Promise(r=>{const go=()=>{const c=document.createElement('can
   const d=g.getImageData(0,0,64,64).data;let s=0;for(let i=0;i<d.length;i+=4)s+=lin(d[i])*0.3+lin(d[i+1])*0.59+lin(d[i+2])*0.11;r(Math.max(1e-3,s/(64*64)))};   // mean of the linear values (what the shader samples)
   t.image?go():t.source&&t.source.data?go():(t.onUpdate=go)});
 
+// exact visible road height: the road meshes' triangles bucketed in a 6 m grid; T.__surfY(x,z,near) = height of the
+// road triangle under the point (the one closest to `near` where roads overlap, e.g. bridges); null when off the road
+function surfaceSampler(T,meshes){
+  const G=new Map(),C=6,v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
+  for(const m of meshes){m.updateMatrixWorld(true);const pos=m.geometry.attributes.position,ix=m.geometry.index,nt=(ix?ix.count:pos.count)/3;
+    for(let t=0;t<nt;t++){for(let k=0;k<3;k++)v[k].fromBufferAttribute(pos,ix?ix.getX(t*3+k):t*3+k).applyMatrix4(m.matrixWorld);
+      const tri=[v[0].x,v[0].y,v[0].z,v[1].x,v[1].y,v[1].z,v[2].x,v[2].y,v[2].z];
+      const x0=Math.floor(Math.min(tri[0],tri[3],tri[6])/C),x1=Math.floor(Math.max(tri[0],tri[3],tri[6])/C),z0=Math.floor(Math.min(tri[2],tri[5],tri[8])/C),z1=Math.floor(Math.max(tri[2],tri[5],tri[8])/C);
+      for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const k=gx+','+gz;(G.get(k)||G.set(k,[]).get(k)).push(tri)}}}
+  T.__surfY=(x,z,near)=>{const L=G.get(Math.floor(x/C)+','+Math.floor(z/C));if(!L)return null;let best=null,bd=1e9;
+    for(const t of L){const ax=t[0],az=t[2],bx=t[3]-ax,bz=t[5]-az,cx=t[6]-ax,cz=t[8]-az,px=x-ax,pz=z-az,den=bx*cz-bz*cx;if(Math.abs(den)<1e-9)continue;
+      const u=(px*cz-pz*cx)/den,w=(bx*pz-bz*px)/den;if(u<-1e-4||w<-1e-4||u+w>1+1e-4)continue;
+      const y=t[1]+(t[4]-t[1])*u+(t[7]-t[1])*w,d=near==null?-y:Math.abs(y-near);if(d<bd){bd=d;best=y}}
+    return best};
+}
+
 export async function applyRealism(T,root,maxAniso=8){
   if(!T.info.realism||!T.model)return null;
   const L=new THREE.TextureLoader(),anis=Math.min(8,maxAniso),own=[];
@@ -174,16 +190,17 @@ export async function applyRealism(T,root,maxAniso=8){
   const UA={aCol:{value:aCol},aNrm:{value:aNrm},aRgh:{value:aRgh},aAvg:{value:await avgOf(aCol)},aWet:{value:0},aDry:{value:0}};
   const UG={gCol:{value:gCol},gNrm:{value:gNrm},gAvg:{value:await avgOf(gCol)}};
   const UK={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet},US={sCol:{value:sCol},sNrm:{value:sNrm},sAvg:{value:await avgOf(sCol)},aWet:UA.aWet};
-  const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]);
+  const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]),roadM=new Set(cf.road||[]);   // road: extra road meshes by material (Monza: the grid-section overlay)
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
-  const kerbSrc=[];
+  const kerbSrc=[],roadMeshes=[];
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;
-    const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name));o.receiveShadow=true;
+    const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name))||roadM.has(o.material.name);o.receiveShadow=true;
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
     if(kerbN.has(o.material.name)){kerbSrc.push(o)}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
-    else if(isRoad){trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
+    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
     else if(!o.material.transparent&&o.material.map){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
+  surfaceSampler(T,roadMeshes);
   if(kerbSrc.length){const g=buildKerbs(T,kerbSrc),km=new THREE.MeshStandardMaterial({roughness:0.5,metalness:0});patchKerb(km,UK);
     const kerb=new THREE.Mesh(g,km);kerb.receiveShadow=true;kerb.name='kerbs';root.parent.add(kerb);own.push(g,km);for(const o of kerbSrc)o.visible=false}
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;

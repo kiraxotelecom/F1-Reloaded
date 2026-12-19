@@ -43,7 +43,9 @@ export function resetRace(track=race.track){
   const entries=ai.map(d=>({d,ai:true}));
   if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});
   const cars=entries.map((e,k)=>{
-    const lane=k%2?2.8:-2.8,back=8+k*8;
+    // grid slots: the circuit's own painted boxes when known (info.grid: centre of slot 1 behind the line, gap between
+    // consecutive slots, lane offset, pole side), else 8 m apart, alternating 2.8 m either side
+    const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap:8+k*8;
     if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});

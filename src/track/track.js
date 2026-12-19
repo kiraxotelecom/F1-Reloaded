@@ -90,7 +90,16 @@ function makeWalls(flat){
 export async function loadTrack(id){
   const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
   if(!res.ok)throw new Error('track '+id+': '+res.status);
-  return buildTrack(await res.json(),trackInfo(id)||{id,name:id,sectors:[1/3,2/3]});
+  const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]};
+  return buildTrack(rotateStart(await res.json(),info.startAt),info);
+}
+// the lap starts at the circuit's own painted start line (info.startAt metres along the data's index 0): every
+// per-sample array is rotated so index 0 sits on that line (timing, grid, start gantry all follow)
+export function rotateStart(d,startAt){
+  if(!startAt||!d)return d;const N=d.pts.length,k=((Math.round(startAt/d.step)%N)+N)%N;if(!k)return d;
+  const rot=a=>a.slice(k).concat(a.slice(0,k));for(const f of['pts','wl','wr','elev'])if(d[f])d[f]=rot(d[f]);
+  if(d.prof){const n=d.prof.n,h=d.prof.h,t=d.prof.t;d.prof.h=h.slice(k*n).concat(h.slice(0,k*n));d.prof.t=t.slice(k*n)+t.slice(0,k*n)}
+  return d;
 }
 
 const wrapA=d=>{while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
