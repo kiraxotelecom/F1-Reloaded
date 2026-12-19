@@ -176,7 +176,7 @@ export function createPreview(){
   function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
     const c=new THREE.Color(colours.color),hsl={};c.getHSL(hsl);if(hsl.l<0.25)c.setHSL(hsl.h,Math.max(hsl.s,0.6),0.45);if(hsl.s<0.1)c.set(0xe10600);teamLight.color.copy(c)}
   // team showroom: drag to turn the turntable (with a little inertia), wheel to zoom; auto-spin resumes after 2.5 s
-  let yaw=0,vel=0,zoom=1,dragging=false,holdUntil=0;
+  let yaw=0,vel=0,zoom=1,dragging=false,holdUntil=0,still=false;
   let mode=null,hero=false,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null,W=1,H=1;
   // hero (main menu): full-screen; mouse parallax eases the camera a few degrees
   let mx=0,my=0,px=0,py=0;const onMove=e=>{mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1};
@@ -190,11 +190,11 @@ export function createPreview(){
     let k=view.dist*Math.max(1,view.aspect/camera.aspect)*(1+0.07*pulse)*(mode==='car'&&!hero?zoom:1),fov=view.fov;
     const r=Math.hypot(x,z)*k;if(r>ROOM){const f=ROOM/r;k*=f;fov=2*Math.atan(Math.tan(fov*Math.PI/360)/f)*180/Math.PI}
     camera.fov=fov;camera.position.set(view.look[0]+x*k,view.look[1]+y*k,view.look[2]+z*k);camera.lookAt(...view.look);
-    if(view.shift)camera.setViewOffset(W,H,-W*view.shift,0,W,H);else camera.clearViewOffset();
+    if(view.shift)camera.setViewOffset(W,H,-W*view.shift,H*(view.vshift||0),W,H);else camera.clearViewOffset();
     camera.updateProjectionMatrix()}
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'&&!hero){pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);teamLight.intensity=70*(1+1.8*e);
-      if(!dragging&&now>holdUntil)yaw+=dt*0.32;yaw+=vel*dt;vel*=Math.pow(0.04,dt);table.rotation.y=yaw;
+      if(!dragging&&now>holdUntil&&!still)yaw+=dt*0.32;yaw+=vel*dt;vel*=Math.pow(0.04,dt);table.rotation.y=yaw;
       px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(-px*0.04,py*0.02)}
     else if(mode==='car'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(Math.sin(spin*0.22)*0.07-px*0.06,py*0.03)}
     else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);
@@ -211,7 +211,7 @@ export function createPreview(){
     if(h&&figMats){figure.position.set(HERO_FIG.x,0.025,HERO_FIG.z);figure.rotation.set(0,HERO_FIG.ry,0);scene.add(figure)}else if(mode==='car')scene.remove(figure);
     if(car){const d=car.userData.driver;if(d)d.visible=false;car.traverse(o=>{if(o.name==='hands')o.visible=false})}   // showroom car: no seated driver in the menus
     h?scene.add(pool):scene.remove(pool);
-    if(mode==='car'){if(h)table.rotation.y=HERO_CAR;else yaw=table.rotation.y}}
+    if(mode==='car'){if(h)table.rotation.y=HERO_CAR;else if(!still)yaw=table.rotation.y}}
   return{
     showDriver(el,c){mode='driver';hero=false;scene.remove(showKey,carRim);addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
       teamLight.intensity=55;pool.material.opacity=0.45;
@@ -222,7 +222,11 @@ export function createPreview(){
       // main menu: the driver stands beside the car, so the softbox is narrowed onto the car body and kept off him
       if(hero){showKey.position.set(3.5,7,-1.2);showKey.target.position.set(0.9,0.4,-0.5);showKey.angle=0.28;showKey.penumbra=0.9;showKey.intensity=190;carRim.intensity=120}
       else{showKey.position.set(2.5,7.5,4.5);showKey.target.position.set(0,0.4,0);showKey.angle=0.5;showKey.penumbra=0.7;showKey.intensity=260;carRim.intensity=180}scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
-      view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}:{fov:28,dir:[0.66,0.2,0.72],dist:10.5,look:[0.2,0.45,0],aspect:1.7,shift:0.17};
+      still=v==='setup';
+      view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}
+        :still?{fov:26,dir:[0.62,0.2,0.76],dist:12.5,look:[0.2,0.3,0],aspect:1.7,shift:0.18,vshift:0.1}   // race setup: car upper right, above the setup panels
+        :{fov:28,dir:[0.66,0.2,0.72],dist:10.5,look:[0.2,0.45,0],aspect:1.7,shift:0.17};
+      if(still){yaw=-0.55;vel=0}
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);
       stage();attach(el);

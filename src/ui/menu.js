@@ -17,6 +17,19 @@ const SLIDERS=[{k:'wing',n:'Wings',min:1,max:11,lo:'Speed',hi:'Grip',f:v=>v},
   {k:'bb',n:'Brake bias',min:50,max:70,lo:'Rear',hi:'Front',f:v=>v+'%'},
   {k:'aero',n:'Aero balance',min:40,max:60,lo:'Rear',hi:'Front',f:v=>v+'%'}];
 const SETUP_DEFAULT={wing:6,bb:56,aero:50};
+const PRESETS=[{id:'bal',n:'Balanced',v:{wing:6,bb:56,aero:50}},{id:'df',n:'High downforce',v:{wing:10,bb:57,aero:52}},{id:'ld',n:'Low drag',v:{wing:2,bb:55,aero:48}}];
+// own tyre drawing: rubber, compound band in --c, rim with spokes
+const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="#121316"/><circle cx="50" cy="50" r="47" fill="none" stroke="#2a2c31" stroke-width="2"/>
+ <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c)" stroke-width="5"/><circle cx="50" cy="50" r="27" fill="#1d1f24" stroke="#3a3d44" stroke-width="1.5"/>
+ ${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return`<line x1="${50+Math.cos(a)*9}" y1="${50+Math.sin(a)*9}" x2="${50+Math.cos(a)*25}" y2="${50+Math.sin(a)*25}" stroke="#4a4e57" stroke-width="3"/>`}).join('')}
+ <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
+// race cameras (cfg.cam 0..3), own pictograms
+const carR='<path d="M36 52h28l4 8H32z" fill="#e10600"/><rect x="28" y="56" width="9" height="8" rx="2" fill="#111"/><rect x="63" y="56" width="9" height="8" rx="2" fill="#111"/><rect x="40" y="46" width="20" height="4" rx="1" fill="#ddd"/>';
+const road='<path d="M0 72L38 30h24l38 42z" fill="#2b2e35"/><path d="M50 32v8M50 46v8M50 60v10" stroke="#fff" stroke-width="1.5" opacity=".6"/>';
+const CAMS=[{n:'Chase',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/>${road}<g transform="translate(0,2)">${carR}</g></svg>`},
+  {n:'Far chase',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/>${road}<g transform="translate(25,22) scale(.5)">${carR}</g></svg>`},
+  {n:'T-cam',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="34" width="100" height="38" fill="#3f6b3a"/><path d="M0 72L42 34h16l42 38z" fill="#2b2e35"/><path d="M14 72l14-22h44l14 22z" fill="#e10600"/><rect x="44" y="38" width="12" height="8" rx="2" fill="#111"/><path d="M30 56h40" stroke="#111" stroke-width="3"/></svg>`},
+  {n:'Cockpit',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/><path d="M20 72L44 30h12l24 42z" fill="#2b2e35"/><path d="M8 72c4-22 22-34 42-34s38 12 42 34z" fill="#c4070a"/><path d="M50 38v-8" stroke="#222" stroke-width="5"/><path d="M30 34q20-12 40 0" fill="none" stroke="#222" stroke-width="4"/><rect x="36" y="56" width="28" height="12" rx="4" fill="#1a1a1a"/><circle cx="50" cy="62" r="2" fill="#4cd964"/></svg>`}];
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
 const QUICK_LAPS=3;
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
@@ -118,12 +131,19 @@ export function initMenu({onStart,onSettings}){
  <div class="kelev"><canvas id="k-elev"></canvas><span id="k-elev-l"></span></div>
  <div class="sft"><div class="strip" id="k-strip"></div><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
  ${HINT('Switch circuit')}</section>
-<section class="scr" id="m-setup">${hd('Race setup','Quick race // <b>Tyres &amp; car setup</b>','<div class="chip2 cond" id="s-cond"></div>')}
- <div class="body"><div class="lpanel pnl" style="flex-basis:52%"><h3>Tyres</h3><div class="tyres">${TYRES.map(t=>`<button class="tyre" data-tyre="${t.id}" style="--c:${t.c}">
-   <i>${t.k}</i><b>${t.n}</b><small>×${t.sets} sets</small></button>`).join('')}</div><div class="tdesc" id="s-tdesc"></div></div>
-  <div class="spanel pnl">${SLIDERS.map(s=>`<label class="sl"><span class="sn">${s.n}<i>${s.lo} ↔ ${s.hi}</i></span>
-   <input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div></div>
- <div class="ft"><div class="ftl"><button class="gbtn" data-reset>Reset to default</button>Setup is stored · handling effects come in a later update</div><button class="cont" data-cont>Start race</button></div></section>
+<section class="scr fs" id="m-setup"><div class="mbg" id="pv-setup"><div class="spin" id="s-load">Loading car</div></div><div class="mscrim"></div>
+ <div class="shd">${hd('Race setup','Quick race // <b>Tyres, camera &amp; car setup</b> <em id="s-where"></em>')}</div>
+ <section class="gpanel sp-ty"><div class="sph"><h3>Tyres</h3><span>Choose your starting compound · Q / E</span></div>
+  <div class="tyres2">${TYRES.map(t=>`<button class="ty2" data-tyre="${t.id}" style="--c:${t.c}">${TYRE_SVG}<b>${t.n}</b><small>${t.k==='I'?'Intermediate':t.k==='W'?'Full wet':'Slick'} · ×${t.sets}</small></button>`).join('')}</div>
+  <div class="tydet" id="s-tdesc"></div></section>
+ <div class="sp-row"><section class="gpanel sp-cam"><div class="sph"><h3>Camera</h3><span>Your race view</span></div>
+   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}">${c.svg}<b>${c.n}</b></button>`).join('')}</div></section>
+  <section class="gpanel sp-car"><div class="sph"><h3>Car setup</h3><span>Preset</span><div class="presets">${PRESETS.map(p=>`<button data-preset="${p.id}">${p.n}</button>`).join('')}<button data-preset="custom" tabindex="-1">Custom</button></div></div>
+   <div class="spbody"><div class="sls">${SLIDERS.map(s=>`<label class="sl2"><span>${s.n}<i>${s.lo} ↔ ${s.hi}</i></span><input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div>
+    <div class="spbp">${BLUEPRINT}<small>Setup is saved · handling effects come in a later update</small></div></div></section></div>
+ <div class="scond"><div class="sc-c" id="s-cond"></div><div class="sc-tip" id="s-tip"></div>
+  <button class="gbtn sres" data-reset>Reset</button><button class="bigc" data-cont>Start race ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Lights out</small></button></div>
+ ${HINT('Switch tyre')}</section>
 <div class="busy" id="m-busy"></div>`;
 
   const S=cfg.setup;
@@ -150,10 +170,10 @@ export function initMenu({onStart,onSettings}){
     if(name==='driver'){paintDriver(true)}
     if(name==='team'){paintTeam();showCar('pv-car','t-load','team')}
     if(name==='track')showTrack(true);
-    if(name==='setup')paintSetup();
+    if(name==='setup'){paintSetup();showCar('pv-setup','s-load','setup')}
   }
   function showCar(host,load,view){const T=team();$(load).style.display='block';
-    if(view==='team'){const P=drv();preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,num:P.num})}
+    if(view==='team'||view==='setup'){const P=drv();preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,num:P.num})}
     const P=drv();preview().showCar($(host),T.id,{helmet:P.helmet,suit:T.color,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
   // driver
   // driver: pick a real 2026 grid driver (custom drivers come with multiplayer); the team follows the driver
@@ -340,10 +360,18 @@ export function initMenu({onStart,onSettings}){
   // setup
   function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
-    const ty=TYRES.find(t=>t.id===S.tyre)||TYRES[1];
-    $('s-tdesc').innerHTML=`<p><b style="color:${ty.c}">${ty.n}</b>${ty.d}</p><div class="stats">${stat('Grip',ty.grip)}${stat('Life',ty.dur)}</div>`;
-    const t=trackInfo(cfg.track),air=AIR[cfg.track]??24;
-    $('s-cond').innerHTML=t?`<span>${t.env.night?'☾':'☀'} <b>Dry</b></span><span>Track <b>${air+(t.env.sun[1]>20?12:4)}°C</b></span><span>Air <b>${air}°C</b></span><span>${t.flag} <b>${esc(t.name)}</b></span>`:''}
+    root.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
+    const pr=PRESETS.find(p=>SLIDERS.every(s=>p.v[s.k]===S[s.k]));root.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('sel',b.dataset.preset===(pr?pr.id:'custom')));
+    const ty=TYRES.find(t=>t.id===S.tyre)||TYRES[1],t=trackInfo(cfg.track),air=AIR[cfg.track]??24,trk=t?air+(t.env.sun[1]>20?12:4):air;
+    $('s-tdesc').innerHTML=`<div class="tyd1"><b style="color:${ty.c}">${ty.n}</b><p>${ty.d}</p></div>
+      <div class="tyd2">${[['Grip',ty.grip],['Durability',ty.dur]].map(([n,v])=>`<div class="gbar"><span>${n}</span><b>${v}</b><i><u style="width:${v}%;--bc:${ty.c}"></u></i></div>`).join('')}</div>
+      <div class="tyd3"><span>Sets</span><b>×${ty.sets}</b><span>Track</span><b>${trk}°C</b></div>`;
+    $('s-where').textContent=t?`// ${t.name}`:'';
+    $('s-cond').innerHTML=t?`<div><i>${t.env.night?'☾':'☀'}</i><span>Weather</span><b>Dry</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
+      <div class="scm"><canvas id="s-map"></canvas><span>${t.flag} ${esc(t.country)}</span><b>${esc(t.name)}</b></div>`:'';
+    $('s-tip').textContent=ty.id==='soft'?'Soft tyres: fastest over a short race, but they fade quickly.':ty.id==='hard'?'Hard tyres: slow to warm up, built to last.':ty.id==='mid'?'Medium tyres: the safe all-rounder.':'Wet-weather tyre: slow on a dry track.';
+    if(t)mapData(t.id).then(d=>{const c=$('s-map');if(c&&d)drawMap(c,d,{pad:3,lw:2})})}
+  function cycleTyre(k){const i=TYRES.findIndex(t=>t.id===S.tyre);S.tyre=TYRES[(i+k+TYRES.length)%TYRES.length].id;saveCfg();paintSetup();const b=root.querySelector(`[data-tyre="${S.tyre}"]`);b&&b.focus({preventScroll:true})}
   for(const s of SLIDERS)$('s-'+s.k).addEventListener('input',e=>{S[s.k]=+e.target.value;saveCfg();paintSetup()});
 
   function toast(t){const el=$('m-toast');el.textContent=t;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),1800)}
@@ -362,6 +390,8 @@ export function initMenu({onStart,onSettings}){
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
+    if(ds.cam!=null&&cur==='setup'){cfg.cam=+ds.cam;saveCfg();paintSetup()}
+    if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
   const setOpen=()=>$('set').style.display==='block';
@@ -384,7 +414,7 @@ export function initMenu({onStart,onSettings}){
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
     else if((e.key==='z'||e.key==='c')&&cur==='track'&&!setOpen()){cycleRegion(e.key==='c'?1:-1)}
-    else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur](e.key==='e'?1:-1)}
+    else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()){({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:cycleTyre})[cur](e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
@@ -398,7 +428,7 @@ export function initMenu({onStart,onSettings}){
     const A=b(0),B=b(1),LB=b(4),RB=b(5),LT=b(6),RT=b(7);
     if(cur==='track'&&!setOpen()){if(LT&&!padBtn[4])cycleRegion(-1);if(RT&&!padBtn[5])cycleRegion(1)}
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
-    if((cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
+    if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:cycleTyre})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
     padBtn=[A,B,LB,RB,LT,RT]}
