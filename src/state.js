@@ -1,6 +1,7 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
 import{mkCar,stepCar,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
+import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
@@ -54,6 +55,7 @@ export function resetRace(track=race.track){
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
+  resetFlags(race);
 }
 
 export function updateRace(dt,ctl){
@@ -71,12 +73,14 @@ export function updateRace(dt,ctl){
   if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
   if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
+  if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
   p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;
-    const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track,R.cars,dt);stepCar(c,dt,u.steer,u.gas,u.brake,R)}
+    const u=c.done?{steer:0,gas:0,brake:1}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R)}
   const C=R.cars;for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++)collide(C[i],C[j]);
   for(const c of C)suspStep(c,dt);
+  updateFlags(R,dt);
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
 }
 

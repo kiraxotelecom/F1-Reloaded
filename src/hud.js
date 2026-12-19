@@ -119,7 +119,8 @@ export function drawHud(ctx,view,R){
     const t=el['t'+i];if(t){const o=(0.35+0.65*p.tw[i]).toFixed(2);if(t.style.opacity!==o)t.style.opacity=o}}
   if(p.dmg){for(const[k,id]of[['fw','dfw'],['rw','drw'],['fl','dfl'],['su','dsu']]){const v=p.dmg[k],cl=v>=0.6?'d2':v>=0.25?'d1':'';if(el[id]&&el[id].getAttribute('class')!==cl)el[id].setAttribute('class',cl)}
     if(p.dmgNew){banner({fw:'Front wing damage',rw:'Rear wing damage',fl:'Floor damage',su:'Suspension damage'}[p.dmgNew],'Car performance reduced','dmg');p.dmgNew=null}}
-  const stat=p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
+  if(R.flagMsg){const m=R.flagMsg;banner(m.title,m.sub,m.kind);R.flagMsg=null}
+  const stat=R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
