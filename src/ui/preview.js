@@ -154,8 +154,10 @@ export function createPreview(){
   const holoC=document.createElement('canvas');holoC.width=holoC.height=512;const holoT=new THREE.CanvasTexture(holoC);holoT.colorSpace=THREE.SRGBColorSpace;own.push(holoT);
   const holo=mk(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:holoT,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
   holo.position.set(-1.0,1.5,-2.2);holo.rotation.y=0.34;
-  const holoBack=mk(new THREE.PlaneGeometry(3.4,3.4),new THREE.MeshBasicMaterial({color:0x05060a,transparent:true,opacity:0.5,depthWrite:false,alphaMap:canvasTex(256,256,(g,w,h)=>{const r=g.createRadialGradient(128,128,0,128,128,128);r.addColorStop(0,'#fff');r.addColorStop(.5,'rgba(255,255,255,.6)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)})}));
-  holoBack.position.z=-0.03;holoBack.renderOrder=-1;holo.add(holoBack);   // soft dark plate: the number reads on the bright wall
+  // the number's body: a semi-dark, team-tinted fill inside the digits (normal blending) under the additive neon outline
+  const fillC=document.createElement('canvas');fillC.width=fillC.height=512;const fillT=new THREE.CanvasTexture(fillC);fillT.colorSpace=THREE.SRGBColorSpace;own.push(fillT);
+  const holoBack=mk(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:fillT,transparent:true,depthWrite:false}));
+  holoBack.position.z=-0.01;holoBack.renderOrder=-1;holo.add(holoBack);
   function drawHolo(){const g=holoC.getContext('2d'),n=String(colours.num??'');g.clearRect(0,0,512,512);if(!n)return;
     const c=teamLight.color.getStyle();g.font='italic 900 400px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
     const gr=g.createLinearGradient(0,60,0,460);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');
@@ -163,7 +165,12 @@ export function createPreview(){
     g.lineWidth=14;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=60;g.globalAlpha=0.55;g.strokeText(n,262,270);g.globalAlpha=1;   // outer glow
     g.lineWidth=6;g.shadowBlur=26;g.strokeText(n,262,270);g.shadowBlur=0;g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.85)';g.strokeText(n,262,270);   // hot core
     g.globalAlpha=0.18;g.fillStyle=c;for(let y=0;y<512;y+=6)g.fillRect(0,y,512,1.5);g.globalAlpha=1;   // scanlines
-    holoT.needsUpdate=true}
+    holoT.needsUpdate=true;
+    const f=fillC.getContext('2d');f.clearRect(0,0,512,512);if(!n){fillT.needsUpdate=true;return}
+    f.font=g.font;f.textAlign='center';f.textBaseline='middle';const fg=f.createLinearGradient(0,60,0,470);
+    fg.addColorStop(0,'rgba(12,13,18,.72)');fg.addColorStop(1,'rgba(12,13,18,.35)');f.fillStyle=fg;f.fillText(n,262,270);
+    f.globalCompositeOperation='source-atop';f.globalAlpha=0.22;f.fillStyle=c;f.fillRect(0,0,512,512);f.globalCompositeOperation='source-over';f.globalAlpha=1;
+    fillT.needsUpdate=true}
   function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
     const c=new THREE.Color(colours.color),hsl={};c.getHSL(hsl);if(hsl.l<0.25)c.setHSL(hsl.h,Math.max(hsl.s,0.6),0.45);if(hsl.s<0.1)c.set(0xe10600);teamLight.color.copy(c)}
   // team showroom: drag to turn the turntable (with a little inertia), wheel to zoom; auto-spin resumes after 2.5 s
