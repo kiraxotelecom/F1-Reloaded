@@ -159,7 +159,9 @@ export function createPreview(){
   const holoBack=mk(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:fillT,transparent:true,depthWrite:false}));
   holoBack.position.z=-0.01;holoBack.renderOrder=-1;holo.add(holoBack);
   function drawHolo(){const g=holoC.getContext('2d'),n=String(colours.num??'');g.clearRect(0,0,512,512);if(!n)return;
-    const c=teamLight.color.getStyle();g.font='italic 900 400px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
+    const c=teamLight.color.getStyle();let fs=400;g.font=`italic 900 ${fs}px "Arial Black",Arial,sans-serif`;
+    const fit=430/g.measureText(n).width;if(fit<1){fs=Math.floor(fs*fit);g.font=`italic 900 ${fs}px "Arial Black",Arial,sans-serif`}   // two digits + glow must fit the 512 px texture
+    g.textAlign='center';g.textBaseline='middle';
     const gr=g.createLinearGradient(0,60,0,460);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');
     g.globalAlpha=0.22;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
     g.lineWidth=14;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=60;g.globalAlpha=0.55;g.strokeText(n,262,270);g.globalAlpha=1;   // outer glow

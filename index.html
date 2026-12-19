@@ -87,7 +87,7 @@ body.tilt #L,body.tilt #R{display:none}
  radial-gradient(ellipse 95% 90% at 62% 50%,transparent 65%,rgba(0,0,0,.3) 100%)}
 .mscrim::after{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:linear-gradient(180deg,transparent,var(--red) 30%,var(--red) 70%,transparent);opacity:.85}
 .mtop{position:absolute;left:var(--mx);right:var(--mx);top:var(--my);display:flex;align-items:center;gap:14px}
-#menu{--mx:clamp(28px,4.2vw,84px);--my:clamp(20px,3.4vh,48px);--u:clamp(1px,.093vh,1.4px)}
+#menu{--mx:clamp(20px,4.2vw,84px);--my:clamp(14px,3.4vh,48px);--u:clamp(.62px,min(.093vh,.052vw),1.4px)}   /* 1 u = 1 px at 1920x1080; shrinks for smaller windows */
 #m-main .logo{font-size:calc(34*var(--u))}#m-main .logo .mk{height:calc(38*var(--u))}
 #m-main .me{padding:calc(9*var(--u)) calc(16*var(--u)) calc(9*var(--u)) calc(10*var(--u));background:rgba(17,19,25,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 #m-main .me i{width:calc(32*var(--u));height:calc(32*var(--u))}#m-main .me b{font-size:calc(15*var(--u))}#m-main .me span{font-size:calc(12*var(--u))}
