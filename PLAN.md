@@ -112,6 +112,11 @@ Done one circuit per pass, Suzuka first, each one finished and checked before th
 
 **Milestone:** a full GP weekend, with points recorded and standings shown after a reload.
 
+## Phase 5b: Controls remapping
+- **Rebind keys and buttons** in Settings → Controls: pick an action (throttle, brake, steer left/right, camera, pause, restart), press the new key or pad button; conflicts are swapped, not duplicated. Saved in `f1r.cfg`, with Reset to default.
+- Per-player bindings (P1 / P2) so split screen can give each player their own layout.
+- Pad tuning: steering dead zone and sensitivity sliders, trigger vs button throttle.
+
 ## Phase 6: HUD
 Matches the references and stays readable on a 6" landscape screen:
 - Timing tower (left), minimap (top), sector/time panel (top right), and a speed/gear/RPM-LED/ERS/tyre-wear/fuel panel (bottom right, F1-game style).
@@ -164,6 +169,9 @@ Matches the references and stays readable on a 6" landscape screen:
 **Milestone:** both phones play from the Firebase URL with tilt working.
 
 ## Phase 10: Two-player
+**Split screen first (one PC, PC-first):** two players on one machine, screen split top/bottom (or side by side on wide screens), each with their own camera, HUD and timing. Player 1 on keyboard or pad 1, Player 2 on pad 2 (or the other half of the keyboard). Both pick driver, team and tyres in the menus (a second cursor / "P2 press A to join"). Budget: two scene renders per frame, so split screen drops shadows/reflections and uses the lower LODs on the target PC.
+
+**Online after that:**
 - **PeerJS (WebRTC data channel)**: the host creates a 4-letter room code and the guest joins. Firebase Realtime Database is the fallback relay if P2P fails on mobile networks.
 - The host is authoritative: it runs physics for all AI plus itself and sends 20 Hz snapshots (positions, headings, speeds, flags). The guest sends inputs and simulates its own car locally with reconciliation. Remote cars are interpolated with a 100 ms buffer.
 - A lobby: pick track, mode, laps and AI count. Both humans appear in the timing tower and the championship (a shared save on the host).
