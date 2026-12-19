@@ -26,6 +26,7 @@ const ICON={
   fp:'<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4M12 3v3"/>',
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
+const HINT=sw=>`<div class="mhint"><span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span><span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
@@ -56,10 +57,11 @@ export function initMenu({onStart,onSettings}){
  <div class="mhint"><span><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span>
   <span class="r">F1 Reloaded · fan-made prototype</span></div>
  <div class="toast" id="m-toast"></div></section>
-<section class="scr" id="m-driver">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid')}
- <div class="body"><div class="lpanel pnl" id="d-info"></div>
-  <div class="hero" id="pv-driver"><div class="wm" id="d-wm"></div></div></div>
- <div class="ft"><div class="strip" id="d-strip"></div><button class="cont" data-cont>Continue</button></div></section>
+<section class="scr fs" id="m-driver"><div class="mbg" id="pv-driver"></div><div class="mscrim"></div>
+ <div class="shd">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid <em id="d-count"></em>')}</div>
+ <aside class="gpanel" id="d-info"></aside>
+ <div class="sft"><div class="strip" id="d-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
+ ${HINT('Switch driver')}</section>
 <section class="scr" id="m-team">${hd('Team','Quick race // <b>Choose your car</b>')}
  <div class="body"><div class="lpanel pnl" id="t-info"></div><div class="hero" id="pv-car"><div class="spin" id="t-load">Loading car…</div></div></div>
  <div class="ft"><div class="strip" id="t-strip"></div><button class="cont" data-cont>Continue</button></div></section>
@@ -108,17 +110,46 @@ export function initMenu({onStart,onSettings}){
   const hex=c=>'#'+(+c).toString(16).padStart(6,'0');
   const r100=v=>Math.round(Math.max(40,Math.min(99,v)));
   $('d-strip').innerHTML=DRIVERS.map(d=>{const T=TEAMS.find(t=>t.id===d.team);const sur=d.name.split(' ').slice(1).join(' ');
-    return`<button class="card dcard" data-drv="${d.code}" style="--tc:${T.color}"><em>${d.num}</em><div><b>${esc(sur)}</b><small>${esc(T.name)}</small></div></button>`}).join('');
+    return`<button class="dc" data-drv="${d.code}" data-n="${d.num}" style="--tc:${T.color};--i:${DRIVERS.indexOf(d)}"><em>${d.num}</em><div><b>${esc(sur)}</b><small>${esc(T.name)}</small></div></button>`}).join('');
+  // radar: 4 axes (pace, racecraft, consistency, car), drawn as SVG; the polygon morphs between drivers (CSS transition on points isn't
+  // supported, so the values ease in JS)
+  let radarNow=[0,0,0,0],radarRaf=0;
+  function radarSVG(){const ax=['PAC','RAC','CON','CAR'],pt=(i,r)=>{const a=-Math.PI/2+i*Math.PI/2;return[100+Math.cos(a)*r,75+Math.sin(a)*r]};
+    const ring=k=>ax.map((_,i)=>pt(i,60*k).join(',')).join(' ');
+    return`<svg viewBox="0 0 200 150">${[1,.75,.5,.25].map(k=>`<polygon points="${ring(k)}" fill="none" stroke="rgba(255,255,255,${k===1?.25:.1})"/>`).join('')}
+      ${ax.map((_,i)=>`<line x1="100" y1="75" x2="${pt(i,60)[0]}" y2="${pt(i,60)[1]}" stroke="rgba(255,255,255,.1)"/>`).join('')}
+      <polygon id="d-rpoly" fill="rgba(225,6,0,.28)" stroke="#ff3b2a" stroke-width="2" style="filter:drop-shadow(0 0 6px rgba(255,40,20,.8))"/><g id="d-rdots"></g>
+      ${ax.map((t,i)=>{const[x,y]=pt(i,76);return`<text x="${x}" y="${y+4}" text-anchor="middle">${t}</text>`}).join('')}</svg>`}
+  function radarTo(vals){cancelAnimationFrame(radarRaf);const from=radarNow.slice(),t0=performance.now();
+    const step=now=>{const k=Math.min(1,(now-t0)/500),e=1-Math.pow(1-k,3);radarNow=from.map((f,i)=>f+(vals[i]-f)*e);
+      const pts=radarNow.map((v,i)=>{const a=-Math.PI/2+i*Math.PI/2,r=60*Math.max(0,(v-40)/59);return[100+Math.cos(a)*r,75+Math.sin(a)*r]});
+      const p=$('d-rpoly');if(!p)return;p.setAttribute('points',pts.map(q=>q.join(',')).join(' '));
+      $('d-rdots').innerHTML=pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#fff" style="filter:drop-shadow(0 0 4px #ff3b2a)"/>`).join('');
+      if(k<1)radarRaf=requestAnimationFrame(step)};radarRaf=requestAnimationFrame(step)}
+  // numbers count up when the driver changes
+  function countUp(root){root.querySelectorAll('[data-to]').forEach(el=>{const to=+el.dataset.to,from=+(el.dataset.from||0),t0=performance.now();
+    const step=now=>{const k=Math.min(1,(now-t0)/550),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(to-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
+  let lastStats=null;
   function paintDriver(load){const d=drv(),T=TEAMS.find(t=>t.id===d.team),[first,...rest]=d.name.split(' ');
-    const pace=r100(60+(d.skill-0.9)/0.1*39),craft=r100(60+d.aggr*39),cons=r100(60+d.cons*39),ovr=Math.round((pace*2+craft+cons)/4);
-    $('d-info').innerHTML=`<div class="dname"><span>${esc(first)}</span><b>${esc(rest.join(' '))}</b></div>
-      <div class="dteam"><img src="${logo(T.id)}" alt=""><div><b>#${d.num}</b> · ${esc(T.name)}</div></div>
-      <div class="ovr"><div class="badge"><b>${ovr}</b><small>OVR</small></div><div class="stats">${stat('Pace',pace)}${stat('Racecraft',craft)}${stat('Consist.',cons)}</div></div>`;
-    $('d-wm').textContent=d.num+' '+rest.join(' ').toUpperCase();
+    const pace=r100(60+(d.skill-0.9)/0.1*39),craft=r100(60+d.aggr*39),cons=r100(60+d.cons*39),car=Math.round((rating(T.pw)+rating(T.gr))/2),ovr=Math.round((pace*2+craft+cons)/4);
+    const prev=lastStats||{pace:0,craft:0,cons:0,car:0,ovr:0};lastStats={pace,craft,cons,car,ovr};
+    const bar=(n,k,v)=>`<div class="gbar"><span>${n}</span><b data-to="${v}" data-from="${prev[k]}">${prev[k]}</b><i><u style="width:${prev[k]}%" data-w="${v}"></u></i></div>`;
+    const idx=DRIVERS.findIndex(x=>x.code===d.code);
+    $('d-count').textContent=`${String(idx+1).padStart(2,'0')} / ${DRIVERS.length}`;
+    $('d-info').innerHTML=`<div class="gname"><span>${esc(first)}</span><b>${esc(rest.join(' '))}</b></div>
+      <div class="gteam"><img src="${logo(T.id)}" alt=""><div><b>#${d.num}</b> · ${esc(T.name)}</div></div><div class="gsep"></div>
+      <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Driver rating</small></div><div class="gradar">${radarSVG()}</div></div>
+      <div class="gsep"></div><div class="gbars">${bar('Pace','pace',pace)}${bar('Racecraft','craft',craft)}${bar('Consistency','cons',cons)}${bar('Car','car',car)}</div>
+      <div class="gsep"></div><div class="gfoot"><span><i style="background:${T.color}"></i>${esc(T.name)}</span><span>${esc(T.car)}</span><span>#${d.num} · ${esc(d.code)}</span><span>2026 grid</span></div>`;
+    const info=$('d-info');info.style.animation='none';info.offsetWidth;info.style.animation='';
+    requestAnimationFrame(()=>{info.querySelectorAll('[data-w]').forEach(u=>u.style.width=u.dataset.w+'%');countUp(info)});
+    radarTo([pace,craft,cons,car]);
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
-    const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
+    const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
+  function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
+    cfg.driver=n.code;cfg.team=n.team;saveCfg();paintDriver(false);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}
   // team
   $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
@@ -206,6 +237,7 @@ export function initMenu({onStart,onSettings}){
   addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
+    else if((e.key==='q'||e.key==='e')&&cur==='driver'&&!setOpen()){cycleDriver(e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
@@ -216,10 +248,12 @@ export function initMenu({onStart,onSettings}){
       if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;s.value=+s.value+(dir==='r'?1:-1);s.dispatchEvent(new Event('input',{bubbles:true}))}
         else move(...{u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[dir]);padNext=now+(dir===padHeld?110:380)}}
     padHeld=dir;
-    const A=b(0),B=b(1);
+    const A=b(0),B=b(1),LB=b(4),RB=b(5);
+    if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
+    if(cur==='driver'&&!setOpen()){if(LB&&!padBtn[2])cycleDriver(-1);if(RB&&!padBtn[3])cycleDriver(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
-    padBtn=[A,B]}
+    padBtn=[A,B,LB,RB]}
   function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
 
   return{

@@ -82,6 +82,15 @@ The v2 driver (`assets/drivers/driver_v2.glb` + `helmet_v2.glb`, built by `tools
 3. **Portraits:** pre-rendered Blender headshots for the driver cards.
 4. **Animation:** victory clips (trophy lift, fist pump, champagne) on the shared skeleton plus the ARKit face morphs; pit-crew and grid engineers reuse the body and rig with a crew uniform.
 
+## Phase 4d: Driver look pass (after the menu screens are redesigned)
+Screens and menus come first; then we edit and refine the drivers themselves, using the v2 driver as the base.
+1. **Suits:** per-team suit layouts (panels, piping, collar and cuff colours) and sponsor placement on chest, arms, belt and legs, using only the game's own sponsors (Kira Vault, MindStrike, La'Mara) and team names.
+2. **Faces:** per-driver head settings (skin tone, hair style and colour, eye colour, brows, stubble, face shape) on the shared skeleton; checked side by side on the driver screen.
+3. **Helmets:** per-driver helmet designs (base colour, stripes, number, visor tint) instead of one colour.
+4. **Card portraits:** rendered headshots of each finished driver for the driver cards and the player badge.
+
+**Milestone:** each driver on the grid is recognisable from the driver selection screen without reading the name.
+
 ## Phase 5: Modes and sessions
 - **Free Practice:** timed session, garage start, unlimited laps, live sector times.
 - **Qualifying:** a session clock and timing tower (position, code, flag, gap or OUT LAP/P), S1/S2/S3 with purple, green and yellow colouring, current/best/fastest/delta, garage start and pit return, and a skip-time button that sims the AI laps. The grid comes from the result.

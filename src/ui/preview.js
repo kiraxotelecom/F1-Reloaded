@@ -102,10 +102,13 @@ export function createPreview(){
   const figure=new THREE.Group();let fig=null,figMats=null;
   loadDriverV2(own).catch(e=>{console.warn('driver v2, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);applyColours();
     if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}else stage()}).catch(e=>console.warn('driver model',e));
-  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.3,0.06,0.95],dist:3.7,look:[0,0.9,0],aspect:0.55};
+  const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:28,dir:[0.34,0.06,0.94],dist:6.3,look:[0,0.8,0],aspect:1.7,shift:0.18};   // full-screen driver screen: figure right of the info panel
   function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
   let colours={helmet:'#fff',color:'#fff',accent:'#fff'};
-  function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours)}
+  // team-colour backlight on the driver screen: a spot from behind and above, so the suit gets a coloured rim and the floor a pool
+  const teamLight=new THREE.SpotLight(0xffffff,0,14,0.32,0.7,1.6);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);scene.add(teamLight.target);
+  function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
+    const c=new THREE.Color(colours.color),hsl={};c.getHSL(hsl);if(hsl.l<0.25)c.setHSL(hsl.h,Math.max(hsl.s,0.6),0.45);if(hsl.s<0.1)c.set(0xe10600);teamLight.color.copy(c)}
   let mode=null,hero=false,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null,W=1,H=1;
   // hero (main menu): full-screen; mouse parallax eases the camera a few degrees
   let mx=0,my=0,px=0,py=0;const onMove=e=>{mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1};
@@ -124,7 +127,8 @@ export function createPreview(){
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'&&!hero){table.rotation.y=spin}
     else if(mode==='car'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(Math.sin(spin*0.22)*0.07-px*0.06,py*0.03)}
-    else if(mode==='driver'){bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.9)*0.6}
+    else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);
+      bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.5)*0.18-0.12+px*0.12;place(Math.sin(spin*0.2)*0.04-px*0.05,py*0.025)}
     renderer.render(scene,camera)}
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
@@ -136,11 +140,12 @@ export function createPreview(){
     h?scene.add(pool):scene.remove(pool);
     if(mode==='car')table.rotation.y=h?HERO_CAR:table.rotation.y}
   return{
-    showDriver(el,c){mode='driver';hero=false;removeEventListener('pointermove',onMove);scene.remove(table);scene.remove(pool);
-      figure.position.set(0,0,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
+    showDriver(el,c){mode='driver';hero=false;addEventListener('pointermove',onMove);scene.add(table,pool,teamLight);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
+      teamLight.intensity=55;pool.material.opacity=0.45;
+      figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
     colours(c){colours=c;applyColours()},
-    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.remove(bust);scene.add(table);
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.remove(bust);scene.remove(teamLight);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}:{fov:30,dir:[0.69,0.22,0.69],dist:8.2,look:[0,0.2,0],aspect:1.6};
       hero?addEventListener('pointermove',onMove):removeEventListener('pointermove',onMove);
       stage();attach(el);
@@ -148,7 +153,7 @@ export function createPreview(){
       const my=++token;let m;
       try{m=await makeTeamCar(teamId,{hi:true,...opts})}catch(e){console.error(e);onLoad&&onLoad(false);return}
       if(my!==token||!scene)return;
-      if(car)table.remove(car);car=m;carKey=key;car.position.y=0.06;table.add(car);stage();onLoad&&onLoad(true)},
+      if(car)table.remove(car);car=m;carKey=key;car.position.y=0.06;car.visible=mode==='car';table.add(car);stage();onLoad&&onLoad(true)},
     pause(){cancelAnimationFrame(raf);raf=0;ro&&ro.disconnect();canvas.remove();host=null;removeEventListener('pointermove',onMove)},
     dispose(){this.pause();token++;if(car)table.remove(car);car=null;carKey='';
       dead=true;garage&&garage.dispose();own.forEach(o=>o.dispose());env.dispose();renderer.dispose();renderer.forceContextLoss()}
