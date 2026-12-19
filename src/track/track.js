@@ -6,6 +6,7 @@ import{buildScenery,PIT}from'./scenery.js';
 import{computeLine}from'./line.js';
 import{speedProfile}from'../ai.js';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
+import{applyRealism}from'./realism.js';
 import{sponsorBoards,repaintBillboards}from'./sponsors.js';
 
 const RUNOFF=12,KERB=1.2,KERB_CURV=1/320,WIDTH_MIN=12,WIDTH_TYPICAL=13.5,WIDTH_MAX=16;
@@ -194,6 +195,7 @@ async function buildModelTrack(T,scene){
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
   for(const pv of T.pave||[])group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
   group.add(m);
+  group.userData.realism=await applyRealism(T,m).catch(e=>{console.warn('realism',e);return null});   // Phase 4e surfaces (per circuit)
   if(T.ground)group.add(groundGrid(T,m));
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
@@ -416,6 +418,6 @@ function buildLineMeshes(T){
 
 export function unloadTrack(group,scene){
   if(!group)return;
-  scene.remove(group);
+  scene.remove(group);group.userData.realism&&group.userData.realism.dispose();
   group.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.map&&m.map.dispose();m.dispose()});o.dispose&&o.isInstancedMesh&&o.dispose()});
 }

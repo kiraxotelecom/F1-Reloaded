@@ -9,21 +9,32 @@ export const view={W:0,H:0,DPR:1};
 export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 export const scene=new THREE.Scene();
-{const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose()}
+const roomEnv=(()=>{const pm=new THREE.PMREMGenerator(renderer),t=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();return t})();scene.environment=roomEnv;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,250,1400);
 export const camera=new THREE.PerspectiveCamera(70,1,0.2,1800);
 const hemi=new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun,sun.target);
+// sun shadows only around the player (cars cast, the realism track receives): a small, sharp map that follows the car
+sun.shadow.camera.left=sun.shadow.camera.bottom=-24;sun.shadow.camera.right=sun.shadow.camera.top=24;sun.shadow.camera.near=1;sun.shadow.camera.far=1400;
+sun.shadow.mapSize.set(1024,1024);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
+const sunDir=new THREE.Vector3(0.4,0.8,0.3).normalize();let skyTex=null,skyEnv=null,hasSky=false,mirrorFrame=0;
 // per-venue light, white balance, sky and haze (data/tracks.js env)
 export function applyEnv(e){
   if(!e)return;
   const az=e.sun[0]*Math.PI/180,el=e.sun[1]*Math.PI/180;
   sun.position.set(Math.sin(az)*Math.cos(el)*1000,Math.sin(el)*1000,Math.cos(az)*Math.cos(el)*1000);
+  // sky picture (Phase 4e): background + reflections from a real sky panorama; the sun is placed where it is in the picture
+  if(skyTex){skyTex.dispose();skyTex=null}if(skyEnv){skyEnv.dispose();skyEnv=null}scene.environment=roomEnv;
+  if(e.skyImg){const[u,elv]=e.skySun,phi=(u-0.5)*2*Math.PI,ee=elv*Math.PI/180;sun.position.set(Math.cos(ee)*Math.cos(phi)*1000,Math.sin(ee)*1000,Math.cos(ee)*Math.sin(phi)*1000);
+    new THREE.TextureLoader().load(e.skyImg,t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;skyTex=t;scene.background=t;
+      const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();scene.environment=skyEnv})}
+  sunDir.copy(sun.position).normalize();hasSky=!!e.skyImg;sun.castShadow=hasSky&&quality.level==='high';   // shadows: High quality only
   sun.color.set(e.sunColor);sun.intensity=e.sunI;
   hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];
   scene.background=new THREE.Color(e.sky);scene.fog.color.set(e.fog);scene.fog.near=e.fogNear;scene.fog.far=e.fogFar;
   renderer.toneMappingExposure=e.exposure??1;
-  camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();
+  camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();if(e.skyImg)scene.background=skyTex||scene.background;
 }
 
 const hud=document.getElementById('c');
@@ -34,7 +45,7 @@ export const QUALITY={low:{dpr:0.85,lod2:18},medium:{dpr:1.15,lod2:30},high:{dpr
 export const quality={level:'high',...QUALITY.high};
 export function setQuality(q){
   const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;
-  Object.assign(quality,{level:lv},QUALITY[lv]);resize();return lv;
+  Object.assign(quality,{level:lv},QUALITY[lv]);sun.castShadow=hasSky&&lv==='high';resize();return lv;
 }
 export function resize(){
   view.DPR=Math.min(devicePixelRatio||1,quality.dpr);
@@ -84,6 +95,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
     if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now)}});   // wheel + hands: ~80 deg at full lock
+  if(p&&sun.castShadow){sun.target.position.set(p.x,p.zVis??p.z??0,p.y);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
+  for(const m of meshes)if(m&&!m.userData.shadowSet){m.userData.shadowSet=true;m.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
@@ -111,10 +124,10 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   renderer.render(scene,camera);
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];
-  if(pm&&mirror.on&&mirror.rect&&quality.level!=='low'){
+  if(pm&&mirror.on&&mirror.rect&&quality.level!=='low'){const fresh=quality.level==='high'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
     _o.position.copy(pm.position);_o.rotation.set(0,-p.h,0);_o.updateMatrix();
     mirrorCam.position.set(-0.55,1.3,0).applyMatrix4(_o.matrix);mirrorCam.lookAt(_t.set(-40,0.95,0).applyMatrix4(_o.matrix));
-    renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);
+    if(fresh){renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null)}
     const r=mirror.rect;renderer.autoClear=false;renderer.setScissorTest(true);
     renderer.setViewport(r.x,view.H-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,view.H-r.y-r.h,r.w,r.h);renderer.render(mScene,mCam);
     renderer.setScissorTest(false);renderer.setViewport(0,0,view.W,view.H);renderer.autoClear=true}
