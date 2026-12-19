@@ -76,10 +76,14 @@ export function initMenu({onStart,onSettings}){
  <div class="rot"><i></i>Drag to rotate · scroll to zoom</div>
  <div class="sft"><div class="strip" id="t-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
  ${HINT('Switch team')}</section>
-<section class="scr" id="m-track">${hd('Circuit','Quick race // <b>Select track</b> // 2026 calendar')}
- <div class="body"><div class="thero pnl"><div class="tinfo" id="k-info"></div><div class="tmap"><canvas id="k-map"></canvas></div></div>
-  <div class="rpanel pnl" id="k-cfg"></div></div>
- <div class="ft"><div class="strip" id="k-strip"></div><button class="cont" data-cont id="k-go">Continue</button></div></section>
+<section class="scr fs" id="m-track"><div class="mbg kbg"><div class="kwm" id="k-wm"></div></div><div class="mscrim"></div>
+ <div class="shd">${hd('Circuit selection','Quick race // <b>Select track</b> // 2026 calendar <em id="k-count"></em>')}</div>
+ <aside class="gpanel" id="k-info"></aside>
+ <div class="kcfg" id="k-cfg"></div>
+ <div class="kmap"><canvas id="k-map"></canvas></div>
+ <div class="kelev"><canvas id="k-elev"></canvas><span id="k-elev-l"></span></div>
+ <div class="sft"><div class="strip" id="k-strip"></div><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
+ ${HINT('Switch circuit')}</section>
 <section class="scr" id="m-setup">${hd('Race setup','Quick race // <b>Tyres &amp; car setup</b>','<div class="chip2 cond" id="s-cond"></div>')}
  <div class="body"><div class="lpanel pnl" style="flex-basis:52%"><h3>Tyres</h3><div class="tyres">${TYRES.map(t=>`<button class="tyre" data-tyre="${t.id}" style="--c:${t.c}">
    <i>${t.k}</i><b>${t.n}</b><small>×${t.sets} sets</small></button>`).join('')}</div><div class="tdesc" id="s-tdesc"></div></div>
@@ -167,8 +171,9 @@ export function initMenu({onStart,onSettings}){
   // live preview: keyboard / gamepad focus on a driver card selects it after a short settle (holding an arrow skims through)
   let focusT=0;const previewFocus=b=>{if(!b)return;clearTimeout(focusT);
     if(b.dataset.drv&&cur==='driver')focusT=setTimeout(()=>selectDriver(b.dataset.drv),140);
-    else if(b.dataset.team&&cur==='team')focusT=setTimeout(()=>selectTeam(b.dataset.team),320)};   // car GLBs load: wait for the skim to settle
-  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv],[data-team]')));
+    else if(b.dataset.team&&cur==='team')focusT=setTimeout(()=>selectTeam(b.dataset.team),320);   // car GLBs load: wait for the skim to settle
+    else if(b.dataset.tk!=null&&cur==='track')focusT=setTimeout(()=>selectTrack(+b.dataset.tk),200)};
+  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv],[data-team],[data-tk]')));
   // team
   $('t-strip').innerHTML=TEAMS.map((t,i)=>`<button class="dc tcd" data-team="${t.id}" style="--tc:${t.color};--i:${i}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(t.name)}</b><small>${esc(t.car.replace(/ \(.*\)/,''))}</small></div></button>`).join('');
   let lastTeam=null;
@@ -193,7 +198,7 @@ export function initMenu({onStart,onSettings}){
     const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
-  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length}).catch(()=>null)),maps.get(id));
+  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev}).catch(()=>null)),maps.get(id));
   // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
   function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
     const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;
@@ -208,24 +213,80 @@ export function initMenu({onStart,onSettings}){
     for(let k=0;k<3;k++){path(cut[k],cut[k+1]);x.strokeStyle=col[k];x.lineWidth=lw;if(glow){x.shadowColor=col[k];x.shadowBlur=12}x.stroke();x.shadowBlur=0}
     const p0=d.pts[0],p1=d.pts[3];x.save();x.translate(X(p0),Y(p0));x.rotate(Math.atan2(Y(p1)-Y(p0),X(p1)-X(p0)));
     for(let i=0;i<4;i++){x.fillStyle=i%2?'#000':'#fff';x.fillRect(-3,-10+i*5,6,5)}x.restore()}
-  function buildTrackStrip(){$('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="card" data-tk="${i}" style="width:176px"${t.soon?' data-soonk':''}><canvas></canvas><div><b>${t.flag} ${esc(t.name.replace('Circuit of the Americas','COTA'))}</b><small id="k-len-${t.id}">${t.soon?'Coming soon':'&nbsp;'}</small></div></button>`).join('');
-    TRACKS.forEach((t,i)=>{if(t.soon)return;mapData(t.id).then(d=>{const b=root.querySelector(`[data-tk="${i}"]`);if(!b||!d)return;drawMap(b.querySelector('canvas'),d,{pad:3,lw:1.6});$('k-len-'+t.id).textContent=(d.length/1000).toFixed(3)+' km'})})}
+  function buildTrackStrip(){$('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="dc kcd${t.soon?' soon':''}" data-tk="${i}" style="--tc:#2c313c;--i:${i}"${t.soon?' data-soonk':''}><canvas></canvas><div><b>${t.flag} ${esc(t.name.replace('Circuit of the Americas','COTA'))}</b><small id="k-len-${t.id}">${t.soon?'Coming soon':'&nbsp;'}</small></div></button>`).join('');
+    TRACKS.forEach((t,i)=>{if(t.soon)return;mapData(t.id).then(d=>{const b=root.querySelector(`[data-tk="${i}"]`);if(!b||!d)return;drawMap(b.querySelector('canvas'),d,{pad:4,lw:1.8});$('k-len-'+t.id).textContent=(d.length/1000).toFixed(3)+' km'})})}
   let stripBuilt=false;
+  // ---- circuit hero: neon sector map that draws itself in, a car dot lapping it (with trail), sector + start markers, and an
+  // elevation profile with a synced cursor. One rAF loop while the circuit screen is open; the finished map is cached to a canvas.
+  const SEC=['#ff3b3b','#38b6ff','#ffd21f'];let K=null,kRaf=0;
+  function kSetup(d,T){const c=$('k-map'),e=$('k-elev'),dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,ew=e.clientWidth,eh=e.clientHeight;if(!w||!h)return;
+    c.width=w*dpr;c.height=h*dpr;e.width=ew*dpr;e.height=eh*dpr;
+    // rotate the layout to the angle that fills the box best (like a broadcast track map)
+    const pad=44;let best=null;
+    for(let deg=0;deg<180;deg+=6){const r=deg*Math.PI/180,c0=Math.cos(r),s0=Math.sin(r);let a=1/0,b=1/0,A=-1/0,B=-1/0;
+      for(const[px,py]of d.pts){const x=px*c0-py*s0,y=px*s0+py*c0;if(x<a)a=x;if(y<b)b=y;if(x>A)A=x;if(y>B)B=y}
+      const sc=Math.min((w-2*pad)/(A-a),(h-2*pad)/(B-b));if(!best||sc>best.sc*1.03)best={sc,c0,s0,a,b,A,B}}
+    const{sc,c0,s0,a,b,A,B}=best,ox=(w-(A-a)*sc)/2,oy=(h-(B-b)*sc)/2,n=d.pts.length;
+    const P=d.pts.map(([px,py])=>[ox+(px*c0-py*s0-a)*sc,oy+(px*s0+py*c0-b)*sc]),cut=[0,Math.round(T.sectors[0]*n),Math.round(T.sectors[1]*n),n];
+    K={d,T,P,n,cut,w,h,ew,eh,dpr,t0:performance.now(),base:null,ebase:null,lap:Math.max(9,d.length/520)};
+    if(!kRaf)kRaf=requestAnimationFrame(kFrame)}
+  function kPath(x,P,i0,i1){x.beginPath();for(let i=i0;i<=i1;i++){const p=P[i%P.length];i===i0?x.moveTo(p[0],p[1]):x.lineTo(p[0],p[1])}}
+  function kDrawMap(x,k){const{P,n,cut,w,h}=K;x.clearRect(0,0,w,h);x.lineJoin=x.lineCap='round';
+    kPath(x,P,0,n);x.strokeStyle='rgba(255,255,255,.07)';x.lineWidth=18;x.stroke();x.strokeStyle='rgba(0,0,0,.85)';x.lineWidth=9;x.stroke();
+    const upto=Math.floor(n*k);
+    for(let s=0;s<3;s++){const i1=Math.min(cut[s+1],upto);if(i1<=cut[s])continue;kPath(x,P,cut[s],i1);
+      x.strokeStyle=SEC[s];x.shadowColor=SEC[s];x.shadowBlur=22;x.lineWidth=5;x.stroke();x.shadowBlur=0;x.lineWidth=1.6;x.strokeStyle='rgba(255,255,255,.85)';x.stroke()}
+    if(k<1)return;
+    // sector boundaries + labels, start/finish chequer
+    for(let s=0;s<3;s++){const i=cut[s]%n,p=P[i],q=P[(i+3)%n],ang=Math.atan2(q[1]-p[1],q[0]-p[0]);x.save();x.translate(p[0],p[1]);x.rotate(ang);
+      if(s===0){for(let j=0;j<6;j++){x.fillStyle=j%2?'#000':'#fff';x.fillRect(-4,-15+j*5,8,5)}}else{x.fillStyle=SEC[s];x.fillRect(-2,-13,4,26)}x.restore();
+      const lx=p[0]+Math.cos(ang-Math.PI/2)*30,ly=p[1]+Math.sin(ang-Math.PI/2)*30;
+      x.font='800 13px -apple-system,Segoe UI,Arial';x.textAlign='center';x.textBaseline='middle';x.fillStyle='rgba(8,9,12,.85)';x.beginPath();x.roundRect(lx-17,ly-11,34,22,4);x.fill();
+      x.strokeStyle=SEC[s];x.lineWidth=1.5;x.stroke();x.fillStyle='#fff';x.fillText('S'+(s+1),lx,ly+1)}}
+  function kDrawElev(x){const{d,n,cut,ew,eh}=K,el=d.elev;x.clearRect(0,0,ew,eh);if(!el||!el.length)return;
+    let lo=1/0,hi=-1/0;for(const v of el){lo=Math.min(lo,v);hi=Math.max(hi,v)}const rg=Math.max(4,hi-lo),X=i=>i/(n-1)*ew,Y=v=>eh-8-(v-lo)/rg*(eh-22);
+    const gr=x.createLinearGradient(0,0,0,eh);gr.addColorStop(0,'rgba(225,6,0,.35)');gr.addColorStop(1,'rgba(225,6,0,0)');
+    x.beginPath();x.moveTo(0,eh);for(let i=0;i<n;i++)x.lineTo(X(i),Y(el[i]));x.lineTo(ew,eh);x.closePath();x.fillStyle=gr;x.fill();
+    for(let s=0;s<3;s++){x.beginPath();for(let i=cut[s];i<Math.min(n,cut[s+1]+1);i++){i===cut[s]?x.moveTo(X(i),Y(el[i])):x.lineTo(X(i),Y(el[i]))}x.strokeStyle=SEC[s];x.lineWidth=2;x.shadowColor=SEC[s];x.shadowBlur=8;x.stroke();x.shadowBlur=0}
+    $('k-elev-l').textContent=`Elevation · ${Math.round(rg)} m change`;K.Y=Y;K.X=X}
+  function kFrame(now){kRaf=cur==='track'&&K?requestAnimationFrame(kFrame):0;if(!K)return;const c=$('k-map'),x=c.getContext('2d'),e=$('k-elev'),y=e.getContext('2d');
+    x.setTransform(K.dpr,0,0,K.dpr,0,0);y.setTransform(K.dpr,0,0,K.dpr,0,0);
+    const k=Math.min(1,(now-K.t0)/1100),ek=1-Math.pow(1-k,3);
+    if(k<1){kDrawMap(x,ek);kDrawElev(y);return}
+    if(!K.base){kDrawMap(x,1);K.base=document.createElement('canvas');K.base.width=c.width;K.base.height=c.height;K.base.getContext('2d').drawImage(c,0,0);
+      kDrawElev(y);K.ebase=document.createElement('canvas');K.ebase.width=e.width;K.ebase.height=e.height;K.ebase.getContext('2d').drawImage(e,0,0)}
+    x.setTransform(1,0,0,1,0,0);x.clearRect(0,0,c.width,c.height);x.drawImage(K.base,0,0);y.setTransform(1,0,0,1,0,0);y.clearRect(0,0,e.width,e.height);y.drawImage(K.ebase,0,0);
+    x.setTransform(K.dpr,0,0,K.dpr,0,0);y.setTransform(K.dpr,0,0,K.dpr,0,0);
+    // car dot: one lap every K.lap seconds, with a fading trail
+    const f=((now-K.t0)/1000/K.lap)%1,i=Math.floor(f*K.n),P=K.P;
+    for(let t=1;t<40;t++){const a=P[(i-t+K.n)%K.n],b=P[(i-t+1+K.n)%K.n];x.strokeStyle=`rgba(255,255,255,${(1-t/40)*0.8})`;x.lineWidth=4*(1-t/40)+1;x.beginPath();x.moveTo(a[0],a[1]);x.lineTo(b[0],b[1]);x.stroke()}
+    const p=P[i],g=x.createRadialGradient(p[0],p[1],0,p[0],p[1],16);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.3,'rgba(255,80,60,.8)');g.addColorStop(1,'rgba(255,40,20,0)');
+    x.fillStyle=g;x.beginPath();x.arc(p[0],p[1],16,0,7);x.fill();x.fillStyle='#fff';x.beginPath();x.arc(p[0],p[1],4,0,7);x.fill();
+    if(K.Y&&K.d.elev){const ex=K.X(i),ey=K.Y(K.d.elev[i]);y.strokeStyle='rgba(255,255,255,.5)';y.lineWidth=1;y.beginPath();y.moveTo(ex,0);y.lineTo(ex,K.eh);y.stroke();
+      y.fillStyle='#fff';y.shadowColor='#ff3b2a';y.shadowBlur=10;y.beginPath();y.arc(ex,ey,4,0,7);y.fill();y.shadowBlur=0}}
   async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
-    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=AIR[T.id]??24,tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon';
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=AIR[T.id]??24,tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon',trk=air+(e.sun[1]>20?12:4);
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
-    $('k-go').disabled=!!T.soon;
-    const info=len=>`<h2>${esc(T.name)}</h2><div class="ctry"><span style="font-size:20px">${T.flag}</span>${esc(T.country)}</div>
-      <div class="kv"><span>Length</span><b>${len?(len/1000).toFixed(3)+' km':'–'}</b></div><div class="kv"><span>Quick race</span><b>${QUICK_LAPS} laps</b></div>
-      <div class="kv"><span>Grand Prix</span><b>${T.laps} laps</b></div>${T.soon?'<div class="soon">Coming soon</div>':''}`;
+    $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
+    const info=d=>{const len=d?d.length:0,el=d&&d.elev?Math.round(Math.max(...d.elev)-Math.min(...d.elev)):null,sl=[T.sectors[0],T.sectors[1]-T.sectors[0],1-T.sectors[1]];
+      return`<div class="gname"><span>Round ${String(trackIdx+1).padStart(2,'0')} · ${esc(T.country)}</span><b>${esc(T.name)}</b></div>
+      <div class="gteam"><span style="font-size:calc(30*var(--u))">${T.flag}</span><div><b>${esc(T.country)}</b> · 2026 calendar</div></div><div class="gsep"></div>
+      <div class="kstats"><div><span>Length</span><b>${len?(len/1000).toFixed(3):'–'}<small> km</small></b></div><div><span>Grand Prix</span><b>${T.laps}<small> laps</small></b></div>
+       <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>Quick race</span><b>${QUICK_LAPS}<small> laps</small></b></div>
+       <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Session</span><b>${tod}</b></div></div>
+      <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
+      ${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=`<h3>Race configuration</h3><div class="cfg"><span class="lbl">Time of day</span><b>${tod}</b></div><div class="cfg"><span class="lbl">Weather</span><b>${e.night?'☾':'☀'} Dry · ${air}° air · ${air+(e.sun[1]>20?12:4)}° track</b></div>
-      <div class="cfg"><span class="lbl">Grid</span><b>${Math.max(2,cfg.grid||2)} cars</b></div>`;
-    const c=$('k-map');drawMap(c,null);
-    if(T.soon)return;
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars']]
+      .map(([ic,l,v])=>`<div><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
+    const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
+    if(T.soon){K=null;const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
-    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d.length);drawMap(c,d,{pad:14,lw:4,sectors:T.sectors,glow:true})}
+    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T)}
+  new ResizeObserver(()=>{if(K&&cur==='track')kSetup(K.d,K.T)}).observe($('k-map').parentNode);
+  function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
+  function cycleTrack(k){const i=(trackIdx+k+TRACKS.length)%TRACKS.length;selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
@@ -246,7 +307,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
-    if(ds.tk!=null&&+ds.tk!==trackIdx){trackIdx=+ds.tk;showTrack(false)}
+    if(ds.tk!=null)selectTrack(+ds.tk);
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
@@ -271,7 +332,7 @@ export function initMenu({onStart,onSettings}){
   addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
-    else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team')&&!setOpen()){(cur==='driver'?cycleDriver:cycleTeam)(e.key==='e'?1:-1)}
+    else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur](e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
@@ -284,7 +345,7 @@ export function initMenu({onStart,onSettings}){
     padHeld=dir;
     const A=b(0),B=b(1),LB=b(4),RB=b(5);
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
-    if((cur==='driver'||cur==='team')&&!setOpen()){const cy=cur==='driver'?cycleDriver:cycleTeam;if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
+    if((cur==='driver'||cur==='team'||cur==='track')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
     padBtn=[A,B,LB,RB]}
