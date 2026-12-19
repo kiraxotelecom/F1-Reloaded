@@ -119,7 +119,8 @@ export async function loadDriverV2(own=[],{helmet='hand'}={}){
       ['M_Decal_TeamName','M_Decal_TeamNameBack'].forEach(n=>(mats[n]||[]).forEach(x=>{x.map=t;x.needsUpdate=true}))}
     if(team&&team!==logoTeam){logoTeam=team;
       new THREE.TextureLoader().load(`assets/ui/teams/${team}.jpg`,t=>{if(logoTeam!==team){t.dispose();return}
-        t.colorSpace=SRGB;t.flipY=false;t.anisotropy=8;own.push(t);(mats.M_Decal_TeamLogo||[]).forEach(x=>{x.map=t;x.transparent=false;x.needsUpdate=true})})}
+        t.colorSpace=SRGB;t.flipY=false;t.anisotropy=8;own.push(t);
+        [...(mats.M_Decal_TeamLogo||[]),...(mats.M_Decal_CapLogo||[])].forEach(x=>{x.map=t;x.transparent=false;x.needsUpdate=true})})}   // chest + cap
   }
   // ARKit face morphs on every mesh that has them (head, lashes, brows, teeth, tongue), e.g. {mouthSmileLeft:0.8}
   function setExpression(e){morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const k in e)if(D[k]!==undefined)o.morphTargetInfluences[D[k]]=e[k]})}

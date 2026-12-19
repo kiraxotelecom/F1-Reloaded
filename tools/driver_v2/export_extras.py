@@ -30,7 +30,8 @@ for p in cap.data.polygons:
 # ---- shell hair ----
 head = bpy.data.objects['DRV_Head']
 S = 2048; rng = np.random.default_rng(3)
-sm = np.array(bpy.data.images['ScalpMask'].pixels[:], np.float32).reshape(1024, 1024, 4)[..., 0]
+smi = bpy.data.images.get('ScalpMask') or bpy.data.images.load(OUTD + 'scalp_mask.png', check_existing=True)   # baked hairline mask
+sm = np.array(smi.pixels[:], np.float32).reshape(1024, 1024, 4)[..., 0]
 sm = np.kron(sm, np.ones((2, 2), np.float32))
 alpha = np.zeros((S, S), np.float32)
 n = int(S * S * 0.22); ys = rng.integers(0, S, n); xs = rng.integers(0, S, n); val = rng.uniform(0.15, 1.0, n).astype(np.float32)
