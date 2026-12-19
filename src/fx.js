@@ -1,0 +1,102 @@
+// Race effects (PLAN Phase M stage 6): tyre smoke (launch wheelspin, heavy braking / lock-ups), dust and gravel spray
+// off the track, a little grit on the kerbs, sparks from the floor at top speed. Two instanced, camera-facing particle
+// pools updated on the CPU (no allocation per frame); cars far from the camera emit nothing.
+import * as THREE from 'three';
+
+const MAXP=1200,MAXS=400;
+const puffTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+  for(let k=0;k<14;k++){const x=64+(Math.random()-0.5)*44,y=64+(Math.random()-0.5)*44,r=22+Math.random()*26,gr=g.createRadialGradient(x,y,0,x,y,r);
+    gr.addColorStop(0,'rgba(255,255,255,0.32)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,128,128)}
+  const t=new THREE.CanvasTexture(c);return t})();
+
+function pool(n,attrs){const g=new THREE.InstancedBufferGeometry();const q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);g.setAttribute('uv',q.attributes.uv);
+  const A={};for(const[k,sz]of attrs){A[k]=new THREE.InstancedBufferAttribute(new Float32Array(n*sz),sz);A[k].setUsage(THREE.DynamicDrawUsage);g.setAttribute(k,A[k])}g.instanceCount=0;return{g,A}}
+
+// smoke / dust: soft puffs, lit roughly like the scene (uLit), fading and growing
+const S=pool(MAXP,[['iPos',3],['iSz',1],['iCol',4],['iRot',1]]);
+const smokeMat=new THREE.ShaderMaterial({uniforms:{map:{value:puffTex},uLit:{value:1}},transparent:true,depthWrite:false,
+  vertexShader:`attribute vec3 iPos;attribute float iSz,iRot;attribute vec4 iCol;varying vec2 vUv;varying vec4 vC;
+    void main(){vUv=uv;vC=iCol;vec4 mv=modelViewMatrix*vec4(iPos,1.0);float c=cos(iRot),s=sin(iRot);mv.xy+=mat2(c,-s,s,c)*position.xy*iSz;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`uniform sampler2D map;uniform float uLit;varying vec2 vUv;varying vec4 vC;
+    void main(){float a=texture2D(map,vUv).a*vC.a;if(a<0.003)discard;gl_FragColor=vec4(vC.rgb*uLit,a);}`});
+const smoke=new THREE.Mesh(S.g,smokeMat);smoke.frustumCulled=false;smoke.renderOrder=3;
+
+// sparks: short streaks along their velocity, additive and bright (bloom on High/Ultra)
+const K=pool(MAXS,[['iPos',3],['iVel',3],['iA',1]]);
+const sparkMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  vertexShader:`attribute vec3 iPos,iVel;attribute float iA;varying float vA;varying float vX;
+    void main(){vA=iA;vX=position.x;vec4 a=modelViewMatrix*vec4(iPos,1.0),b=modelViewMatrix*vec4(iPos-iVel*0.012,1.0);
+      vec2 d=b.xy-a.xy;float L=max(length(d),0.02);vec2 ax=d/L,px=vec2(-ax.y,ax.x);
+      vec4 mv=mix(a,b,position.x+0.5);mv.xy+=px*position.y*0.05;gl_Position=projectionMatrix*mv;}`,
+  fragmentShader:`varying float vA;varying float vX;void main(){gl_FragColor=vec4(vec3(3.2,0.95,0.12)*vA*(1.0-vX*0.6),1.0);}`});
+const sparks=new THREE.Mesh(K.g,sparkMat);sparks.frustumCulled=false;sparks.renderOrder=4;
+
+// particle state (structure of arrays)
+const P={n:0,x:new Float32Array(MAXP*3),v:new Float32Array(MAXP*3),age:new Float32Array(MAXP),life:new Float32Array(MAXP),s0:new Float32Array(MAXP),s1:new Float32Array(MAXP),
+  a0:new Float32Array(MAXP),col:new Float32Array(MAXP*3),rot:new Float32Array(MAXP),spin:new Float32Array(MAXP),rise:new Float32Array(MAXP)};
+const Q={n:0,x:new Float32Array(MAXS*3),v:new Float32Array(MAXS*3),age:new Float32Array(MAXS),life:new Float32Array(MAXS)};
+const R=Math.random;
+
+function puff(x,y,z,vx,vy,vz,life,s0,s1,a0,r,g,b,rise){if(P.n>=MAXP)return;const i=P.n++,k=i*3;
+  P.x[k]=x;P.x[k+1]=y;P.x[k+2]=z;P.v[k]=vx;P.v[k+1]=vy;P.v[k+2]=vz;P.age[i]=0;P.life[i]=life;P.s0[i]=s0;P.s1[i]=s1;P.a0[i]=a0;
+  P.col[k]=r;P.col[k+1]=g;P.col[k+2]=b;P.rot[i]=R()*6.28;P.spin[i]=(R()-0.5)*1.2;P.rise[i]=rise}
+function spark(x,y,z,vx,vy,vz,life){if(Q.n>=MAXS)return;const i=Q.n++,k=i*3;Q.x[k]=x;Q.x[k+1]=y;Q.x[k+2]=z;Q.v[k]=vx;Q.v[k+1]=vy;Q.v[k+2]=vz;Q.age[i]=0;Q.life[i]=life}
+
+export function initFx(scene){scene.add(smoke,sparks)}
+export function clearFx(){P.n=0;Q.n=0}
+
+const acc=new WeakMap();   // per car: last speed, emission accumulators
+const DUST={g:[0.6,0.54,0.42],s:[0.72,0.64,0.5],k:[0.62,0.6,0.58],a:[0.82,0.82,0.84]};
+export function updateFx(dt,cars,race,camera,lit=1){
+  if(dt<=0)return;smokeMat.uniforms.uLit.value=lit;
+  const live=race.state==='race'||race.state==='end';
+  for(const c of cars){if(!live)break;
+    const dx=c.x-camera.position.x,dz=c.y-camera.position.z;if(dx*dx+dz*dz>160*160)continue;
+    let st=acc.get(c);if(!st){st={v:Math.hypot(c.vx,c.vy),e:{}};acc.set(c,st)}
+    const sp=Math.hypot(c.vx,c.vy),a=(sp-st.v)/dt;st.v=sp;
+    const fx=Math.cos(c.h),fz=Math.sin(c.h),y=(c.zSurf??c.z)+0.15;
+    const wheel=(f,l)=>[c.x+fx*f-fz*l,c.y+fz*f+fx*l];
+    const emit=(key,rate,fn)=>{st.e[key]=(st.e[key]||0)+rate*dt;while(st.e[key]>=1){st.e[key]-=1;fn()}};
+    // launch wheelspin: thick white smoke from the rear tyres in the first seconds
+    if(race.state==='race'&&race.raceT<1.6&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,14,()=>{const[x,z]=wheel(-1.8,l);
+      puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,1.0+R()*0.9,0.5,2.4,0.3,0.9,0.9,0.92,0.5)});
+    // heavy braking: light smoke from the fronts (lock-ups at the end of the long straights)
+    const brk=c.ai?a<-32:(c.brakeIn||0)>0.85&&a<-25;
+    if(brk&&sp>22)for(const l of[0.78,-0.78])emit('lk'+l,c.ai?10:22,()=>{const[x,z]=wheel(1.7,l);
+      puff(x,y,z,c.vx*0.25+(R()-0.5),0.3+R()*0.5,c.vy*0.25+(R()-0.5),1.1+R()*0.8,0.5,2.6,0.32,0.88,0.88,0.9,0.5)});
+    // off the track: dust (grass) or a spray of gravel dust, kicked back from all four tyres
+    if((c.off||c.surf==='s'||c.surf==='g')&&sp>6){const col=DUST[c.surf]||DUST.g,heavy=c.surf==='s';
+      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('d'+f+l,(heavy?26:14)+sp*0.5,()=>{const[x,z]=wheel(f,l);
+        puff(x,y-0.05,z,c.vx*0.35+(R()-0.5)*3,0.6+R()*1.6,c.vy*0.35+(R()-0.5)*3,1.3+R()*1.4,0.8,heavy?4.2:3.4,heavy?0.75:0.62,col[0],col[1],col[2],0.5)})}
+    // kerbs: a little grit at speed
+    if(c.surf==='k'&&sp>25)emit('kb',10,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
+    // sparks from the plank: at top speed, more where the car compresses over bumps and crests
+    if(sp>72){const comp=Math.max(0,(c.z-(c.zs??c.z))*120);emit('sp',(sp-72)*0.35+comp*40,()=>{const[x,z]=wheel(-1.0+R()*0.6,(R()-0.5)*0.9);
+      for(let k=0;k<4;k++)spark(x,(c.zSurf??c.z)+0.04,z,c.vx*(0.3+R()*0.25)+(R()-0.5)*7,0.8+R()*2.8,c.vy*(0.3+R()*0.25)+(R()-0.5)*7,0.12+R()*0.2)})}
+  }
+  // simulate smoke/dust: drag, rise, grow, fade; dead particles swap with the last
+  for(let i=0;i<P.n;i++){P.age[i]+=dt;if(P.age[i]>=P.life[i]){P.n--;if(i<P.n){const j=P.n;
+      for(const a of[P.age,P.life,P.s0,P.s1,P.a0,P.rot,P.spin,P.rise])a[i]=a[j];for(let k=0;k<3;k++){P.x[i*3+k]=P.x[j*3+k];P.v[i*3+k]=P.v[j*3+k];P.col[i*3+k]=P.col[j*3+k]}}i--;continue}
+    const k=i*3,dr=Math.exp(-dt*1.8);P.v[k]*=dr;P.v[k+2]*=dr;P.v[k+1]=P.v[k+1]*dr+P.rise[i]*dt;P.x[k]+=P.v[k]*dt;P.x[k+1]+=P.v[k+1]*dt;P.x[k+2]+=P.v[k+2]*dt;P.rot[i]+=P.spin[i]*dt}
+  for(let i=0;i<Q.n;i++){Q.age[i]+=dt;if(Q.age[i]>=Q.life[i]){Q.n--;if(i<Q.n){const j=Q.n;Q.age[i]=Q.age[j];Q.life[i]=Q.life[j];for(let k=0;k<3;k++){Q.x[i*3+k]=Q.x[j*3+k];Q.v[i*3+k]=Q.v[j*3+k]}}i--;continue}
+    const k=i*3;Q.v[k+1]-=9.8*dt;Q.x[k]+=Q.v[k]*dt;Q.x[k+1]+=Q.v[k+1]*dt;Q.x[k+2]+=Q.v[k+2]*dt;}
+  // upload
+  const ip=S.A.iPos.array,is=S.A.iSz.array,ic=S.A.iCol.array,ir=S.A.iRot.array;
+  for(let i=0;i<P.n;i++){const t=P.age[i]/P.life[i],k=i*3;ip[k]=P.x[k];ip[k+1]=P.x[k+1];ip[k+2]=P.x[k+2];is[i]=P.s0[i]+(P.s1[i]-P.s0[i])*Math.sqrt(t);
+    ic[i*4]=P.col[k];ic[i*4+1]=P.col[k+1];ic[i*4+2]=P.col[k+2];ic[i*4+3]=P.a0[i]*Math.min(1,t*8)*(1-t)*(1-t);ir[i]=P.rot[i]}
+  S.g.instanceCount=P.n;for(const k in S.A)S.A[k].needsUpdate=true;
+  const kp=K.A.iPos.array,kv=K.A.iVel.array,ka=K.A.iA.array;
+  for(let i=0;i<Q.n;i++){const k=i*3;kp[k]=Q.x[k];kp[k+1]=Q.x[k+1];kp[k+2]=Q.x[k+2];kv[k]=Q.v[k];kv[k+1]=Q.v[k+1];kv[k+2]=Q.v[k+2];ka[i]=1-Q.age[i]/Q.life[i]}
+  K.g.instanceCount=Q.n;for(const k in K.A)K.A[k].needsUpdate=true;
+}
+
+// camera vibration: a fine buzz growing with speed, a rumble on kerbs, a heavier shake off the track
+let tt=0;
+export function cameraShake(camera,p,dt,mode){
+  if(!p)return;tt+=dt;const sp=Math.hypot(p.vx,p.vy);
+  let amp=0.0035*Math.min(1,sp/90)+(p.surf==='k'&&sp>10?0.018:0)+((p.off||p.surf==='g'||p.surf==='s')&&sp>8?0.03:0);
+  if(mode===3)amp*=0.6;   // cockpit: the head is braced
+  if(amp<=0)return;
+  const n=(f,o)=>Math.sin(tt*f+o)*0.6+Math.sin(tt*f*2.31+o*1.7)*0.4;
+  camera.position.y+=n(57,0.3)*amp;camera.position.x+=n(43,1.1)*amp*0.5;camera.rotateZ(n(31,2.2)*amp*0.25);
+}

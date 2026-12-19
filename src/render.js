@@ -5,6 +5,7 @@ import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
+import{initFx,updateFx,cameraShake,clearFx}from'./fx.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -20,6 +21,7 @@ const roomEnv=(()=>{const pm=new THREE.PMREMGenerator(renderer),t=pm.fromScene(n
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,250,1400);
 export const camera=new THREE.PerspectiveCamera(70,1,0.2,1800);
+initFx(scene);
 const hemi=new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun,sun.target);
 // sun shadows only around the player (cars cast, the realism track receives): a small, sharp map that follows the car
@@ -141,10 +143,11 @@ const contactTex=(()=>{const c=document.createElement('canvas');c.width=128;c.he
 const contactMat=new THREE.MeshBasicMaterial({map:contactTex,transparent:true,depthWrite:false,color:0x000000,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
 contactMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','vec4 sampledDiffuseColor=texture2D(map,vMapUv);diffuseColor=vec4(0.0,0.0,0.0,sampledDiffuseColor.a);')};
 const contactGeo=new THREE.PlaneGeometry(2.5,5.9).rotateX(-Math.PI/2).rotateY(Math.PI/2);   // 5.9 m along the car (local x), 2.5 m across
-const contacts=new Map();
+const contacts=new Map();let fxCars=null;
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
+  if(cars!==fxCars){fxCars=cars;clearFx()}
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
     // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
@@ -190,9 +193,10 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
       camera.fov=C.fov+sp/MAXV*12;
     }
-    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);
+    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
     camera.updateProjectionMatrix();
   }
+  updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4));
   if(usePost())composer.render();else renderer.render(scene,camera);
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];
