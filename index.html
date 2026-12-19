@@ -30,11 +30,7 @@ body.cockpit #helmet{display:block}
 body.tilt #L,body.tilt #R{display:none}
 .top{position:fixed;top:10px;width:48px;height:48px;line-height:44px;font-size:14px;bottom:auto}
 #K{left:calc(50% - 54px)}#S{left:calc(50% + 6px);font-size:22px}
-#set{position:fixed;inset:0;display:none;background:rgba(11,18,30,.94);color:#fff;overflow:auto;padding:20px max(24px,env(safe-area-inset-left));box-sizing:border-box}
-#set h2{color:#f2e91a;margin:0 0 12px}#set h3{margin:18px 0 6px;color:#f2e91a;font-size:15px}
-#set label{display:block;margin:8px 0;font-size:15px}#set button{font:600 15px sans-serif;padding:8px 14px;margin:4px 6px 4px 0;border-radius:8px;border:1px solid #fff5;background:#ffffff22;color:#fff}
-#set button[disabled]{opacity:.35}#set button.sel{background:#f2e91a;color:#0b121e}#set p{font-size:13px;opacity:.85;margin:4px 0;max-width:640px}#set a{color:#38d7ff}
-#tiltdbg{font:12px monospace;opacity:.7}
+
 #dbg{position:fixed;left:50%;top:66px;transform:translateX(-50%);font:12px/1.35 monospace;color:#7fff7f;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:4px;white-space:pre;pointer-events:none}
 #set{z-index:20}
 /* ---- Menus + results (Phase 4): dark glass panels, red glow on the selected item, title // subtitle, garage hero ---- */
@@ -323,6 +319,52 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
  background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 12px),radial-gradient(ellipse at 50% 50%,rgba(70,110,160,.22),rgba(10,14,20,.4))}
 .ctop img{display:block;width:100%;aspect-ratio:1000/440;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
 .gblue .ctop{flex:1;min-width:0}
+/* settings (Phase 4b): full-screen glass over the menu or the race, section tabs left, option rows right */
+#set{position:fixed;inset:0;display:none;z-index:20;color:#fff;font-family:var(--ff);background:linear-gradient(118deg,rgba(225,6,0,.12) 0 3%,transparent 3% 4%,rgba(225,6,0,.06) 4% 4.4%,transparent 4.4%),rgba(5,6,9,.78);
+ backdrop-filter:blur(16px) saturate(1.1);-webkit-backdrop-filter:blur(16px) saturate(1.1);
+ --mx:clamp(20px,4.2vw,84px);--my:clamp(14px,3.4vh,48px);--u:clamp(.62px,min(.093vh,.052vw),1.4px)}
+.st-shell{position:absolute;inset:var(--my) var(--mx);display:grid;grid-template-columns:calc(280*var(--u)) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;gap:calc(22*var(--u)) calc(28*var(--u));animation:scr-in .35s both}
+.st-hd{grid-column:1/3}.st-hd h2{margin:0;font:italic 900 calc(42*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:1px}
+.st-hd p{margin:calc(8*var(--u)) 0 0;font:600 calc(13*var(--u))/1 var(--ff);letter-spacing:2px;text-transform:uppercase;color:#c4c8d0}.st-hd p b{color:var(--red)}
+.st-tabs{display:flex;flex-direction:column;gap:calc(6*var(--u))}
+.st-tabs button{position:relative;display:flex;align-items:center;gap:calc(14*var(--u));text-align:left;padding:calc(14*var(--u)) calc(16*var(--u));border-radius:4px;background:none;border:0;color:rgba(255,255,255,.6);cursor:pointer;
+ font:italic 900 calc(18*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:.5px;isolation:isolate;transition:color .2s,transform .3s cubic-bezier(.2,.8,.2,1)}
+.st-tabs button i{font:italic 700 calc(11*var(--u))/1 var(--ff);color:var(--dim)}
+.st-tabs button::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,var(--red),rgba(225,6,0,0));clip-path:polygon(0 0,100% 0,calc(100% - 14px) 100%,0 100%);transform:scaleX(0);transform-origin:left;transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+.st-tabs button.on{color:#fff;transform:translateX(calc(8*var(--u)))}.st-tabs button.on::before{transform:scaleX(1)}.st-tabs button.on i{color:#fff}
+.st-tabs button:hover{color:#fff}.st-tabs button:focus-visible{outline:0;box-shadow:0 0 0 2px #fff}
+.st-body{min-height:0;overflow:auto;padding:calc(24*var(--u)) calc(30*var(--u));border-radius:10px;background:linear-gradient(160deg,rgba(34,37,45,.75),rgba(12,13,17,.85));border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 60px rgba(0,0,0,.45)}
+.st-pg{display:none}.st-pg.on{display:block;animation:cap-in .35s cubic-bezier(.2,.8,.2,1) both}
+.st-pg h3{margin:0 0 calc(10*var(--u));font:italic 900 calc(26*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:.5px;display:flex;align-items:center;gap:12px}
+.st-pg h3::after{content:'';flex:1;height:2px;background:linear-gradient(90deg,var(--red),rgba(225,6,0,0))}
+.srow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:calc(24*var(--u));padding:calc(18*var(--u)) 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.srow.col{grid-template-columns:1fr}
+.srow .sl{display:block;min-height:0;border:0;grid-template-columns:none}   /* not the old setup-slider .sl */
+.srow .sl b{display:block;font:800 calc(17*var(--u))/1.2 var(--ff);text-transform:uppercase;letter-spacing:.5px}.srow .sl span{display:block;margin-top:calc(5*var(--u));font:500 calc(13*var(--u))/1.4 var(--ff);color:#aeb3bc}
+.srow .sl em{font-style:normal;color:#fff;font-weight:800}
+.seg{display:inline-flex;gap:3px;padding:3px;border-radius:7px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+.seg button{padding:calc(10*var(--u)) calc(16*var(--u));border-radius:5px;border:0;background:none;color:#c4c8d0;cursor:pointer;font:800 calc(13*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:.8px;transition:background .2s,color .2s}
+.seg button:hover{color:#fff;background:rgba(255,255,255,.08)}.seg button.sel{background:var(--red);color:#fff;box-shadow:0 0 16px rgba(225,6,0,.55)}
+.srng{width:calc(320*var(--u));height:34px;-webkit-appearance:none;appearance:none;background:transparent;--p:50%}
+.srng::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--red) var(--p),#ffffff26 var(--p))}
+.srng::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;margin-top:-7px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px rgba(225,6,0,.6),0 0 12px #ff4b3a}
+.tgl{position:relative;display:inline-block;width:56px;height:30px}.tgl input{opacity:0;width:0;height:0}
+.tgl i{position:absolute;inset:0;border-radius:15px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);transition:background .2s;cursor:pointer}
+.tgl i::after{content:'';position:absolute;left:4px;top:4px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+.tgl input:checked+i{background:var(--red);box-shadow:0 0 14px rgba(225,6,0,.5)}.tgl input:checked+i::after{transform:translateX(26px)}
+.scams{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(12*var(--u));margin-top:calc(14*var(--u))}
+.scams button{display:flex;flex-direction:column;gap:8px;padding:0 0 calc(10*var(--u));border-radius:8px;overflow:hidden;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:#fff;cursor:pointer;transition:transform .25s,border-color .2s}
+.scams img{display:block;width:100%;aspect-ratio:100/72;object-fit:cover}.scams b{font:800 calc(13*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:.5px}
+.scams button:hover{transform:translateY(-3px);border-color:rgba(255,255,255,.4)}.scams button.sel{border-color:var(--red);box-shadow:0 0 0 1px var(--red),0 0 20px rgba(225,6,0,.5)}.scams button.sel b{color:#ff4b3a}
+.kmh{margin:calc(22*var(--u)) 0 calc(10*var(--u));font:700 calc(12*var(--u))/1 var(--ff);letter-spacing:2px;text-transform:uppercase;color:var(--dim)}
+.kmapx{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(10*var(--u))}
+.kmapx div{display:flex;align-items:center;gap:8px;padding:calc(12*var(--u)) calc(14*var(--u));border-radius:6px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.kmapx span{font:600 calc(13*var(--u))/1 var(--ff);color:#d6d9df;margin-left:4px}
+.st-pg[data-pg=about] p{font:500 calc(13*var(--u))/1.55 var(--ff);color:#aeb3bc;margin:calc(6*var(--u)) 0;max-width:900px}.st-pg[data-pg=about] p b{color:#fff}
+#set a{color:#ff6b5a;text-decoration:none}#set a:hover{text-decoration:underline}
+.st-ft{grid-column:1/3;display:flex;align-items:center;gap:22px;font:600 calc(12*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)}
+.st-ft span{display:inline-flex;align-items:center;gap:7px}
+.st-ft span:last-of-type{margin-right:auto}.st-ft #quit{height:calc(60*var(--u));color:#fff}.st-ft #close{height:calc(64*var(--u));min-width:calc(260*var(--u));color:#fff;border:0;cursor:pointer}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}
@@ -429,16 +471,32 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 <div id="end"><div class="rhd"><h2 id="r-title"></h2><p id="r-sub"></p></div><div class="rbody"><div class="rlist pnl" id="r-list"></div><div class="rstats pnl" id="r-stats"></div></div>
 <div class="rbtn"><button class="gbtn" id="tomenu">Main menu</button><button class="cont" id="again">Race again</button></div></div>
 <div id="menu"></div>
-<div id="set"><h2>Settings</h2>
-<h3>Steering</h3><button data-steer="tilt">Tilt phone</button><button data-steer="buttons">◀ ▶ buttons</button>
-<label>Tilt sensitivity (full lock at <span id="lockv"></span>°) <input id="lock" type="range" min="10" max="45" step="1"></label>
-<label><input id="inv" type="checkbox"> Invert tilt direction</label>
-<button id="cal">Set current angle as centre</button> <span id="tiltdbg"></span>
-<h3>Camera</h3><button data-cam="0">Chase</button><button data-cam="1">Far chase</button><button data-cam="2">T-cam</button><button data-cam="3">Cockpit</button><br>Cockpit height <button data-ckh="low">Low</button><button data-ckh="mid">Mid</button><button data-ckh="high">High</button>
-<h3>Graphics</h3>Quality <button data-quality="auto">Auto</button><button data-quality="low">Low</button><button data-quality="medium">Medium</button><button data-quality="high">High</button>
-<h3>Assists</h3>Auto-braking <button data-assist="off">Off</button><button data-assist="low">Low</button><button data-assist="medium">Medium</button><button data-assist="high">High</button><br>Steering assist <button data-sassist="off">Off</button><button data-sassist="low">Low</button><button data-sassist="medium">Medium</button><button data-sassist="high">High</button><br>Racing line <button data-line="off">Off</button><button data-line="corners">Corners only</button><button data-line="full">Full</button>
-<h3>Controls</h3><p>Tilt the phone to steer (or ◀ ▶ buttons above) · brake pedal left thumb · throttle right thumb · CAM camera.<br>Keys: ←/→ steer · ↑ gas · ↓ brake · C camera · R restart</p>
-<h3>About</h3>
+<div id="set"><div class="st-shell">
+<header class="st-hd"><div><h2>Settings</h2><p>Options // <b>tune your race</b></p></div></header>
+<nav class="st-tabs"><button data-tab="aids" class="on"><i>01</i>Driving aids</button><button data-tab="controls"><i>02</i>Controls</button><button data-tab="camera"><i>03</i>Camera</button><button data-tab="graphics"><i>04</i>Graphics</button><button data-tab="about"><i>05</i>About &amp; credits</button></nav>
+<main class="st-body">
+<section class="st-pg on" data-pg="aids"><h3>Driving aids</h3>
+<div class="srow"><div class="sl"><b>Braking assist</b><span>Brakes for you before corners. High brakes earliest.</span></div><div class="seg"><button data-assist="off">Off</button><button data-assist="low">Low</button><button data-assist="medium">Medium</button><button data-assist="high">High</button></div></div>
+<div class="srow"><div class="sl"><b>Steering assist</b><span>Guides the car toward the racing line.</span></div><div class="seg"><button data-sassist="off">Off</button><button data-sassist="low">Low</button><button data-sassist="medium">Medium</button><button data-sassist="high">High</button></div></div>
+<div class="srow"><div class="sl"><b>Racing line</b><span>A guide line painted on the track showing the fastest way round.</span></div><div class="seg"><button data-line="off">Off</button><button data-line="corners">Corners only</button><button data-line="full">Full</button></div></div>
+</section>
+<section class="st-pg" data-pg="controls"><h3>Controls</h3>
+<div class="srow"><div class="sl"><b>Steering input</b><span>Tilt the phone, or use on-screen arrow buttons. The keyboard always works.</span></div><div class="seg"><button data-steer="tilt">Tilt</button><button data-steer="buttons">Buttons</button></div></div>
+<div class="srow"><div class="sl"><b>Tilt sensitivity</b><span>Full lock at <em id="lockv"></em>°: lower is more sensitive.</span></div><input id="lock" class="srng" type="range" min="10" max="45" step="1"></div>
+<div class="srow"><div class="sl"><b>Invert tilt</b><span>Swap left and right when tilting.</span></div><label class="tgl"><input id="inv" type="checkbox"><i></i></label></div>
+<div class="srow"><div class="sl"><b>Tilt centre</b><span>Hold the phone how you like and set it as straight. <em id="tiltdbg"></em></span></div><div class="seg"><button id="cal">Set centre</button></div></div>
+<h4 class="kmh">Keyboard in race</h4><div class="kmapx"><div><kbd>↑</kbd><span>Throttle</span></div><div><kbd>↓</kbd><span>Brake</span></div><div><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
+ <div><kbd>C</kbd><span>Change camera</span></div><div><kbd>R</kbd><span>Restart race</span></div><div><kbd>Esc</kbd><span>Close this menu</span></div></div>
+</section>
+<section class="st-pg" data-pg="camera"><h3>Camera</h3>
+<div class="srow col"><div class="sl"><b>Race camera</b><span>Your default view. Press C during a race to switch.</span></div>
+ <div class="scams"><button data-cam="0"><img src="assets/ui/cams/cam0.jpg" alt=""><b>Chase</b></button><button data-cam="1"><img src="assets/ui/cams/cam1.jpg" alt=""><b>Far chase</b></button><button data-cam="2"><img src="assets/ui/cams/cam2.jpg" alt=""><b>T-cam</b></button><button data-cam="3"><img src="assets/ui/cams/cam3.jpg" alt=""><b>Cockpit</b></button></div></div>
+<div class="srow"><div class="sl"><b>Cockpit height</b><span>Seat position in the cockpit view.</span></div><div class="seg"><button data-ckh="low">Low</button><button data-ckh="mid">Mid</button><button data-ckh="high">High</button></div></div>
+</section>
+<section class="st-pg" data-pg="graphics"><h3>Graphics</h3>
+<div class="srow"><div class="sl"><b>Quality</b><span>Auto picks for your PC. Low keeps older laptops smooth; High adds detail and reflections.</span></div><div class="seg"><button data-quality="auto">Auto</button><button data-quality="low">Low</button><button data-quality="medium">Medium</button><button data-quality="high">High</button></div></div>
+</section>
+<section class="st-pg" data-pg="about"><h3>About &amp; credits</h3>
 <p><b>F1 Reloaded</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>
 <div id="credits"></div>
 <p>Suzuka circuit model: <a href="https://sketchfab.com/3d-models/suzuka-circuit-2001-layout-0b1085d93dfa4e81aab2c83c26bf185b" target="_blank" rel="noopener">“Suzuka Circuit 2001 layout”</a> by <a href="https://sketchfab.com/Tyler_Dave" target="_blank" rel="noopener">Dave Love (Tyler_Dave)</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; simplified, textures compressed.</p>
@@ -454,7 +512,10 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 <p>Circuit layouts: <a href="https://github.com/TUMFTM/racetrack-database" target="_blank" rel="noopener">TUMFTM racetrack-database</a> (TU Munich), licensed under LGPL-3.0. Resampled and smoothed; elevation added.</p>
 <p>In-car driver: <a href="https://sketchfab.com/3d-models/race-car-driver-a8503189a20a441893b66e4c57d3231b" target="_blank" rel="noopener">“Race Car Driver”</a> by <a href="https://sketchfab.com/tomkart" target="_blank" rel="noopener">tomkart</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; split into parts, fitted to the cockpit, recoloured. Menu driver: built from the players’ own reference driver.</p>
 <p>3D engine: three.js (MIT).</p>
-<button id="close" class="sel">Back to race</button><button id="quit">Quit to menu</button></div>
+</section></main>
+<footer class="st-ft"><span><kbd class="key">Tab</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd> Switch section</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd> Back</span>
+ <button id="quit" class="gbtn">Quit to menu</button><button id="close" class="bigc">Back to race</button></footer>
+</div></div>
 </div>
 <script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 <script type="module" src="src/main.js"></script>

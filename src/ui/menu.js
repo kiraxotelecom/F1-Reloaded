@@ -415,6 +415,7 @@ export function initMenu({onStart,onSettings}){
     const A=b(0),B=b(1),LB=b(4),RB=b(5),LT=b(6),RT=b(7);
     if(cur==='track'&&!setOpen()){if(LT&&!padBtn[4])cycleRegion(-1);if(RT&&!padBtn[5])cycleRegion(1)}
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
+    if(setOpen()&&window.settingsTab){if(LB&&!padBtn[2])window.settingsTab(-1);if(RB&&!padBtn[3])window.settingsTab(1)}
     if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:cycleTyre})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
