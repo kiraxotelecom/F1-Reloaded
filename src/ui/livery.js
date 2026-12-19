@@ -5,6 +5,7 @@
 // helmet = driver's colour with an accent stripe; team badge texture on 'TeamLogo'.
 import * as THREE from 'three';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
+import{team as teamData}from'../data/teams.js';
 
 const FRAG={
   suit:`float s=vColor.r;   // side panels, collar ring and belt are all encoded in R by the Blender script
@@ -58,4 +59,69 @@ export async function loadFigure(url,own=[]){
         t.colorSpace=SRGB;t.anisotropy=8;own.push(t);(mats.TeamLogo||[]).forEach(x=>{x.map=t;x.color.set('#fff');x.needsUpdate=true})})}
   }
   return{root,setColours,mats};
+}
+
+// ---- Driver v2 (tools/driver_v2, assets/drivers/driver_v2.glb + helmet_v2.glb) ----
+// Skinned MPFB figure with face morphs; the helmet is a separate GLB attached to a socket (hand or head).
+// Livery: the GLB textures carry the default team; masks in assets/drivers/v2_livery (R panel, G piping, B trim)
+// recolour suit, gloves, boots and helmet per team. Each figure parses its own copy (skinned meshes can't be clone()d).
+const V2='assets/drivers/',bufs=new Map(),texs=new Map();
+const buf=url=>bufs.get(url)||(bufs.set(url,fetch(url).then(r=>{if(!r.ok)throw new Error(url+' '+r.status);return r.arrayBuffer()})),bufs.get(url));
+const parse=async url=>new GLTFLoader().parseAsync((await buf(url)).slice(0),V2);
+function tex(url,srgb){if(!texs.has(url))texs.set(url,new THREE.TextureLoader().load(url,t=>{t.needsUpdate=true}));
+  const t=texs.get(url);t.flipY=false;t.colorSpace=srgb?SRGB:THREE.NoColorSpace;t.anisotropy=8;return t}   // shared, never disposed
+function maskLivery(mt,mask,U,dec){
+  mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U,{uMask:{value:mask}},dec?{uDec:{value:dec}}:{});
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uMask;uniform vec3 uP,uS,uA,uT;'+(dec?'uniform sampler2D uDec;':''))
+      .replace('#include <map_fragment>',`vec4 lm=texture2D(uMask,vMapUv);vec3 lc=mix(mix(mix(uP,uS,lm.r),uA,lm.g),uT,lm.b);`+
+        (dec?`vec4 dc=texture2D(uDec,vMapUv);lc=mix(lc,dc.rgb,dc.a);`:'')+`diffuseColor.rgb*=lc;`)};
+  mt.customProgramCacheKey=()=>'livv2'+(dec?'d':'');mt.needsUpdate=true}
+function nameTexture(name,col){const c=document.createElement('canvas');c.width=1024;c.height=512;const g=c.getContext('2d');
+  const words=name.toUpperCase().split(' '),top=words[0],rest=words.slice(1).join(' ');
+  g.textAlign='center';g.textBaseline='middle';g.fillStyle=col.top;
+  let s=230;g.font=`900 ${s}px Arial,sans-serif`;while(g.measureText(top).width>960&&s>60){s-=10;g.font=`900 ${s}px Arial,sans-serif`}
+  g.fillText(top,512,rest?190:256);
+  if(rest){g.fillStyle=col.rest;let r=120;g.font=`700 ${r}px Arial,sans-serif`;while(g.measureText(rest).width>960&&r>40){r-=8;g.font=`700 ${r}px Arial,sans-serif`}g.fillText(rest,512,375)}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=SRGB;t.flipY=false;t.anisotropy=8;return t}
+
+// opts.helmet: 'hand' (helmet under the right arm, the default pose), 'head' (worn; cap and hair hidden)
+// or 'none' (cap on, arms relaxed: podium).
+export async function loadDriverV2(own=[],{helmet='hand'}={}){
+  const[d,h]=await Promise.all([parse(V2+'driver_v2.glb'),parse(V2+'helmet_v2.glb')]);
+  const m=d.scene;
+  if(helmet!=='hand'){const mx=new THREE.AnimationMixer(m),stand=d.animations.find(a=>a.name==='Stand');if(stand){mx.clipAction(stand).play();mx.update(0)}}
+  if(helmet==='head')['DRV_Cap','DRV_HairShells'].forEach(n=>{const o=m.getObjectByName(n);if(o)o.visible=false});
+  m.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),k=1.75/sz.y;
+  m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);
+  if(helmet!=='none'){const sock=m.getObjectByName(helmet==='head'?'Socket_HelmetHead':'Socket_HelmetHand');(sock||m).add(h.scene)}
+  const root=new THREE.Group();root.add(m);
+  const C=()=>({value:new THREE.Color()}),kit={uP:C(),uS:C(),uA:C(),uT:C()},boot={uP:kit.uP,uS:kit.uS,uA:kit.uA,uT:{value:new THREE.Color('#d9dadc')}},
+    hel={uP:C(),uS:C(),uA:C(),uT:{value:new THREE.Color('#050505')}};
+  const MASK={M_Suit:['suit_mask',kit],M_Gloves:['gloves_mask',kit],M_Boots:['boots_mask',boot],M_Helmet:['helmet_mask',hel,'helmet_decals']};
+  const mats={},morphs=[];
+  root.traverse(o=>{if(!o.isMesh)return;if(o.morphTargetDictionary)morphs.push(o);
+    o.material=o.material.clone();own.push(o.material);const mt=o.material;(mats[mt.name]||(mats[mt.name]=[])).push(mt);
+    const L=MASK[mt.name];if(L)maskLivery(mt,tex(`${V2}v2_livery/${L[0]}.png`,false),L[1],L[2]&&tex(`${V2}v2_livery/${L[2]}.png`,true));
+    if(mt.name.startsWith('M_Decal_')){mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
+  let logoTeam=null,nameKey='';
+  const Lum=c=>{const x=c.clone().convertLinearToSRGB();return 0.2126*x.r+0.7152*x.g+0.0722*x.b};
+  function setColours({helmet='#fff',color='#fff',accent='#fff',team=null,name=null}){
+    if(!name&&team)name=teamData(team).name;
+    const base=new THREE.Color(color),acc=new THREE.Color(accent),light=Lum(base)>0.55,ink=new THREE.Color(light?'#14161b':'#f4f4f4');
+    const panel=Math.abs(Lum(acc)-Lum(base))<0.12?ink.clone():acc;
+    const pipe=Math.abs(Lum(panel)-Lum(ink))<0.25?new THREE.Color(light?'#f4f4f4':'#14161b'):ink;
+    kit.uP.value.copy(base);kit.uS.value.copy(panel);kit.uA.value.copy(pipe);kit.uT.value.set('#14161b');
+    const hc=new THREE.Color(helmet);hel.uP.value.copy(hc);hel.uS.value.copy(Math.abs(Lum(base)-Lum(hc))<0.1?ink:base);
+    hel.uA.value.copy(Math.abs(Lum(acc)-Lum(hc))<0.12?pipe:acc);
+    (mats.M_Cap||[]).forEach(x=>x.color.copy(base));(mats.M_CapUnder||[]).forEach(x=>x.color.copy(panel));
+    if(name&&name!==nameKey){nameKey=name;const t=nameTexture(name,{top:'#'+ink.getHexString(),rest:'#'+panel.getHexString()});own.push(t);
+      ['M_Decal_TeamName','M_Decal_TeamNameBack'].forEach(n=>(mats[n]||[]).forEach(x=>{x.map=t;x.needsUpdate=true}))}
+    if(team&&team!==logoTeam){logoTeam=team;
+      new THREE.TextureLoader().load(`assets/ui/teams/${team}.jpg`,t=>{if(logoTeam!==team){t.dispose();return}
+        t.colorSpace=SRGB;t.flipY=false;t.anisotropy=8;own.push(t);(mats.M_Decal_TeamLogo||[]).forEach(x=>{x.map=t;x.transparent=false;x.needsUpdate=true})})}
+  }
+  // ARKit face morphs on every mesh that has them (head, lashes, brows, teeth, tongue), e.g. {mouthSmileLeft:0.8}
+  function setExpression(e){morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const k in e)if(D[k]!==undefined)o.morphTargetInfluences[D[k]]=e[k]})}
+  return{root,setColours,setExpression,mats};
 }

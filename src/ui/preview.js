@@ -3,7 +3,7 @@
 // geometry/materials here, only what this file creates.
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
-import{loadFigure}from'./livery.js';
+import{loadFigure,loadDriverV2}from'./livery.js';
 import{loadGarage}from'./garage.js';
 import{makeTeamCar,addDriver}from'../cars.js';
 
@@ -41,7 +41,7 @@ export function createPreview(){
 
   // driver figure (ui/livery.js): team livery drawn per pixel; the simple bust above stays as the fallback until it loads
   const figure=new THREE.Group();let fig=null,figMats=null;
-  loadFigure('assets/drivers/driver.glb',own).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);applyColours();
+  loadDriverV2(own).catch(e=>{console.warn('driver v2, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);applyColours();
     if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}}).catch(e=>console.warn('driver model',e));
   const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:30,dir:[0.3,0.06,0.95],dist:3.7,look:[0,0.9,0],aspect:0.55};
   function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
