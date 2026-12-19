@@ -62,9 +62,12 @@ export function initMenu({onStart,onSettings}){
  <aside class="gpanel" id="d-info"></aside>
  <div class="sft"><div class="strip" id="d-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
  ${HINT('Switch driver')}</section>
-<section class="scr" id="m-team">${hd('Team','Quick race // <b>Choose your car</b>')}
- <div class="body"><div class="lpanel pnl" id="t-info"></div><div class="hero" id="pv-car"><div class="spin" id="t-load">Loading car…</div></div></div>
- <div class="ft"><div class="strip" id="t-strip"></div><button class="cont" data-cont>Continue</button></div></section>
+<section class="scr fs" id="m-team"><div class="mbg" id="pv-car"><div class="spin" id="t-load">Loading car</div></div><div class="mscrim"></div>
+ <div class="shd">${hd('Team selection','Quick race // <b>Choose your car</b> // 2026 grid <em id="t-count"></em>')}</div>
+ <aside class="gpanel" id="t-info"></aside>
+ <div class="rot"><i></i>Drag to rotate · scroll to zoom</div>
+ <div class="sft"><div class="strip" id="t-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
+ ${HINT('Switch team')}</section>
 <section class="scr" id="m-track">${hd('Circuit','Quick race // <b>Select track</b> // 2026 calendar')}
  <div class="body"><div class="thero pnl"><div class="tinfo" id="k-info"></div><div class="tmap"><canvas id="k-map"></canvas></div></div>
   <div class="rpanel pnl" id="k-cfg"></div></div>
@@ -104,6 +107,7 @@ export function initMenu({onStart,onSettings}){
     if(name==='setup')paintSetup();
   }
   function showCar(host,load,view){const T=team();$(load).style.display='block';
+    if(view==='team'){const P=drv();preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,num:P.num})}
     const P=drv();preview().showCar($(host),T.id,{helmet:P.helmet,suit:T.color,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
   // driver
   // driver: pick a real 2026 grid driver (custom drivers come with multiplayer); the team follows the driver
@@ -113,19 +117,20 @@ export function initMenu({onStart,onSettings}){
     return`<button class="dc" data-drv="${d.code}" data-n="${d.num}" style="--tc:${T.color};--i:${DRIVERS.indexOf(d)}"><em>${d.num}</em><div><b>${esc(sur)}</b><small>${esc(T.name)}</small></div></button>`}).join('');
   // radar: 4 axes (pace, racecraft, consistency, car), drawn as SVG; the polygon morphs between drivers (CSS transition on points isn't
   // supported, so the values ease in JS)
-  let radarNow=[0,0,0,0],radarRaf=0;
-  function radarSVG(){const ax=['PAC','RAC','CON','CAR'],pt=(i,r)=>{const a=-Math.PI/2+i*Math.PI/2;return[100+Math.cos(a)*r,75+Math.sin(a)*r]};
+  // radar: N axes drawn as SVG (id = which radar); the polygon eases between values in JS
+  const radars={};
+  function radarSVG(id,ax){const n=ax.length,pt=(i,r)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[100+Math.cos(a)*r,75+Math.sin(a)*r]};
     const ring=k=>ax.map((_,i)=>pt(i,60*k).join(',')).join(' ');
     return`<svg viewBox="0 0 200 150">${[1,.75,.5,.25].map(k=>`<polygon points="${ring(k)}" fill="none" stroke="rgba(255,255,255,${k===1?.25:.1})"/>`).join('')}
       ${ax.map((_,i)=>`<line x1="100" y1="75" x2="${pt(i,60)[0]}" y2="${pt(i,60)[1]}" stroke="rgba(255,255,255,.1)"/>`).join('')}
-      <polygon id="d-rpoly" fill="rgba(225,6,0,.28)" stroke="#ff3b2a" stroke-width="2" style="filter:drop-shadow(0 0 6px rgba(255,40,20,.8))"/><g id="d-rdots"></g>
+      <polygon id="${id}-poly" fill="rgba(225,6,0,.28)" stroke="#ff3b2a" stroke-width="2" style="filter:drop-shadow(0 0 6px rgba(255,40,20,.8))"/><g id="${id}-dots"></g>
       ${ax.map((t,i)=>{const[x,y]=pt(i,76);return`<text x="${x}" y="${y+4}" text-anchor="middle">${t}</text>`}).join('')}</svg>`}
-  function radarTo(vals){cancelAnimationFrame(radarRaf);const from=radarNow.slice(),t0=performance.now();
-    const step=now=>{const k=Math.min(1,(now-t0)/500),e=1-Math.pow(1-k,3);radarNow=from.map((f,i)=>f+(vals[i]-f)*e);
-      const pts=radarNow.map((v,i)=>{const a=-Math.PI/2+i*Math.PI/2,r=60*Math.max(0,(v-40)/59);return[100+Math.cos(a)*r,75+Math.sin(a)*r]});
-      const p=$('d-rpoly');if(!p)return;p.setAttribute('points',pts.map(q=>q.join(',')).join(' '));
-      $('d-rdots').innerHTML=pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#fff" style="filter:drop-shadow(0 0 4px #ff3b2a)"/>`).join('');
-      if(k<1)radarRaf=requestAnimationFrame(step)};radarRaf=requestAnimationFrame(step)}
+  function radarTo(id,vals){const R=radars[id]||(radars[id]={now:vals.map(()=>0),raf:0});cancelAnimationFrame(R.raf);const from=R.now.slice(),t0=performance.now(),n=vals.length;
+    const step=now=>{const k=Math.min(1,(now-t0)/500),e=1-Math.pow(1-k,3);R.now=from.map((f,i)=>f+(vals[i]-f)*e);
+      const pts=R.now.map((v,i)=>{const a=-Math.PI/2+i*2*Math.PI/n,r=60*Math.max(0,(v-40)/59);return[100+Math.cos(a)*r,75+Math.sin(a)*r]});
+      const p=$(id+'-poly');if(!p)return;p.setAttribute('points',pts.map(q=>q.join(',')).join(' '));
+      $(id+'-dots').innerHTML=pts.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3" fill="#fff" style="filter:drop-shadow(0 0 4px #ff3b2a)"/>`).join('');
+      if(k<1)R.raf=requestAnimationFrame(step)};R.raf=requestAnimationFrame(step)}
   // numbers count up when the driver changes
   function countUp(root){root.querySelectorAll('[data-to]').forEach(el=>{const to=+el.dataset.to,from=+(el.dataset.from||0),t0=performance.now();
     const step=now=>{const k=Math.min(1,(now-t0)/550),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(to-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
@@ -138,12 +143,12 @@ export function initMenu({onStart,onSettings}){
     $('d-count').textContent=`${String(idx+1).padStart(2,'0')} / ${DRIVERS.length}`;
     $('d-info').innerHTML=`<div class="gname"><span>${esc(first)}</span><b>${esc(rest.join(' '))}</b></div>
       <div class="gteam"><img src="${logo(T.id)}" alt=""><div><b>#${d.num}</b> · ${esc(T.name)}</div></div><div class="gsep"></div>
-      <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Driver rating</small></div><div class="gradar">${radarSVG()}</div></div>
+      <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Driver rating</small></div><div class="gradar">${radarSVG('d-r',['PAC','RAC','CON','CAR'])}</div></div>
       <div class="gsep"></div><div class="gbars">${bar('Pace','pace',pace)}${bar('Racecraft','craft',craft)}${bar('Consistency','cons',cons)}${bar('Car','car',car)}</div>
       <div class="gsep"></div><div class="gfoot"><span><i style="background:${T.color}"></i>${esc(T.name)}</span><span>${esc(T.car)}</span><span>#${d.num} · ${esc(d.code)}</span><span>2026 grid</span></div>`;
     const info=$('d-info');info.style.animation='none';info.offsetWidth;info.style.animation='';
     requestAnimationFrame(()=>{info.querySelectorAll('[data-w]').forEach(u=>u.style.width=u.dataset.w+'%');countUp(info)});
-    radarTo([pace,craft,cons,car]);
+    radarTo('d-r',[pace,craft,cons,car]);
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
@@ -152,15 +157,32 @@ export function initMenu({onStart,onSettings}){
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
     selectDriver(n.code);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}
   // live preview: keyboard / gamepad focus on a driver card selects it after a short settle (holding an arrow skims through)
-  let focusT=0;const previewFocus=b=>{if(!b||!b.dataset.drv||cur!=='driver')return;clearTimeout(focusT);focusT=setTimeout(()=>selectDriver(b.dataset.drv),140)};
-  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv]')));
+  let focusT=0;const previewFocus=b=>{if(!b)return;clearTimeout(focusT);
+    if(b.dataset.drv&&cur==='driver')focusT=setTimeout(()=>selectDriver(b.dataset.drv),140);
+    else if(b.dataset.team&&cur==='team')focusT=setTimeout(()=>selectTeam(b.dataset.team),320)};   // car GLBs load: wait for the skim to settle
+  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv],[data-team]')));
   // team
-  $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
-  function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
-    $('t-info').innerHTML=`<img class="tlogo" src="${logo(T.id)}" alt="${esc(T.name)}"><div class="tcar"><b style="color:#fff">${esc(T.name)}</b> · ${esc(T.car)}</div>
-      <div class="ovr"><div class="badge"><b>${Math.round((pw+gr)/2)}</b><small>OVR</small></div><div class="stats">${stat('Power',pw)}${stat('Grip',gr)}</div></div>`;
+  $('t-strip').innerHTML=TEAMS.map((t,i)=>`<button class="dc tcd" data-team="${t.id}" style="--tc:${t.color};--i:${i}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(t.name)}</b><small>${esc(t.car.replace(/ \(.*\)/,''))}</small></div></button>`).join('');
+  let lastTeam=null;
+  function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr),ds=DRIVERS.filter(d=>d.team===T.id);
+    const pace=Math.round(ds.reduce((a,d)=>a+r100(60+(d.skill-0.9)/0.1*39),0)/Math.max(1,ds.length)),ovr=Math.round((pw+gr)/2);
+    const prev=lastTeam||{pw:0,gr:0,pace:0,ovr:0};lastTeam={pw,gr,pace,ovr};
+    const bar=(n,k,v)=>`<div class="gbar"><span>${n}</span><b data-to="${v}" data-from="${prev[k]}">${prev[k]}</b><i><u style="width:${prev[k]}%" data-w="${v}"></u></i></div>`;
+    const idx=TEAMS.indexOf(T);$('t-count').textContent=`${String(idx+1).padStart(2,'0')} / ${TEAMS.length}`;
+    $('t-info').innerHTML=`<img class="glogo" src="${logo(T.id)}" alt=""><div class="gname"><span>2026 challenger</span><b>${esc(T.name)}</b></div>
+      <div class="gteam"><div><b>${esc(T.car.replace(/ \(.*\)/,''))}</b>${/\(/.test(T.car)?` <small>${esc(T.car.match(/\((.*)\)/)[1])}</small>`:''}</div></div><div class="gsep"></div>
+      <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Car rating</small></div><div class="gradar">${radarSVG('t-r',['PWR','GRP','DRV'])}</div></div>
+      <div class="gsep"></div><div class="gbars">${bar('Power','pw',pw)}${bar('Grip','gr',gr)}${bar('Driver pace','pace',pace)}</div>
+      <div class="gsep"></div><div class="glineup">${ds.map(d=>`<div><em style="--hc:${hex(d.helmet)}">${d.num}</em><span>${esc(d.name.split(' ')[0])}<b>${esc(d.name.split(' ').slice(1).join(' '))}</b></span></div>`).join('')}</div>
+      <div class="gfoot" style="margin-top:calc(14*var(--u))"><span><i style="background:${T.color}"></i><i style="background:${T.accent}"></i>Livery</span><span>2026 grid</span></div>`;
+    const info=$('t-info');info.style.animation='none';info.offsetWidth;info.style.animation='';
+    requestAnimationFrame(()=>{info.querySelectorAll('[data-w]').forEach(u=>u.style.width=u.dataset.w+'%');countUp(info)});
+    radarTo('t-r',[pw,gr,pace]);
     root.querySelectorAll('[data-team]').forEach(b=>b.classList.toggle('sel',b.dataset.team===T.id));
     const s=root.querySelector(`[data-team="${T.id}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
+  function selectTeam(id){if(id===cfg.team)return;cfg.team=id;if(drv().team!==id)cfg.driver=DRIVERS.find(d=>d.team===id).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
+  function cycleTeam(k){const i=TEAMS.findIndex(t=>t.id===cfg.team),n=TEAMS[(i+k+TEAMS.length)%TEAMS.length];selectTeam(n.id);
+    const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
   const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length}).catch(()=>null)),maps.get(id));
@@ -215,7 +237,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.now!=null)start(cfg.track);
     if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
     if(ds.drv)selectDriver(ds.drv);
-    if(ds.team&&ds.team!==cfg.team){cfg.team=ds.team;if(drv().team!==ds.team)cfg.driver=DRIVERS.find(d=>d.team===ds.team).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
+    if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null&&+ds.tk!==trackIdx){trackIdx=+ds.tk;showTrack(false)}
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
@@ -241,7 +263,7 @@ export function initMenu({onStart,onSettings}){
   addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
-    else if((e.key==='q'||e.key==='e')&&cur==='driver'&&!setOpen()){cycleDriver(e.key==='e'?1:-1)}
+    else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team')&&!setOpen()){(cur==='driver'?cycleDriver:cycleTeam)(e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
@@ -254,10 +276,16 @@ export function initMenu({onStart,onSettings}){
     padHeld=dir;
     const A=b(0),B=b(1),LB=b(4),RB=b(5);
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
-    if(cur==='driver'&&!setOpen()){if(LB&&!padBtn[2])cycleDriver(-1);if(RB&&!padBtn[3])cycleDriver(1)}
+    if((cur==='driver'||cur==='team')&&!setOpen()){const cy=cur==='driver'?cycleDriver:cycleTeam;if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
     padBtn=[A,B,LB,RB]}
+  // team showroom: drag the garage to turn the car, wheel to zoom
+  {const el=$('pv-car');let lx=null;
+    el.addEventListener('pointerdown',e=>{if(!pv)return;lx=e.clientX;el.setPointerCapture(e.pointerId);el.classList.add('drag');pv.grab(true)});
+    el.addEventListener('pointermove',e=>{if(lx==null||!pv)return;pv.drag(e.clientX-lx);lx=e.clientX});
+    const up=()=>{if(lx==null)return;lx=null;el.classList.remove('drag');pv&&pv.grab(false)};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+    el.addEventListener('wheel',e=>{if(!pv)return;e.preventDefault();pv.zoomBy(e.deltaY)},{passive:false})}
   function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
 
   return{

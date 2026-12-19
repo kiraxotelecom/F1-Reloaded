@@ -197,6 +197,26 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .bigc small{font:700 calc(11*var(--u))/1 var(--ff);letter-spacing:2px;opacity:.85;display:flex;align-items:center;gap:6px}
 .bigc:hover,.bigc:focus-visible{filter:brightness(1.15);outline:0}
 .bigc kbd{height:18px;min-width:18px;font-size:9px}
+/* team selection */
+.glogo{display:block;width:calc(230*var(--u));aspect-ratio:320/116;object-fit:cover;border-radius:6px;margin-bottom:calc(14*var(--u));box-shadow:0 0 0 1px rgba(255,255,255,.15),0 10px 24px rgba(0,0,0,.4)}
+#t-info .gname b{font-size:calc(52*var(--u))}#t-info .gname span{font-size:calc(14*var(--u));letter-spacing:3px;color:var(--dim)}
+#t-info .gteam small{color:var(--dim);font-weight:500;font-size:.7em;margin-left:6px}
+.glineup{display:grid;grid-template-columns:1fr 1fr;gap:calc(10*var(--u))}
+.glineup div{display:flex;align-items:center;gap:12px;padding:calc(10*var(--u)) calc(12*var(--u));border-radius:6px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
+.glineup em{flex:none;font:italic 900 calc(28*var(--u))/1 var(--ff);min-width:calc(38*var(--u));text-shadow:0 0 12px var(--hc)}
+.glineup span{font:400 calc(12*var(--u))/1.15 var(--ff);text-transform:uppercase;color:#c4c8d0;letter-spacing:1px}.glineup span b{display:block;font-weight:800;font-size:calc(15*var(--u));color:#fff;letter-spacing:.3px}
+.tcd{flex-direction:column;align-items:stretch;justify-content:flex-end;gap:0;padding:0!important;width:calc(210*var(--u))}
+.tcd img{position:absolute;left:0;top:0;width:100%;height:56%;object-fit:cover;opacity:.95;transition:opacity .2s,transform .4s;transform-origin:50% 30%}
+.tcd div{position:relative;height:44%;box-sizing:border-box;display:flex;align-items:baseline;gap:8px;padding:0 calc(12*var(--u));background:#0d0f13;border-top:3px solid var(--tc);align-items:center}
+.tcd small{margin-top:0!important}
+.tcd b{font-size:calc(13*var(--u))}.tcd small{font-size:calc(11*var(--u))}
+.tcd:hover img,.tcd:focus-visible img{transform:scale(1.06);opacity:1}
+.dc.tcd.sel{padding:0!important}.dc.tcd.sel::after{top:0;bottom:auto}
+.rot{position:absolute;right:var(--mx);bottom:calc(var(--my) + 44px + 112*var(--u));display:flex;align-items:center;gap:10px;font:600 calc(12*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:#c4c8d0;
+ padding:calc(9*var(--u)) calc(14*var(--u));border-radius:20px;background:rgba(10,12,16,.55);border:1px solid rgba(255,255,255,.12);pointer-events:none}
+.rot i{width:16px;height:16px;border:2px solid #fff;border-radius:50%;border-left-color:transparent;transform:rotate(-30deg)}
+#m-team .mbg{cursor:grab}#m-team .mbg.drag{cursor:grabbing}
+#m-team .mscrim{pointer-events:none}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}
