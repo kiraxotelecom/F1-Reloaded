@@ -30,7 +30,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
   <div class="ttl"><h1>${title}</h1><p>${sub}</p></div><div class="hr">${right}</div></div>`;
-const tile=(k,title,sub,attr,cls='')=>`<button class="tile ${cls}" ${attr}>${svg(k)}<div><b>${title}</b><small>${sub}</small></div></button>`;
+// main-menu entry: index, title, line shown when focused, optional tag (SOON / LOCKED)
+const mi=(i,title,sub,attr,tag='',cls='')=>`<button class="mi ${cls}" style="--i:${i}" ${attr}><i>0${i+1}</i><b>${title}</b>${tag?`<em>${tag}</em>`:'<span></span>'}<small>${sub}</small></button>`;
 const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
 const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
 const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
@@ -38,16 +39,21 @@ const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60.
 export function initMenu({onStart,onSettings}){
   const root=$('menu');
   root.innerHTML=`
-<section class="scr" id="m-main"><div class="hd"><div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div><div class="hr"><div class="me"></div></div></div>
- <div class="mmain"><div class="tiles">
-  ${tile('quick','Quick Race',`${QUICK_LAPS} laps · pick car &amp; track`,'data-go="quick"','hot')}
-  ${tile('gp','Grand Prix','Practice · Quali · Race','data-soon="Grand Prix"')}
-  ${tile('champ','Championship','Full season','data-soon="Championship"')}
-  ${tile('fp','Free Practice','Learn the track','data-soon="Free Practice"')}
-  ${tile('set','Settings','Controls · camera · assists','data-settings')}
-  ${tile('mp','2-Player','Coming later','disabled','off')}
- </div><div class="hero" id="pv-main"><div class="spin" id="h-load">Loading car…</div>
-  <div class="ready"><img id="h-logo" alt=""><div>Ready to race<b id="h-what"></b></div><button data-now>Race now</button></div></div></div>
+<section class="scr" id="m-main"><div class="mbg" id="pv-main"><div class="spin" id="h-load">Loading</div></div><div class="mscrim"></div>
+ <header class="mtop"><div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div>
+  <div class="hr"><div class="me"></div><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div></header>
+ <nav class="mnav" aria-label="Main menu"><div class="mlbl">Race hub</div>
+  ${mi(0,'Quick Race',`${QUICK_LAPS} laps · pick your driver, car and circuit`,'data-go="quick"')}
+  ${mi(1,'Grand Prix','Practice, qualifying and race on one circuit','data-soon="Grand Prix"','Soon')}
+  ${mi(2,'Championship','A full season, points and standings','data-soon="Championship"','Soon')}
+  ${mi(3,'Free Practice','Unlimited laps to learn the track','data-soon="Free Practice"','Soon')}
+  ${mi(4,'2-Player','Split-screen racing comes later','data-locked','Locked','off')}
+  ${mi(5,'Settings','Controls, camera, graphics and assists','data-settings')}
+ </nav>
+ <button class="mcont" data-now id="h-cont"><i class="tc"></i><img id="h-logo" alt=""><div class="cx"><span>Continue</span><b id="h-what"></b><small id="h-sub"></small></div><div class="go">Race now</div></button>
+ <div class="mcap" id="h-cap"></div>
+ <div class="mhint"><span><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span>
+  <span class="r">F1 Reloaded · fan-made prototype</span></div>
  <div class="toast" id="m-toast"></div></section>
 <section class="scr" id="m-driver">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid')}
  <div class="body"><div class="lpanel pnl" id="d-info"></div>
@@ -81,7 +87,14 @@ export function initMenu({onStart,onSettings}){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
     const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(P.helmet)}"></i><div><b>#${P.num} ${esc(P.code)}</b><span>${esc(P.name)}</span></div>`);
-    if(name==='main'){const t=trackInfo(cfg.track);$('h-what').textContent=team().name+' · '+(t?t.name:'');$('h-logo').src=logo(team().id);showCar('pv-main','h-load','hero')}
+    if(name==='main'){const t=trackInfo(cfg.track),T=team(),[first,...rest]=P.name.split(' ');
+      $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${QUICK_LAPS} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
+      $('h-cont').style.setProperty('--tc',T.color);
+      const cap=$('h-cap');cap.style.setProperty('--tc',T.color);cap.innerHTML=`<span>${esc(first)}</span><b><em>${P.num}</em>${esc(rest.join(' '))}</b><small>${esc(T.name)} · ${esc(T.car)}</small>`;
+      cap.style.animation='none';cap.offsetWidth;cap.style.animation='';
+      preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id});showCar('pv-main','h-load','hero');
+      requestAnimationFrame(()=>focusFirst())}
+    else requestAnimationFrame(()=>{const s=root.querySelector('.scr.on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&document.activeElement===document.body)s.focus({preventScroll:true})});
     if(name==='driver'){paintDriver(true)}
     if(name==='team'){paintTeam();showCar('pv-car','t-load','team')}
     if(name==='track')showTrack(true);
@@ -161,7 +174,8 @@ export function initMenu({onStart,onSettings}){
   root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const ds=b.dataset;
     if(ds.go==='quick')show('driver');
     if(ds.soon)toast(ds.soon+' – coming in Phase 5');
-    if(ds.settings!=null)onSettings();
+    if(ds.settings!=null){onSettings();requestAnimationFrame(()=>{const c=$('close');c&&c.focus()})}
+    if(ds.locked!=null)toast('2-Player – coming later');
     if(ds.now!=null)start(cfg.track);
     if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
     if(ds.drv&&ds.drv!==cfg.driver){cfg.driver=ds.drv;cfg.team=DRIVERS.find(d=>d.code===ds.drv).team;saveCfg();paintDriver(false)}
@@ -171,11 +185,45 @@ export function initMenu({onStart,onSettings}){
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
+  // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
+  const setOpen=()=>$('set').style.display==='block';
+  const scope=()=>setOpen()?$('set'):root.querySelector('.scr.on');
+  const focusables=()=>{const s=scope();return s?[...s.querySelectorAll('button:not([disabled]),input')].filter(b=>b.offsetParent!==null):[]};
+  function focusFirst(){const s=root.querySelector('#m-main .mi.on,#m-main .mcont.on')||root.querySelector('#m-main .mi');if(!s)return;s.classList.add('on');s.focus({preventScroll:true})}
+  function move(dx,dy){const els=focusables();if(!els.length)return;let a=document.activeElement;
+    if(!els.includes(a)){a=scope().querySelector('.mi.on,.mcont.on,.sel');if(!a||!els.includes(a)){els[0].focus();mark(els[0]);return}}
+    const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bd=1/0;
+    for(const e of els){if(e===a)continue;const q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy,along=dx?x*dx:y*dy;
+      if(along<=4)continue;const d=along+(dx?Math.abs(y):Math.abs(x))*2.5;if(d<bd){bd=d;best=e}}
+    if(best){best.focus();mark(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
+  function back(){if(setOpen()){$('close').click();focusFirst();return}if(cur&&cur!=='main')show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)])}
+  // one remembered selection on the main list: hover and keyboard focus are the same state
+  function mark(b){if(!b||!b.matches('.mi,.mcont'))return;root.querySelectorAll('.mi.on,.mcont.on').forEach(x=>x!==b&&x.classList.remove('on'));b.classList.add('on')}
+  root.addEventListener('focusin',e=>mark(e.target.closest('.mi,.mcont')));
+  root.addEventListener('pointerover',e=>{const b=e.target.closest('.mi,.mcont');if(b&&!b.classList.contains('on')){b.focus({preventScroll:true});mark(b)}});
+  const DIRS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+  addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on'))return;document.body.classList.remove('pad');
+    const a=document.activeElement;
+    if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
+    else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
+  // gamepad: polled only while the menus are open
+  let padRaf=0,padHeld='',padNext=0,padBtn=[];
+  function pollPad(now){padRaf=requestAnimationFrame(pollPad);const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);if(!gp)return;
+    const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),ax=gp.axes[0]||0,ay=gp.axes[1]||0;
+    const dir=b(12)||ay<-0.55?'u':b(13)||ay>0.55?'d':b(14)||ax<-0.55?'l':b(15)||ax>0.55?'r':'';
+    if(dir){document.body.classList.add('pad');
+      if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;s.value=+s.value+(dir==='r'?1:-1);s.dispatchEvent(new Event('input',{bubbles:true}))}
+        else move(...{u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[dir]);padNext=now+(dir===padHeld?110:380)}}
+    padHeld=dir;
+    const A=b(0),B=b(1);
+    if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
+    if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
+    padBtn=[A,B]}
   function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
 
   return{
-    open(name='main'){root.classList.add('on');show(name)},
-    close(){root.classList.remove('on');cur=null;if(pv){pv.dispose();pv=null}releaseCars([cfg.team])},
+    open(name='main'){root.classList.add('on');show(name);if(!padRaf)padRaf=requestAnimationFrame(pollPad)},
+    close(){root.classList.remove('on');cancelAnimationFrame(padRaf);padRaf=0;cur=null;if(pv){pv.dispose();pv=null}releaseCars([cfg.team])},
     get isOpen(){return root.classList.contains('on')}
   };
 }
