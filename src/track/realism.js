@@ -3,11 +3,43 @@
 //  - road meshes (T.model.road): CC0 race asphalt (Poly Haven "asphalt_track") mapped in world space, so it stays sharp
 //    and never stretches; colour detail multiplies the model's own colour, plus normal and roughness maps, a slow
 //    large-scale variation, and a darker rubbered racing line from the game's line data (per-vertex weight).
+//  - kerbs (REAL[id].kerb): the model's blurry red/white texture is thresholded into crisp paint, with grain and wear.
+//  - gravel traps (REAL[id].gravel): CC0 sandy gravel (Poly Haven "sandy_gravel") in world space over the sand colour.
 //  - other model surfaces: fine grass detail (Poly Haven "leafy_grass") blended in only where the texture is green.
 // Textures: assets/tex/*.jpg (1024 px). Everything is shared per circuit and disposed with the track.
 import * as THREE from 'three';
+import{plantTrees}from'./trees.js';
 
 const TEX='assets/tex/';
+// per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
+const REAL={monza:{kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25']}};
+const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
+function patchKerb(mt,U){
+  mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace(...WP_V).replace(...WP_W);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D aCol,aNrm;uniform float aAvg,aWet;varying vec3 vWP;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+  float red=diffuseColor.r-max(diffuseColor.g,diffuseColor.b),w=fwidth(red)*0.75+0.004;
+  float paint=smoothstep(0.09-w,0.09+w,red);                                                      // sharp edge between the blurry stripes
+  vec3 det=texture2D(aCol,vWP.xz/1.6).rgb/aAvg,grime=texture2D(aCol,vWP.xz/23.0+0.6).rgb/aAvg;
+  diffuseColor.rgb=mix(vec3(0.74,0.74,0.72),vec3(0.52,0.025,0.022),paint)*mix(vec3(1.0),det,0.22)*mix(1.0,grime.g,0.35);
+  diffuseColor.rgb*=1.0-0.3*aWet;`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n  roughnessFactor=mix(0.5,0.12,aWet);')
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  {vec3 tn=texture2D(aNrm,vWP.xz/1.6).xyz*2.0-1.0;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.35));}`)};
+  mt.customProgramCacheKey=()=>'kerb-real';mt.needsUpdate=true;
+}
+function patchGravel(mt,U){
+  mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace(...WP_V).replace(...WP_W);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D sCol,sNrm;uniform float sAvg,aWet;varying vec3 vWP;')
+      .replace('#include <map_fragment>',`#include <map_fragment>
+  vec3 gv=texture2D(sCol,vWP.xz/1.4).rgb/sAvg,far=texture2D(sCol,vWP.xz/19.0+0.3).rgb/sAvg;
+  diffuseColor.rgb*=gv*mix(1.0,far.g,0.3)*0.95;diffuseColor.rgb*=1.0-0.35*aWet;`)
+      .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  {vec3 tn=texture2D(sNrm,vWP.xz/1.4).xyz*2.0-1.0;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.9));}`)};
+  mt.customProgramCacheKey=()=>'gravel-real';mt.needsUpdate=true;
+}
 
 // per-vertex racing-line weight (1 on the line, fading over ~1.3 m) for the road meshes
 function rubberAttr(T,mesh){
@@ -65,14 +97,20 @@ export async function applyRealism(T,root,maxAniso=8){
   if(!T.info.realism||!T.model)return null;
   const L=new THREE.TextureLoader(),anis=Math.min(8,maxAniso),own=[];
   const ld=(f,s)=>new Promise((res,rej)=>{const t=L.load(TEX+f,()=>res(t),undefined,rej);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=anis;if(s)t.colorSpace=THREE.SRGBColorSpace;own.push(t)});
-  const[aCol,aNrm,aRgh,gCol,gNrm]=await Promise.all([ld('asphalt_col.jpg',1),ld('asphalt_nrm.jpg'),ld('asphalt_rgh.jpg'),ld('grass_col.jpg',1),ld('grass_nrm.jpg')]);
+  const[aCol,aNrm,aRgh,gCol,gNrm,sCol,sNrm]=await Promise.all([ld('asphalt_col.jpg',1),ld('asphalt_nrm.jpg'),ld('asphalt_rgh.jpg'),ld('grass_col.jpg',1),ld('grass_nrm.jpg'),ld('gravel_col.jpg',1),ld('gravel_nrm.jpg')]);
   const UA={aCol:{value:aCol},aNrm:{value:aNrm},aRgh:{value:aRgh},aAvg:{value:await avgOf(aCol)},aWet:{value:0},aDry:{value:0}};
   const UG={gCol:{value:gCol},gNrm:{value:gNrm},gAvg:{value:await avgOf(gCol)}};
+  const UK={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet},US={sCol:{value:sCol},sNrm:{value:sNrm},sAvg:{value:await avgOf(sCol)},aWet:UA.aWet};
+  const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]);
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name));o.receiveShadow=true;
-    if(isRoad){rubberAttr(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
+    if(kerbN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchKerb(o.material,UK)}o.position.y+=0.012}   // paint sits a touch proud
+    else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
+    else if(isRoad){rubberAttr(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
     else if(!o.material.transparent&&o.material.map){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
+  const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
+  if(trees){root.parent.add(trees.group);own.push(trees)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }
