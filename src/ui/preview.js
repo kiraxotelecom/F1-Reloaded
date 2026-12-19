@@ -218,7 +218,10 @@ export function createPreview(){
       figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
     colours(c){const changed=colours.num!==c.num||colours.team!==c.team;colours=c;applyColours();drawHolo();if(changed&&mode==='driver')pulse=1},
-    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.add(showKey,carRim);scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.add(showKey,carRim);
+      // main menu: the driver stands beside the car, so the softbox is narrowed onto the car body and kept off him
+      if(hero){showKey.position.set(3.5,7,-1.2);showKey.target.position.set(0.9,0.4,-0.5);showKey.angle=0.28;showKey.penumbra=0.9;showKey.intensity=190;carRim.intensity=120}
+      else{showKey.position.set(2.5,7.5,4.5);showKey.target.position.set(0,0.4,0);showKey.angle=0.5;showKey.penumbra=0.7;showKey.intensity=260;carRim.intensity=180}scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}:{fov:28,dir:[0.66,0.2,0.72],dist:10.5,look:[0.2,0.45,0],aspect:1.7,shift:0.17};
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);
