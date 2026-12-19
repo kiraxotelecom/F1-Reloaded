@@ -9,11 +9,12 @@
 // Textures: assets/tex/*.jpg (1024 px). Everything is shared per circuit and disposed with the track.
 import * as THREE from 'three';
 import{plantTrees}from'./trees.js';
+import{buildStartGantry,plantFlags}from'./trackside.js';
 import{speedProfile}from'../ai.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
-const REAL={monza:{kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25']}};
+const REAL={monza:{kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 // new 3D kerbs (PLAN Phase M stage 3): wherever the model has a kerb strip, a real one is built at F1 size: 1.25 m wide
 // from the road edge, flush at the track side, ramping to 5 cm with a rounded outer lip; the model's thin strips are hidden
@@ -187,6 +188,8 @@ export async function applyRealism(T,root,maxAniso=8){
     const kerb=new THREE.Mesh(g,km);kerb.receiveShadow=true;kerb.name='kerbs';root.parent.add(kerb);own.push(g,km);for(const o of kerbSrc)o.visible=false}
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
+  const gantry=buildStartGantry(T);root.parent.add(gantry.group);own.push(gantry);
+  const flags=cf.crowd?plantFlags(root,cf.crowd,T):null;if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
-  return{setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
+  return{update(R){gantry.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

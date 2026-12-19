@@ -120,7 +120,7 @@ export function drawHud(ctx,view,R){
     el.rows.innerHTML=ord.slice(0,12).map((c,i)=>{const gap=i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
       return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em>${gap}</em></div>`}).join('')}
   // start lights: five pairs light up, then all out = go
-  const cd=R.state==='count';cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
+  const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
   if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56)));el.lightsDots.forEach((d,i)=>cls(d,'lit',i<n&&R.cdown>0.25))}
   else el.lightsDots.forEach(d=>cls(d,'lit',false));
   // banners

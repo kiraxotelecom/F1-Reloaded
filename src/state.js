@@ -35,6 +35,7 @@ function aiLineup(n,skip){
 }
 
 // grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). With more cars you start at the back (grid order comes from qualifying in Phase 5).
+export const INTRO=6;   // seconds of grid fly-over before the start lights (PLAN Phase M stage 5)
 export function resetRace(track=race.track){
   const q=+new URLSearchParams(location.search).get('grid');
   const n=Math.max(2,Math.min(24,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
@@ -47,13 +48,15 @@ export function resetRace(track=race.track){
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,raceT:0,laps:3,finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:3,finished:false,gen:race.gen+1});
 }
 
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
-  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
+  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);
+    if(R.intro>0){R.intro-=dt;if(ctl&&ctl.gas>0.5)R.intro=0;return}   // grid fly-over before the lights; throttle skips it
+    R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
   R.raceT+=dt;
   const p=R.player;
   let{steer,gas,brake}=ctl;

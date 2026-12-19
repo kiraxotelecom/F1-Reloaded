@@ -65,7 +65,8 @@ function frame(now){
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
-  if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners';L.update&&L.update(race.player)}
+  // racing line: only once the race is on (no line on the grid)
+  if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race)}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
   // finish: 2.6 s of chequered flag (HUD) before the results screen
   if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;

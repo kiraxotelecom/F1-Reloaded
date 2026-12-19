@@ -4,6 +4,7 @@ import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R}from'./cars.js';
 import{updateDash}from'./dash.js';
+import{race,INTRO}from'./state.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -120,6 +121,17 @@ let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=ne
 const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
 const _o=new THREE.Object3D();_o.rotation.order='YZX';
 export function resetCamera(){ch=null}
+// grid fly-over (PLAN Phase M stage 5): from high in front of the start line, back over the grid, down into the
+// normal camera behind the player; a smooth spline for position and for the look-at point
+const _ip=[0,1,2,3,4].map(()=>new THREE.Vector3()),_il=[0,1,2,3,4].map(()=>new THREE.Vector3()),_cp=new THREE.CatmullRomCurve3(_ip),_cl=new THREE.CatmullRomCurve3(_il),_d=new THREE.Vector3();
+function introCam(T,p){
+  const t=Math.min(1,Math.max(0,1-race.intro/INTRO)),e=t*t*(3-2*t),s=T.pts[0],a=T.ang(0),f=[Math.cos(a),Math.sin(a)],n=T.nrm(0),y=T.elev[0];
+  const P=(al,lat,h,v)=>v.set(s[0]+f[0]*al+n[0]*lat,y+h,s[1]+f[1]*al+n[1]*lat);
+  camera.getWorldDirection(_d);_il[4].copy(camera.position).addScaledVector(_d,30);_ip[4].copy(camera.position);
+  P(70,-22,26,_ip[0]);P(10,16,14,_ip[1]);P(-30,-10,6,_ip[2]);_ip[3].set(p.x-Math.cos(p.h)*16,(p.zVis??p.z)+3.2,p.y-Math.sin(p.h)*16);
+  P(-30,0,0,_il[0]);P(-40,0,1,_il[1]);_il[2].set(p.x,(p.zVis??p.z)+1,p.y);_il[3].set(p.x+Math.cos(p.h)*20,(p.zVis??p.z)+1,p.y+Math.sin(p.h)*20);
+  camera.position.copy(_cp.getPoint(e));camera.lookAt(_cl.getPoint(e));camera.fov=48+t*14;
+}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
@@ -158,6 +170,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
       camera.fov=C.fov+sp/MAXV*12;
     }
+    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);
     camera.updateProjectionMatrix();
   }
   if(usePost())composer.render();else renderer.render(scene,camera);
