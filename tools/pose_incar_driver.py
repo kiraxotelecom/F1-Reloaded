@@ -13,6 +13,9 @@ a = sys.argv[sys.argv.index('--') + 1:]
 SRC, HELMET, OUT = a[0], a[1], a[2]
 PREV_CAR = a[3] if len(a) > 3 else None
 PREV_PNG = a[4] if len(a) > 4 else None
+# gloves: the fists of 'Race Car Driver' by tomkart (CC-BY 4.0, Sketchfab), which have a hole through the grip for the wheel handle
+import os
+FIST = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'drivers', 'race_car_driver.glb')
 
 # ---- targets (game space) ----
 PELVIS = (0.08, 0.10, 0.0)       # hip joint centre: hips forward, low on the floor
@@ -152,6 +155,39 @@ def set_origin(o, p):
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
 
 suit = bpy.data.objects['DRV_Suit']
+
+import bmesh
+# measured on the source model (its forward is -y, its left +x): grip-hole centre and wrist-cut centre of each fist
+FIST_SRC = {'l': (Vector((0.851, -0.16, 1.296)), Vector((0.894, -0.038, 1.317)), lambda p: p.x > 0.6185),
+            'r': (Vector((0.386, -0.16, 1.296)), Vector((0.342, -0.038, 1.317)), lambda p: p.x < 0.6185)}
+FIST_MAT = bpy.data.materials.new('Fist'); FIST_MAT.use_nodes = True
+_bs = next(n for n in FIST_MAT.node_tree.nodes if n.type == 'BSDF_PRINCIPLED'); _bs.inputs['Base Color'].default_value = (0.8, 0.8, 0.8, 1); _bs.inputs['Roughness'].default_value = 0.75
+FIST_SIZE = 0.075; FORE_K = {}
+def make_fist(s_, sign):
+    """one fist: grip hole on the rest handle (the Haas wheel's, as the game expects), wrist end towards this driver's wrist"""
+    before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=FIST)
+    new = [o for o in bpy.data.objects if o not in before]; src = next(o for o in new if o.type == 'MESH')
+    hole, wrist, side = FIST_SRC[s_]
+    bm = bmesh.new(); bm.from_mesh(src.data); bm.transform(src.matrix_world)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(side(v.co) and v.co.y < -0.02 and v.co.z > 1.12 for v in f.verts)], context='FACES')
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+    A = Matrix(((0, -1, 0), (1, 0, 0), (0, 0, 1)))   # source -> pose axes (forward +x, left +y, up +z)
+    tgt_hole = Vector((0.494, 0.126 * sign, 0.657)); tgt_back = JOINT['wrist_' + s_] - tgt_hole
+    back = A @ (wrist - hole); Q = back.rotation_difference(tgt_back).to_matrix()
+    k = FIST_SIZE / back.length   # hole-to-wrist distance of a real gloved fist
+    old = JOINT['wrist_' + s_].copy(); JOINT['wrist_' + s_] = tgt_hole + tgt_back.normalized() * FIST_SIZE
+    FORE_K[s_] = (JOINT['wrist_' + s_] - JOINT['elbow_' + s_]).length / (old - JOINT['elbow_' + s_]).length
+    for v in bm.verts: v.co = tgt_hole + (Q @ (A @ (v.co - hole))) * k
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
+    bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new('glove_' + s_); bm.to_mesh(me); bm.free()
+    for f in me.polygons: f.use_smooth = True   # rounded look (the source is low-poly)
+    me.materials.append(FIST_MAT)
+    ob = bpy.data.objects.new('glove_' + s_, me); bpy.context.scene.collection.objects.link(ob)
+    for o in new: bpy.data.objects.remove(o)
+    print('[fist]', s_, 'scale %.2f' % k, 'faces', len(me.polygons))
+    return ob
 def ing(name):
     def f(v, co, S):
         gi = suit.vertex_groups[name].index
@@ -163,10 +199,14 @@ for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
     up = split(suit, lambda v, co, S=sign: ing('X_fu')(v, co, S))
     cuff = split(suit, lambda v, co, S=sign: ing('X_fh')(v, co, S))
     glv = split(gloves, lambda v, co, S=sign: co.y * S > 0) if s_ == 'l' else gloves
-    g = join([glv, cuff], 'glove_' + s_); set_origin(g, JOINT['wrist_' + s_])
+    for o in (glv, cuff):
+        if o: bpy.data.objects.remove(o)
+    g = make_fist(s_, sign); set_origin(g, JOINT['wrist_' + s_])
     f = fore; f.name = 'forearm_' + s_; set_origin(f, JOINT['elbow_' + s_])
+    f.scale = (FORE_K[s_],) * 3; bpy.ops.object.select_all(action='DESELECT'); f.select_set(True); bpy.context.view_layer.objects.active = f
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)   # forearm reaches the (closer) fist wrist
     u = up; u.name = 'upperarm_' + s_; set_origin(u, JOINT['shoulder_' + s_])
-    for o in (u, f, g):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
+    for o in (u, f):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
         bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.remove_doubles(threshold=0.0015)   # weld the UV-seam splits so each opening is one loop

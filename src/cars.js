@@ -110,7 +110,7 @@ function steeringRig(w,driver){
     // own handles (its outermost 4.5 cm each side), fix it to the wheel; the forearms then follow the gloves (updateArms)
     const H=handleCentre(parts,w),arms=[];
     for(const[g,f]of[[gl,driver.getObjectByName('forearm_l')],[gr,driver.getObjectByName('forearm_r')]]){
-      const w0=g.position.clone();g.position.x+=H.x-0.494;g.position.y+=H.y-0.657;g.position.z*=Math.max(0.75,Math.min(1.25,H.z/0.126));
+      const w0=g.position.clone();g.position.x+=H.x-0.494;g.position.y+=H.y-0.657;g.position.z+=Math.sign(g.position.z)*Math.max(-0.04,Math.min(0.04,H.z-0.126));   // grip hole onto this wheel's handle
       const u=driver.getObjectByName(g===gl?'upperarm_l':'upperarm_r');
       if(f&&u){const S=u.position.clone(),E=f.position.clone(),uv=E.clone().sub(S),fv=w0.clone().sub(E);
         // pole: the rest elbow's offset from the shoulder-wrist line, pushed a little further out and down
@@ -201,6 +201,7 @@ async function inCarDriver(car,helmetColor,suitColor,accent=0xffffff){
   const dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
   d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();o.material.color.set(0xffffff);
     if(n==='Suit')liveryTint(o.material,'suit_mask.png',[lift(suitColor),accent,accent,dark]);
+    if(n==='Fist'){o.material.color.set(lift(suitColor));o.material.side=THREE.DoubleSide}
     if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',[lift(suitColor),accent,accent,dark]);
     if(n==='Helmet')liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
     if(n==='Suit'||n==='Gloves')o.material.side=THREE.DoubleSide;   // no hollow-looking sleeves / gloves up close
