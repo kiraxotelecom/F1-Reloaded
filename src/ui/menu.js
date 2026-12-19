@@ -27,6 +27,14 @@ const ICON={
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
 const HINT=sw=>`<div class="mhint"><span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span><span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
+// top-view car outline for the team panel (own drawing, blueprint style)
+const BLUEPRINT=`<svg class="bp" viewBox="0 0 240 90"><defs><pattern id="bpg" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="rgba(255,255,255,.06)"/></pattern></defs>
+ <rect width="240" height="90" fill="url(#bpg)"/><g fill="none" stroke="rgba(220,230,245,.7)" stroke-width="1.2" stroke-linejoin="round">
+ <path d="M206 12v66M200 14h12M200 76h12"/><path d="M128 38 Q170 40 206 42 Q170 44 128 52"/>
+ <path d="M40 30 Q60 22 92 26 L128 34 L128 56 L92 64 Q60 68 40 60 Z"/><ellipse cx="104" cy="45" rx="13" ry="6"/><path d="M96 45h-8"/>
+ <rect x="54" y="8" width="26" height="14" rx="3"/><rect x="54" y="68" width="26" height="14" rx="3"/><rect x="156" y="12" width="22" height="12" rx="3"/><rect x="156" y="66" width="22" height="12" rx="3"/>
+ <path d="M67 22v8M67 60v8M167 24v12M167 54v12"/><rect x="16" y="20" width="12" height="50" rx="2"/><path d="M28 45h12"/></g>
+ <g stroke="#ff3b2a" stroke-width="1"><path d="M16 86h190"/><path d="M16 83v6M206 83v6"/></g></svg>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
@@ -174,7 +182,7 @@ export function initMenu({onStart,onSettings}){
       <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Car rating</small></div><div class="gradar">${radarSVG('t-r',['PWR','GRP','DRV'])}</div></div>
       <div class="gsep"></div><div class="gbars">${bar('Power','pw',pw)}${bar('Grip','gr',gr)}${bar('Driver pace','pace',pace)}</div>
       <div class="gsep"></div><div class="glineup">${ds.map(d=>`<div><em style="--hc:${hex(d.helmet)}">${d.num}</em><span>${esc(d.name.split(' ')[0])}<b>${esc(d.name.split(' ').slice(1).join(' '))}</b></span></div>`).join('')}</div>
-      <div class="gfoot" style="margin-top:calc(14*var(--u))"><span><i style="background:${T.color}"></i><i style="background:${T.accent}"></i>Livery</span><span>2026 grid</span></div>`;
+      <div class="gsep"></div><div class="gblue"><div><span>Chassis</span><b>${esc(T.car.replace(/ \(.*\)/,''))}</b><span>Livery</span><p><i style="background:${T.color}"></i><i style="background:${T.accent}"></i></p></div>${BLUEPRINT}</div>`;
     const info=$('t-info');info.style.animation='none';info.offsetWidth;info.style.animation='';
     requestAnimationFrame(()=>{info.querySelectorAll('[data-w]').forEach(u=>u.style.width=u.dataset.w+'%');countUp(info)});
     radarTo('t-r',[pw,gr,pace]);

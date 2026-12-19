@@ -7,6 +7,7 @@ import{loadFigure,loadDriverV2}from'./livery.js';
 import{loadGarage}from'./garage.js';
 import{makeTeamCar,addDriver}from'../cars.js';
 import{sponsorTexture}from'../track/sponsors.js';
+import{cfg}from'../state.js';
 
 export function createPreview(){
   const canvas=document.createElement('canvas');canvas.className='pv';
@@ -16,11 +17,16 @@ export function createPreview(){
   scene.environment=env;
   // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
   let garage=null,dead=false;
-  loadGarage(renderer,{dim:0.5,envDim:1}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=3.4}).catch(e=>console.warn('garage',e));
+  loadGarage(renderer,{dim:0.55,envDim:1,wall:[0.4,0.43,0.5],floor:[0.62,0.62,0.66]}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=3.4}).catch(e=>console.warn('garage',e));
   scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.8));
   const key=new THREE.DirectionalLight(0xfff4ea,3.4);key.position.set(4,7,5);scene.add(key);
   const fill=new THREE.DirectionalLight(0xe8eeff,1.9);fill.position.set(-5,4,6);scene.add(fill);   // front-left fill: livery reads from the menu side
-  const top=new THREE.DirectionalLight(0xffffff,1.5);top.position.set(0,10,0);scene.add(top);     // softbox overhead: highlights along the bodywork
+  const top=new THREE.DirectionalLight(0xffffff,1.5);top.position.set(0,10,0);scene.add(top);
+  // car showcase lights (turntable screens): an overhead-front softbox spot on the car and a cool rim spot behind it, so the car
+  // stands out from the darker garage. Spots only light what they hit, so the room stays moody.
+  const showKey=new THREE.SpotLight(0xfff6ee,260,22,0.5,0.7,1.4);showKey.position.set(2.5,7.5,4.5);showKey.target.position.set(0,0.4,0);
+  const carRim=new THREE.SpotLight(0xdfe8ff,180,20,0.45,0.8,1.4);carRim.position.set(-4.5,4.5,-5);carRim.target.position.set(0,0.5,0);
+  scene.add(showKey.target,carRim.target);     // softbox overhead: highlights along the bodywork
   const ROOM=6.3;   // stay inside the garage walls (+-7 m): pull in and widen the lens instead
   const camera=new THREE.PerspectiveCamera(32,1,0.05,100);
   const own=[]; // geometries/materials made here (disposed on close)
@@ -78,10 +84,45 @@ export function createPreview(){
     const pl=mk(new THREE.ExtrudeGeometry(plate(1,1),{depth:0.1,bevelEnabled:false}),frame);pl.position.z=0.035;sign.add(pl);
     const txt=mk(new THREE.PlaneGeometry(5.6,1.4),basic({map:signTex(),transparent:true,depthWrite:false}));txt.position.set(-0.05,0,0.14);sign.add(txt)}
 
-  // turntable: dark disc with a red rim
-  const table=new THREE.Group();
-  table.add(mk(new THREE.CylinderGeometry(3.7,3.8,0.12,64),new THREE.MeshStandardMaterial({color:0x1a1c21,roughness:0.6,metalness:0.3})));
-  const rim=mk(new THREE.TorusGeometry(3.72,0.035,6,96),new THREE.MeshBasicMaterial({color:0xd6141e}));rim.rotation.x=Math.PI/2;rim.position.y=0.06;table.add(rim);
+  // turntable (Phase 4b v2): brushed-metal plinth, polished top with real reflections (mirror below), LED inserts in the bevel,
+  // red base light; plus a static outer floor ring with LED dashes
+  const table=new THREE.Group(),TOP=0.06;
+  const metal=new THREE.MeshStandardMaterial({color:0x8d939c,roughness:0.28,metalness:0.92});own.push(metal);
+  table.add(mk(new THREE.CylinderGeometry(3.82,3.9,0.12,72),new THREE.MeshStandardMaterial({color:0x15171b,roughness:0.4,metalness:0.7})));
+  const bevel=mk(new THREE.RingGeometry(3.5,3.82,72),metal);bevel.rotation.x=-Math.PI/2;bevel.position.y=TOP+0.002;table.add(bevel);
+  const ledM=new THREE.MeshBasicMaterial({color:0xffffff});own.push(ledM);
+  for(let i=0;i<24;i++){const a=i/24*Math.PI*2,l=mk(new THREE.BoxGeometry(0.34,0.012,0.05),ledM);l.position.set(Math.cos(a)*3.66,TOP+0.006,Math.sin(a)*3.66);l.rotation.y=-a+Math.PI/2;table.add(l)}
+  const rim=mk(new THREE.TorusGeometry(3.88,0.03,6,96),new THREE.MeshBasicMaterial({color:0xff1a10}));rim.rotation.x=Math.PI/2;rim.position.y=-0.045;table.add(rim);
+  // mirror top: the scene rendered from below the plane into a small target, mixed over a dark brushed base with concentric grain
+  const mirror=(()=>{const rt=new THREE.WebGLRenderTarget(512,512,{type:THREE.HalfFloatType});own.push(rt);
+    const cam=new THREE.PerspectiveCamera(),tm=new THREE.Matrix4(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),v=new THREE.Vector3(),t=new THREE.Vector3();
+    const mat=new THREE.ShaderMaterial({uniforms:{tex:{value:rt.texture},tm:{value:tm},str:{value:0.34}},
+      vertexShader:`uniform mat4 tm;varying vec4 vP;varying vec2 vL;void main(){vec4 w=modelMatrix*vec4(position,1.0);vP=tm*w;vL=position.xy;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader:`uniform sampler2D tex;uniform float str;varying vec4 vP;varying vec2 vL;
+        void main(){float r=length(vL);vec3 base=vec3(0.035,0.038,0.045)+0.012*sin(r*90.0)+0.03*smoothstep(3.5,0.0,r);
+          vec2 uv=vP.xy/vP.w,d=vec2(0.0035,0.0);vec3 refl=(texture2D(tex,uv)*0.36+texture2D(tex,uv+d)*0.16+texture2D(tex,uv-d)*0.16+texture2D(tex,uv+d.yx*1.6)*0.16+texture2D(tex,uv-d.yx*1.6)*0.16).rgb;   // soft 5-tap blur: polished, not a perfect mirror
+          gl_FragColor=vec4(base+refl*str*(0.75+0.25*smoothstep(3.5,1.0,r)),1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`});own.push(mat);
+    const m=mk(new THREE.CircleGeometry(3.5,72),mat);m.rotation.x=-Math.PI/2;m.position.y=TOP+0.001;
+    m.onBeforeRender=()=>{};
+    function update(){if(!m.parent||!m.visible)return;m.updateMatrixWorld();const h=m.getWorldPosition(v).y;plane.constant=-h;
+      cam.copy(camera);cam.position.copy(camera.position);cam.position.y=2*h-camera.position.y;
+      camera.getWorldDirection(t);t.y=-t.y;t.add(cam.position);cam.up.set(0,-1,0);cam.lookAt(t);cam.up.set(0,1,0);
+      cam.clearViewOffset();cam.fov=Math.min(90,camera.fov*1.35);cam.updateProjectionMatrix();cam.updateMatrixWorld();   // centred, wider: covers the shifted main view
+      tm.set(0.5,0,0,0.5, 0,0.5,0,0.5, 0,0,0.5,0.5, 0,0,0,1).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
+      const old=renderer.getRenderTarget(),clip=renderer.clippingPlanes;m.visible=false;
+      renderer.clippingPlanes=[new THREE.Plane(new THREE.Vector3(0,1,0),-h+0.002)];renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,cam);
+      renderer.setRenderTarget(old);renderer.clippingPlanes=clip;m.visible=true}
+    function resize(w,h){const k=cfg.quality==='low'?0.25:0.45;rt.setSize(Math.max(64,Math.round(w*k)),Math.max(64,Math.round(h*k)))}
+    return{mesh:m,update,resize}})();
+  table.add(mirror.mesh);
+  // static outer ring on the floor with LED dashes (does not turn)
+  const outer=new THREE.Group();
+  const oring=mk(new THREE.RingGeometry(4.25,4.6,96),new THREE.MeshStandardMaterial({color:0x202328,roughness:0.35,metalness:0.8}));oring.rotation.x=-Math.PI/2;oring.position.y=0.004;outer.add(oring);
+  for(let i=0;i<32;i++){const a=i/32*Math.PI*2,l=mk(new THREE.BoxGeometry(0.42,0.01,0.04),ledM);l.position.set(Math.cos(a)*4.43,0.008,Math.sin(a)*4.43);l.rotation.y=-a+Math.PI/2;outer.add(l)}
+  scene.add(outer);
   table.position.y=-0.035;   // top 2.5 cm above the garage floor (no z-fight with the baked floor)
   const poolTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),r=g.createRadialGradient(128,128,0,128,128,128);
     r.addColorStop(0,'rgba(255,250,244,.5)');r.addColorStop(.45,'rgba(255,240,230,.2)');r.addColorStop(1,'rgba(255,240,230,0)');g.fillStyle=r;g.fillRect(0,0,256,256);return c})();
@@ -100,7 +141,8 @@ export function createPreview(){
 
   // driver figure (ui/livery.js): team livery drawn per pixel; the simple bust above stays as the fallback until it loads
   const figure=new THREE.Group();let fig=null,figMats=null;
-  loadDriverV2(own).catch(e=>{console.warn('driver v2, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);applyColours();
+  loadDriverV2(own).catch(e=>{console.warn('driver v2, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);f.root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});applyColours();   // skinned bounds are bind-pose: culling dropped the figure from the mirror pass
+    
     if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}else stage()}).catch(e=>console.warn('driver model',e));
   const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:28,dir:[0.34,0.06,0.94],dist:6.3,look:[0,0.8,0],aspect:1.7,shift:0.18};   // full-screen driver screen: figure right of the info panel
   function driverView(){view=figMats?FIG_VIEW:BUST_VIEW;place()}
@@ -112,11 +154,14 @@ export function createPreview(){
   const holoC=document.createElement('canvas');holoC.width=holoC.height=512;const holoT=new THREE.CanvasTexture(holoC);holoT.colorSpace=THREE.SRGBColorSpace;own.push(holoT);
   const holo=mk(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:holoT,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
   holo.position.set(-1.0,1.5,-2.2);holo.rotation.y=0.34;
+  const holoBack=mk(new THREE.PlaneGeometry(3.4,3.4),new THREE.MeshBasicMaterial({color:0x05060a,transparent:true,opacity:0.5,depthWrite:false,alphaMap:canvasTex(256,256,(g,w,h)=>{const r=g.createRadialGradient(128,128,0,128,128,128);r.addColorStop(0,'#fff');r.addColorStop(.5,'rgba(255,255,255,.6)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)})}));
+  holoBack.position.z=-0.03;holoBack.renderOrder=-1;holo.add(holoBack);   // soft dark plate: the number reads on the bright wall
   function drawHolo(){const g=holoC.getContext('2d'),n=String(colours.num??'');g.clearRect(0,0,512,512);if(!n)return;
     const c=teamLight.color.getStyle();g.font='italic 900 400px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
     const gr=g.createLinearGradient(0,60,0,460);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');
-    g.globalAlpha=0.32;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
-    g.lineWidth=5;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=24;g.strokeText(n,262,270);g.shadowBlur=0;
+    g.globalAlpha=0.45;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
+    g.lineWidth=14;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=60;g.globalAlpha=0.55;g.strokeText(n,262,270);g.globalAlpha=1;   // outer glow
+    g.lineWidth=6;g.shadowBlur=26;g.strokeText(n,262,270);g.shadowBlur=0;g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.85)';g.strokeText(n,262,270);   // hot core
     g.globalAlpha=0.18;g.fillStyle=c;for(let y=0;y<512;y+=6)g.fillRect(0,y,512,1.5);g.globalAlpha=1;   // scanlines
     holoT.needsUpdate=true}
   function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
@@ -128,7 +173,7 @@ export function createPreview(){
   let mx=0,my=0,px=0,py=0;const onMove=e=>{mx=e.clientX/innerWidth*2-1;my=e.clientY/innerHeight*2-1};
   function size(){if(!host)return;const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;W=w;H=h;
     renderer.setPixelRatio(w*h>1.2e6?1:Math.min(devicePixelRatio||1,1.5));   // full-screen hero at 1x: integrated GPUs (i5 HD 5500) stay smooth
-    renderer.setSize(w,h,false);camera.aspect=w/h;place()}
+    renderer.setSize(w,h,false);camera.aspect=w/h;mirror.resize(w,h);place()}
   // camera on a fixed direction from the target; pulled back on narrow boxes so the subject still fits.
   // yaw/pitch nudge the direction (hero drift); shift moves the subject right of centre (menu list on the left)
   function place(yaw=0,pitch=0){if(!view)return;let[x,y,z]=view.dir;
@@ -144,9 +189,9 @@ export function createPreview(){
       px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(-px*0.04,py*0.02)}
     else if(mode==='car'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(Math.sin(spin*0.22)*0.07-px*0.06,py*0.03)}
     else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);
-      teamLight.intensity=55*(1+2.2*e);holo.material.opacity=0.5*(1-e*0.8);holo.scale.setScalar(1+0.15*e);
+      teamLight.intensity=55*(1+2.2*e);holo.material.opacity=0.85*(1-e*0.7);holo.scale.setScalar(1+0.15*e);
       bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.5)*0.18-0.12+px*0.12-0.6*e;place(Math.sin(spin*0.2)*0.04-px*0.05,py*0.025)}
-    renderer.render(scene,camera)}
+    mirror.update();renderer.render(scene,camera)}
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
   // free a replaced car's GPU buffers (low-RAM PCs): three re-uploads anything shared if it is drawn again
@@ -155,16 +200,16 @@ export function createPreview(){
   const HERO_CAR=-0.42,HERO_FIG={x:-0.75,z:1.45,ry:0.55};
   function stage(){const h=hero&&mode==='car';
     if(h&&figMats){figure.position.set(HERO_FIG.x,0.025,HERO_FIG.z);figure.rotation.set(0,HERO_FIG.ry,0);scene.add(figure)}else if(mode==='car')scene.remove(figure);
-    if(car){const d=car.userData.driver;if(d)d.visible=!h;car.traverse(o=>{if(o.name==='hands')o.visible=!h})}
+    if(car){const d=car.userData.driver;if(d)d.visible=false;car.traverse(o=>{if(o.name==='hands')o.visible=false})}   // showroom car: no seated driver in the menus
     h?scene.add(pool):scene.remove(pool);
     if(mode==='car'){if(h)table.rotation.y=HERO_CAR;else yaw=table.rotation.y}}
   return{
-    showDriver(el,c){mode='driver';hero=false;addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
+    showDriver(el,c){mode='driver';hero=false;scene.remove(showKey,carRim);addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
       teamLight.intensity=55;pool.material.opacity=0.45;
       figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
     colours(c){const changed=colours.num!==c.num||colours.team!==c.team;colours=c;applyColours();drawHolo();if(changed&&mode==='driver')pulse=1},
-    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.add(showKey,carRim);scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}:{fov:28,dir:[0.66,0.2,0.72],dist:10.5,look:[0.2,0.45,0],aspect:1.7,shift:0.17};
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);

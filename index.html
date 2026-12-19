@@ -211,12 +211,24 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .tcd small{margin-top:0!important}
 .tcd b{font-size:calc(13*var(--u))}.tcd small{font-size:calc(11*var(--u))}
 .tcd:hover img,.tcd:focus-visible img{transform:scale(1.06);opacity:1}
-.dc.tcd.sel{padding:0!important}.dc.tcd.sel::after{top:0;bottom:auto}
+.dc.tcd.sel{padding:0!important}
 .rot{position:absolute;right:var(--mx);bottom:calc(var(--my) + 44px + 112*var(--u));display:flex;align-items:center;gap:10px;font:600 calc(12*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:#c4c8d0;
  padding:calc(9*var(--u)) calc(14*var(--u));border-radius:20px;background:rgba(10,12,16,.55);border:1px solid rgba(255,255,255,.12);pointer-events:none}
 .rot i{width:16px;height:16px;border:2px solid #fff;border-radius:50%;border-left-color:transparent;transform:rotate(-30deg)}
 #m-team .mbg{cursor:grab}#m-team .mbg.drag{cursor:grabbing}
 #m-team .mscrim{pointer-events:none}
+.gblue{display:flex;align-items:center;gap:calc(16*var(--u))}
+.gblue>div{flex:none;font:600 calc(11*var(--u))/1 var(--ff);letter-spacing:2px;text-transform:uppercase;color:var(--dim)}
+.gblue>div b{display:block;font:800 calc(18*var(--u))/1 var(--ff);color:#fff;letter-spacing:.5px;margin:calc(5*var(--u)) 0 calc(12*var(--u))}
+.gblue p{display:flex;gap:6px;margin:calc(6*var(--u)) 0 0}.gblue p i{width:18px;height:18px;border-radius:3px;box-shadow:0 0 0 1px rgba(255,255,255,.3)}
+.gblue .bp{flex:1;min-width:0;height:calc(92*var(--u));border:1px solid rgba(255,255,255,.08);border-radius:6px;background:rgba(40,70,110,.12)}
+.gbar i u::before{content:'';position:absolute;right:calc(10*var(--u));top:0;bottom:0;width:14%;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.85));border-radius:3px}
+.dc.tcd::before{content:'';right:auto;bottom:auto;left:0;top:0;width:calc(46*var(--u));height:calc(46*var(--u));z-index:1;
+ background:linear-gradient(135deg,var(--tc) 0 22%,transparent 22% 30%,var(--tc) 30% 40%,transparent 40%)}
+.dc.tcd.sel::after{content:'✓';left:auto;right:6px;top:6px;bottom:auto;width:calc(22*var(--u));height:calc(22*var(--u));border-radius:50%;font-size:calc(12*var(--u));line-height:calc(22*var(--u));letter-spacing:0;z-index:2;box-shadow:0 0 10px var(--red)}
+#t-info{padding-top:calc(20*var(--u));padding-bottom:calc(18*var(--u))}#t-info .gsep{margin:calc(10*var(--u)) 0}#t-info .glogo{width:calc(190*var(--u));margin-bottom:calc(10*var(--u))}
+#t-info .gname b{font-size:calc(44*var(--u))}#t-info .gteam{margin:calc(8*var(--u)) 0}#t-info .govr{width:calc(108*var(--u));height:calc(108*var(--u))}#t-info .govr b{font-size:calc(48*var(--u))}
+#t-info .gradar{height:calc(118*var(--u))}#t-info .gbars{gap:calc(10*var(--u))}#t-info .glineup div{padding:calc(7*var(--u)) calc(10*var(--u))}#t-info .gblue .bp{height:calc(74*var(--u))}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}

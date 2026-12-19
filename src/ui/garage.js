@@ -4,13 +4,18 @@
 import * as THREE from 'three';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 
-export async function loadGarage(renderer,{dim=1,envDim=1}={}){
+export async function loadGarage(renderer,{dim=1,envDim=1,wall=[1,1,1],floor=[1,1,1]}={}){
   const own=[];
   const [g,pano]=await Promise.all([new GLTFLoader().loadAsync('assets/garage/garage.glb'),new THREE.TextureLoader().loadAsync('assets/garage/garage_env.jpg')]);
   const group=g.scene;
   group.traverse(o=>{if(!o.isMesh)return;const map=o.material.map;
     if(map){map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=renderer.capabilities.getMaxAnisotropy()}
-    o.material=new THREE.MeshBasicMaterial({map,color:new THREE.Color(dim,dim,dim*1.04)});own.push(o.geometry,o.material);map&&own.push(map)});
+    o.material=new THREE.MeshBasicMaterial({map,color:new THREE.Color(dim,dim,dim*1.04)});own.push(o.geometry,o.material);map&&own.push(map);
+    // grade walls and floor separately (one baked mesh): tint by world height, walls above ~0.2 m, floor below
+    o.material.onBeforeCompile=sh=>{sh.uniforms.uWall={value:new THREE.Vector3(...wall)};sh.uniforms.uFloor={value:new THREE.Vector3(...floor)};
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vWY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWY=(modelMatrix*vec4(transformed,1.0)).y;');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vWY;uniform vec3 uWall,uFloor;')
+        .replace('#include <tonemapping_fragment>','gl_FragColor.rgb*=mix(uFloor,uWall,smoothstep(0.03,0.25,vWY));\n#include <tonemapping_fragment>')}});
   let src=pano;
   if(envDim<1){const c=document.createElement('canvas'),im=pano.image;c.width=im.width;c.height=im.height;const g=c.getContext('2d');
     g.drawImage(im,0,0);g.globalCompositeOperation='multiply';const k=Math.round(255*Math.sqrt(envDim));g.fillStyle=`rgb(${k},${k},${k})`;g.fillRect(0,0,c.width,c.height);
