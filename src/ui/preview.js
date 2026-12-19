@@ -234,7 +234,8 @@ export function createPreview(){
     async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.add(showKey,carRim);
       // main menu: the driver stands beside the car, so the softbox is narrowed onto the car body and kept off him
       if(hero){showKey.position.set(3.5,7,-1.2);showKey.target.position.set(0.9,0.4,-0.5);showKey.angle=0.28;showKey.penumbra=0.9;showKey.intensity=190;carRim.intensity=120}
-      else{showKey.position.set(2.5,7.5,4.5);showKey.target.position.set(0,0.4,0);showKey.angle=0.5;showKey.penumbra=0.7;showKey.intensity=225;carRim.intensity=155}   // team + setup: a touch softerscene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
+      else{showKey.position.set(2.5,7.5,4.5);showKey.target.position.set(0,0.4,0);showKey.angle=0.5;showKey.penumbra=0.7;showKey.intensity=225;carRim.intensity=155}   // team + setup: a touch softer
+      scene.remove(bust);scene.remove(holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
       still=v==='setup';
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}
         :still?{fov:26,dir:[0.62,0.2,0.76],dist:12.5,look:[0.2,0.3,0],aspect:1.7,shift:0.18,vshift:0.1}   // race setup: car upper right, above the setup panels
