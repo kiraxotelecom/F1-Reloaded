@@ -128,7 +128,9 @@ Matches the references and stays readable on a 6" landscape screen:
 ## Phase 7: Physics depth and fun
 - **Tyres:** each compound has peak grip, wear rate and temperature window. Wear lowers grip and is shown per corner. Inters and wets suit a wet track and overheat on a dry one.
 - **Fuel:** mass falls over the race, giving lap-time gain.
-- **ERS:** battery store, harvest on braking, deploy modes. **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
+- **Overtake mode (2026 rules):** a button (keyboard / pad, remappable) that spends extra battery for a short boost when within 1 s of the car ahead; HUD pill shows Available / Active. Replaces the current automatic overtake boost.
+- **Boost:** a hold-to-boost button (ERS deploy on demand, anywhere on the lap) that drains the battery fast; recharges under braking. HUD pill + battery bar.
+- **ERS:** battery store, harvest on braking, deploy modes; ERS bar in the speed cluster. **Tyre wear:** per corner, shown on the cluster's mini car (currently 100%). **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
 - **Setup effects:** wings trade top speed for corner grip, brake balance changes lock-up and rotation, and aero balance moves under- and oversteer.
 - **Pit stops:** pit lane with speed limiter, box at the team garage, and AI strategies (1–2 stops). **A pit stop fixes everything:** new tyres, both wings and all damage repaired, and fuel and battery topped up. **Restarting a race always gives every car a fresh, fully repaired car.**
 - **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
