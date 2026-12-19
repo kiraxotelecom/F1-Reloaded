@@ -61,12 +61,31 @@ function steeringRig(w,driver){
     if(half>wheelHalf)hands.scale.z=Math.max(0.4,(wheelHalf+0.01)/half)}  // the model's hands are wider apart than these wheels
   return pivot;
 }
-// 1 = full nodes, 2 = merged distant node (no driver, no wheel animation)
+// 0 = full-detail model (AI cars once upgradeCar has added it; same model as the player's), 1 = baked model,
+// 2 = merged distant node (no driver, no wheel animation)
 export function setLod(car,lod){
-  const u=car.userData;if(!u.nodes||u.lod===lod)return;u.lod=lod;
-  const far=lod===2&&!!u.nodes.lod2;
-  for(const[k,o]of Object.entries(u.nodes))o.visible=k==='lod2'?far:!far;
-  if(u.driver)u.driver.visible=!far;
+  const u=car.userData;if(!u.lo)u.lo=u.nodes;if(!u.lo||u.lod===lod)return;
+  if(lod===0&&!u.hi)lod=1;if(u.lod===lod)return;u.lod=lod;
+  const far=lod===2&&!!u.lo.lod2,near=lod===0;
+  for(const[k,o]of Object.entries(u.lo))o.visible=near?false:k==='lod2'?far:!far;
+  if(u.driver)u.driver.visible=!far&&!near;
+  if(u.hi){u.hiRoot.visible=near;if(u.hiDriver)u.hiDriver.visible=near}
+  u.nodes=near?u.hiNodes:u.lo;   // wheels animate on the visible model
+}
+
+// AI cars: add the team's full-detail model (and a seated driver) next to the baked one; setLod shows it up close.
+// Loaded after the race has started, so the grid appears as fast as before.
+export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4}={}){
+  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;
+  const m=base.clone(true);
+  if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
+    m.traverse(o=>{if(!o.isMesh)return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
+  const nodes={};m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
+  for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
+  const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2;inner.visible=false;w.add(inner);
+  const d=await inCarDriver(w,helmet,suit).catch(()=>null);if(d){d.visible=false;d.traverse(o=>{if(o.isMesh)o.castShadow=true})}
+  const u=w.userData;if(!u.lo)u.lo=u.nodes;Object.assign(u,{hi:true,hiRoot:inner,hiNodes:nodes,hiDriver:d});
+  const cur=u.lod;u.lod=-1;setLod(w,cur);
 }
 
 // spin: wheel angle (rad), steer: front-wheel angle (rad, + = right)

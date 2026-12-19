@@ -2,7 +2,8 @@
 import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
-import{makeTeamCar,fallbackCar}from'./cars.js';
+import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
+import{team}from'./data/teams.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
@@ -36,7 +37,10 @@ async function buildMeshes(){
   const gen=race.gen,cars=race.cars;
   const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai})
     .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
-  if(race.gen===gen&&race.cars===cars)setMeshes(list);
+  if(race.gen===gen&&race.cars===cars)setMeshes(list);else return;
+  // then, in the background, give every AI car its full-detail model for close range (one team file at a time)
+  for(let k=0;k<cars.length;k++){if(!cars[k].ai||!list[k].userData.nodes)continue;if(race.gen!==gen)return;
+    await upgradeCar(list[k],cars[k].team,{helmet:cars[k].helmet,suit:team(cars[k].team).color}).catch(e=>console.warn('car upgrade',e))}
 }
 function newRace(){resetRace();buildMeshes()}
 

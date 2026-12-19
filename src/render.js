@@ -74,7 +74,8 @@ export const hudCtx=hud.getContext('2d');
 // auto = Medium on touch devices (phones/tablets), High on computers.
 // shadow: map size and half-width (m) of the sun-shadow area that follows the camera (0 = off)
 // cost is mostly pixels (measured on an Intel UHD 630): High renders at 1x with post + shadows, Ultra at 1.5x
-export const QUALITY={low:{dpr:0.75,lod2:18,shadow:0,shR:0},medium:{dpr:1,lod2:30,shadow:1024,shR:30},high:{dpr:1,lod2:60,shadow:2048,shR:60},ultra:{dpr:1.5,lod2:140,shadow:4096,shR:95}};
+// lodHi: AI cars use the full-detail model inside this distance (m); lod2: merged distant model beyond this
+export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:1,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:1.5,lod2:140,lodHi:110,shadow:4096,shR:95}};
 export const quality={level:'high',...QUALITY.high};
 export function setQuality(q){
   const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;
@@ -163,7 +164,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
-    setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
+    {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
     if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
