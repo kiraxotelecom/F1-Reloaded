@@ -53,7 +53,7 @@ function toMenu(){
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
 
-let padCam=false,padStart=false,padRestart=false,padA=true,padB=true;
+let endAt=0,padCam=false,padStart=false,padRestart=false,padA=true,padB=true;
 function frame(now){
   requestAnimationFrame(frame);
   // gamepad in race: Y = camera, Start = pause (settings); steering / throttle / brake come through readControls
@@ -67,7 +67,10 @@ function frame(now){
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
-  if((race.state==='end')!==endShown){endShown=race.state==='end';if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
+  // finish: 2.6 s of chequered flag (HUD) before the results screen
+  if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
+  const wantEnd=race.state==='end'&&now-endAt>2600;
+  if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();

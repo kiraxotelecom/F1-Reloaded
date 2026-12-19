@@ -47,9 +47,12 @@ function steeringRig(w,driver){
   w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
   if(!parts.length)return null;
   _b.makeEmpty();parts.forEach(o=>_b.expandByObject(o));const c=_b.getCenter(new THREE.Vector3()),wheelHalf=(_b.max.z-_b.min.z)/2;
+  // the wheel's own screen (an LCD material) turns with the wheel, and the live display is fitted onto it
+  const near=_b.clone().expandByScalar(0.04),lcd=[];w.traverse(o=>{if(o.isMesh&&o.material&&/lcd/i.test(o.material.name)&&near.intersectsBox(new THREE.Box3().setFromObject(o)))lcd.push(o)});
+  let screen=null;if(lcd.length){screen=new THREE.Box3();lcd.forEach(o=>screen.expandByObject(o));screen.translate(c.clone().negate());parts.push(...lcd)}
   const pivot=new THREE.Group();pivot.position.copy(c);w.add(pivot);w.updateMatrixWorld(true);
   parts.forEach(o=>pivot.attach(o));
-  pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()));   // wheel box in pivot space
+  pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()),screen);   // wheel / screen boxes in pivot space
   const hands=driver&&driver.getObjectByName('hands');
   if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
     _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);

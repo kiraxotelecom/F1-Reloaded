@@ -5,7 +5,9 @@ import{position,cfg}from'./state.js';
 import{team}from'./data/teams.js';
 import{gearInfo}from'./dash.js';
 import{speedProfile}from'./ai.js';
-import{mirror,quality,MIRROR_SHAPE}from'./render.js';
+import{mirror,quality,MIRROR_SHAPE,camera,view}from'./render.js';
+import * as THREE from 'three';
+const _p=new THREE.Vector3();
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
 
@@ -43,7 +45,8 @@ function build(){
      <b class="tp" style="left:0;top:24%">100%</b><b class="tp" style="right:0;top:24%">100%</b><b class="tp" style="left:0;top:70%">100%</b><b class="tp" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
-  <div class="h-banner" id="h-banner"><b></b><span></span></div>`;
+  <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
+  <div class="h-chq" id="h-chq"><b>Chequered flag</b><span id="h-chqs"></span></div>`;
   document.getElementById('game').appendChild(h);
   el={};h.querySelectorAll('[id]').forEach(n=>el[n.id.replace('h-','')]=n);el.dash=h.querySelector('.h-dash');
   el.lightsDots=[...h.querySelectorAll('.h-lights>div')];el.amp=h.querySelector('#h-amp');
@@ -126,4 +129,17 @@ export function drawHud(ctx,view,R){
   }
   if(R.state==='race'&&R.raceT<0.05&&R.raceT>0)banner('Lights out','Go!','red');
   if(el.banner.classList.contains('on')&&now-bannerT>2200)el.banner.classList.remove('on');
+  // chequered flag when the player finishes (results follow, main.js)
+  const fin=R.state==='end';cls(el.chq,'on',fin);if(fin)set(el.chqs,`P${position(p)} // ${fmt(p.finT)}`);
+  // name tags over nearby cars in view: "pos | SURNAME" in team colour (positions from the camera each frame)
+  const tags=[];if(live&&!fin){const ord=[...R.cars].sort((a,b)=>b.prog-a.prog);
+    for(const c of R.cars){if(c===p)continue;const d=Math.hypot(c.x-p.x,c.y-p.y);if(d>45)continue;
+      _p.set(c.x,(c.zVis??c.z??0)+1.55,c.y).project(camera);if(_p.z>1||_p.z<-1||Math.abs(_p.x)>1.05||Math.abs(_p.y)>1.05)continue;
+      tags.push({c,d,x:(_p.x+1)/2*view.W,y:(1-_p.y)/2*view.H,pos:ord.indexOf(c)+1})}
+    tags.sort((a,b)=>a.d-b.d).splice(4);
+    // no overlaps: nearer tags keep their place, farther ones step up above them
+    const placed=[],tw=120*view.W/1920+60,th=24;for(const t of tags){let moved=true;while(moved){moved=false;for(const q of placed)if(Math.abs(q.x-t.x)<tw&&Math.abs(q.y-t.y)<th){t.y=q.y-th;moved=true}}placed.push(t)}}
+  const key=tags.map(t=>t.c.code+t.pos).join();if(el.tags.__k!==key){el.tags.__k=key;
+    el.tags.innerHTML=tags.map(t=>`<div data-c="${t.c.code}" style="--tc:${team(t.c.team).color}"><b>${t.pos}</b>${(t.c.name||t.c.code).split(' ').slice(-1)[0].toUpperCase()}</div>`).join('')}
+  for(const t of tags){const n=el.tags.querySelector(`[data-c="${t.c.code}"]`);if(n){n.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;n.style.opacity=Math.max(0.45,Math.min(1,1.5-t.d/45)).toFixed(2)}}
 }
