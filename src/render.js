@@ -189,6 +189,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
     {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
+    // a front wing broken off in a crash (heavy damage) disappears from the car
+    if(c.dmg&&u.nodes&&u.nodes.wing_front){const gone=c.dmg.fw>=0.85;if(u.nodes.wing_front.visible===gone)u.nodes.wing_front.visible=!gone}
     if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
     if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)

@@ -16,11 +16,12 @@ const fs=t=>t==null?'--.---':t.toFixed(3);
 const LEDC=['#2bd14a','#2bd14a','#2bd14a','#2bd14a','#2bd14a','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#3d7bff','#3d7bff','#3d7bff','#3d7bff','#3d7bff'];
 // mini car (own top-view line art, nose up): wings, nose, sidepods, halo, suspension arms; tyres h-t0..3 (FL FR RL RR)
 const tyre=(id,x,y,w,h)=>`<g class="ty" id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>${[1,2,3,4].map(i=>`<path d="M${x+2} ${y+h*i/5}h${w-4}"/>`).join('')}</g>`;
-const CAR_SVG=`<g class="cb"><path d="M20 12h80l-2 9H22z"/><path d="M22 12v10M98 12v10"/><path d="M57 21l1.5 30h3l1.5-30"/>
- <path d="M30 42l22 7M30 52l22 3M90 42l-22 7M90 52l-22 3M32 124l20-2M32 132l20 1M88 124l-20-2M88 132l-20 1"/>
- <path d="M52 50q-1 16-8 26l-5 7v26q4 9 10 15l2 16h18l2-16q6-6 10-15V83l-5-7q-7-10-8-26z"/>
+// damage parts: h-dfw front wing, h-dsu suspension arms, h-dfl floor / body, h-drw rear wing (amber / red with damage)
+const CAR_SVG=`<g class="cb"><g id="h-dfw"><path d="M20 12h80l-2 9H22z"/><path d="M22 12v10M98 12v10"/></g><path d="M57 21l1.5 30h3l1.5-30"/>
+ <g id="h-dsu"><path d="M30 42l22 7M30 52l22 3M90 42l-22 7M90 52l-22 3M32 124l20-2M32 132l20 1M88 124l-20-2M88 132l-20 1"/></g>
+ <g id="h-dfl"><path d="M52 50q-1 16-8 26l-5 7v26q4 9 10 15l2 16h18l2-16q6-6 10-15V83l-5-7q-7-10-8-26z"/></g>
  <path d="M60 78v58M48 92q12 5 24 0"/><ellipse cx="60" cy="70" rx="5.5" ry="9"/><path d="M53 64q7-8 14 0"/>
- <path d="M34 146h52v9H34z"/><path d="M36 146v9M84 146v9"/></g>
+ <g id="h-drw"><path d="M34 146h52v9H34z"/><path d="M36 146v9M84 146v9"/></g></g>
  ${tyre('h-t0',12,30,17,30)}${tyre('h-t1',91,30,17,30)}${tyre('h-t2',10,112,20,36)}${tyre('h-t3',90,112,20,36)}`;
 const ARC='M16 162 V78 A58 58 0 0 1 74 20 H330';   // rev strip: up the left side, round the corner, along the top
 const TYRE={soft:['#ff2d2d','Soft'],mid:['#ffd21f','Medium'],hard:['#f4f4f4','Hard'],inter:['#2bd14a','Inter'],wet:['#2a8bff','Wet']};
@@ -42,7 +43,7 @@ function build(){
    <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div></div>
    <div class="h-side"><div class="h-stat" id="h-stat"></div>
     <div class="h-car"><svg viewBox="0 0 120 170">${CAR_SVG}</svg>
-     <b class="tp" style="left:0;top:24%">100%</b><b class="tp" style="right:0;top:24%">100%</b><b class="tp" style="left:0;top:70%">100%</b><b class="tp" style="right:0;top:70%">100%</b>
+     <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
@@ -113,6 +114,11 @@ export function drawHud(ctx,view,R){
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
   const ty=TYRE[cfg.setup&&cfg.setup.tyre]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
+  // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks
+  if(p.tw)for(let i=0;i<4;i++){const v=Math.round(p.tw[i]*100),n=el['tp'+i];set(n,v+'%');const cl='tp'+(v<30?' w2':v<60?' w1':'');if(n.className!==cl)n.className=cl;
+    const t=el['t'+i];if(t){const o=(0.35+0.65*p.tw[i]).toFixed(2);if(t.style.opacity!==o)t.style.opacity=o}}
+  if(p.dmg){for(const[k,id]of[['fw','dfw'],['rw','drw'],['fl','dfl'],['su','dsu']]){const v=p.dmg[k],cl=v>=0.6?'d2':v>=0.25?'d1':'';if(el[id]&&el[id].getAttribute('class')!==cl)el[id].setAttribute('class',cl)}
+    if(p.dmgNew){banner({fw:'Front wing damage',rw:'Rear wing damage',fl:'Floor damage',su:'Suspension damage'}[p.dmgNew],'Car performance reduced','dmg');p.dmgNew=null}}
   const stat=p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)

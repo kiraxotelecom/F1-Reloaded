@@ -33,18 +33,19 @@ export function mkCar(T,name,color,lane,backM,ai){
   const back=Math.round(backM/T.step),i0=T.M(-back),a=T.ang(i0),p=T.pts[i0],n=T.nrm(i0);
   return{name,color,ai,x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:a,vx:0,vy:0,idx:i0,lap:0,prog:-back,
     laps:[],lapStart:0,best:null,off:false,steer:0,skill:1,done:false,finT:null,pw:1,gr:1,tow:false,s:lane,
-    sec:0,secStart:0,cur:[],last:null,bestSec:[null,null,null]};
+    sec:0,secStart:0,cur:[],last:null,bestSec:[null,null,null],
+    tw:[1,1,1,1],comp:'mid',dmg:{fw:0,rw:0,fl:0,su:0},spin:0,impact:0};   // tyres FL FR RL RR (1 = new); damage 0..1
 }
 
 // R = race (track, raceT, laps)
 export function stepCar(c,dt,steerIn,gas,brake,R){
   const T=R.track,fx=Math.cos(c.h),fy=Math.sin(c.h);
   let vf=c.vx*fx+c.vy*fy,vl=-c.vx*fy+c.vy*fx;
-  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),grip=S.grip*c.gr,dragF=c.tow?0.72:1;
+  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),grip=S.grip*c.gr*tyreGrip(c)*dmgGrip(c),dragF=c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
-  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1),dragF)*S.trac-a)*gv;
+  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
   const bk=brake===true?1:+brake||0;                            // brake: true = full, 0..1 = partial (auto-braking)
   if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*grip*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
@@ -55,10 +56,12 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     const d=steerIn-c.steer,back=Math.abs(steerIn)<Math.abs(c.steer)||steerIn*c.steer<0,mx=(back?5.5:2.6)*dt;
     c.steer+=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*14)))}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
-  let w=vf*Math.tan(c.steer*steerMax(sp))/WB;
+  let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0))*steerMax(sp))/WB;   // bent suspension pulls to one side
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
   w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
+  if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
+  wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S);
   vl*=Math.exp(-dt*(c.off?3:10));
   const nfx=Math.cos(c.h),nfy=Math.sin(c.h);
   c.vx=nfx*vf-nfy*vl;c.vy=nfy*vf+nfx*vl;
@@ -76,7 +79,8 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(T.walls)hitWalls(c,T.walls);
   if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
-    const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn}
+    const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;
+      const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
     c.vx*=0.97;c.vy*=0.97}
   // sectors and laps
   const lapNo=Math.floor(c.prog/T.N),frac=c.prog/T.N-lapNo,sec=c.prog<0?0:T.sectorAt(frac);
@@ -92,13 +96,40 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
 
 // solid barriers: the car is two circles (front/rear axle, ~its width). A glancing touch slides along and scrubs
 // a little speed; a square hit stops the car hard. c.impact = speed into the wall (m/s), for damage later.
+// --- tyres ---------------------------------------------------------------------------------------------------------
+// wear per tyre from cornering load (outside tyres more), braking (fronts), traction (rears) and sliding off track;
+// medium: ~40 % left after ~30 Monza laps of race pace. Grip falls gently, then a cliff below 25 %.
+export const COMPOUND={soft:{wear:1.7,grip:1.04},mid:{wear:1,grip:1},hard:{wear:0.62,grip:0.97},inter:{wear:1.2,grip:0.9},wet:{wear:1.4,grip:0.85}};
+const WEAR_K=1/3600;
+function wearTyres(c,dt,sp,lat,bk,gv,S){
+  if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0),k=dt*WEAR_K*C.wear*(c.off?2.5:1)*Math.min(1.3,0.3+sp/70);
+  for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
+    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load)}
+}
+export function tyreGrip(c){
+  if(!c.tw)return 1;const C=COMPOUND[c.comp]||COMPOUND.mid,w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
+  return C.grip*(0.9+0.1*w)*(w<0.25?0.8+0.8*w:1);
+}
+// --- damage --------------------------------------------------------------------------------------------------------
+// fw front wing (front grip), rw rear wing (rear grip, drag), fl floor (downforce / power), su suspension (pulls, grip)
+export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.fl-0.08*d.su:1}
+// impact speed (m/s) at a point on the car: lon > 0 front, < 0 rear; lat side. Small knocks do nothing.
+export function addDamage(c,imp,lon,lat){
+  if(!c.dmg||imp<3.5)return;const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
+  const was={...d};
+  if(lon>1.6){d.fw=Math.min(1,d.fw+a*k);d.su=Math.min(1,d.su+a*0.25*k)}
+  else if(lon<-1.6){d.rw=Math.min(1,d.rw+a*0.8*k);d.fl=Math.min(1,d.fl+a*0.3*k)}
+  else{d.su=Math.min(1,d.su+a*0.7*k);d.fl=Math.min(1,d.fl+a*0.4*k);c.dmgSide=lat>0?-1:1}
+  c.dmgNew=Object.keys(d).find(q=>d[q]>=0.25&&was[q]<0.25)||c.dmgNew;   // for the HUD banner
+}
+
 export function hitWalls(c,W){
   const fx=Math.cos(c.h),fy=Math.sin(c.h);c.impact=0;
   for(const off of[1.7,-1.6]){
     const hit=W.contact(c.x+fx*off,c.y+fy*off,1.05,c.z);if(!hit)continue;
     c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
     const vn=c.vx*hit.nx+c.vy*hit.nz;
-    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);
+    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);addDamage(c,imp,off*1.2,0);
       c.vx-=1.06*vn*hit.nx;c.vy-=1.06*vn*hit.nz;                   // stop the motion into the wall, very small bounce
       const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed
       if(off>0&&imp>4){const tx=-hit.nz,tz=hit.nx,side=Math.sign(fx*tx+fy*tz)||1;c.h+=(Math.atan2(tz*side,tx*side)-c.h+3*Math.PI)%(2*Math.PI)-Math.PI>0?0.02:-0.02}}
@@ -118,6 +149,14 @@ export function touching(a,b){
 export function collide(a,b){
   const t=touching(a,b);if(!t)return;
   const{nx,ny}=t,o=t.o/2;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;
-  const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;
-  if(rv<0){a.vx+=nx*rv*.5;a.vy+=ny*rv*.5;b.vx-=nx*rv*.5;b.vy-=ny*rv*.5}
+  const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv>=0)return;
+  // equal masses: normal impulse with a little bounce, sliding friction along the contact, and a yaw kick for hits
+  // away from the centre of mass (a rear-quarter tap spins the car)
+  const e=0.25,j=-(1+e)*rv/2;a.vx-=nx*j;a.vy-=ny*j;b.vx+=nx*j;b.vy+=ny*j;
+  const tx=-ny,ty=nx,rt=(b.vx-a.vx)*tx+(b.vy-a.vy)*ty,f=Math.max(-0.3*j,Math.min(0.3*j,rt/2));a.vx+=tx*f;a.vy+=ty*f;b.vx-=tx*f;b.vy-=ty*f;
+  const px=(a.x+b.x)/2,py=(a.y+b.y)/2;
+  for(const[c,s]of[[a,-1],[b,1]]){const rx=px-c.x,ry=py-c.y,arm=rx*ny*s-ry*nx*s;   // lever of the impulse about the car's centre
+    c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12));
+    const fx=Math.cos(c.h),fy=Math.sin(c.h);addDamage(c,j*2,rx*fx+ry*fy,-rx*fy+ry*fx)}
+  a.contactT=b.contactT=performance.now();
 }
