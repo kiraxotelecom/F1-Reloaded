@@ -365,6 +365,12 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .st-ft{grid-column:1/3;display:flex;align-items:center;gap:22px;font:600 calc(12*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)}
 .st-ft span{display:inline-flex;align-items:center;gap:7px}
 .st-ft span:last-of-type{margin-right:auto}.st-ft #quit{height:calc(60*var(--u));color:#fff}.st-ft #close{height:calc(64*var(--u));min-width:calc(260*var(--u));color:#fff;border:0;cursor:pointer}
+.kmapx b{margin-left:auto;font:800 calc(11*var(--u))/1 var(--ff);letter-spacing:1px;color:#ff6b5a;text-transform:uppercase}
+.padv{display:grid;grid-template-columns:repeat(3,calc(110*var(--u)));gap:calc(12*var(--u))}
+.padv span{display:block;font:700 calc(10*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:var(--dim);margin-bottom:6px}
+.padv i{position:relative;display:block;height:8px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.padv u{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--red);box-shadow:0 0 10px var(--red)}
+.padv i.mid::after{content:'';position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.4)}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}
@@ -482,11 +488,13 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 </section>
 <section class="st-pg" data-pg="controls"><h3>Controls</h3>
 <div class="srow"><div class="sl"><b>Steering input</b><span>Tilt the phone, or use on-screen arrow buttons. The keyboard always works.</span></div><div class="seg"><button data-steer="tilt">Tilt</button><button data-steer="buttons">Buttons</button></div></div>
+<div class="srow"><div class="sl"><b>Controller</b><span id="padname">No controller found. Plug it in and press any button.</span></div>
+ <div class="padv"><div><span>Steer</span><i class="mid"><u id="pv-s"></u></i></div><div><span>Throttle</span><i><u id="pv-g"></u></i></div><div><span>Brake</span><i><u id="pv-b"></u></i></div></div></div>
 <div class="srow"><div class="sl"><b>Tilt sensitivity</b><span>Full lock at <em id="lockv"></em>°: lower is more sensitive.</span></div><input id="lock" class="srng" type="range" min="10" max="45" step="1"></div>
 <div class="srow"><div class="sl"><b>Invert tilt</b><span>Swap left and right when tilting.</span></div><label class="tgl"><input id="inv" type="checkbox"><i></i></label></div>
 <div class="srow"><div class="sl"><b>Tilt centre</b><span>Hold the phone how you like and set it as straight. <em id="tiltdbg"></em></span></div><div class="seg"><button id="cal">Set centre</button></div></div>
-<h4 class="kmh">Keyboard in race</h4><div class="kmapx"><div><kbd>↑</kbd><span>Throttle</span></div><div><kbd>↓</kbd><span>Brake</span></div><div><kbd>←</kbd><kbd>→</kbd><span>Steer</span></div>
- <div><kbd>C</kbd><span>Change camera</span></div><div><kbd>R</kbd><span>Restart race</span></div><div><kbd>Esc</kbd><span>Close this menu</span></div></div>
+<h4 class="kmh">In race · keyboard / controller</h4><div class="kmapx"><div><kbd>↑</kbd><kbd>W</kbd><span>Throttle</span><b>RT · A</b></div><div><kbd>↓</kbd><kbd>S</kbd><span>Brake</span><b>LT · X</b></div><div><kbd>←</kbd><kbd>→</kbd><span>Steer</span><b>Left stick · D-pad</b></div>
+ <div><kbd>C</kbd><span>Change camera</span><b>Y</b></div><div><kbd>Esc</kbd><span>Pause / settings</span><b>Start</b></div><div><kbd>R</kbd><span>Restart race</span></div></div>
 </section>
 <section class="st-pg" data-pg="camera"><h3>Camera</h3>
 <div class="srow col"><div class="sl"><b>Race camera</b><span>Your default view. Press C during a race to switch.</span></div>

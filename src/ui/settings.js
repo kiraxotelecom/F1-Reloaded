@@ -1,6 +1,6 @@
 // Settings panel: steering mode, tilt sensitivity/invert/centre, camera, quality, assists, credits. Team and track are picked in the menus.
 import{cfg,saveCfg}from'../state.js';
-import{tilt,askMotion}from'../input.js';
+import{tilt,askMotion,readPad,pad}from'../input.js';
 import{TEAMS}from'../data/teams.js';
 
 const $=id=>document.getElementById(id);
@@ -27,7 +27,11 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
   window.settingsTab=step;
   addEventListener('keydown',e=>{if(!open)return;if(e.key==='Tab'){e.preventDefault();step(e.shiftKey?-1:1)}
     else if(e.key==='Escape'&&!document.getElementById('menu').classList.contains('on')){e.preventDefault();$('close').click()}});
-  function showTilt(){if(!open)return;if(tilt.raw!=null)$('tiltdbg').textContent='tilt '+tilt.raw.toFixed(1)+'° → steer '+tilt.steer.toFixed(2);requestAnimationFrame(showTilt)}
+  function showTilt(){if(!open)return;if(tilt.raw!=null)$('tiltdbg').textContent='tilt '+tilt.raw.toFixed(1)+'° → steer '+tilt.steer.toFixed(2);
+    // live controller test: name, steer (centred bar), throttle, brake
+    readPad();$('padname').textContent=pad.connected?`${pad.id.replace(/\(.*?\)/g,'').trim()||'Gamepad'} · ${pad.std?'standard layout':'generic layout'}`:'No controller found. Plug it in and press any button.';
+    const st=$('pv-s');st.style.left=(pad.steer<0?50+pad.steer*50:50)+'%';st.style.width=Math.abs(pad.steer)*50+'%';
+    $('pv-g').style.width=pad.gas*100+'%';$('pv-b').style.width=pad.brake*100+'%';requestAnimationFrame(showTilt)}
   el.addEventListener('click',async e=>{const b=e.target.closest('button')||e.target;
     if(b.dataset.tab){tab(b.dataset.tab);return}
     if(b.dataset.steer){cfg.steer=b.dataset.steer;if(cfg.steer==='tilt')await askMotion()}

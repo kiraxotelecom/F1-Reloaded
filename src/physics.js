@@ -40,11 +40,12 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),grip=S.grip*c.gr,dragF=c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
-  if(gas)a=driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1),dragF)*S.trac;
+  const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
+  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1),dragF)*S.trac-a)*gv;
   const bk=brake===true?1:+brake||0;                            // brake: true = full, 0..1 = partial (auto-braking)
   if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*grip*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
-  vf+=a*dt;if(!gas&&!bk&&Math.abs(vf)<0.3)vf=0;
+  vf+=a*dt;if(!gv&&!bk&&Math.abs(vf)<0.3)vf=0;
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
   c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);

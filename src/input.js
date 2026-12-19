@@ -25,8 +25,22 @@ addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g
   let d=(tilt.raw-cfg.centre)*(cfg.inv?-1:1);d=Math.abs(d)<1.5?0:d-Math.sign(d)*1.5; // 1.5° dead zone
   tilt.steer=Math.max(-1,Math.min(1,d/cfg.lock))});
 
+// gamepad (PC): standard mapping (XInput) and generic USB pads (DirectInput: L2/R2 = buttons 6/7, often digital).
+// Left stick or d-pad steers, RT / R2 (or A / button 0) throttle, LT / L2 (or X / button 2) brake; triggers are analog where the pad reports it.
+export const pad={connected:false,id:'',std:false,steer:0,gas:0,brake:0,cam:false,start:false};
+export function readPad(){const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);
+  if(!gp){pad.connected=false;pad.steer=pad.gas=pad.brake=0;pad.cam=pad.start=false;return}
+  const b=i=>{const x=gp.buttons[i];return x?(x.value||(x.pressed?1:0)):0};
+  pad.connected=true;pad.id=gp.id;pad.std=gp.mapping==='standard';
+  let x=gp.axes[0]||0;const dz=0.12;x=Math.abs(x)<dz?0:Math.sign(x)*(Math.abs(x)-dz)/(1-dz);x=Math.sign(x)*Math.pow(Math.abs(x),1.4);   // dead zone + gentle curve
+  if(b(14)>0.5)x=-1;if(b(15)>0.5)x=1;
+  pad.steer=Math.max(-1,Math.min(1,x));pad.gas=Math.max(b(7),b(0));pad.brake=Math.max(b(6),b(2));
+  pad.cam=b(3)>0.5;pad.start=b(9)>0.5}
 export function readControls(){
+  readPad();
   let steer=(keys.arrowright||keys.d||touch.R?1:0)-(keys.arrowleft||keys.a||touch.L?1:0);
+  if(!steer&&pad.steer)steer=pad.steer;
   if(!steer&&cfg.steer==='tilt'&&tilt.raw!=null)steer=tilt.steer;
-  return{steer,gas:!!(keys.arrowup||keys.w||touch.G),brake:!!(keys.arrowdown||keys.s||touch.B)};
+  const kGas=!!(keys.arrowup||keys.w||touch.G),kBrake=!!(keys.arrowdown||keys.s||touch.B);
+  return{steer,gas:kGas?true:pad.gas>0.04?pad.gas:false,brake:kBrake?true:pad.brake>0.04?pad.brake:false};
 }
