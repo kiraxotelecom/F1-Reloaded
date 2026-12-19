@@ -17,7 +17,7 @@ export function createPreview(){
   scene.environment=env;
   // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
   let garage=null,dead=false;
-  loadGarage(renderer,{dim:0.55,envDim:1,wall:[0.4,0.43,0.5],floor:[0.62,0.62,0.66]}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=3.4}).catch(e=>console.warn('garage',e));
+  loadGarage(renderer,{dim:0.55,envDim:1,wall:[0.4,0.43,0.5],floor:[0.62,0.62,0.66]}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=3.4;backdrop(still)}).catch(e=>console.warn('garage',e));
   scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.8));
   const key=new THREE.DirectionalLight(0xfff4ea,3.4);key.position.set(4,7,5);scene.add(key);
   const fill=new THREE.DirectionalLight(0xe8eeff,1.9);fill.position.set(-5,4,6);scene.add(fill);   // front-left fill: livery reads from the menu side
@@ -56,10 +56,11 @@ export function createPreview(){
     for(let i=0;i<14;i+=1.75){g.fillStyle='rgba(0,0,0,.05)';if((i*4)%3<1)g.fillRect(i*m+6,Y(3.2)+6,1.75*m-12,(3.2-0.95)*m-12)}
     for(const x of[1.2,4.7,8.2,11.7]){g.fillStyle='rgba(20,22,28,.35)';for(let k=0;k<5;k++)g.fillRect(x*m,Y(0.75)+k*9,0.6*m,4)}   // vents
   })}
+  const dress=[];
   function dressWalls(room){const b=new THREE.Box3().setFromObject(room),y0=b.min.y;
     const back=new THREE.Group();back.position.set(0,y0,b.min.z+0.14);
     const left=new THREE.Group();left.position.set(b.min.x+0.14,y0,0);left.rotation.y=Math.PI/2;   // local +x = world -z (towards the back corner)
-    scene.add(back,left);
+    scene.add(back,left);dress.push(back,left);
     const seams=seamTex();
     for(const w of[back,left]){const p=mk(new THREE.PlaneGeometry(14,5.2),basic({map:seams,transparent:true,depthWrite:false}));p.position.set(0,2.6,0.004);w.add(p)}
     // neon polyline: emissive core + additive glow band on the wall
@@ -84,6 +85,7 @@ export function createPreview(){
     const pl=mk(new THREE.ExtrudeGeometry(plate(1,1),{depth:0.1,bevelEnabled:false}),frame);pl.position.z=0.035;sign.add(pl);
     const txt=mk(new THREE.PlaneGeometry(5.6,1.4),basic({map:signTex(),transparent:true,depthWrite:false}));txt.position.set(-0.05,0,0.14);sign.add(txt)}
 
+  function canvasTexRaw(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);own.push(t);return t}
   // turntable (Phase 4b v2): brushed-metal plinth, polished top with real reflections (mirror below), LED inserts in the bevel,
   // red base light; plus a static outer floor ring with LED dashes
   const table=new THREE.Group(),TOP=0.06;
@@ -96,12 +98,12 @@ export function createPreview(){
   // mirror top: the scene rendered from below the plane into a small target, mixed over a dark brushed base with concentric grain
   const mirror=(()=>{const rt=new THREE.WebGLRenderTarget(512,512,{type:THREE.HalfFloatType});own.push(rt);
     const cam=new THREE.PerspectiveCamera(),tm=new THREE.Matrix4(),plane=new THREE.Plane(new THREE.Vector3(0,1,0),0),v=new THREE.Vector3(),t=new THREE.Vector3();
-    const mat=new THREE.ShaderMaterial({uniforms:{tex:{value:rt.texture},tm:{value:tm},str:{value:0.34}},
+    const mat=new THREE.ShaderMaterial({uniforms:{tex:{value:rt.texture},tm:{value:tm},str:{value:0.34},uAdd:{value:0}},
       vertexShader:`uniform mat4 tm;varying vec4 vP;varying vec2 vL;void main(){vec4 w=modelMatrix*vec4(position,1.0);vP=tm*w;vL=position.xy;gl_Position=projectionMatrix*viewMatrix*w;}`,
-      fragmentShader:`uniform sampler2D tex;uniform float str;varying vec4 vP;varying vec2 vL;
+      fragmentShader:`uniform sampler2D tex;uniform float str,uAdd;varying vec4 vP;varying vec2 vL;
         void main(){float r=length(vL);vec3 base=vec3(0.035,0.038,0.045)+0.012*sin(r*90.0)+0.03*smoothstep(3.5,0.0,r);
           vec2 uv=vP.xy/vP.w,d=vec2(0.0035,0.0);vec3 refl=(texture2D(tex,uv)*0.36+texture2D(tex,uv+d)*0.16+texture2D(tex,uv-d)*0.16+texture2D(tex,uv+d.yx*1.6)*0.16+texture2D(tex,uv-d.yx*1.6)*0.16).rgb;   // soft 5-tap blur: polished, not a perfect mirror
-          gl_FragColor=vec4(base+refl*str*(0.75+0.25*smoothstep(3.5,1.0,r)),1.0);
+          gl_FragColor=vec4(base*(1.0-uAdd)+refl*str*(0.75+0.25*smoothstep(3.5,1.0,r))*(1.0-0.45*uAdd),1.0);   // uAdd: reflection only, added over a backdrop image
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`});own.push(mat);
@@ -116,13 +118,24 @@ export function createPreview(){
       renderer.clippingPlanes=[new THREE.Plane(new THREE.Vector3(0,1,0),-h+0.002)];renderer.setRenderTarget(rt);renderer.clear();renderer.render(scene,cam);
       renderer.setRenderTarget(old);renderer.clippingPlanes=clip;m.visible=true}
     function resize(w,h){const k=cfg.quality==='low'?0.25:0.45;rt.setSize(Math.max(64,Math.round(w*k)),Math.max(64,Math.round(h*k)))}
-    return{mesh:m,update,resize}})();
+    // over a transparent canvas: add colour, leave alpha alone (plain additive would write alpha 1 and hide the backdrop)
+    function additive(on){mat.uniforms.uAdd.value=on?1:0;mat.transparent=on;mat.depthWrite=!on;
+      if(on){mat.blending=THREE.CustomBlending;mat.blendEquation=THREE.AddEquation;mat.blendSrc=THREE.OneFactor;mat.blendDst=THREE.OneFactor;mat.blendSrcAlpha=THREE.ZeroFactor;mat.blendDstAlpha=THREE.OneFactor}
+      else mat.blending=THREE.NormalBlending;mat.needsUpdate=true}
+    return{mesh:m,update,resize,additive}})();
   table.add(mirror.mesh);
   // static outer ring on the floor with LED dashes (does not turn)
   const outer=new THREE.Group();
   const oring=mk(new THREE.RingGeometry(4.25,4.6,96),new THREE.MeshStandardMaterial({color:0x202328,roughness:0.35,metalness:0.8}));oring.rotation.x=-Math.PI/2;oring.position.y=0.004;outer.add(oring);
   for(let i=0;i<32;i++){const a=i/32*Math.PI*2,l=mk(new THREE.BoxGeometry(0.42,0.01,0.04),ledM);l.position.set(Math.cos(a)*4.43,0.008,Math.sin(a)*4.43);l.rotation.y=-a+Math.PI/2;outer.add(l)}
   scene.add(outer);
+  // race setup: the room is a pre-rendered image behind a transparent canvas (tools/render_setup_garage.py, same camera), so only the
+  // car is drawn here, with a soft contact shadow and its reflection added onto the image's glossy floor
+  const shadowTex=canvasTexRaw(256,128,(g,w,h)=>{const r=g.createRadialGradient(128,64,0,128,64,128);r.addColorStop(0,'rgba(0,0,0,.85)');r.addColorStop(.55,'rgba(0,0,0,.45)');r.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+  const shadow=mk(new THREE.PlaneGeometry(7.2,3.2),new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,depthWrite:false}));
+  shadow.rotation.x=-Math.PI/2;shadow.position.y=TOP+0.004;shadow.visible=false;table.add(shadow);
+  function backdrop(on){if(garage)garage.group.visible=!on;dress.forEach(g=>g.visible=!on);outer.visible=!on;
+    table.children.forEach(c=>{if(c!==car&&c!==mirror.mesh&&c!==shadow)c.visible=!on});shadow.visible=on;mirror.additive(on)}
   table.position.y=-0.035;   // top 2.5 cm above the garage floor (no z-fight with the baked floor)
   const poolTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),r=g.createRadialGradient(128,128,0,128,128,128);
     r.addColorStop(0,'rgba(255,250,244,.5)');r.addColorStop(.45,'rgba(255,240,230,.2)');r.addColorStop(1,'rgba(255,240,230,0)');g.fillStyle=r;g.fillRect(0,0,256,256);return c})();
@@ -195,7 +208,7 @@ export function createPreview(){
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'&&!hero){pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);teamLight.intensity=70*(1+1.8*e);
       if(!dragging&&now>holdUntil&&!still)yaw+=dt*0.32;yaw+=vel*dt;vel*=Math.pow(0.04,dt);table.rotation.y=yaw;
-      px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(-px*0.04,py*0.02)}
+      px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);if(!still)place(-px*0.04,py*0.02)}   // setup: fixed camera, it must match the backdrop image
     else if(mode==='car'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(Math.sin(spin*0.22)*0.07-px*0.06,py*0.03)}
     else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);
       teamLight.intensity=55*(1+2.2*e);holo.material.opacity=0.85*(1-e*0.7);holo.scale.setScalar(1+0.15*e);
@@ -213,7 +226,7 @@ export function createPreview(){
     h?scene.add(pool):scene.remove(pool);
     if(mode==='car'){if(h)table.rotation.y=HERO_CAR;else if(!still)yaw=table.rotation.y}}
   return{
-    showDriver(el,c){mode='driver';hero=false;scene.remove(showKey,carRim);addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
+    showDriver(el,c){mode='driver';hero=false;still=false;backdrop(false);scene.remove(showKey,carRim);addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
       teamLight.intensity=55;pool.material.opacity=0.45;
       figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
@@ -226,7 +239,7 @@ export function createPreview(){
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}
         :still?{fov:26,dir:[0.62,0.2,0.76],dist:12.5,look:[0.2,0.3,0],aspect:1.7,shift:0.18,vshift:0.1}   // race setup: car upper right, above the setup panels
         :{fov:28,dir:[0.66,0.2,0.72],dist:10.5,look:[0.2,0.45,0],aspect:1.7,shift:0.17};
-      if(still){yaw=-0.55;vel=0}
+      if(still){yaw=0;vel=0;zoom=1}backdrop(still);   // parked square in the painted bay
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);
       stage();attach(el);
