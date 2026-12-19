@@ -63,6 +63,7 @@ export function updateRace(dt,ctl){
   if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
   if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
+  p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;
     const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track,R.cars,dt);stepCar(c,dt,u.steer,u.gas,u.brake,R)}

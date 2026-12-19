@@ -6,6 +6,9 @@ import{race,position}from'./state.js';
 
 const W=320,H=180,GEARS=[0,85,120,155,190,225,260,295,1e9];  // km/h at which each gear starts
 const gearOf=k=>{let g=1;while(g<8&&k>=GEARS[g])g++;return g};
+// shared with the HUD: gear, rev fraction (0..1) and rpm from speed
+export function gearInfo(kmh){const gear=kmh<2?'N':gearOf(kmh),lo=GEARS[gear==='N'?1:gear-1]||0,hi=Math.min(GEARS[gear==='N'?1:gear],340);
+  const frac=gear==='N'?0.08:Math.max(0,Math.min(1,0.45+0.55*(kmh-lo)/Math.max(1,hi-lo)));return{gear,frac,rpm:Math.round((4000+frac*8500)/50)*50}}
 const LED=['#2bd14a','#2bd14a','#2bd14a','#2bd14a','#2bd14a','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#3d7bff','#3d7bff','#3d7bff','#3d7bff','#3d7bff'];
 
 // wheelBox: Box3 of the wheel in the pivot's local space (centre at 0)
