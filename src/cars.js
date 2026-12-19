@@ -77,12 +77,20 @@ function grabWheelBits(w,box,parts,driver){
     o.geometry=S.rest;const m=new THREE.Mesh(S.wh,o.material);m.position.copy(o.position);m.quaternion.copy(o.quaternion);m.scale.copy(o.scale);o.parent.add(m);add.push(m)});
   w.updateMatrixWorld(true);parts.push(...add);
 }
-// forearms (pivot at the elbow) aim at their glove's wrist every frame, so the arms follow the hands as the wheel turns
-const _aq=new THREE.Quaternion(),_ad=new THREE.Vector3();
+// two-bone arms: shoulder fixed on the body, wrist on the glove (which turns with the wheel); the elbow is solved every frame,
+// bending towards its rest side (out and down), so a hand at the top of the wheel lifts the elbow out instead of spearing the forearm at the eye
+const _q=new THREE.Quaternion(),_W=new THREE.Vector3(),_d=new THREE.Vector3(),_p=new THREE.Vector3(),_E=new THREE.Vector3(),_t=new THREE.Vector3();
 export function updateArms(driver){
   const A=driver.userData.arms;if(!A)return;
-  for(const a of A){a.g.getWorldPosition(_ad);driver.worldToLocal(_ad);_ad.sub(a.f.position);const L=_ad.length();if(L<1e-4)continue;
-    _aq.setFromUnitVectors(a.d0,_ad.multiplyScalar(1/L));a.f.quaternion.copy(_aq).multiply(a.q0);a.f.scale.setScalar(Math.max(0.85,Math.min(1.2,L/a.len0)))}
+  for(const a of A){
+    a.g.getWorldPosition(_W);driver.worldToLocal(_W);
+    _d.copy(_W).sub(a.S);let L=_d.length();if(L<1e-4)continue;_d.multiplyScalar(1/L);
+    const reach=a.a+a.b;const Lc=Math.min(L,reach*0.999),x=(a.a*a.a+Lc*Lc-a.b*a.b)/(2*Lc),h=Math.sqrt(Math.max(0,a.a*a.a-x*x));
+    _p.copy(a.pole).addScaledVector(_d,-a.pole.dot(_d));if(_p.lengthSq()<1e-6)_p.set(0,-1,0);_p.normalize();
+    _E.copy(a.S).addScaledVector(_d,x).addScaledVector(_p,h);
+    if(a.u){_t.copy(_E).sub(a.S).normalize();_q.setFromUnitVectors(a.uDir,_t);a.u.quaternion.copy(_q).multiply(a.uq0)}
+    a.f.position.copy(_E);_t.copy(_W).sub(_E);const fl=_t.length();_t.multiplyScalar(1/fl);
+    _q.setFromUnitVectors(a.fDir,_t);a.f.quaternion.copy(_q).multiply(a.fq0);a.f.scale.setScalar(Math.max(1,Math.min(1.25,fl/a.b)))}
 }
 function steeringRig(w,driver){
   w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
@@ -103,7 +111,11 @@ function steeringRig(w,driver){
     const H=handleCentre(parts,w),arms=[];
     for(const[g,f]of[[gl,driver.getObjectByName('forearm_l')],[gr,driver.getObjectByName('forearm_r')]]){
       const w0=g.position.clone();g.position.x+=H.x-0.494;g.position.y+=H.y-0.657;g.position.z*=Math.max(0.75,Math.min(1.25,H.z/0.126));
-      if(f){const d0=w0.clone().sub(f.position);arms.push({f,g,d0:d0.clone().normalize(),len0:d0.length(),q0:f.quaternion.clone()})}}
+      const u=driver.getObjectByName(g===gl?'upperarm_l':'upperarm_r');
+      if(f&&u){const S=u.position.clone(),E=f.position.clone(),uv=E.clone().sub(S),fv=w0.clone().sub(E);
+        // pole: the rest elbow's offset from the shoulder-wrist line, pushed a little further out and down
+        const sw=w0.clone().sub(S).normalize(),pole=uv.clone().addScaledVector(sw,-uv.dot(sw)).normalize();pole.y-=0.35;pole.z+=Math.sign(S.z||E.z)*0.35;pole.normalize();
+        arms.push({u,f,g,S,a:uv.length(),b:fv.length(),uDir:uv.normalize(),fDir:fv.normalize(),uq0:u.quaternion.clone(),fq0:f.quaternion.clone(),pole})}}
     w.updateMatrixWorld(true);pivot.attach(gl);pivot.attach(gr);driver.userData.arms=arms;updateArms(driver)}
 
   else if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)

@@ -105,7 +105,7 @@ for o in helm:
 # joints the game needs: elbows (forearms pivot there) and wrists (gloves pivot there), in game space
 JOINT = {}
 for s_ in ('l', 'r'):
-    JOINT['elbow_' + s_] = (W @ P['lowerarm_' + s_].head).copy(); JOINT['wrist_' + s_] = (W @ P['hand_' + s_].head).copy()
+    JOINT['shoulder_' + s_] = (W @ P['upperarm_' + s_].head).copy(); JOINT['elbow_' + s_] = (W @ P['lowerarm_' + s_].head).copy(); JOINT['wrist_' + s_] = (W @ P['hand_' + s_].head).copy()
 
 # bake: apply the armature on every skinned mesh; remember which suit vertices are forearm / hand
 meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o not in helm]
@@ -114,12 +114,16 @@ for o in meshes:
     if o.name == 'DRV_Suit':
         fore = [g.index for g in o.vertex_groups if g.name.startswith('lowerarm_')]
         hand = [g.index for g in o.vertex_groups if g.name.startswith(('hand_', 'index_', 'middle_', 'ring_', 'pinky_', 'thumb_'))]
-        fa, fh = [], []
+        upper = [g.index for g in o.vertex_groups if g.name.startswith('upperarm_')]
+        fa, fh, fu = [], [], []
         for v in o.data.vertices:
             wf = sum(g.weight for g in v.groups if g.group in fore); wh = sum(g.weight for g in v.groups if g.group in hand)
+            wu = sum(g.weight for g in v.groups if g.group in upper)
             if wh > 0.5: fh.append(v.index)
             elif wf + wh > 0.5: fa.append(v.index)
-        o['fa'] = fa; o['fh'] = fh
+            elif wu > 0.5: fu.append(v.index)
+        for nm, ids in (('X_fa', fa), ('X_fh', fh), ('X_fu', fu)):   # vertex groups survive later separations (indices don't)
+            vg = o.vertex_groups.new(name=nm); vg.add(ids, 1.0, 'REPLACE')
     for m in list(o.modifiers):
         if m.type == 'ARMATURE': bpy.ops.object.modifier_apply(modifier=m.name)
     mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
@@ -147,21 +151,32 @@ def set_origin(o, p):
     bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
 
-suit = bpy.data.objects['DRV_Suit']; FA = set(suit['fa']); FH = set(suit['fh'])
+suit = bpy.data.objects['DRV_Suit']
+def ing(name):
+    def f(v, co, S):
+        gi = suit.vertex_groups[name].index
+        return co.y * S > 0 and any(g.group == gi for g in suit.data.vertices[v].groups)
+    return f
 gloves = bpy.data.objects['DRV_Gloves']
 for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
-    fore = split(suit, lambda v, co, S=sign: v in FA and co.y * S > 0)
-    cuff = split(suit, lambda v, co, S=sign: v in FH and co.y * S > 0)
+    fore = split(suit, lambda v, co, S=sign: ing('X_fa')(v, co, S))
+    up = split(suit, lambda v, co, S=sign: ing('X_fu')(v, co, S))
+    cuff = split(suit, lambda v, co, S=sign: ing('X_fh')(v, co, S))
     glv = split(gloves, lambda v, co, S=sign: co.y * S > 0) if s_ == 'l' else gloves
     g = join([glv, cuff], 'glove_' + s_); set_origin(g, JOINT['wrist_' + s_])
     g.scale = (0.9, 0.9, 0.9)   # slimmer gloves
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     f = fore; f.name = 'forearm_' + s_; set_origin(f, JOINT['elbow_' + s_])
-    for o in (f, g):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
+    u = up; u.name = 'upperarm_' + s_; set_origin(u, JOINT['shoulder_' + s_])
+    for o in (u, f, g):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
         bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
-        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.fill_holes(sides=0)
-        bpy.ops.object.mode_set(mode='OBJECT')
-    print('[arm]', s_, 'elbow', tuple(round(x, 3) for x in JOINT['elbow_' + s_]), 'wrist', tuple(round(x, 3) for x in JOINT['wrist_' + s_]))
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
+        bpy.ops.mesh.remove_doubles(threshold=0.0015)   # weld the UV-seam splits so each opening is one loop
+        bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.fill_holes(sides=0)
+        bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.shade_smooth()
+        if o is g:   # rounder gloves (no boxy fists)
+            sub = o.modifiers.new('s', 'SUBSURF'); sub.levels = 1; bpy.ops.object.modifier_apply(modifier='s')
+    print('[arm]', s_, 'elbow', tuple(round(x, 3) for x in JOINT['elbow_' + s_]), 'wrist', tuple(round(x, 3) for x in JOINT['wrist_' + s_]), 'shoulder', tuple(round(x, 3) for x in JOINT['shoulder_' + s_]))
 # the rest of the body (suit + decals) is one object
 body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_')]
 bpy.ops.object.select_all(action='DESELECT')

@@ -120,6 +120,10 @@ const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,h
 const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.03,y:0.86,look:25,lookY:-2.9,fov:52},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
 // eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
+// a soft fill light over the cockpit (the tub is otherwise nearly black): always in the scene so the light count never
+// changes (no shader recompiles), zero intensity outside the cockpit view
+const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
+const COCKPIT_FILL=2.2,LOOK_INTO=-0.45;let lookSteer=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
@@ -186,12 +190,16 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
     const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
+    if(mode!==3)cockpitFill.intensity=0;
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
       if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
         const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
       else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
-        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(_o.matrix))}
+        // cockpit: the head looks into the turn (up to ~22 degrees at full lock), like a driver eyeing the apex
+        lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*0.1;
+        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));
+        if(mode===3){cockpitFill.position.set(0.55,0.95,0).applyMatrix4(_o.matrix);cockpitFill.intensity=COCKPIT_FILL}}
       else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;
     }else{
