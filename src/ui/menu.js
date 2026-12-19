@@ -148,8 +148,12 @@ export function initMenu({onStart,onSettings}){
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
     const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
+  function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
-    cfg.driver=n.code;cfg.team=n.team;saveCfg();paintDriver(false);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}
+    selectDriver(n.code);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}
+  // live preview: keyboard / gamepad focus on a driver card selects it after a short settle (holding an arrow skims through)
+  let focusT=0;const previewFocus=b=>{if(!b||!b.dataset.drv||cur!=='driver')return;clearTimeout(focusT);focusT=setTimeout(()=>selectDriver(b.dataset.drv),140)};
+  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv]')));
   // team
   $('t-strip').innerHTML=TEAMS.map(t=>`<button class="card logo-card" data-team="${t.id}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"></button>`).join('');
   function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr);
@@ -210,7 +214,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.locked!=null)toast('2-Player – coming later');
     if(ds.now!=null)start(cfg.track);
     if(ds.back!=null)show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)]);
-    if(ds.drv&&ds.drv!==cfg.driver){cfg.driver=ds.drv;cfg.team=DRIVERS.find(d=>d.code===ds.drv).team;saveCfg();paintDriver(false)}
+    if(ds.drv)selectDriver(ds.drv);
     if(ds.team&&ds.team!==cfg.team){cfg.team=ds.team;if(drv().team!==ds.team)cfg.driver=DRIVERS.find(d=>d.team===ds.team).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
     if(ds.tk!=null&&+ds.tk!==trackIdx){trackIdx=+ds.tk;showTrack(false)}
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
@@ -227,7 +231,7 @@ export function initMenu({onStart,onSettings}){
     const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bd=1/0;
     for(const e of els){if(e===a)continue;const q=e.getBoundingClientRect(),x=q.left+q.width/2-cx,y=q.top+q.height/2-cy,along=dx?x*dx:y*dy;
       if(along<=4)continue;const d=along+(dx?Math.abs(y):Math.abs(x))*2.5;if(d<bd){bd=d;best=e}}
-    if(best){best.focus();mark(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
+    if(best){best.focus();mark(best);previewFocus(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
   function back(){if(setOpen()){$('close').click();focusFirst();return}if(cur&&cur!=='main')show(FLOW[Math.max(0,FLOW.indexOf(cur)-1)])}
   // one remembered selection on the main list: hover and keyboard focus are the same state
   function mark(b){if(!b||!b.matches('.mi,.mcont'))return;root.querySelectorAll('.mi.on,.mcont.on').forEach(x=>x!==b&&x.classList.remove('on'));b.classList.add('on')}

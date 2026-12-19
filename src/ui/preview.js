@@ -107,6 +107,18 @@ export function createPreview(){
   let colours={helmet:'#fff',color:'#fff',accent:'#fff'};
   // team-colour backlight on the driver screen: a spot from behind and above, so the suit gets a coloured rim and the floor a pool
   const teamLight=new THREE.SpotLight(0xffffff,0,14,0.32,0.7,1.6);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);scene.add(teamLight.target);
+  // holographic race number: a big italic number in the team colour standing behind the driver (additive, driver screen only)
+  let pulse=0;
+  const holoC=document.createElement('canvas');holoC.width=holoC.height=512;const holoT=new THREE.CanvasTexture(holoC);holoT.colorSpace=THREE.SRGBColorSpace;own.push(holoT);
+  const holo=mk(new THREE.PlaneGeometry(3.6,3.6),new THREE.MeshBasicMaterial({map:holoT,transparent:true,opacity:0.9,blending:THREE.AdditiveBlending,depthWrite:false}));
+  holo.position.set(-1.0,1.5,-2.2);holo.rotation.y=0.34;
+  function drawHolo(){const g=holoC.getContext('2d'),n=String(colours.num??'');g.clearRect(0,0,512,512);if(!n)return;
+    const c=teamLight.color.getStyle();g.font='italic 900 400px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
+    const gr=g.createLinearGradient(0,60,0,460);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');
+    g.globalAlpha=0.32;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
+    g.lineWidth=5;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=24;g.strokeText(n,262,270);g.shadowBlur=0;
+    g.globalAlpha=0.18;g.fillStyle=c;for(let y=0;y<512;y+=6)g.fillRect(0,y,512,1.5);g.globalAlpha=1;   // scanlines
+    holoT.needsUpdate=true}
   function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
     const c=new THREE.Color(colours.color),hsl={};c.getHSL(hsl);if(hsl.l<0.25)c.setHSL(hsl.h,Math.max(hsl.s,0.6),0.45);if(hsl.s<0.1)c.set(0xe10600);teamLight.color.copy(c)}
   let mode=null,hero=false,car=null,carKey='',view=null,token=0,spin=0,last=performance.now(),raf=0,host=null,ro=null,W=1,H=1;
@@ -119,7 +131,7 @@ export function createPreview(){
   // yaw/pitch nudge the direction (hero drift); shift moves the subject right of centre (menu list on the left)
   function place(yaw=0,pitch=0){if(!view)return;let[x,y,z]=view.dir;
     if(yaw){const c=Math.cos(yaw),s=Math.sin(yaw);[x,z]=[x*c+z*s,-x*s+z*c]}y+=pitch;
-    let k=view.dist*Math.max(1,view.aspect/camera.aspect),fov=view.fov;
+    let k=view.dist*Math.max(1,view.aspect/camera.aspect)*(1+0.07*pulse),fov=view.fov;
     const r=Math.hypot(x,z)*k;if(r>ROOM){const f=ROOM/r;k*=f;fov=2*Math.atan(Math.tan(fov*Math.PI/360)/f)*180/Math.PI}
     camera.fov=fov;camera.position.set(view.look[0]+x*k,view.look[1]+y*k,view.look[2]+z*k);camera.lookAt(...view.look);
     if(view.shift)camera.setViewOffset(W,H,-W*view.shift,0,W,H);else camera.clearViewOffset();
@@ -127,8 +139,9 @@ export function createPreview(){
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'&&!hero){table.rotation.y=spin}
     else if(mode==='car'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);place(Math.sin(spin*0.22)*0.07-px*0.06,py*0.03)}
-    else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);
-      bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.5)*0.18-0.12+px*0.12;place(Math.sin(spin*0.2)*0.04-px*0.05,py*0.025)}
+    else if(mode==='driver'){px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);
+      teamLight.intensity=55*(1+2.2*e);holo.material.opacity=0.5*(1-e*0.8);holo.scale.setScalar(1+0.15*e);
+      bust.rotation.y=Math.sin(spin*0.9)*0.7-0.5;figure.rotation.y=Math.sin(spin*0.5)*0.18-0.12+px*0.12-0.6*e;place(Math.sin(spin*0.2)*0.04-px*0.05,py*0.025)}
     renderer.render(scene,camera)}
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
@@ -140,12 +153,12 @@ export function createPreview(){
     h?scene.add(pool):scene.remove(pool);
     if(mode==='car')table.rotation.y=h?HERO_CAR:table.rotation.y}
   return{
-    showDriver(el,c){mode='driver';hero=false;addEventListener('pointermove',onMove);scene.add(table,pool,teamLight);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
+    showDriver(el,c){mode='driver';hero=false;addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
       teamLight.intensity=55;pool.material.opacity=0.45;
       figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
       attach(el);driverView()},
-    colours(c){colours=c;applyColours()},
-    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.remove(bust);scene.remove(teamLight);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
+    colours(c){const changed=colours.num!==c.num||colours.team!==c.team;colours=c;applyColours();drawHolo();if(changed&&mode==='driver')pulse=1},
+    async showCar(el,teamId,opts,onLoad,v='team'){mode='car';hero=v==='hero';scene.remove(bust);scene.remove(teamLight,holo);pool.material.opacity=1;scene.add(table);if(car)car.visible=true;
       view=hero?{fov:26,dir:[0.6,0.16,0.8],dist:9.6,look:[0.15,0.72,0.5],aspect:1.7,shift:0.16}:{fov:30,dir:[0.69,0.22,0.69],dist:8.2,look:[0,0.2,0],aspect:1.6};
       hero?addEventListener('pointermove',onMove):removeEventListener('pointermove',onMove);
       stage();attach(el);
