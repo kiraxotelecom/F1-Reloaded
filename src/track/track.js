@@ -402,18 +402,39 @@ export async function buildTrackMesh(T,scene){
 
 // racing line on the road, F1-game style: green = full throttle, yellow = lift/corner, red = brake.
 // Dashed (10 m on, 5 m off). Two meshes: full line, and corners only.
+// Racing line (PLAN Phase M stage 4, F1 25 style): rounded bars on the asphalt along the racing line, 2 m x 1 m every
+// 3.6 m. Dynamic colour: each bar compares the car's current speed with the safe speed there (green = fine, yellow =
+// near the limit, red = too fast: brake). Bars fade under the car and in the distance. Corners mode: braking/corner bars only.
 function buildLineMeshes(T){
-  const{N,M,elev}=T,{pts}=T.line,{zone}=speedProfile(T),cols=[0x2bd94a,0xf2d21a,0xe8262f],c=new THREE.Color();
-  const make=onlyCorners=>{const pos=[],col=[];
-    for(let i=0;i<N;i++){if(i%3===2)continue;const z=zone[i];if(onlyCorners&&z===0)continue;
-      const j=M(i+1),p=pts[i],q=pts[j],dx=q[0]-p[0],dy=q[1]-p[1],l=Math.hypot(dx,dy)||1,nx=-dy/l*0.3,ny=dx/l*0.3;
-      const y0=elev[i]+0.045,y1=elev[j]+0.045;
-      pos.push(p[0]-nx,y0,p[1]-ny,p[0]+nx,y0,p[1]+ny,q[0]-nx,y1,q[1]-ny,p[0]+nx,y0,p[1]+ny,q[0]+nx,y1,q[1]+ny,q[0]-nx,y1,q[1]-ny);
-      c.set(cols[z]);for(let k=0;k<6;k++)col.push(c.r,c.g,c.b)}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
-    const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.8,depthWrite:false,side:THREE.DoubleSide,fog:true}));
-    m.renderOrder=1;m.visible=false;return m};
-  return{full:make(false),corners:make(true)};
+  const{N,M,elev}=T,{pts}=T.line,{v,zone}=speedProfile(T);
+  const U={uSp:{value:0},uCar:{value:new THREE.Vector2(1e9,1e9)},uFwd:{value:new THREE.Vector2(1,0)}};
+  const make=onlyCorners=>{const pos=[],uv=[],vs=[],idx=[];let carry=0;
+    for(let i=0;i<N;i++){const j=M(i+1),p=pts[i],q=pts[j],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy*0.5,ny=ux*0.5;
+      let d=carry;for(;d<L;d+=3.6){if(onlyCorners&&zone[i]===0&&zone[j]===0)continue;
+        const t=d/L,cx=p[0]+dx*t,cz=p[1]+dy*t,ry=T.__roadY&&T.__roadY(cx,cz),y=Math.max(ry??-1e9,elev[i]+(elev[j]-elev[i])*t)+0.06,sv=v[i]+(v[j]-v[i])*t,b=pos.length/3;
+        for(const[a,w]of[[-1,-1],[1,-1],[1,1],[-1,1]]){pos.push(cx+ux*a+nx*w,y,cz+uy*a+ny*w);uv.push(a,w);vs.push(sv)}
+        idx.push(b,b+2,b+1,b,b+3,b+2)}
+      carry=d-L}   // keep the 3.2 m spacing across segment joins
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    g.setAttribute('sv',new THREE.Float32BufferAttribute(vs,1));g.setIndex(idx);
+    const mt=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{}]),transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,
+      vertexShader:`attribute float sv;varying vec2 vUv;varying float vSv;varying vec2 vXZ;
+        #include <fog_pars_vertex>
+        void main(){vUv=uv;vSv=sv;vXZ=position.xz;vec4 mvPosition=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+        }`,
+      fragmentShader:`uniform float uSp;uniform vec2 uCar,uFwd;varying vec2 vUv;varying float vSv;varying vec2 vXZ;
+        #include <fog_pars_fragment>
+        void main(){vec2 q=abs(vUv)-vec2(0.62,0.35);float sd=length(max(q,0.0))-0.38;float a=1.0-smoothstep(-0.06,0.02,sd);   // rounded bar
+          float over=uSp-vSv;vec3 c=over>2.0?vec3(0.92,0.12,0.12):over>-7.0?vec3(0.98,0.8,0.1):vec3(0.16,0.85,0.3);
+          vec2 d=vXZ-uCar;float ahead=dot(d,uFwd),dist=length(d);
+          a*=smoothstep(2.0,9.0,ahead)*(1.0-smoothstep(170.0,240.0,dist))*0.9;    // gone under/behind the car, fades far ahead
+          if(a<0.01)discard;gl_FragColor=vec4(c,a);
+          #include <fog_fragment>
+        }`});
+    Object.assign(mt.uniforms,U);
+    const m=new THREE.Mesh(g,mt);m.renderOrder=1;m.visible=false;m.frustumCulled=false;return m};
+  return{full:make(false),corners:make(true),update(p){if(!p)return;U.uSp.value=Math.hypot(p.vx,p.vy);U.uCar.value.set(p.x,p.y);U.uFwd.value.set(Math.cos(p.h),Math.sin(p.h))}};
 }
 
 export function unloadTrack(group,scene){

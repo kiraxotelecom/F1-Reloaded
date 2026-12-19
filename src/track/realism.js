@@ -91,6 +91,10 @@ function trackAttrs(T,mesh){
   const near=(x,z)=>{let best=-1,bd=1e18;const gx=Math.floor(x/20),gz=Math.floor(z/20);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const L=T.__grid.get((gx+a)+','+(gz+b));if(L)for(const i of L){const p=T.pts[i],d=(p[0]-x)**2+(p[1]-z)**2;if(d<bd){bd=d;best=i}}}return best};
   const off=T.line&&T.line.off;
+  // visible road height lookup (racing-line bars sit on the real surface): 4 m buckets of road-mesh vertices
+  if(!T.__roadPts){const G=new Map();T.__roadPts=G;T.__roadY=(x,z)=>{const gx=Math.floor(x/4),gz=Math.floor(z/4);let w=0,h=0;
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(const q of G.get((gx+a)+','+(gz+b))||[]){const d=Math.hypot(q[0]-x,q[2]-z),k=1/(d*d+0.05);w+=k;h+=k*q[1]}return w?h/w:null}}
+  for(let k=0;k<n;k++){v.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);const kk=Math.floor(v.x/4)+','+Math.floor(v.z/4);(T.__roadPts.get(kk)||T.__roadPts.set(kk,[]).get(kk)).push([v.x,v.y,v.z])}
   for(let k=0;k<n;k++){v.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);const i=near(v.x,v.z);if(i<0||!off)continue;
     const pr=T.project(v.x,v.z,i),d=pr.s-off[pr.i];rub[k]=Math.exp(-(d*d)/(2*1.3*1.3));
     trk[k*4]=T.__cum[pr.i]+pr.t*T.seg[pr.i];trk[k*4+1]=pr.s;trk[k*4+2]=T.__brk[pr.i];trk[k*4+3]=pr.s<0?pr.wl+pr.s:pr.wr-pr.s;const an=T.ang(pr.i);td[k*2]=Math.cos(an);td[k*2+1]=Math.sin(an)}
