@@ -1,8 +1,8 @@
-// Results podium: the top three (assets/drivers/podium.glb, helmet on) in their team liveries on numbered carbon steps,
+// Results podium: the top three (driver v2 with caps, smiling; podium.glb helmet-on figure as fallback) in their team liveries on numbered carbon steps,
 // under spotlights with falling confetti. Own renderer, created when the results show and fully disposed when they close.
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
-import{loadFigure}from'./livery.js';
+import{loadFigure,loadDriverV2}from'./livery.js';
 
 export function createPodium(host,entries){   // entries: [{helmet,color,accent,team},...] for P1, P2, P3
   const canvas=document.createElement('canvas');canvas.className='podium';host.prepend(canvas);
@@ -33,7 +33,9 @@ export function createPodium(host,entries){   // entries: [{helmet,color,accent,
     const e=new THREE.Mesh(G(new THREE.BoxGeometry(1.62,0.035,0.035)),edge);e.position.set(s.x,s.h,0.655);scene.add(e)});   // red lip on the front edge
   // drivers
   const figs=[];
-  entries.slice(0,3).forEach((c,i)=>loadFigure('assets/drivers/podium.glb',own).then(f=>{if(dead)return;f.setColours(c);
+  const SMILE=[{mouthSmileLeft:0.95,mouthSmileRight:0.95,jawOpen:0.28,cheekSquintLeft:0.5,cheekSquintRight:0.5,eyeSquintLeft:0.3,eyeSquintRight:0.3,browInnerUp:0.2},
+    {mouthSmileLeft:0.55,mouthSmileRight:0.55,cheekSquintLeft:0.25,cheekSquintRight:0.25},{mouthSmileLeft:0.5,mouthSmileRight:0.5,cheekSquintLeft:0.2,cheekSquintRight:0.2}];
+  entries.slice(0,3).forEach((c,i)=>loadDriverV2(own,{helmet:'none'}).catch(e=>{console.warn('podium v2, falling back',e);return loadFigure('assets/drivers/podium.glb',own)}).then(f=>{if(dead)return;f.setColours(c);f.setExpression&&f.setExpression(SMILE[i]);
     f.root.position.set(STEP[i].x,STEP[i].h+0.02,0.05);f.root.rotation.y=i===1?0.25:i===2?-0.25:0;
     f.root.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(f.root);figs[i]=f}).catch(e=>console.warn('podium driver',e)));
   // confetti: gold / white / red flakes drifting down
