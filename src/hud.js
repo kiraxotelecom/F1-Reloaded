@@ -4,7 +4,7 @@
 import{position,cfg}from'./state.js';
 import{team}from'./data/teams.js';
 import{gearInfo}from'./dash.js';
-import{targetSpeed}from'./ai.js';
+import{speedProfile}from'./ai.js';
 import{mirror,quality,MIRROR_SHAPE}from'./render.js';
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
@@ -12,9 +12,17 @@ import{flagSVG}from'./ui/flags.js';
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
 const fs=t=>t==null?'--.---':t.toFixed(3);
 const LEDC=['#2bd14a','#2bd14a','#2bd14a','#2bd14a','#2bd14a','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#3d7bff','#3d7bff','#3d7bff','#3d7bff','#3d7bff'];
+// mini car (own top-view line art, nose up): wings, nose, sidepods, halo, suspension arms; tyres h-t0..3 (FL FR RL RR)
+const tyre=(id,x,y,w,h)=>`<g class="ty" id="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>${[1,2,3,4].map(i=>`<path d="M${x+2} ${y+h*i/5}h${w-4}"/>`).join('')}</g>`;
+const CAR_SVG=`<g class="cb"><path d="M20 12h80l-2 9H22z"/><path d="M22 12v10M98 12v10"/><path d="M57 21l1.5 30h3l1.5-30"/>
+ <path d="M30 42l22 7M30 52l22 3M90 42l-22 7M90 52l-22 3M32 124l20-2M32 132l20 1M88 124l-20-2M88 132l-20 1"/>
+ <path d="M52 50q-1 16-8 26l-5 7v26q4 9 10 15l2 16h18l2-16q6-6 10-15V83l-5-7q-7-10-8-26z"/>
+ <path d="M60 78v58M48 92q12 5 24 0"/><ellipse cx="60" cy="70" rx="5.5" ry="9"/><path d="M53 64q7-8 14 0"/>
+ <path d="M34 146h52v9H34z"/><path d="M36 146v9M84 146v9"/></g>
+ ${tyre('h-t0',12,30,17,30)}${tyre('h-t1',91,30,17,30)}${tyre('h-t2',10,112,20,36)}${tyre('h-t3',90,112,20,36)}`;
 const ARC='M16 162 V78 A58 58 0 0 1 74 20 H330';   // rev strip: up the left side, round the corner, along the top
 const TYRE={soft:['#ff2d2d','Soft'],mid:['#ffd21f','Medium'],hard:['#f4f4f4','Hard'],inter:['#2bd14a','Inter'],wet:['#2a8bff','Wet']};
-let el=null,raceGen=-1,lastTower=0,lastLap=-1,lastBest=null,bannerT=0,mapFor=null,mapPath=null,mapX=null,mapY=null;
+let mapSec=[],mapCut=[],el=null,raceGen=-1,lastTower=0,lastLap=-1,lastBest=null,bannerT=0,mapFor=null,mapPath=null,mapX=null,mapY=null;
 const set=(e,v)=>{if(e.__v!==v){e.__v=v;e.textContent=v}};
 const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on)};
 
@@ -22,19 +30,17 @@ function build(){
   const h=document.createElement('div');h.id='hud';
   h.innerHTML=`<aside class="h-tower"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div id="h-rows"></div></aside>
   <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path class="mf1" d="${MPATH}"/><path class="mf2" d="${MPATH}"/></svg></div>
-  <div class="h-lapp"><div class="h-lh"><b id="h-lap">LAP 1/3</b><span class="h-pp"><b id="h-pos">P1</b><small id="h-of">/2</small></span><span id="h-delta"></span></div>
+  <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
-   <div class="h-lr"><span>Current</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best</span><b id="h-best">--:--.---</b></div><div class="h-lr dim"><span>Last</span><b id="h-last">--:--.---</b></div></div>
+   <div class="h-lr"><span>Current:</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best:</span><b id="h-best">--:--.---</b><i id="h-delta"></i></div><b id="h-last" hidden></b><b id="h-pos" hidden></b><b id="h-of" hidden></b><b id="h-lap" hidden></b></div>
   <div class="h-map"><canvas id="h-mapc"></canvas><span id="h-mapn"></span></div>
   <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
     <path d="${ARC}" class="a0"/><path d="${ARC}" class="a1" mask="url(#h-am)"/><rect id="h-red" width="5" height="22" rx="1"/></svg>
    <div class="h-read"><div><b id="h-kmh">0</b><span>KM/H</span></div><i></i><div class="h-g"><b id="h-gear">N</b><span id="h-rpm">4000 RPM</span></div></div>
    <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div></div>
    <div class="h-side"><div class="h-stat" id="h-stat"></div>
-    <div class="h-car"><svg viewBox="0 0 120 150"><g class="body"><path d="M60 8 L66 30 L70 62 L84 70 L84 104 L72 112 L70 136 L50 136 L48 112 L36 104 L36 70 L50 62 L54 30 Z"/><path d="M34 8 H86 M30 140 H90"/><ellipse cx="60" cy="80" rx="7" ry="11"/></g>
-     <rect class="ty" id="h-t0" x="20" y="34" width="14" height="26" rx="3"/><rect class="ty" id="h-t1" x="86" y="34" width="14" height="26" rx="3"/>
-     <rect class="ty" id="h-t2" x="18" y="98" width="16" height="30" rx="3"/><rect class="ty" id="h-t3" x="86" y="98" width="16" height="30" rx="3"/></svg>
-     <b class="tp" style="left:0;top:22%">100%</b><b class="tp" style="right:0;top:22%">100%</b><b class="tp" style="left:0;top:66%">100%</b><b class="tp" style="right:0;top:66%">100%</b>
+    <div class="h-car"><svg viewBox="0 0 120 170">${CAR_SVG}</svg>
+     <b class="tp" style="left:0;top:24%">100%</b><b class="tp" style="right:0;top:24%">100%</b><b class="tp" style="left:0;top:70%">100%</b><b class="tp" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div>`;
@@ -49,9 +55,15 @@ function minimap(R){
   const c=el.mapc,T=R.track,dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;if(!w||!h)return;
   if(mapFor!==T||c.width!==Math.round(w*dpr)){mapFor=T;c.width=w*dpr;c.height=h*dpr;const b=T.bounds,pad=14,s=Math.min((w-2*pad)/(b.maxx-b.minx),(h-2*pad)/(b.maxy-b.miny));
     const ox=(w-(b.maxx-b.minx)*s)/2,oy=(h-(b.maxy-b.miny)*s)/2;mapX=x=>ox+(x-b.minx)*s;mapY=y=>oy+(y-b.miny)*s;
-    mapPath=new Path2D();T.pts.forEach((q,i)=>i?mapPath.lineTo(mapX(q[0]),mapY(q[1])):mapPath.moveTo(mapX(q[0]),mapY(q[1])));mapPath.closePath()}
+    mapPath=new Path2D();T.pts.forEach((q,i)=>i?mapPath.lineTo(mapX(q[0]),mapY(q[1])):mapPath.moveTo(mapX(q[0]),mapY(q[1])));mapPath.closePath();
+    const n=T.pts.length,cut=[0,Math.round(T.info.sectors[0]*n),Math.round(T.info.sectors[1]*n),n];
+    mapSec=[0,1,2].map(k=>{const P=new Path2D();for(let i=cut[k];i<=cut[k+1];i++){const q=T.pts[i%n];i===cut[k]?P.moveTo(mapX(q[0]),mapY(q[1])):P.lineTo(mapX(q[0]),mapY(q[1]))}return P});
+    mapCut=cut.slice(1,3).map(i=>{const a=T.pts[i%n],b=T.pts[(i+2)%n],ang=Math.atan2(mapY(b[1])-mapY(a[1]),mapX(b[0])-mapX(a[0]));return[mapX(a[0]),mapY(a[1]),ang]})}
   const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);g.lineJoin='round';
-  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=11;g.stroke(mapPath);g.strokeStyle='#f2f3f5';g.lineWidth=5;g.stroke(mapPath);g.strokeStyle='rgba(30,32,38,.9)';g.lineWidth=1.6;g.stroke(mapPath);
+  g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=11;g.stroke(mapPath);
+  const SC={pur:'#b14cff',grn:'#2bd14a',yel:'#f2c21a',run:'#e9ebef',old:'#9aa1ad','':'#e9ebef'};
+  mapSec.forEach((P,k)=>{const st=el['s'+k].__st||'';g.strokeStyle=SC[st]||'#e9ebef';g.lineWidth=5;g.stroke(P)});
+  for(const[x,y,a]of mapCut){g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#fff';g.fillRect(-1.2,-7,2.4,14);g.restore()}
   const s0=T.pts[0];g.fillStyle='#fff';g.fillRect(mapX(s0[0])-1.5,mapY(s0[1])-5,3,10);
   for(const car of[...R.cars].reverse()){const me=car===R.player;g.fillStyle=me?'#fff':team(car.team).color;g.beginPath();g.arc(mapX(car.x),mapY(car.y),me?7:5,0,7);g.fill();
     if(me){g.strokeStyle='#e10600';g.lineWidth=2;g.stroke()}else{g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1;g.stroke()}}
@@ -65,7 +77,7 @@ export function drawHud(ctx,view,R){
   const now=performance.now();
   if(raceGen!==R.gen){raceGen=R.gen;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
   // lap / timing
-  const lap=Math.min(p.lap+1,R.laps);set(el.lap,`LAP ${lap}/${R.laps}`);set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());
+  const lap=Math.min(p.lap+1,R.laps);set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());
   const lt=live?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
   const lastT=p.laps&&p.laps.length?p.laps[p.laps.length-1]:null;set(el.last,fmt(lastT));set(el.best,fmt(p.best));
   // mirror frame follows the render rect (render.js)
@@ -90,7 +102,10 @@ export function drawHud(ctx,view,R){
   cls(el.dash,'lim',gi.frac>0.97&&(now/90|0)%2);
   // speed guide: current speed against the safe speed for the next few metres (the AI's braking-aware speed profile)
   // green = room to accelerate, yellow = near the limit, red = too fast for what's coming, brake
-  let guide='g';if(live&&R.track&&p.idx!=null){const v=targetSpeed(R.track,p.idx,p.gr||1),sp=Math.hypot(p.vx,p.vy),k=sp/Math.max(1,v);guide=k>1.02?'r':k>0.9?'y':'g'}
+  // profile zones: 0 straight / accelerating, 1 corner, 2 braking zone (ai.js speedProfile)
+  let guide='g';if(live&&R.track&&p.idx!=null){const T=R.track,P=speedProfile(T,p.gr||1),sp=Math.hypot(p.vx,p.vy),v=P.v[p.idx];
+    const ahead=Math.ceil(sp*0.8/(T.total/T.N));let brakeSoon=false;for(let k=0;k<=ahead&&!brakeSoon;k++)brakeSoon=P.zone[T.M(p.idx+k)]===2;
+    guide=sp>v+1.5?'r':brakeSoon||(P.zone[p.idx]===1&&sp>v*0.95)?'y':'g'}
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
