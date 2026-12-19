@@ -178,16 +178,6 @@ def make_fist(s_, sign):
     old = JOINT['wrist_' + s_].copy(); JOINT['wrist_' + s_] = tgt_hole + tgt_back.normalized() * FIST_SIZE
     FORE_K[s_] = (JOINT['wrist_' + s_] - JOINT['elbow_' + s_]).length / (old - JOINT['elbow_' + s_]).length
     for v in bm.verts: v.co = tgt_hole + (Q @ (A @ (v.co - hole))) * k
-    # mirror front-to-back across the vertical plane through the forearm: the fingertips go behind the grip (back of the
-    # hand to the driver, thumb still on top), as a driver holds an F1 wheel
-    n = tgt_back.normalized().cross(Vector((0, 0, 1))).normalized()
-    for v in bm.verts: v.co = v.co - n * (2 * (v.co - tgt_hole).dot(n))
-    # thumb out of the fist, lying on the wheel's face and pointing in towards the screen
-    d = Vector((0.12, -sign, 0.42)).normalized(); base = tgt_hole + Vector((-0.022, -0.018 * sign, 0.03))
-    th = bmesh.ops.create_uvsphere(bm, u_segments=12, v_segments=8, radius=1.0)['verts']
-    ax = d; side_ = ax.cross(Vector((1, 0, 0))).normalized(); up_ = side_.cross(ax).normalized()
-    for v in th:
-        c = v.co.copy(); v.co = base + ax * (0.026 + c.x * 0.03) + side_ * (c.y * 0.0115) + up_ * (c.z * 0.0095)
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.0005)
     bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
