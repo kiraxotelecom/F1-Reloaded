@@ -123,7 +123,7 @@ const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.03,y:0.
 // a soft fill light over the cockpit (the tub is otherwise nearly black): always in the scene so the light count never
 // changes (no shader recompiles), zero intensity outside the cockpit view
 const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
-const COCKPIT_FILL=2.2,LOOK_INTO=0.3;let lookSteer=0;
+const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
