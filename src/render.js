@@ -43,8 +43,20 @@ export function resize(){
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
   renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);
   camera.aspect=view.W/view.H;camera.updateProjectionMatrix();
+  // mirror strip (CSS px): top centre, about 30% of the width; the HUD frames the same rect
+  const u=Math.max(0.62,Math.min(view.H*0.00093,view.W*0.00052,1.4)),mw=Math.round(Math.min(560*u,view.W*0.34)),mh=Math.round(mw*0.2);
+  mirror.rect={x:Math.round((view.W-mw)/2),y:Math.round(Math.max(12,view.H*0.022)),w:mw,h:mh};
+  mirrorCam.aspect=mw/mh;mirrorCam.updateProjectionMatrix();mirrorRT.setSize(Math.round(mw*Math.min(view.DPR,1)),Math.round(mh*Math.min(view.DPR,1)));
 }
+// rear-view mirror: the scene seen backwards from just behind the cockpit, rendered small into a target, then drawn
+// mirrored (flipped quad) into the top-centre strip of the main canvas. Off on Low quality.
+export const mirror={on:true,rect:null};
+const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
+const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
+const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q)}
 addEventListener('resize',resize);resize();
+
 
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
@@ -92,4 +104,13 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     camera.updateProjectionMatrix();
   }
   renderer.render(scene,camera);
+  // mirror pass
+  const pm=p&&meshes[cars.indexOf(p)];
+  if(pm&&mirror.on&&mirror.rect&&quality.level!=='low'){
+    _o.position.copy(pm.position);_o.rotation.set(0,-p.h,0);_o.updateMatrix();
+    mirrorCam.position.set(-0.55,1.3,0).applyMatrix4(_o.matrix);mirrorCam.lookAt(_t.set(-40,0.95,0).applyMatrix4(_o.matrix));
+    renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);
+    const r=mirror.rect;renderer.autoClear=false;renderer.setScissorTest(true);
+    renderer.setViewport(r.x,view.H-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,view.H-r.y-r.h,r.w,r.h);renderer.render(mScene,mCam);
+    renderer.setScissorTest(false);renderer.setViewport(0,0,view.W,view.H);renderer.autoClear=true}
 }

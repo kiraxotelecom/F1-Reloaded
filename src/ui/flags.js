@@ -1,0 +1,20 @@
+// Small national flags as inline SVG (own simplified drawings, 3:2), so they render the same on every OS
+// (Windows browsers show flag emoji as two letters). Used by the timing tower and driver cards.
+const H=(...c)=>c.map((col,i)=>`<rect y="${i*20/c.length}" width="30" height="${20/c.length+0.1}" fill="${col}"/>`).join('');
+const V=(...c)=>c.map((col,i)=>`<rect x="${i*10}" width="10.1" height="20" fill="${col}"/>`).join('');
+const UJ=(w,h)=>`<g transform="scale(${w/30},${h/20})"><rect width="30" height="20" fill="#012169"/><path d="M0 0L30 20M30 0L0 20" stroke="#fff" stroke-width="4"/><path d="M0 0L30 20M30 0L0 20" stroke="#c8102e" stroke-width="1.5"/>
+ <path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="6"/><path d="M15 0V20M0 10H30" stroke="#c8102e" stroke-width="3.4"/></g>`;
+const star=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+const F={
+  NED:H('#ae1c28','#fff','#21468b'),FRA:V('#0055a4','#fff','#ef4135'),ITA:V('#009246','#fff','#ce2b37'),MON:H('#ce1126','#fff'),
+  GER:H('#000','#dd0000','#ffce00'),ESP:`<rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/>`,
+  ARG:H('#74acdf','#fff','#74acdf')+star(15,10,1.8,'#f6b40e'),MEX:V('#006847','#fff','#ce1126')+star(15,10,2,'#8c6239'),
+  THA:`<rect width="30" height="20" fill="#a51931"/><rect y="3.3" width="30" height="13.4" fill="#f4f5f8"/><rect y="6.7" width="30" height="6.6" fill="#2d2a4a"/>`,
+  FIN:`<rect width="30" height="20" fill="#fff"/><path d="M11 0V20M0 10H30" stroke="#002f6c" stroke-width="5"/>`,
+  CAN:`<rect width="30" height="20" fill="#fff"/><rect width="7.5" height="20" fill="#d52b1e"/><rect x="22.5" width="7.5" height="20" fill="#d52b1e"/><path d="M15 4l2 4 2-1-1 4 2 1-5 3-5-3 2-1-1-4 2 1z" fill="#d52b1e"/>`,
+  BRA:`<rect width="30" height="20" fill="#009c3b"/><path d="M15 2.5L27 10 15 17.5 3 10z" fill="#ffdf00"/>${star(15,10,4.2,'#002776')}`,
+  GBR:UJ(30,20),
+  AUS:`<rect width="30" height="20" fill="#012169"/>${UJ(15,10)}${star(7.5,15.5,1.8,'#fff')}${star(22.5,4,1,'#fff')}${star(19.5,9,1,'#fff')}${star(25.5,8,1,'#fff')}${star(22.5,16,1.1,'#fff')}`,
+  NZL:`<rect width="30" height="20" fill="#012169"/>${UJ(15,10)}${star(22.5,4.5,1.1,'#c8102e')}${star(19.5,9.5,1.1,'#c8102e')}${star(25.5,8.5,1.1,'#c8102e')}${star(22.5,16,1.2,'#c8102e')}`,
+};
+export const flagSVG=code=>F[code]?`<svg class="flag" viewBox="0 0 30 20" preserveAspectRatio="none">${F[code]}</svg>`:'';
