@@ -166,18 +166,30 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
     // suspension heave; the physics ground's few-cm bumps no longer show as bouncing or lifting
     let zb=c.zs??c.z;const T=race.track;
-    if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;
-      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){const y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null){sum+=y;n++}}
+    let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
+    if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
+      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){const y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);Y.push(y);if(y!=null){sum+=y;n++}}
       if(n>=3){const base=sum/n,heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));c.zSurf=base;zb=base+heave}   // no smoothing over time: at speed a frame is several metres
-      else c.zSurf=null}
+      else c.zSurf=null;
+      // body tilt from the same four tyre points on the visible road (the physics ground's bumps rocked the car)
+      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2;for(let j=0;j<4;j++)if(Math.abs(Y[j]-med)>0.035)Y[j]=med;   // a point on a kerb / raised marking
+        roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
+        // pitch over 16 m: the circuit mesh is terraced (flat steps and short ramps), so a wheelbase-long baseline rocked the car
+        const yf=T.__surfY(c.x+fx*8,c.y+fz*8,c.z),yr=T.__surfY(c.x-fx*8,c.y-fz*8,c.z);
+        roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/16):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
+    {if(roadP==null&&c._rp==null){roadP=c.pitch||0;roadR=c.roll||0}
+     const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
+    // plus the stiff suspension's dive / squat / roll (physics.js suspStep)
+    c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
     if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);
-    m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
+    m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
-    const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
+    const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
+    {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
-    if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
+    if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
     if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
     camera.getWorldDirection(_fw);_fw.y=0;_fw.normalize();const r=quality.shR,tx=2*r/quality.shadow*4;
@@ -193,9 +205,9 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(mode!==3)cockpitFill.intensity=0;
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
-      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
+      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
         const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
-      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
+      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
         // cockpit: the head looks into the turn (up to ~22 degrees at full lock), like a driver eyeing the apex
         lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*0.1;
         camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));

@@ -15,6 +15,9 @@ export function suspStep(c,dt){
   else if(c.zs>c.z+0.12){c.zs=c.z+0.12;if(c.vz>gv)c.vz=gv}
   const lim=SUSP.tilt,tp=Math.max(-lim,Math.min(lim,c.pitch||0)),tr=Math.max(-lim,Math.min(lim,c.roll||0)),a=Math.min(1,dt*SUSP.tiltRate);
   c.ps+=(tp-c.ps)*a;c.rs+=(tr-c.rs)*a;
+  // stiff F1 suspension: ~0.5 degree nose dive under braking, a little squat on throttle, roll in corners (smoothed)
+  const k=Math.min(1,dt*5);c.dp=(c.dp||0)+(Math.max(-0.009,Math.min(0.005,(c.ax||0)*0.0002))-(c.dp||0))*k;
+  c.dr=(c.dr||0)+(Math.max(-0.008,Math.min(0.008,(c.ay||0)*0.00016))-(c.dr||0))*k;
 }
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
@@ -48,11 +51,14 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   vf+=a*dt;if(!gv&&!bk&&Math.abs(vf)<0.3)vf=0;
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
-  c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
+  if(c===R.player){   // player: rate-limited like turning a real wheel (keys no longer snap to full lock); back to centre faster
+    const d=steerIn-c.steer,back=Math.abs(steerIn)<Math.abs(c.steer)||steerIn*c.steer<0,mx=(back?5.5:2.6)*dt;
+    c.steer+=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*14)))}
+  else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan(c.steer*steerMax(sp))/WB;
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
   w=Math.max(-wmax,Math.min(wmax,w));
-  c.h+=w*dt;
+  c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
   vl*=Math.exp(-dt*(c.off?3:10));
   const nfx=Math.cos(c.h),nfy=Math.sin(c.h);
   c.vx=nfx*vf-nfy*vl;c.vy=nfy*vf+nfx*vl;
