@@ -84,12 +84,12 @@ for s in ('l', 'r'):
     aim('hand_' + s, (grip + Vector((0.05, -0.02 * side, 0.0))) - world_head('hand_' + s))
 
 # fingers wrap the rim: curl every joint; thumb closes over the front
-CURL = {'01': 56, '02': 72, '03': 55}   # wrapped round the grip
+CURL = {'01': 48, '02': 62, '03': 46}
 for s in ('l', 'r'):
     for f in ('index', 'middle', 'ring', 'pinky'):
         for j, ang in CURL.items():
             pb = P[f'{f}_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
-    for j, ang in (('01', 24), ('02', 38), ('03', 36)):
+    for j, ang in (('01', 18), ('02', 30), ('03', 30)):
         pb = P[f'thumb_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
 bpy.context.view_layer.update()
 bpy.ops.object.mode_set(mode='OBJECT')
@@ -164,8 +164,6 @@ for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
     cuff = split(suit, lambda v, co, S=sign: ing('X_fh')(v, co, S))
     glv = split(gloves, lambda v, co, S=sign: co.y * S > 0) if s_ == 'l' else gloves
     g = join([glv, cuff], 'glove_' + s_); set_origin(g, JOINT['wrist_' + s_])
-    g.scale = (0.9, 0.9, 0.9)   # slimmer gloves
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     f = fore; f.name = 'forearm_' + s_; set_origin(f, JOINT['elbow_' + s_])
     u = up; u.name = 'upperarm_' + s_; set_origin(u, JOINT['shoulder_' + s_])
     for o in (u, f, g):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
@@ -173,9 +171,7 @@ for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.remove_doubles(threshold=0.0015)   # weld the UV-seam splits so each opening is one loop
         bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.fill_holes(sides=0)
-        bpy.ops.object.mode_set(mode='OBJECT'); bpy.ops.object.shade_smooth()
-        if o is g:   # rounder gloves (no boxy fists)
-            sub = o.modifiers.new('s', 'SUBSURF'); sub.levels = 1; bpy.ops.object.modifier_apply(modifier='s')
+        bpy.ops.object.mode_set(mode='OBJECT')
     print('[arm]', s_, 'elbow', tuple(round(x, 3) for x in JOINT['elbow_' + s_]), 'wrist', tuple(round(x, 3) for x in JOINT['wrist_' + s_]), 'shoulder', tuple(round(x, 3) for x in JOINT['shoulder_' + s_]))
 # the rest of the body (suit + decals) is one object
 body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_')]

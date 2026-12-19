@@ -114,7 +114,7 @@ function steeringRig(w,driver){
       const u=driver.getObjectByName(g===gl?'upperarm_l':'upperarm_r');
       if(f&&u){const S=u.position.clone(),E=f.position.clone(),uv=E.clone().sub(S),fv=w0.clone().sub(E);
         // pole: the rest elbow's offset from the shoulder-wrist line, pushed a little further out and down
-        const sw=w0.clone().sub(S).normalize(),pole=uv.clone().addScaledVector(sw,-uv.dot(sw)).normalize();pole.y-=0.35;pole.z+=Math.sign(S.z||E.z)*0.35;pole.normalize();
+        const sw=w0.clone().sub(S).normalize(),pole=uv.clone().addScaledVector(sw,-uv.dot(sw)).normalize();pole.y-=0.6;pole.z+=Math.sign(S.z||E.z)*0.9;pole.normalize();
         arms.push({u,f,g,S,a:uv.length(),b:fv.length(),uDir:uv.normalize(),fDir:fv.normalize(),uq0:u.quaternion.clone(),fq0:f.quaternion.clone(),pole})}}
     w.updateMatrixWorld(true);pivot.attach(gl);pivot.attach(gr);driver.userData.arms=arms;updateArms(driver)}
 
