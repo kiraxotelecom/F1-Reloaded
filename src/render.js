@@ -52,7 +52,7 @@ export function applyEnv(e){
 // colour grade (saturation, contrast, white balance, light vignette): the "broadcast" look of the references
 const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4}));
 const renderPass=new RenderPass(scene,camera);
-const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.22,0.45,0.92);
+const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.14,0.35,1.6);   // only true highlights (sun glints, chrome), no haze on white paint
 export const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},sat:{value:1.12},con:{value:1.06},warm:{value:0.02},vig:{value:0.18}},
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:`uniform sampler2D tDiffuse;uniform float sat,con,warm,vig;varying vec2 vUv;
