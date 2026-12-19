@@ -2,6 +2,9 @@
 import{fmt}from'../hud.js';
 import{team}from'../data/teams.js';
 import{createPodium}from'./podium.js';
+import{raceRewards,profile,levelSpan}from'../rewards.js';
+import{cfg}from'../state.js';
+let paidGen=-1,paid=null;
 let podium=null;
 const hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
 export function hideResults(){if(podium){podium.dispose();podium=null}}
@@ -33,11 +36,17 @@ export function showResults(R){
   // your race: position vs grid, time, best lap, lap chart, best sectors
   const d=grid(p)-pos,laps=p.laps||[],mx=Math.max(...laps,1),mn=Math.min(...laps);
   const SC=['#ff3b3b','#38b6ff','#ffd21f'];
+  // rewards: paid once per race (the results can be redrawn), only when the player has finished
+  if(paidGen!==R.gen){paidGen=R.gen;paid=p.done?raceRewards(R,pos,fl,cfg.raceLen||5):null}
+  const W=paid,[l0,l1]=levelSpan(W?W.level:1),lvF=W?Math.min(1,(profile.xp-l0)/(l1-l0)):0;
+  const rew=W?`<div class="rsub">Rewards</div><div class="rrew"><div class="rtot"><div><b>+${W.xp}</b><span>XP</span></div><div><b class="cn">+${W.coins}</b><span>Coins</span></div>
+      <div class="rlv"><span>Level ${W.level}${W.levelUp?' <em>Level up!</em>':''}</span><i><u style="width:${(lvF*100).toFixed(1)}%"></u></i><small>${profile.xp-l0} / ${l1-l0} XP · ${profile.coins} coins</small></div></div>
+      ${W.lines.map(l=>`<p><span>${esc(l.label)}</span><b>+${l.xp} XP</b><b class="cn">+${l.coins}</b></p>`).join('')}</div>`:'';
   $('r-stats').innerHTML=`<div class="rph"><h3>Your race</h3><span>${esc(team(p.team).name)}</span></div>
     <div class="rbig"><div class="pos"><b>P${pos}</b><p>Started ${ord(grid(p))}<br>${d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p></div>
       <div><span>Race time</span><b>${fmt(p.finT)}</b></div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div></div>
     <div class="rsub">Lap times</div>
     <div class="rlaps">${laps.map((t,i)=>`<div class="${t===mn?'best':''}" style="--i:${i};height:${20+70*((t-mn*0.97)/(mx-mn*0.97||1))}%"><em>${fmt(t).replace(/^0:/,'')}</em><span>L${i+1}</span></div>`).join('')||'<p style="color:var(--dim)">No complete laps.</p>'}</div>
     <div class="rsub">Best sectors</div>
-    <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>`;
+    <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>${rew}`;
 }

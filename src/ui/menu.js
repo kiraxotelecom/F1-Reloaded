@@ -1,6 +1,7 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
 import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps}from'../state.js';
+import{profile,levelOf}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
@@ -78,6 +79,8 @@ const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></
 const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
 const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
 
+// driver badge (top right of every menu screen): helmet, number, name, then level and coins (rewards.js)
+const meHTML=d=>`<i style="background:#${(+d.helmet).toString(16).padStart(6,'0')}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div><div class="mewal"><b>LV ${levelOf(profile.xp)}</b><span><em>●</em> ${profile.coins.toLocaleString()}</span></div>`;
 export function initMenu({onStart,onSettings}){
   const root=$('menu');
   root.innerHTML=`
@@ -145,7 +148,7 @@ export function initMenu({onStart,onSettings}){
   function show(name){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(P.helmet)}"></i><div><b>#${P.num} ${esc(P.code)}</b><span>${esc(P.name)}</span></div>`);
+    const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(P));
     if(name==='main'){const t=trackInfo(cfg.track),T=team(),[first,...rest]=P.name.split(' ');
       $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${t?raceLaps(t):''} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
       $('h-cont').style.setProperty('--tc',T.color);
@@ -204,7 +207,7 @@ export function initMenu({onStart,onSettings}){
     radarTo('d-r',[pace,craft,cons,car]);
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
-    root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
+    root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(d));
     const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
   function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
