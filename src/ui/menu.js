@@ -109,7 +109,7 @@ export function initMenu({onStart,onSettings}){
  <div class="rot"><i></i>Drag to rotate · scroll to zoom</div>
  <div class="sft"><div class="strip" id="t-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
  ${HINT('Switch team')}</section>
-<section class="scr fs" id="m-track"><div class="mbg kbg"><div class="kwm" id="k-wm"></div></div><div class="mscrim"></div>
+<section class="scr fs" id="m-track"><div class="mbg kbg"><div class="kphoto" id="k-ph0"></div><div class="kphoto" id="k-ph1"></div><div class="kwm" id="k-wm"></div></div><div class="mscrim"></div>
  <div class="shd">${hd('Circuit selection','Quick race // <b>Select track</b> // 2026 calendar <em id="k-count"></em>')}</div>
  <aside class="gpanel" id="k-info"></aside>
  <div class="kcfg" id="k-cfg"></div>
@@ -232,7 +232,7 @@ export function initMenu({onStart,onSettings}){
     const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
-  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev}).catch(()=>null)),maps.get(id));
+  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
   // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
   function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
     const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;
@@ -320,9 +320,14 @@ export function initMenu({onStart,onSettings}){
     $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars']]
       .map(([ic,l,v])=>`<div><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
-    if(T.soon){K=null;const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
+    if(T.soon){K=null;kPhoto(null);const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
-    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T)}
+    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T);kPhoto(d.model?T.id:null)}
+  // aerial backdrop rendered from the circuit's own model (tools/render_circuit_card.py); two layers cross-fade
+  let phA=0,phId=null;
+  function kPhoto(id){if(id===phId)return;phId=id;const show=url=>{const nx=$('k-ph'+(phA^1)),cu=$('k-ph'+phA);if(url)nx.style.backgroundImage=`url(${url})`;
+      nx.classList.toggle('on',!!url);cu.classList.remove('on');phA^=1};
+    if(!id)return show(null);const url=`assets/ui/circuits/${id}.jpg`,im=new Image();im.onload=()=>{if(phId===id)show(url)};im.onerror=()=>{if(phId===id)show(null)};im.src=url}
   new ResizeObserver(()=>{if(K&&cur==='track')kSetup(K.d,K.T)}).observe($('k-map').parentNode);
   let region='all';
   function setRegion(r){region=r;root.querySelectorAll('[data-reg]').forEach(b=>b.classList.toggle('on',b.dataset.reg===r));

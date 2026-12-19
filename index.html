@@ -232,7 +232,13 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 /* circuit selection */
 .kbg{background:radial-gradient(ellipse 60% 55% at 64% 45%,rgba(225,6,0,.16),transparent 70%),
  repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 56px),repeating-linear-gradient(90deg,rgba(255,255,255,.035) 0 1px,transparent 1px 56px),
- linear-gradient(160deg,#10131b,#06070a 70%)!important;overflow:hidden}
+ linear-gradient(160deg,#10131b,#06070a 70%)!important;overflow:hidden;z-index:0}   /* own stacking context: its layers stay under the UI */
+/* circuit aerial: a picture on the left only, fading into the red-dark gradient before the map */
+.kphoto{position:absolute;left:0;top:0;bottom:0;width:50%;background-size:cover;background-position:center;opacity:0;transition:opacity .7s ease;
+ filter:saturate(.85) brightness(.75);-webkit-mask-image:linear-gradient(90deg,#000 0,#000 45%,transparent 100%),linear-gradient(0deg,transparent 0,#000 30%);mask-image:linear-gradient(90deg,#000 0,#000 45%,transparent 100%),linear-gradient(0deg,transparent 0,#000 30%);
+ -webkit-mask-composite:source-in;mask-composite:intersect}
+.kphoto.on{opacity:.8}
+.kbg::after{z-index:1}.kwm{z-index:1}
 .kbg::after{content:'';position:absolute;inset:0;background:linear-gradient(118deg,transparent 62%,rgba(225,6,0,.12) 62% 62.6%,transparent 62.6% 65%,rgba(225,6,0,.07) 65% 65.3%,transparent 65.3%)}
 .kwm{position:absolute;right:-1vw;bottom:calc(var(--my) + 200*var(--u));font:italic 900 calc(190*var(--u))/1 var(--ff);text-transform:uppercase;color:transparent;-webkit-text-stroke:1.5px rgba(255,255,255,.07);white-space:nowrap;letter-spacing:4px}
 #m-track .mscrim{background:linear-gradient(0deg,rgba(5,6,9,.85) 0,transparent 22%),linear-gradient(90deg,rgba(5,6,9,.5) 0,transparent 35%)}
