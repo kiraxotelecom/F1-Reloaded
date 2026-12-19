@@ -5,7 +5,7 @@ import{TEAMS}from'../data/teams.js';
 
 const $=id=>document.getElementById(id);
 
-export function initSettings({onOpen,onClose,onQuality,onQuit}){
+export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   const el=$('set');let open=false;
   const seen=new Set();
   $('credits').innerHTML=TEAMS.filter(t=>t.credit&&!seen.has(t.credit.url)&&seen.add(t.credit.url)).map(t=>`<p>${t.name} car: <a href="${t.credit.url}" target="_blank" rel="noopener">“${t.credit.title}”</a> by <a href="${t.credit.authorUrl}" target="_blank" rel="noopener">${t.credit.author}</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>`).join('')
@@ -44,7 +44,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     if(b.dataset.line)cfg.line=b.dataset.line;
     if(b.id==='cal'&&tilt.raw!=null)cfg.centre=tilt.raw;
-    if(b.id==='close'||b.id==='quit'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit()}
+    if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
@@ -77,7 +77,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
   $('bindReset').addEventListener('click',()=>{cfg.binds=structuredClone(BIND_DEFAULTS);cfg.padDz=0.12;cfg.padCurve=1.4;sync();paintBinds()});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
-  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt()}
+  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt()}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

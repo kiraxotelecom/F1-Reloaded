@@ -8,14 +8,17 @@ import{team}from'./data/teams.js';
 // standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,quality:'auto',
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.cam===4)c.cam=0;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();
+// race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
+export const RACE_LENS=[5,15,35,50,75,100];
+export const raceLaps=(info,pct=cfg.raceLen)=>Math.max(1,Math.round(((info&&info.laps)||20)*(RACE_LENS.includes(pct)?pct:5)/100));
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
 
 // human drivers, one per slot (slot 1 = 2-player, later)
@@ -50,7 +53,7 @@ export function resetRace(track=race.track){
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:3,finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
 }
 
 export function updateRace(dt,ctl){

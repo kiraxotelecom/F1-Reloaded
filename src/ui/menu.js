@@ -1,6 +1,6 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
-import{cfg,saveCfg,playerDriver}from'../state.js';
+import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps}from'../state.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
@@ -25,9 +25,8 @@ const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50"
  ${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return`<line x1="${50+Math.cos(a)*9}" y1="${50+Math.sin(a)*9}" x2="${50+Math.cos(a)*25}" y2="${50+Math.sin(a)*25}" stroke="#4a4e57" stroke-width="3"/>`}).join('')}
  <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
 // race cameras (cfg.cam 0..4); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
-const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'},{n:'Wheel cam'}];
+const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];   // the wheel cam is for replays / TV mode
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
-const QUICK_LAPS=3;
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
 const CIRCUIT={
   albert_park:{t:14,r:'asia',st:1,i:'Fast, flowing lakeside layout on temporary roads around Albert Park in Melbourne.'},
@@ -86,7 +85,7 @@ export function initMenu({onStart,onSettings}){
  <header class="mtop"><div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div>
   <div class="hr"><div class="me"></div><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div></header>
  <nav class="mnav" aria-label="Main menu"><div class="mlbl">Race hub</div>
-  ${mi(0,'Quick Race',`${QUICK_LAPS} laps · pick your driver, car and circuit`,'data-go="quick"')}
+  ${mi(0,'Quick Race',`${cfg.raceLen||5}% race distance · pick your driver, car and circuit`,'data-go="quick"')}
   ${mi(1,'Career','Sign with a team and build your legacy','data-soon="Career"','Soon')}
   ${mi(2,'Grand Prix','Practice, qualifying and race on one circuit','data-soon="Grand Prix"','Soon')}
   ${mi(3,'Championship','A full season, points and standings','data-soon="Championship"','Soon')}
@@ -148,7 +147,7 @@ export function initMenu({onStart,onSettings}){
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
     const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(P.helmet)}"></i><div><b>#${P.num} ${esc(P.code)}</b><span>${esc(P.name)}</span></div>`);
     if(name==='main'){const t=trackInfo(cfg.track),T=team(),[first,...rest]=P.name.split(' ');
-      $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${QUICK_LAPS} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
+      $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${t?raceLaps(t):''} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
       $('h-cont').style.setProperty('--tc',T.color);
       const cap=$('h-cap');cap.style.setProperty('--tc',T.color);cap.innerHTML=`<span>${esc(first)}</span><b><em>${P.num}</em>${esc(rest.join(' '))}</b><small>${esc(T.name)} · ${esc(T.car)}</small>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';
@@ -319,14 +318,16 @@ export function initMenu({onStart,onSettings}){
       return`<div class="gname"><span>Round ${String(trackIdx+1).padStart(2,'0')} · ${esc(T.country)}</span><b>${esc(T.name)}</b></div>
       <div class="gteam"><span style="font-size:calc(30*var(--u))">${T.flag}</span><div><b>${esc(T.country)}</b> · 2026 calendar</div></div><div class="gsep"></div>
       <div class="kstats"><div><span>Length</span><b>${len?(len/1000).toFixed(3):'–'}<small> km</small></b></div><div><span>Grand Prix</span><b>${T.laps}<small> laps</small></b></div>
-       <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>Quick race</span><b>${QUICK_LAPS}<small> laps</small></b></div>
+       <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>This race</span><b>${raceLaps(T)}<small> laps</small></b></div>
        <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Turns</span><b>${C.t||'–'}</b></div>
        <div><span>Flat-out (est.)</span><b>${an?an.flat:'–'}<small> %</small></b></div><div><span>Type</span><b>${C.st?'Street':'Permanent'}</b></div><div><span>Session</span><b>${tod}</b></div></div>
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars']]
-      .map(([ic,l,v])=>`<div><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen']]
+      .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
+    // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
+    const rl=$('k-cfg').querySelector('[data-rlen]');if(rl)rl.onclick=()=>{const i=RACE_LENS.indexOf(cfg.raceLen);cfg.raceLen=RACE_LENS[(i+1)%RACE_LENS.length];saveCfg();showTrack(false)};
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
     if(T.soon){K=null;kPhoto(null);const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
