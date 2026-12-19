@@ -161,14 +161,14 @@ export function createPreview(){
   function drawHolo(){const g=holoC.getContext('2d'),n=String(colours.num??'');g.clearRect(0,0,512,512);if(!n)return;
     const c=teamLight.color.getStyle();g.font='italic 900 400px "Arial Black",Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';
     const gr=g.createLinearGradient(0,60,0,460);gr.addColorStop(0,c);gr.addColorStop(1,'rgba(0,0,0,0)');
-    g.globalAlpha=0.45;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
+    g.globalAlpha=0.22;g.fillStyle=gr;g.fillText(n,262,270);g.globalAlpha=1;
     g.lineWidth=14;g.strokeStyle=c;g.shadowColor=c;g.shadowBlur=60;g.globalAlpha=0.55;g.strokeText(n,262,270);g.globalAlpha=1;   // outer glow
     g.lineWidth=6;g.shadowBlur=26;g.strokeText(n,262,270);g.shadowBlur=0;g.lineWidth=2;g.strokeStyle='rgba(255,255,255,.85)';g.strokeText(n,262,270);   // hot core
     g.globalAlpha=0.18;g.fillStyle=c;for(let y=0;y<512;y+=6)g.fillRect(0,y,512,1.5);g.globalAlpha=1;   // scanlines
     holoT.needsUpdate=true;
     const f=fillC.getContext('2d');f.clearRect(0,0,512,512);if(!n){fillT.needsUpdate=true;return}
     f.font=g.font;f.textAlign='center';f.textBaseline='middle';const fg=f.createLinearGradient(0,60,0,470);
-    fg.addColorStop(0,'rgba(12,13,18,.72)');fg.addColorStop(1,'rgba(12,13,18,.35)');f.fillStyle=fg;f.fillText(n,262,270);
+    fg.addColorStop(0,'rgba(12,13,18,.38)');fg.addColorStop(1,'rgba(12,13,18,.16)');f.fillStyle=fg;f.fillText(n,262,270);
     f.globalCompositeOperation='source-atop';f.globalAlpha=0.22;f.fillStyle=c;f.fillRect(0,0,512,512);f.globalCompositeOperation='source-over';f.globalAlpha=1;
     fillT.needsUpdate=true}
   function applyColours(){helmetMat.color.set(colours.helmet);suit.color.set(colours.color);fig&&fig.setColours(colours);
