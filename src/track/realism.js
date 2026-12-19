@@ -9,7 +9,7 @@
 // Textures: assets/tex/*.jpg (1024 px). Everything is shared per circuit and disposed with the track.
 import * as THREE from 'three';
 import{plantTrees}from'./trees.js';
-import{buildStartGantry,plantFlags}from'./trackside.js';
+import{buildStartGantry,plantFlags,buildPitEntry}from'./trackside.js';
 import{speedProfile}from'../ai.js';
 
 const TEX='assets/tex/';
@@ -206,6 +206,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
   const gantry=buildStartGantry(T);root.parent.add(gantry.group);own.push(gantry);
+  const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T):null;if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{update(R){gantry.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};

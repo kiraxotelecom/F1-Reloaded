@@ -161,6 +161,10 @@ export function buildTrack(d,info){
     const L0=L.slice(),R0=R.slice();
     for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
     for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
+  // per-circuit width caps (info.caps: [{from,to,l?,r?}] in sample indices): e.g. Monza's pit entry is not race track
+  for(const c of info.caps||[])for(let i=c.from;i<=c.to;i++){const k=M(i);if(c.l!=null)wl[k]=Math.min(wl[k],c.l);if(c.r!=null)wr[k]=Math.min(wr[k],c.r)}
+  // pit entry (info.pitEntry.path: [sample, lateral] points, + = right): the track ends at that line, the pit approach is beyond it
+  const PE=info.pitEntry&&info.pitEntry.path;if(PE)for(let q=0;q<PE.length-1;q++){const[a0,l0]=PE[q],[a1,l1]=PE[q+1];for(let i=a0;i<=a1;i++){const k=M(i),lat=l0+(l1-l0)*(i-a0)/(a1-a0);wr[k]=Math.min(wr[k],Math.max(0.6,lat-0.4))}}
   T.line=computeLine(T);
   return T;
 }

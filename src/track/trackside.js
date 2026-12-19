@@ -62,6 +62,27 @@ export function buildStartGantry(T){
     dispose(){own.forEach(t=>t.dispose())}};
 }
 
+// ---------- pit entry ----------
+// white bollards with orange bands along the split between the track and the pit entry (info.pitEntry.path: [sample,
+// lateral] points, + = right of travel; the track's width ends at the same line), plus a PIT IN board where it starts
+export function buildPitEntry(T){
+  const P=T.info.pitEntry&&T.info.pitEntry.path;if(!P)return null;
+  const latAt=i=>{for(let q=0;q<P.length-1;q++)if(i>=P[q][0]&&i<=P[q+1][0])return P[q][1]+(P[q+1][1]-P[q][1])*(i-P[q][0])/(P[q+1][0]-P[q][0]);return null};
+  const g=new THREE.Group();g.name='pit-entry';const white=new THREE.MeshStandardMaterial({color:0xf2f2f0,roughness:0.5}),orange=new THREE.MeshStandardMaterial({color:0xff6a00,roughness:0.5,emissive:0x331000});
+  const body=new THREE.CylinderGeometry(0.11,0.13,0.9,12),band=new THREE.CylinderGeometry(0.115,0.115,0.16,12);
+  for(let i=P[0][0];i<P[P.length-1][0];i++)for(const f of[0,0.5]){const k=T.M(i),q=T.M(i+1),p=T.pts[k],r=T.pts[q],x0=p[0]+(r[0]-p[0])*f,z0=p[1]+(r[1]-p[1])*f,n=T.nrm(k),L=latAt(i+f),x=x0+n[0]*L,z=z0+n[1]*L;
+    const y=(T.__surfY&&T.__surfY(x,z,T.elev[k]))??T.elev[k];
+    const b=new THREE.Mesh(body,white);b.position.set(x,y+0.45,z);const o=new THREE.Mesh(band,orange);o.position.set(x,y+0.68,z);g.add(b,o)}
+  const cv=document.createElement('canvas');cv.width=256;cv.height=192;const c=cv.getContext('2d');c.fillStyle='#0e2a8a';c.fillRect(0,0,256,192);c.strokeStyle='#fff';c.lineWidth=10;c.strokeRect(8,8,240,176);
+  c.fillStyle='#fff';c.font='900 64px Arial';c.textAlign='center';c.fillText('PIT',128,90);c.font='900 44px Arial';c.fillText('IN →',128,158);
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;
+  const k=T.M(P[0][0]-4),p=T.pts[k],n=T.nrm(k),x=p[0]+n[0]*(P[0][1]+2.5),z=p[1]+n[1]*(P[0][1]+2.5),y=(T.__surfY&&T.__surfY(x,z,T.elev[k]))??T.elev[k];
+  const post=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,2.4,8),white);post.position.set(x,y+1.2,z);
+  const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.3,0.98),new THREE.MeshStandardMaterial({map:tex,roughness:0.5,side:THREE.DoubleSide}));sign.position.set(x,y+2.6,z);sign.rotation.y=-T.ang(k)-Math.PI/2;
+  g.add(post,sign);g.traverse(o=>{if(o.isMesh)o.castShadow=true});
+  return{group:g,dispose(){tex.dispose()}};
+}
+
 // ---------- crowd flags ----------
 // Hand-held flags waved above the model's crowd cards: Italian tricolours mostly, some red and some in the sponsors'
 // colours. One instanced, vertex-animated mesh.
