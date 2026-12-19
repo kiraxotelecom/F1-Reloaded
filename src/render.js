@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
-import{setLod,animateWheels,WHEEL_R}from'./cars.js';
+import{setLod,animateWheels,WHEEL_R,updateArms}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
 import{initFx,updateFx,cameraShake,clearFx}from'./fx.js';
@@ -117,10 +117,10 @@ addEventListener('resize',resize);resize();
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit','Wheel cam'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.10,y:0.84,look:25,lookY:0.42,fov:62},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
+const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.03,y:0.86,look:25,lookY:-2.9,fov:52},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
 // eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
-export const COCKPIT={low:{x:-0.08,y:0.79,lookY:0.46},mid:{x:-0.10,y:0.84,lookY:0.42},high:{x:-0.14,y:0.92,lookY:0.37}};
+export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
 const _wv=new THREE.Vector3();
@@ -174,7 +174,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
     if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
-    if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now)}});   // wheel + hands: ~80 deg at full lock
+    if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
     camera.getWorldDirection(_fw);_fw.y=0;_fw.normalize();const r=quality.shR,tx=2*r/quality.shadow*4;
     const gx=camera.position.x+_fw.x*r*0.55,gz=camera.position.z+_fw.z*r*0.55;

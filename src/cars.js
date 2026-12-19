@@ -52,10 +52,37 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
 const SW_MAT=/(^|_)sw(_|\.|$)|steering_?wh?ee?l/i,_b=new THREE.Box3(),_v=new THREE.Vector3();
 function handleCentre(parts,w){
   w.updateMatrixWorld(true);const inv=w.matrixWorld.clone().invert(),pts=[];let zmax=0;
-  for(const o of parts){const P=o.geometry.attributes.position;if(!P)continue;const m=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);
-    for(let i=0;i<P.count;i+=2){_v.fromBufferAttribute(P,i).applyMatrix4(m);pts.push(_v.x,_v.y,_v.z);zmax=Math.max(zmax,Math.abs(_v.z))}}
+  for(const o of parts){const P=o.geometry.attributes.position;if(!P)continue;const m=new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld),ix=o.geometry.index;
+    const n=ix?ix.count:P.count;   // only the vertices this mesh draws (split wheel pieces share the car's whole vertex list)
+    for(let i=0;i<n;i+=2){_v.fromBufferAttribute(P,ix?ix.getX(i):i).applyMatrix4(m);pts.push(_v.x,_v.y,_v.z);zmax=Math.max(zmax,Math.abs(_v.z))}}
   let x=0,y=0,z=0,n=0;for(let i=0;i<pts.length;i+=3)if(Math.abs(pts[i+2])>zmax-0.045){x+=pts[i];y+=pts[i+1];z+=Math.abs(pts[i+2]);n++}
   return n?{x:x/n,y:y/n,z:z/n}:{x:0.494,y:0.657,z:0.126};
+}
+// everything inside the steering wheel's volume turns with it: whole meshes that sit inside it, and the triangles inside it
+// of meshes shared with the rest of the car (split once per geometry and cached, so every copy of the car reuses it)
+function grabWheelBits(w,box,parts,driver){
+  const bx=box.clone().expandByScalar(0.012),v=new THREE.Vector3(),ob=new THREE.Box3(),add=[];
+  w.traverse(o=>{if(!o.isMesh||parts.includes(o)||!o.geometry.attributes.position)return;
+    for(let q=o;q;q=q.parent)if(q===driver)return;
+    ob.setFromObject(o);if(!ob.intersectsBox(bx))return;
+    if(bx.containsBox(ob)){add.push(o);return}
+    const g=o.geometry;let S=g.userData.wheelSplit;
+    if(!S){const P=g.attributes.position,ix=g.index?g.index.array:null,n=ix?ix.length:P.count,keep=[],take=[];
+      for(let t=0;t<n;t+=3){let inside=true;for(let k=0;k<3;k++){v.fromBufferAttribute(P,ix?ix[t+k]:t+k).applyMatrix4(o.matrixWorld);if(!bx.containsPoint(v)){inside=false;break}}
+        (inside?take:keep).push(ix?ix[t]:t,ix?ix[t+1]:t+1,ix?ix[t+2]:t+2)}
+      if(!take.length)S={none:true};
+      else{const rest=g.clone(),wh=g.clone();rest.setIndex(keep);wh.setIndex(take);S={rest,wh}}
+      g.userData.wheelSplit=S}
+    if(S.none)return;
+    o.geometry=S.rest;const m=new THREE.Mesh(S.wh,o.material);m.position.copy(o.position);m.quaternion.copy(o.quaternion);m.scale.copy(o.scale);o.parent.add(m);add.push(m)});
+  w.updateMatrixWorld(true);parts.push(...add);
+}
+// forearms (pivot at the elbow) aim at their glove's wrist every frame, so the arms follow the hands as the wheel turns
+const _aq=new THREE.Quaternion(),_ad=new THREE.Vector3();
+export function updateArms(driver){
+  const A=driver.userData.arms;if(!A)return;
+  for(const a of A){a.g.getWorldPosition(_ad);driver.worldToLocal(_ad);_ad.sub(a.f.position);const L=_ad.length();if(L<1e-4)continue;
+    _aq.setFromUnitVectors(a.d0,_ad.multiplyScalar(1/L));a.f.quaternion.copy(_aq).multiply(a.q0);a.f.scale.setScalar(Math.max(0.85,Math.min(1.2,L/a.len0)))}
 }
 function steeringRig(w,driver){
   w.updateMatrixWorld(true);const parts=[];w.traverse(o=>{if(o.isMesh&&o.material&&SW_MAT.test(o.material.name))parts.push(o)});
@@ -64,15 +91,21 @@ function steeringRig(w,driver){
   // the wheel's own screen (an LCD material) turns with the wheel, and the live display is fitted onto it
   const near=_b.clone().expandByScalar(0.04),lcd=[];w.traverse(o=>{if(o.isMesh&&o.material&&/lcd/i.test(o.material.name)&&near.intersectsBox(new THREE.Box3().setFromObject(o)))lcd.push(o)});
   let screen=null;if(lcd.length){screen=new THREE.Box3();lcd.forEach(o=>screen.expandByObject(o));screen.translate(c.clone().negate());parts.push(...lcd)}
+  grabWheelBits(w,_b,parts,driver);   // knobs, lights and trim that sit on the wheel but use other materials
   const pivot=new THREE.Group();pivot.position.copy(c);w.add(pivot);w.updateMatrixWorld(true);
   parts.forEach(o=>pivot.attach(o));
   pivot.userData.dash=makeDash(pivot,_b.clone().translate(c.clone().negate()),screen);   // wheel / screen boxes in pivot space
   const hands=driver&&driver.getObjectByName('hands');
-  if(hands&&driver.userData.fitted){
-    // the Blender pose grips handles centred at (0.494, 0.657, +-0.126) (the Haas wheel): find this wheel's handles (its
-    // outermost 4.5 cm on each side) and move the gloves (with the forearms) onto them, matching their spacing
-    const H=handleCentre(parts,w);hands.position.x+=H.x-0.494;hands.position.y+=H.y-0.657;hands.scale.z=Math.max(0.75,Math.min(1.25,H.z/0.126));
-    w.updateMatrixWorld(true);pivot.attach(hands)}
+  const gl=driver&&driver.userData.fitted&&driver.getObjectByName('glove_l'),gr=gl&&driver.getObjectByName('glove_r');
+  if(gl&&gr){
+    // the Blender pose grips handles centred at (0.494, 0.657, +-0.126) (the Haas wheel): move each glove onto this wheel's
+    // own handles (its outermost 4.5 cm each side), fix it to the wheel; the forearms then follow the gloves (updateArms)
+    const H=handleCentre(parts,w),arms=[];
+    for(const[g,f]of[[gl,driver.getObjectByName('forearm_l')],[gr,driver.getObjectByName('forearm_r')]]){
+      const w0=g.position.clone();g.position.x+=H.x-0.494;g.position.y+=H.y-0.657;g.position.z*=Math.max(0.75,Math.min(1.25,H.z/0.126));
+      if(f){const d0=w0.clone().sub(f.position);arms.push({f,g,d0:d0.clone().normalize(),len0:d0.length(),q0:f.quaternion.clone()})}}
+    w.updateMatrixWorld(true);pivot.attach(gl);pivot.attach(gr);driver.userData.arms=arms;updateArms(driver)}
+
   else if(hands){ // nudge the driver so the gloves' centre meets the wheel centre (small: the model is already fitted to the cockpit)
     _b.makeEmpty();hands.traverse(o=>{if(o.isMesh&&o.material.name==='Gloves')_b.expandByObject(o)});if(_b.isEmpty())_b.setFromObject(hands);
     const half=(_b.max.z-_b.min.z)/2,d=c.clone().sub(_b.getCenter(_v));d.z=0;d.clampLength(0,0.1);
@@ -158,6 +191,7 @@ async function inCarDriver(car,helmetColor,suitColor,accent=0xffffff){
     if(n==='Suit')liveryTint(o.material,'suit_mask.png',[lift(suitColor),accent,accent,dark]);
     if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',[lift(suitColor),accent,accent,dark]);
     if(n==='Helmet')liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
+    if(n==='Suit'||n==='Gloves')o.material.side=THREE.DoubleSide;   // no hollow-looking sleeves / gloves up close
     if(n==='Helmet'||n==='Visor'||n==='HelmetLining')o.userData.head=true});
   d.userData.fitted=true;car.add(d);return d;
 }

@@ -1,7 +1,8 @@
 # Seated cockpit driver for F1 Reloaded (PLAN Phase M stage 9), built from the v2 driver (assets/drivers/driver_v2.glb,
 # MPFB game_engine skeleton with fingers) and helmet_v2.glb:
 #  - pose: hips low, torso reclined, legs forward, arms solved (two-bone IK) to the steering-wheel grips, fingers curled
-#  - baked to plain meshes (no skinning in the game); gloves + forearms become one 'hands' object (it turns with the wheel)
+#  - baked to plain meshes (no skinning in the game); glove_l/r (origin at the wrist: they turn with the wheel) and
+#    forearm_l/r (origin at the elbow: the game aims them at the gloves every frame)
 #  - materials renamed for the game's tinting (Suit / Gloves / Helmet / Visor); face, hair, cap, boots removed (unseen)
 # Game space (three.js): +x = car nose, +y = up, +z = driver's right.  Blender scene: +x nose, +z up, -y = right.
 # blender -b -P tools/pose_incar_driver.py -- <driver_v2.glb> <helmet_v2.glb> <out.glb> [preview_car.glb preview.png]
@@ -83,12 +84,12 @@ for s in ('l', 'r'):
     aim('hand_' + s, (grip + Vector((0.05, -0.02 * side, 0.0))) - world_head('hand_' + s))
 
 # fingers wrap the rim: curl every joint; thumb closes over the front
-CURL = {'01': 48, '02': 62, '03': 46}
+CURL = {'01': 56, '02': 72, '03': 55}   # wrapped round the grip
 for s in ('l', 'r'):
     for f in ('index', 'middle', 'ring', 'pinky'):
         for j, ang in CURL.items():
             pb = P[f'{f}_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
-    for j, ang in (('01', 18), ('02', 30), ('03', 30)):
+    for j, ang in (('01', 24), ('02', 38), ('03', 36)):
         pb = P[f'thumb_{j}_{s}']; pb.rotation_mode = 'XYZ'; pb.rotation_euler = (math.radians(ang), 0, 0)
 bpy.context.view_layer.update()
 bpy.ops.object.mode_set(mode='OBJECT')
@@ -101,32 +102,66 @@ bpy.context.view_layer.update()
 for o in helm:
     o.parent = None; o.matrix_world = sock.matrix_world.copy()
 
-# bake: apply the armature on every skinned mesh, then split forearms (+ gloves) into 'hands'
+# joints the game needs: elbows (forearms pivot there) and wrists (gloves pivot there), in game space
+JOINT = {}
+for s_ in ('l', 'r'):
+    JOINT['elbow_' + s_] = (W @ P['lowerarm_' + s_].head).copy(); JOINT['wrist_' + s_] = (W @ P['hand_' + s_].head).copy()
+
+# bake: apply the armature on every skinned mesh; remember which suit vertices are forearm / hand
 meshes = [o for o in bpy.data.objects if o.type == 'MESH' and o not in helm]
 for o in meshes:
     bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
-    hand_groups = [g.index for g in o.vertex_groups if g.name.startswith(('lowerarm_', 'hand_', 'index_', 'middle_', 'ring_', 'pinky_', 'thumb_'))]
-    if o.name == 'DRV_Suit':   # remember which suit vertices belong to the forearms
-        sel = set()
+    if o.name == 'DRV_Suit':
+        fore = [g.index for g in o.vertex_groups if g.name.startswith('lowerarm_')]
+        hand = [g.index for g in o.vertex_groups if g.name.startswith(('hand_', 'index_', 'middle_', 'ring_', 'pinky_', 'thumb_'))]
+        fa, fh = [], []
         for v in o.data.vertices:
-            w = sum(g.weight for g in v.groups if g.group in hand_groups)
-            if w > 0.5: sel.add(v.index)
-        o['forearm'] = list(sel)
+            wf = sum(g.weight for g in v.groups if g.group in fore); wh = sum(g.weight for g in v.groups if g.group in hand)
+            if wh > 0.5: fh.append(v.index)
+            elif wf + wh > 0.5: fa.append(v.index)
+        o['fa'] = fa; o['fh'] = fh
     for m in list(o.modifiers):
         if m.type == 'ARMATURE': bpy.ops.object.modifier_apply(modifier=m.name)
     mw = o.matrix_world.copy(); o.parent = None; o.matrix_world = mw
 bpy.data.objects.remove(arm)
 for o in [o for o in bpy.data.objects if o.type == 'EMPTY']: bpy.data.objects.remove(o)
 
-suit = bpy.data.objects['DRV_Suit']; fa = set(suit['forearm'])
-bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = suit; suit.select_set(True)
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
-for p in suit.data.polygons: p.select = all(v in fa for v in p.vertices)
-bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
-forearms = [o for o in bpy.context.selected_objects if o != suit][0]
+def split(obj, keep):
+    """move the faces whose vertices all pass keep(vertex) into a new object, returned"""
+    bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = obj; obj.select_set(True)
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='DESELECT'); bpy.ops.object.mode_set(mode='OBJECT')
+    mw = obj.matrix_world; n = 0
+    for p in obj.data.polygons:
+        p.select = all(keep(v, mw @ obj.data.vertices[v].co) for v in p.vertices); n += p.select
+    if not n: return None
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.separate(type='SELECTED'); bpy.ops.object.mode_set(mode='OBJECT')
+    return [o for o in bpy.context.selected_objects if o != obj][0]
+
+def join(objs, name):
+    objs = [o for o in objs if o]; bpy.ops.object.select_all(action='DESELECT')
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]; bpy.ops.object.join(); objs[0].name = name; return objs[0]
+
+def set_origin(o, p):
+    bpy.context.scene.cursor.location = p
+    bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+
+suit = bpy.data.objects['DRV_Suit']; FA = set(suit['fa']); FH = set(suit['fh'])
 gloves = bpy.data.objects['DRV_Gloves']
-bpy.ops.object.select_all(action='DESELECT'); forearms.select_set(True); gloves.select_set(True); bpy.context.view_layer.objects.active = gloves
-bpy.ops.object.join(); gloves.name = 'hands'
+for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
+    fore = split(suit, lambda v, co, S=sign: v in FA and co.y * S > 0)
+    cuff = split(suit, lambda v, co, S=sign: v in FH and co.y * S > 0)
+    glv = split(gloves, lambda v, co, S=sign: co.y * S > 0) if s_ == 'l' else gloves
+    g = join([glv, cuff], 'glove_' + s_); set_origin(g, JOINT['wrist_' + s_])
+    g.scale = (0.9, 0.9, 0.9)   # slimmer gloves
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    f = fore; f.name = 'forearm_' + s_; set_origin(f, JOINT['elbow_' + s_])
+    for o in (f, g):   # close the cut ends (no hollow sleeve when the arm swings towards the camera)
+        bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
+        bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.fill_holes(sides=0)
+        bpy.ops.object.mode_set(mode='OBJECT')
+    print('[arm]', s_, 'elbow', tuple(round(x, 3) for x in JOINT['elbow_' + s_]), 'wrist', tuple(round(x, 3) for x in JOINT['wrist_' + s_]))
 # the rest of the body (suit + decals) is one object
 body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_')]
 bpy.ops.object.select_all(action='DESELECT')
@@ -144,7 +179,7 @@ for o in helm:
 hc = sum((bpy.data.objects['helmet'].matrix_world @ Vector(c) for c in bpy.data.objects['helmet'].bound_box), Vector()) / 8
 print('[helmet] centre game x %.3f y %.3f  top y %.3f' % (hc.x, hc.z, max((bpy.data.objects['helmet'].matrix_world @ Vector(c)).z for c in bpy.data.objects['helmet'].bound_box)))
 tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == 'MESH')
-hb = [bpy.data.objects['hands'].matrix_world @ Vector(c) for c in bpy.data.objects['hands'].bound_box]
+hb = [o.matrix_world @ Vector(c) for o in bpy.data.objects if o.name.startswith('glove_') for c in o.bound_box]
 print('[out] objects', [o.name for o in bpy.data.objects], 'faces', tris)
 print('[hands] x %.3f..%.3f  y %.3f..%.3f  z %.3f..%.3f' % (min(v.x for v in hb), max(v.x for v in hb), min(v.y for v in hb), max(v.y for v in hb), min(v.z for v in hb), max(v.z for v in hb)))
 bpy.ops.object.select_all(action='SELECT')
