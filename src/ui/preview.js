@@ -11,44 +11,72 @@ import{sponsorTexture}from'../track/sponsors.js';
 export function createPreview(){
   const canvas=document.createElement('canvas');canvas.className='pv';
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;
   const scene=new THREE.Scene(),pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();
   scene.environment=env;
   // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
   let garage=null,dead=false;
-  loadGarage(renderer,{dim:0.55,envDim:1}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=2.4}).catch(e=>console.warn('garage',e));
+  loadGarage(renderer,{dim:0.5,envDim:1}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=3.4}).catch(e=>console.warn('garage',e));
   scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.8));
-  const key=new THREE.DirectionalLight(0xfff4ea,2.4);key.position.set(4,7,5);scene.add(key);
-  const fill=new THREE.DirectionalLight(0xe8eeff,1.1);fill.position.set(-5,4,6);scene.add(fill);   // front-left fill: livery reads from the menu side
-  const top=new THREE.DirectionalLight(0xffffff,0.9);top.position.set(0,10,0);scene.add(top);     // softbox overhead: highlights along the bodywork
+  const key=new THREE.DirectionalLight(0xfff4ea,3.4);key.position.set(4,7,5);scene.add(key);
+  const fill=new THREE.DirectionalLight(0xe8eeff,1.9);fill.position.set(-5,4,6);scene.add(fill);   // front-left fill: livery reads from the menu side
+  const top=new THREE.DirectionalLight(0xffffff,1.5);top.position.set(0,10,0);scene.add(top);     // softbox overhead: highlights along the bodywork
   const ROOM=6.3;   // stay inside the garage walls (+-7 m): pull in and widen the lens instead
   const camera=new THREE.PerspectiveCamera(32,1,0.05,100);
   const own=[]; // geometries/materials made here (disposed on close)
   const mk=(geo,mat)=>{own.push(geo,mat);return new THREE.Mesh(geo,mat)};
 
-  // wall dressing: backlit sponsor light boxes (the players' own brands, same art as the trackside boards), a RELOADED wordmark
-  // and red LED strips, placed on the inner faces of the garage walls (room +-7 m, panels 12 cm thick). Sponsor textures are shared (cached in sponsors.js): not disposed here.
-  function wordmark(){const c=document.createElement('canvas');c.width=1024;c.height=192;const g=c.getContext('2d');
-    g.font='italic 900 150px Arial Black,Arial,sans-serif';g.textBaseline='middle';g.textAlign='center';
-    g.fillStyle='#ffffff';g.fillText('RELOADED',512,100);g.fillStyle='#e10600';g.beginPath();g.moveTo(40,170);g.lineTo(984,170);g.lineTo(970,184);g.lineTo(26,184);g.fill();
-    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;own.push(t);return t}
-  function dressWalls(room){const b=new THREE.Box3().setFromObject(room),x0=b.min.x+0.2,z0=b.min.z+0.2,y0=b.min.y;
-    const frame=new THREE.MeshStandardMaterial({color:0x0d0e11,roughness:0.4,metalness:0.6});own.push(frame);
-    const led=new THREE.MeshBasicMaterial({color:0xff2a1a});own.push(led);
-    const board=(design,w,h,pos,ry)=>{const grp=new THREE.Group();grp.position.copy(pos);grp.rotation.y=ry;
-      grp.add(mk(new THREE.BoxGeometry(w+0.16,h+0.16,0.08),frame));
-      const m=new THREE.MeshBasicMaterial({map:typeof design==='string'?sponsorTexture(design,w/h,true):design,color:0xe6e6e6,transparent:typeof design!=='string'});own.push(m);
-      const face=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);own.push(face.geometry);face.position.z=0.045;grp.add(face);scene.add(grp);return grp};
-    const V=(x,y,z)=>new THREE.Vector3(x,y0+y,z);
-    // back wall (z = min, behind the car): La' Mara front and centre under the RELOADED wordmark, KiraVault beside it
-    board('lamara',3.4,0.85,V(-4.2,2.35,z0),0);board('kiravault_dark',3.4,0.85,V(-0.2,2.35,z0),0);
-    board(wordmark(),4.4,0.83,V(-4.2,3.65,z0),0).children[0].visible=false;
-    // left wall (x = min): MindStrike, behind the driver
-    board('mindstrike',3.4,0.85,V(x0,2.35,-3.4),Math.PI/2);
-    // LED strips along both walls at skirting and header height
-    for(const y of[0.45]){
-      const a=mk(new THREE.BoxGeometry(b.max.x-b.min.x,0.035,0.03),led);a.position.set((b.min.x+b.max.x)/2,y0+y,z0-0.03);scene.add(a);
-      const c=mk(new THREE.BoxGeometry(0.03,0.035,b.max.z-b.min.z),led);c.position.set(x0-0.03,y0+y,(b.min.z+b.max.z)/2);scene.add(c)}}
+  // wall dressing (own design): a slanted RELOADED sign with a red neon rim, sponsor light boxes with glowing frames (the players'
+  // own brands, same art as the trackside boards), red neon lines with a soft glow and tech-panel seams. Built per wall in local
+  // coords (x along the wall, y up, z out of the wall) on the inner faces of the garage (room +-7 m, panels 12 cm thick).
+  // Sponsor textures are shared (cached in sponsors.js): not disposed here.
+  const canvasTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;own.push(t);return t};
+  const glowTex=canvasTex(64,64,(g,w,h)=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.35,'rgba(255,255,255,.45)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+  const lineGlow=canvasTex(8,64,(g,w,h)=>{const r=g.createLinearGradient(0,0,0,h);r.addColorStop(0,'rgba(255,255,255,0)');r.addColorStop(.5,'rgba(255,255,255,1)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,w,h)});
+  const basic=(o)=>{const m=new THREE.MeshBasicMaterial(o);own.push(m);return m};
+  const add=(o)=>({map:glowTex,...o,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false});
+  function signTex(){return canvasTex(2048,512,(g,W,H)=>{
+    for(let i=0;i<4;i++){g.fillStyle=i===3?'#f2f2f2':'#e10600';const x=40+i*70;g.beginPath();g.moveTo(x+90,120);g.lineTo(x+140,120);g.lineTo(x+60,330);g.lineTo(x+10,330);g.fill()}
+    g.font='italic 900 250px "Arial Black",Arial,sans-serif';g.textBaseline='alphabetic';g.textAlign='left';
+    g.shadowColor='#ff1a0a';g.shadowBlur=40;g.fillStyle='#ffffff';g.fillText('RELOADED',380,320);g.shadowBlur=0;
+    g.lineWidth=5;g.strokeStyle='#ff2a1a';g.strokeText('RELOADED',380,320);
+    g.fillStyle='#e10600';g.beginPath();g.moveTo(380,352);g.lineTo(1960,352);g.lineTo(1945,368);g.lineTo(365,368);g.fill();
+    g.font='700 46px Arial,sans-serif';g.fillStyle='#c9ccd3';g.letterSpacing='14px';g.fillText('RACING CHAMPIONSHIP  //  EST. 2026',600,440)})}
+  function seamTex(){return canvasTex(2048,760,(g,W,H)=>{const m=W/14,Y=y=>H-y*m;   // 1 m = m px, y up from the floor
+    const seam=(x1,y1,x2,y2)=>{g.strokeStyle='rgba(30,33,40,.55)';g.lineWidth=4;g.beginPath();g.moveTo(x1*m,Y(y1));g.lineTo(x2*m,Y(y2));g.stroke();
+      g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=2;g.beginPath();g.moveTo(x1*m,Y(y1)-3);g.lineTo(x2*m,Y(y2)-3);g.stroke()};
+    seam(0,0.95,14,0.95);seam(0,3.2,14,3.2);seam(0,4.35,14,4.35);
+    for(let i=0;i<14;i+=1.75){g.fillStyle='rgba(0,0,0,.05)';if((i*4)%3<1)g.fillRect(i*m+6,Y(3.2)+6,1.75*m-12,(3.2-0.95)*m-12)}
+    for(const x of[1.2,4.7,8.2,11.7]){g.fillStyle='rgba(20,22,28,.35)';for(let k=0;k<5;k++)g.fillRect(x*m,Y(0.75)+k*9,0.6*m,4)}   // vents
+  })}
+  function dressWalls(room){const b=new THREE.Box3().setFromObject(room),y0=b.min.y;
+    const back=new THREE.Group();back.position.set(0,y0,b.min.z+0.14);
+    const left=new THREE.Group();left.position.set(b.min.x+0.14,y0,0);left.rotation.y=Math.PI/2;   // local +x = world -z (towards the back corner)
+    scene.add(back,left);
+    const seams=seamTex();
+    for(const w of[back,left]){const p=mk(new THREE.PlaneGeometry(14,5.2),basic({map:seams,transparent:true,depthWrite:false}));p.position.set(0,2.6,0.004);w.add(p)}
+    // neon polyline: emissive core + additive glow band on the wall
+    function neon(w,pts,col=0xff2414){for(let i=0;i<pts.length-1;i++){const[x1,y1]=pts[i],[x2,y2]=pts[i+1],L=Math.hypot(x2-x1,y2-y1),a=Math.atan2(y2-y1,x2-x1);
+      const core=mk(new THREE.BoxGeometry(L+0.03,0.04,0.03),basic({color:col}));core.position.set((x1+x2)/2,(y1+y2)/2,0.03);core.rotation.z=a;w.add(core);
+      const gl=mk(new THREE.PlaneGeometry(L+0.3,0.55),basic(add({map:lineGlow,color:col,opacity:0.55})));gl.position.set((x1+x2)/2,(y1+y2)/2,0.012);gl.rotation.z=a;w.add(gl)}}
+    neon(back,[[-7,1.25],[1.1,1.25],[1.6,1.7],[7,1.7]]);neon(back,[[-1.8,2.95],[-1.3,3.4],[7,3.4]]);
+    neon(left,[[-7,1.7],[-1.8,1.7],[-1.3,1.25],[7,1.25]]);
+    // sponsor light box: dark frame, coloured neon rim, halo on the wall
+    const frame=new THREE.MeshStandardMaterial({color:0x101216,roughness:0.35,metalness:0.7});own.push(frame);
+    function board(w,design,u,y,col){const W=3.4,H=0.85,grp=new THREE.Group();grp.position.set(u,y,0);
+      const halo=mk(new THREE.PlaneGeometry(W+1.6,H+1.4),basic(add({color:col,opacity:0.5})));halo.position.z=0.01;grp.add(halo);
+      const rim=mk(new THREE.PlaneGeometry(W+0.12,H+0.12),basic({color:col}));rim.position.z=0.05;grp.add(rim);
+      const fr=mk(new THREE.BoxGeometry(W+0.08,H+0.08,0.08),frame);fr.position.z=0.04;grp.add(fr);
+      const face=mk(new THREE.PlaneGeometry(W,H),basic({map:sponsorTexture(design,W/H,true),color:0xf0f0f0}));face.position.z=0.085;grp.add(face);w.add(grp)}
+    board(back,'lamara',-4.6,2.05,0xfff1d6);board(back,'kiravault_dark',-0.8,2.05,0x2f8bff);board(left,'mindstrike',3.4,2.05,0xff3b1f);
+    // RELOADED sign: slanted dark plate, red neon rim, glowing wordmark
+    const sign=new THREE.Group();sign.position.set(-4.5,3.35,0);sign.scale.setScalar(0.8);back.add(sign);
+    const plate=(sx,sy)=>{const s=new THREE.Shape();s.moveTo(-3.0*sx,-0.68*sy);s.lineTo(2.7*sx,-0.68*sy);s.lineTo(3.0*sx,0.68*sy);s.lineTo(-2.7*sx,0.68*sy);s.closePath();return s};
+    const sh=mk(new THREE.PlaneGeometry(7.5,2.6),basic(add({color:0xff2010,opacity:0.6})));sh.position.z=0.01;sign.add(sh);
+    const rimS=mk(new THREE.ShapeGeometry(plate(1.025,1.09)),basic({color:0xff2414}));rimS.position.z=0.03;sign.add(rimS);
+    const pl=mk(new THREE.ExtrudeGeometry(plate(1,1),{depth:0.1,bevelEnabled:false}),frame);pl.position.z=0.035;sign.add(pl);
+    const txt=mk(new THREE.PlaneGeometry(5.6,1.4),basic({map:signTex(),transparent:true,depthWrite:false}));txt.position.set(-0.05,0,0.14);sign.add(txt)}
 
   // turntable: dark disc with a red rim
   const table=new THREE.Group();
