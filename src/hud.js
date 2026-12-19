@@ -4,6 +4,7 @@
 import{position,cfg}from'./state.js';
 import{team}from'./data/teams.js';
 import{gearInfo}from'./dash.js';
+import{targetSpeed}from'./ai.js';
 import{mirror,quality,MIRROR_SHAPE}from'./render.js';
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
@@ -25,8 +26,7 @@ function build(){
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
    <div class="h-lr"><span>Current</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best</span><b id="h-best">--:--.---</b></div><div class="h-lr dim"><span>Last</span><b id="h-last">--:--.---</b></div></div>
   <div class="h-map"><canvas id="h-mapc"></canvas><span id="h-mapn"></span></div>
-  <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><linearGradient id="h-ag" x1="0" x2="1"><stop offset=".78" stop-color="#fff"/><stop offset=".8" stop-color="#ff2a1a"/></linearGradient>
-     <mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
+  <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
     <path d="${ARC}" class="a0"/><path d="${ARC}" class="a1" mask="url(#h-am)"/><rect id="h-red" width="5" height="22" rx="1"/></svg>
    <div class="h-read"><div><b id="h-kmh">0</b><span>KM/H</span></div><i></i><div class="h-g"><b id="h-gear">N</b><span id="h-rpm">4000 RPM</span></div></div>
    <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div></div>
@@ -41,8 +41,7 @@ function build(){
   document.getElementById('game').appendChild(h);
   el={};h.querySelectorAll('[id]').forEach(n=>el[n.id.replace('h-','')]=n);el.dash=h.querySelector('.h-dash');
   el.lightsDots=[...h.querySelectorAll('.h-lights>div')];el.amp=h.querySelector('#h-amp');
-  {const pa=h.querySelector('.h-arc .a0'),L=pa.getTotalLength(),pt=pa.getPointAtLength(L*0.8),pn=pa.getPointAtLength(L*0.8+2);   // redline marker at 80%
-   const r=h.querySelector('#h-red');r.setAttribute('x',pt.x-2.5);r.setAttribute('y',pt.y-11);r.setAttribute('transform',`rotate(${Math.atan2(pn.y-pt.y,pn.x-pt.x)*180/Math.PI},${pt.x},${pt.y})`)}
+  el.arcPath=h.querySelector('.h-arc .a0');el.arcL=el.arcPath.getTotalLength();el.red=h.querySelector('#h-red');
 }
 function banner(title,sub,kind){const b=el.banner;b.querySelector('b').textContent=title;b.querySelector('span').textContent=sub||'';b.className='h-banner on '+(kind||'');bannerT=performance.now()}
 
@@ -84,7 +83,15 @@ export function drawHud(ctx,view,R){
   minimap(R);
   // cluster
   const kmh=Math.round(Math.hypot(p.vx,p.vy)*3.6),gi=gearInfo(kmh);set(el.kmh,String(kmh));set(el.gear,String(gi.gear));set(el.rpm,gi.rpm+' RPM');
-  const rv=Math.round(gi.frac*1000);if(el.amp.__v!==rv){el.amp.__v=rv;el.amp.setAttribute('stroke-dasharray',rv+' 1000')}cls(el.dash,'lim',gi.frac>0.97&&(now/90|0)%2);
+  const rv=Math.round(gi.frac*1000);if(el.amp.__v!==rv){el.amp.__v=rv;el.amp.setAttribute('stroke-dasharray',rv+' 1000');
+    // needle rides at the end of the rev fill
+    const L=el.arcL,d=Math.max(2,L*gi.frac),pt=el.arcPath.getPointAtLength(d),pn=el.arcPath.getPointAtLength(Math.min(L,d+2));
+    el.red.setAttribute('x',pt.x-2.5);el.red.setAttribute('y',pt.y-11);el.red.setAttribute('transform',`rotate(${Math.atan2(pn.y-pt.y,pn.x-pt.x)*180/Math.PI},${pt.x},${pt.y})`)}
+  cls(el.dash,'lim',gi.frac>0.97&&(now/90|0)%2);
+  // speed guide: current speed against the safe speed for the next few metres (the AI's braking-aware speed profile)
+  // green = room to accelerate, yellow = near the limit, red = too fast for what's coming, brake
+  let guide='g';if(live&&R.track&&p.idx!=null){const v=targetSpeed(R.track,p.idx,p.gr||1),sp=Math.hypot(p.vx,p.vy),k=sp/Math.max(1,v);guide=k>1.02?'r':k>0.9?'y':'g'}
+  if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
   const ty=TYRE[cfg.setup&&cfg.setup.tyre]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}

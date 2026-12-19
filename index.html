@@ -461,10 +461,11 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .h-sec .run b,.h-sec .run span,.h-sec .yel b,.h-sec .yel span,.h-sec .grn b,.h-sec .grn span,.h-sec .pur b,.h-sec .pur span{color:rgba(0,0,0,.82)}
 .h-map{left:var(--mx);bottom:var(--my);width:calc(400*var(--u));height:calc(290*var(--u));filter:drop-shadow(0 4px 10px rgba(0,0,0,.5))}.h-map canvas{position:absolute;inset:0;width:100%;height:100%}
 #h-mapn{position:absolute;left:calc(14*var(--u));bottom:0;font:800 calc(13*var(--u))/1 var(--ff);letter-spacing:2px;text-shadow:0 1px 4px #000}
-.h-dash{right:var(--mx);bottom:var(--my);width:calc(560*var(--u));height:calc(190*var(--u));padding:0;--tc:#ffd21f;clip-path:polygon(18% 0,100% 0,100% 100%,0 100%,0 42%)}
+.h-dash{right:var(--mx);bottom:var(--my);width:calc(560*var(--u));height:calc(190*var(--u));padding:0;--tc:#ffd21f;border-radius:calc(84*var(--u)) 10px 10px 10px!important}   /* top-left corner follows the rev strip's curve */
 .h-arc{position:absolute;left:calc(6*var(--u));top:calc(6*var(--u));width:calc(340*var(--u));height:calc(170*var(--u));overflow:visible}
-.h-arc path{fill:none;stroke-width:13;stroke-dasharray:7 3}.h-arc .a0{stroke:rgba(255,255,255,.13)}.h-arc .a1{stroke:url(#h-ag);filter:drop-shadow(0 0 4px rgba(255,255,255,.4))}
-#h-red{fill:#ff2a1a;filter:drop-shadow(0 0 6px #ff2a1a)}
+.h-arc path{fill:none;stroke-width:13;stroke-dasharray:7 3}.h-arc .a0{stroke:rgba(255,255,255,.13)}.h-arc .a1{stroke:#2bd14a;filter:drop-shadow(0 0 5px #2bd14a);transition:stroke .2s}
+.h-dash[data-guide=y] .h-arc .a1{stroke:#f2c21a;filter:drop-shadow(0 0 5px #f2c21a)}.h-dash[data-guide=r] .h-arc .a1{stroke:#ff2a1a;filter:drop-shadow(0 0 7px #ff2a1a)}
+#h-red{fill:#ff2a1a;filter:drop-shadow(0 0 6px #ff2a1a)}.h-dash[data-guide=r] #h-red{fill:#fff;filter:drop-shadow(0 0 8px #fff)}
 .h-dash.lim .h-arc .a1{stroke:#3d7bff;filter:drop-shadow(0 0 8px #3d7bff)}
 .h-read{position:absolute;left:calc(70*var(--u));top:calc(46*var(--u));width:calc(270*var(--u));display:flex;align-items:center;gap:calc(14*var(--u))}
 .h-read>div{text-align:center}.h-read b{display:block;font:900 calc(60*var(--u))/1 var(--ff);font-variant-numeric:tabular-nums;letter-spacing:-1px}
