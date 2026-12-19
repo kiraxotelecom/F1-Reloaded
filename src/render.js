@@ -147,9 +147,16 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
-    const zb=c.zs??c.z;c.zVis=zb;
+    // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
+    // suspension heave; the physics ground's few-cm bumps no longer show as bouncing or lifting
+    let zb=c.zs??c.z;const T=race.track;
+    if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;
+      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){const y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null){sum+=y;n++}}
+      if(n>=3){const base=sum/n,heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));c.zSurf=base;zb=base+heave}   // no smoothing over time: at speed a frame is several metres
+      else c.zSurf=null}
+    c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
-    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,c.z+0.03,c.y);cs.rotation.set(0,-c.h,0);
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
