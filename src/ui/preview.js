@@ -6,6 +6,7 @@ import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
 import{loadFigure,loadDriverV2}from'./livery.js';
 import{loadGarage}from'./garage.js';
 import{makeTeamCar,addDriver}from'../cars.js';
+import{sponsorTexture}from'../track/sponsors.js';
 
 export function createPreview(){
   const canvas=document.createElement('canvas');canvas.className='pv';
@@ -15,13 +16,39 @@ export function createPreview(){
   scene.environment=env;
   // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
   let garage=null,dead=false;
-  loadGarage(renderer,{dim:0.55}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);scene.environment=g.env;key.intensity=1.6}).catch(e=>console.warn('garage',e));
+  loadGarage(renderer,{dim:0.55,envDim:1}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);dressWalls(g.group);scene.environment=g.env;key.intensity=2.4}).catch(e=>console.warn('garage',e));
   scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.8));
-  const key=new THREE.DirectionalLight(0xfff4ea,1.8);key.position.set(4,7,5);scene.add(key);
+  const key=new THREE.DirectionalLight(0xfff4ea,2.4);key.position.set(4,7,5);scene.add(key);
+  const fill=new THREE.DirectionalLight(0xe8eeff,1.1);fill.position.set(-5,4,6);scene.add(fill);   // front-left fill: livery reads from the menu side
+  const top=new THREE.DirectionalLight(0xffffff,0.9);top.position.set(0,10,0);scene.add(top);     // softbox overhead: highlights along the bodywork
   const ROOM=6.3;   // stay inside the garage walls (+-7 m): pull in and widen the lens instead
   const camera=new THREE.PerspectiveCamera(32,1,0.05,100);
   const own=[]; // geometries/materials made here (disposed on close)
   const mk=(geo,mat)=>{own.push(geo,mat);return new THREE.Mesh(geo,mat)};
+
+  // wall dressing: backlit sponsor light boxes (the players' own brands, same art as the trackside boards), a RELOADED wordmark
+  // and red LED strips, placed on the inner faces of the garage walls (room +-7 m, panels 12 cm thick). Sponsor textures are shared (cached in sponsors.js): not disposed here.
+  function wordmark(){const c=document.createElement('canvas');c.width=1024;c.height=192;const g=c.getContext('2d');
+    g.font='italic 900 150px Arial Black,Arial,sans-serif';g.textBaseline='middle';g.textAlign='center';
+    g.fillStyle='#ffffff';g.fillText('RELOADED',512,100);g.fillStyle='#e10600';g.beginPath();g.moveTo(40,170);g.lineTo(984,170);g.lineTo(970,184);g.lineTo(26,184);g.fill();
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;own.push(t);return t}
+  function dressWalls(room){const b=new THREE.Box3().setFromObject(room),x0=b.min.x+0.2,z0=b.min.z+0.2,y0=b.min.y;
+    const frame=new THREE.MeshStandardMaterial({color:0x0d0e11,roughness:0.4,metalness:0.6});own.push(frame);
+    const led=new THREE.MeshBasicMaterial({color:0xff2a1a});own.push(led);
+    const board=(design,w,h,pos,ry)=>{const grp=new THREE.Group();grp.position.copy(pos);grp.rotation.y=ry;
+      grp.add(mk(new THREE.BoxGeometry(w+0.16,h+0.16,0.08),frame));
+      const m=new THREE.MeshBasicMaterial({map:typeof design==='string'?sponsorTexture(design,w/h,true):design,color:0xe6e6e6,transparent:typeof design!=='string'});own.push(m);
+      const face=new THREE.Mesh(new THREE.PlaneGeometry(w,h),m);own.push(face.geometry);face.position.z=0.045;grp.add(face);scene.add(grp);return grp};
+    const V=(x,y,z)=>new THREE.Vector3(x,y0+y,z);
+    // back wall (z = min, behind the car): La' Mara front and centre under the RELOADED wordmark, KiraVault beside it
+    board('lamara',3.4,0.85,V(-4.2,2.35,z0),0);board('kiravault_dark',3.4,0.85,V(-0.2,2.35,z0),0);
+    board(wordmark(),4.4,0.83,V(-4.2,3.65,z0),0).children[0].visible=false;
+    // left wall (x = min): MindStrike, behind the driver
+    board('mindstrike',3.4,0.85,V(x0,2.35,-3.4),Math.PI/2);
+    // LED strips along both walls at skirting and header height
+    for(const y of[0.45]){
+      const a=mk(new THREE.BoxGeometry(b.max.x-b.min.x,0.035,0.03),led);a.position.set((b.min.x+b.max.x)/2,y0+y,z0-0.03);scene.add(a);
+      const c=mk(new THREE.BoxGeometry(0.03,0.035,b.max.z-b.min.z),led);c.position.set(x0-0.03,y0+y,(b.min.z+b.max.z)/2);scene.add(c)}}
 
   // turntable: dark disc with a red rim
   const table=new THREE.Group();
