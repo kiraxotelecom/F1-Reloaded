@@ -10,13 +10,13 @@ import{makeTeamCar,addDriver}from'../cars.js';
 export function createPreview(){
   const canvas=document.createElement('canvas');canvas.className='pv';
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
   const scene=new THREE.Scene(),pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();
   scene.environment=env;
   // garage backdrop (baked in Blender) + its panorama as the reflection environment, once loaded
   let garage=null,dead=false;
-  loadGarage(renderer,{dim:0.2}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);scene.environment=g.env;key.intensity=1.6}).catch(e=>console.warn('garage',e));
-  scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.55));
+  loadGarage(renderer,{dim:0.55}).then(g=>{if(dead){g.dispose();return}garage=g;scene.add(g.group);scene.environment=g.env;key.intensity=1.6}).catch(e=>console.warn('garage',e));
+  scene.add(new THREE.HemisphereLight(0xdfe6ff,0x201a1a,0.8));
   const key=new THREE.DirectionalLight(0xfff4ea,1.8);key.position.set(4,7,5);scene.add(key);
   const ROOM=6.3;   // stay inside the garage walls (+-7 m): pull in and widen the lens instead
   const camera=new THREE.PerspectiveCamera(32,1,0.05,100);
@@ -29,7 +29,7 @@ export function createPreview(){
   const rim=mk(new THREE.TorusGeometry(3.72,0.035,6,96),new THREE.MeshBasicMaterial({color:0xd6141e}));rim.rotation.x=Math.PI/2;rim.position.y=0.06;table.add(rim);
   table.position.y=-0.035;   // top 2.5 cm above the garage floor (no z-fight with the baked floor)
   const poolTex=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),r=g.createRadialGradient(128,128,0,128,128,128);
-    r.addColorStop(0,'rgba(255,250,244,.26)');r.addColorStop(.45,'rgba(255,240,230,.09)');r.addColorStop(1,'rgba(255,240,230,0)');g.fillStyle=r;g.fillRect(0,0,256,256);return c})();
+    r.addColorStop(0,'rgba(255,250,244,.5)');r.addColorStop(.45,'rgba(255,240,230,.2)');r.addColorStop(1,'rgba(255,240,230,0)');g.fillStyle=r;g.fillRect(0,0,256,256);return c})();
   const pool=mk(new THREE.PlaneGeometry(13,13),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(poolTex),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
   own.push(pool.material.map);pool.rotation.x=-Math.PI/2;pool.position.y=0.03;
 
@@ -74,7 +74,7 @@ export function createPreview(){
   function attach(el){host=el;el.appendChild(canvas);ro&&ro.disconnect();ro=new ResizeObserver(size);ro.observe(el);size();
     if(!raf){last=performance.now();raf=requestAnimationFrame(frame)}}
   // hero: car parked at a 3/4 angle, the player's driver standing by the cockpit holding his helmet; the seated driver is hidden
-  const HERO_CAR=-0.42,HERO_FIG={x:-0.3,z:2.65,ry:0.42};
+  const HERO_CAR=-0.42,HERO_FIG={x:-0.75,z:1.45,ry:0.55};
   function stage(){const h=hero&&mode==='car';
     if(h&&figMats){figure.position.set(HERO_FIG.x,0.025,HERO_FIG.z);figure.rotation.set(0,HERO_FIG.ry,0);scene.add(figure)}else if(mode==='car')scene.remove(figure);
     if(car){const d=car.userData.driver;if(d)d.visible=!h;car.traverse(o=>{if(o.name==='hands')o.visible=!h})}
