@@ -316,6 +316,12 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .sc-tip::before{content:'i';flex:none;width:20px;height:20px;border-radius:50%;border:1.5px solid #c9ccd3;font:800 12px/18px var(--ff);text-align:center;font-style:italic}
 .sres{height:auto!important;padding:0 calc(18*var(--u))!important;font-size:calc(12*var(--u))!important}
 #m-setup .mscrim{background:linear-gradient(0deg,rgba(5,6,9,.9) 0,rgba(5,6,9,.45) 30%,transparent 50%),linear-gradient(90deg,rgba(5,6,9,.65) 0,rgba(5,6,9,.25) 40%,transparent 60%),linear-gradient(180deg,rgba(5,6,9,.55) 0,transparent 14%)}
+/* real imagery: in-game camera shots, team car plan views (tools/render_car_top.py) */
+.cam img{display:block;width:100%;aspect-ratio:100/72;object-fit:cover;filter:saturate(.95);transition:transform .4s}.cam:hover img{transform:scale(1.05)}
+.ctop{position:relative;border-radius:6px;border:1px solid rgba(255,255,255,.08);overflow:hidden;
+ background:repeating-linear-gradient(0deg,rgba(255,255,255,.05) 0 1px,transparent 1px 12px),repeating-linear-gradient(90deg,rgba(255,255,255,.05) 0 1px,transparent 1px 12px),radial-gradient(ellipse at 50% 50%,rgba(70,110,160,.22),rgba(10,14,20,.4))}
+.ctop img{display:block;width:100%;aspect-ratio:1000/440;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.6))}
+.gblue .ctop{flex:1;min-width:0}
 /* shared: screen transition + visible keyboard/gamepad focus on every menu button */
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}

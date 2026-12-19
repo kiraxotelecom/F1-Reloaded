@@ -23,13 +23,8 @@ const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50"
  <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c)" stroke-width="5"/><circle cx="50" cy="50" r="27" fill="#1d1f24" stroke="#3a3d44" stroke-width="1.5"/>
  ${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return`<line x1="${50+Math.cos(a)*9}" y1="${50+Math.sin(a)*9}" x2="${50+Math.cos(a)*25}" y2="${50+Math.sin(a)*25}" stroke="#4a4e57" stroke-width="3"/>`}).join('')}
  <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
-// race cameras (cfg.cam 0..3), own pictograms
-const carR='<path d="M36 52h28l4 8H32z" fill="#e10600"/><rect x="28" y="56" width="9" height="8" rx="2" fill="#111"/><rect x="63" y="56" width="9" height="8" rx="2" fill="#111"/><rect x="40" y="46" width="20" height="4" rx="1" fill="#ddd"/>';
-const road='<path d="M0 72L38 30h24l38 42z" fill="#2b2e35"/><path d="M50 32v8M50 46v8M50 60v10" stroke="#fff" stroke-width="1.5" opacity=".6"/>';
-const CAMS=[{n:'Chase',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/>${road}<g transform="translate(0,2)">${carR}</g></svg>`},
-  {n:'Far chase',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/>${road}<g transform="translate(25,22) scale(.5)">${carR}</g></svg>`},
-  {n:'T-cam',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="34" width="100" height="38" fill="#3f6b3a"/><path d="M0 72L42 34h16l42 38z" fill="#2b2e35"/><path d="M14 72l14-22h44l14 22z" fill="#e10600"/><rect x="44" y="38" width="12" height="8" rx="2" fill="#111"/><path d="M30 56h40" stroke="#111" stroke-width="3"/></svg>`},
-  {n:'Cockpit',svg:`<svg viewBox="0 0 100 72"><rect width="100" height="72" fill="#5b7fa8"/><rect y="30" width="100" height="42" fill="#3f6b3a"/><path d="M20 72L44 30h12l24 42z" fill="#2b2e35"/><path d="M8 72c4-22 22-34 42-34s38 12 42 34z" fill="#c4070a"/><path d="M50 38v-8" stroke="#222" stroke-width="5"/><path d="M30 34q20-12 40 0" fill="none" stroke="#222" stroke-width="4"/><rect x="36" y="56" width="28" height="12" rx="4" fill="#1a1a1a"/><circle cx="50" cy="62" r="2" fill="#4cd964"/></svg>`}];
+// race cameras (cfg.cam 0..3); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
+const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
 const QUICK_LAPS=3;
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
@@ -73,14 +68,6 @@ const ICON={
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
 const HINT=sw=>`<div class="mhint"><span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span><span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
-// top-view car outline for the team panel (own drawing, blueprint style)
-const BLUEPRINT=`<svg class="bp" viewBox="0 0 240 90"><defs><pattern id="bpg" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="rgba(255,255,255,.06)"/></pattern></defs>
- <rect width="240" height="90" fill="url(#bpg)"/><g fill="none" stroke="rgba(220,230,245,.7)" stroke-width="1.2" stroke-linejoin="round">
- <path d="M206 12v66M200 14h12M200 76h12"/><path d="M128 38 Q170 40 206 42 Q170 44 128 52"/>
- <path d="M40 30 Q60 22 92 26 L128 34 L128 56 L92 64 Q60 68 40 60 Z"/><ellipse cx="104" cy="45" rx="13" ry="6"/><path d="M96 45h-8"/>
- <rect x="54" y="8" width="26" height="14" rx="3"/><rect x="54" y="68" width="26" height="14" rx="3"/><rect x="156" y="12" width="22" height="12" rx="3"/><rect x="156" y="66" width="22" height="12" rx="3"/>
- <path d="M67 22v8M67 60v8M167 24v12M167 54v12"/><rect x="16" y="20" width="12" height="50" rx="2"/><path d="M28 45h12"/></g>
- <g stroke="#ff3b2a" stroke-width="1"><path d="M16 86h190"/><path d="M16 83v6M206 83v6"/></g></svg>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
@@ -137,10 +124,10 @@ export function initMenu({onStart,onSettings}){
   <div class="tyres2">${TYRES.map(t=>`<button class="ty2" data-tyre="${t.id}" style="--c:${t.c}">${TYRE_SVG}<b>${t.n}</b><small>${t.k==='I'?'Intermediate':t.k==='W'?'Full wet':'Slick'} · ×${t.sets}</small></button>`).join('')}</div>
   <div class="tydet" id="s-tdesc"></div></section>
  <div class="sp-row"><section class="gpanel sp-cam"><div class="sph"><h3>Camera</h3><span>Your race view</span></div>
-   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}">${c.svg}<b>${c.n}</b></button>`).join('')}</div></section>
+   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
   <section class="gpanel sp-car"><div class="sph"><h3>Car setup</h3><span>Preset</span><div class="presets">${PRESETS.map(p=>`<button data-preset="${p.id}">${p.n}</button>`).join('')}<button data-preset="custom" tabindex="-1">Custom</button></div></div>
    <div class="spbody"><div class="sls">${SLIDERS.map(s=>`<label class="sl2"><span>${s.n}<i>${s.lo} ↔ ${s.hi}</i></span><input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div>
-    <div class="spbp">${BLUEPRINT}<small>Setup is saved · handling effects come in a later update</small></div></div></section></div>
+    <div class="spbp"><div class="ctop"><img id="s-top" alt=""></div><small>Setup is saved · handling effects come in a later update</small></div></div></section></div>
  <div class="scond"><div class="sc-c" id="s-cond"></div><div class="sc-tip" id="s-tip"></div>
   <button class="gbtn sres" data-reset>Reset</button><button class="bigc" data-cont>Start race ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Lights out</small></button></div>
  ${HINT('Switch tyre')}</section>
@@ -241,7 +228,7 @@ export function initMenu({onStart,onSettings}){
       <div class="grow"><div class="govr"><b data-to="${ovr}" data-from="${prev.ovr}">${prev.ovr}</b><span>OVR</span><small>Car rating</small></div><div class="gradar">${radarSVG('t-r',['PWR','GRP','DRV'])}</div></div>
       <div class="gsep"></div><div class="gbars">${bar('Power','pw',pw)}${bar('Grip','gr',gr)}${bar('Driver pace','pace',pace)}</div>
       <div class="gsep"></div><div class="glineup">${ds.map(d=>`<div><em style="--hc:${hex(d.helmet)}">${d.num}</em><span>${esc(d.name.split(' ')[0])}<b>${esc(d.name.split(' ').slice(1).join(' '))}</b></span></div>`).join('')}</div>
-      <div class="gsep"></div><div class="gblue"><div><span>Chassis</span><b>${esc(T.car.replace(/ \(.*\)/,''))}</b><span>Livery</span><p><i style="background:${T.color}"></i><i style="background:${T.accent}"></i></p></div>${BLUEPRINT}</div>`;
+      <div class="gsep"></div><div class="gblue"><div><span>Chassis</span><b>${esc(T.car.replace(/ \(.*\)/,''))}</b><span>Livery</span><p><i style="background:${T.color}"></i><i style="background:${T.accent}"></i></p></div><div class="ctop"><img src="assets/ui/cars_top/${T.id}.png" alt=""></div></div>`;
     const info=$('t-info');info.style.animation='none';info.offsetWidth;info.style.animation='';
     requestAnimationFrame(()=>{info.querySelectorAll('[data-w]').forEach(u=>u.style.width=u.dataset.w+'%');countUp(info)});
     radarTo('t-r',[pw,gr,pace]);
@@ -366,7 +353,7 @@ export function initMenu({onStart,onSettings}){
     $('s-tdesc').innerHTML=`<div class="tyd1"><b style="color:${ty.c}">${ty.n}</b><p>${ty.d}</p></div>
       <div class="tyd2">${[['Grip',ty.grip],['Durability',ty.dur]].map(([n,v])=>`<div class="gbar"><span>${n}</span><b>${v}</b><i><u style="width:${v}%;--bc:${ty.c}"></u></i></div>`).join('')}</div>
       <div class="tyd3"><span>Sets</span><b>×${ty.sets}</b><span>Track</span><b>${trk}°C</b></div>`;
-    $('s-where').textContent=t?`// ${t.name}`:'';
+    $('s-where').textContent=t?`// ${t.name}`:'';const top=$('s-top');top.src=`assets/ui/cars_top/${team().id}.png`;
     $('s-cond').innerHTML=t?`<div><i>${t.env.night?'☾':'☀'}</i><span>Weather</span><b>Dry</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
       <div class="scm"><canvas id="s-map"></canvas><span>${t.flag} ${esc(t.country)}</span><b>${esc(t.name)}</b></div>`:'';
     $('s-tip').textContent=ty.id==='soft'?'Soft tyres: fastest over a short race, but they fade quickly.':ty.id==='hard'?'Hard tyres: slow to warm up, built to last.':ty.id==='mid'?'Medium tyres: the safe all-rounder.':'Wet-weather tyre: slow on a dry track.';
