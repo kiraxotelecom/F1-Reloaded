@@ -134,6 +134,7 @@ Matches the references and stays readable on a 6" landscape screen:
 - **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
 - **Safety Car / VSC:** a heavy crash or a stopped car deploys a VSC (delta speed) or the Safety Car (Mercedes SLS model). The field queues behind it without overtaking, AI cars pit under it, and there's a restart. It shows on the timing tower and minimap.
 - **Damage:** contact speed above a threshold detaches the front or rear wing node (it becomes a short-lived physics debris object). Downforce loss and steering pull follow, and the wing can be fixed in the pits.
+- **Car movement from the split parts** (cars are already split into wheels, wings and body by `tools/blender_split.py`, Phase 2): suspension travel per wheel, body pitch under braking and acceleration and roll in corners, visible front-wheel steering lock, tyre flex hint, wheel spin matched to speed, a slightly sprung driver head in the cockpit; a smoother fixed-step physics with interpolated rendering so it feels fluid at any frame rate.
 - **Surface feel:** grass/gravel get camera and body shake (stronger on gravel), small steering wobble, dust/grass spray behind the rear wheels, kerb rumble, and phone vibration on Android (iOS Safari has none). Grass/gravel tyre sounds come with audio.
 - **Cameras:** chase, far chase, T-cam, cockpit (with halo and a simple wheel/dash), plus a TV replay cam later if time allows.
 
