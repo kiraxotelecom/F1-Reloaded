@@ -54,7 +54,12 @@ export const mirror={on:true,rect:null};
 const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
 const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
 const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q)}
+// mirror shape: chamfered hexagon (same points as the HUD frame, MIRROR_SHAPE), as an alpha mask so the corners show the race view
+export const MIRROR_SHAPE=[[0.045,0],[0.955,0],[1,0.42],[0.962,1],[0.038,1],[0,0.42]];
+const mirrorMask=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=205;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#fff';g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=18;g.beginPath();MIRROR_SHAPE.forEach(([x,y],i)=>{const X=9+x*(c.width-18),Y=9+y*(c.height-18);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill();g.stroke();
+  return new THREE.CanvasTexture(c)})();
+{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,alphaMap:mirrorMask,transparent:true,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q)}
 addEventListener('resize',resize);resize();
 
 
