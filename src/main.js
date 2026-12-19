@@ -21,6 +21,7 @@ const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},on
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT'||window.bindCapture)return;
+  if(endShown){if(e.key==='Enter')newRace();else if(e.key==='Escape')toMenu();return}   // results: Enter = race again, Esc = main menu
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key))newRace();
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
@@ -52,11 +53,13 @@ function toMenu(){
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
 
-let padCam=false,padStart=false,padRestart=false;
+let padCam=false,padStart=false,padRestart=false,padA=true,padB=true;
 function frame(now){
   requestAnimationFrame(frame);
   // gamepad in race: Y = camera, Start = pause (settings); steering / throttle / brake come through readControls
-  if(!inMenu&&!window.bindCapture){readPad();if(pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
+  if(!inMenu&&!window.bindCapture){readPad();const gp=pad.raw,bA=!!(gp&&gp.buttons[0]&&gp.buttons[0].pressed),bB=!!(gp&&gp.buttons[1]&&gp.buttons[1].pressed);
+    if(endShown){if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu
+    if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
     if(pad.start&&!padStart){if($('set').style.display==='block')$('close').click();else settings.open(true)}}
   padCam=pad.cam;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;

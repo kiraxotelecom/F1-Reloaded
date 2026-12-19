@@ -9,20 +9,35 @@ export function hideResults(){if(podium){podium.dispose();podium=null}}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
+const ord=n=>n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%100!==13?'rd':'th');
 export function showResults(R){
-  const p=R.player,T=R.track,pos=p.finPos||1;
+  const p=R.player,T=R.track;
   // finished cars by time, the rest by distance; gaps of running cars estimated from the winner's average speed
   const order=[...R.cars].sort((a,b)=>a.done&&b.done?a.finT-b.finT:a.done?-1:b.done?1:b.prog-a.prog);
+  const pos=order.indexOf(p)+1;   // same order as the table, so the title and the table always agree
   const lead=order[0],v=lead.done&&lead.finT?R.laps*T.pts.length/lead.finT:1;
-  const gap=c=>c===lead?fmt(c.finT):c.done?'+'+(c.finT-lead.finT).toFixed(3)+'s':'+'+((lead.prog-c.prog)/v+Math.max(0,R.raceT-lead.finT)).toFixed(1)+'s';
+  const gap=c=>c===lead?fmt(c.finT):c.done?'+'+(c.finT-lead.finT).toFixed(3):'+'+((lead.prog-c.prog)/v+Math.max(0,R.raceT-lead.finT)).toFixed(1);
+  const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);    // fastest lap of the race (purple)
+  const grid=c=>R.cars.indexOf(c)+1;                                              // cars array is in grid order
   hideResults();   // 3D podium with the top three in their liveries behind the panels
   podium=createPodium($('end'),order.slice(0,3).map(c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id}}));
-  $('r-title').textContent=pos===1?'Victory!':pos<=3?'Podium! P'+pos:'Finished P'+pos;
-  $('r-title').className=pos<=3?'':'plain';
+  $('r-kick').textContent=pos===1?'Race winner':pos<=3?'Podium finish':'Race result';
+  $('r-title').textContent=pos===1?'Victory':pos<=3?`${ord(pos)} place`:`Finished ${ord(pos)}`;
+  $('r-title').className=pos<=3?'gold':'';
   $('r-sub').textContent=`${T.info.flag||''} ${T.name} // ${R.laps} laps // ${p.name||p.code}`;
-  $('r-list').innerHTML=order.slice(0,8).map((c,i)=>`<div class="rrow${c===p?' mine':''}"><b class="p">P${i+1}</b><i style="background:${team(c.team).color}"></i>
-    <span>${esc(c.code)}<small>${esc(team(c.team).name)}</small></span><em>${gap(c)}</em></div>`).join('');
-  $('r-stats').innerHTML=`<h3 style="margin:0 0 6px;font-size:13px;text-transform:uppercase">Your race</h3>
-    <div class="kv"><span>Race time</span><b>${fmt(p.finT)}</b></div><div class="kv"><span>Best lap</span><b>${fmt(p.best)}</b></div>
-    <div class="kv"><span>Car</span><b>${esc(team(p.team).name)}</b></div><div class="kv"><span>Grid</span><b>${R.cars.length} cars</b></div>`;
+  $('r-count').textContent=`${R.cars.length} cars`;
+  $('r-list').innerHTML=order.map((c,i)=>{const d=grid(c)-(i+1),tm=team(c.team);
+    return`<div class="rrow${c===p?' mine':''}${i<3?' p'+(i+1):''}" style="--i:${i}"><b class="p">${i+1}${d?`<small class="${d>0?'up':'dn'}">${d>0?'▲':'▼'}${Math.abs(d)}</small>`:''}</b>
+      <i style="background:${tm.color}"></i><span>${c.num!=null?`<em>${c.num}</em>`:''}${esc(c.code)}<small>${esc(tm.name)}</small></span>
+      <b class="g">${gap(c)}</b><b class="bl${c===fl?' fl':''}">${c.best!=null?fmt(c.best).replace(/^0:/,''):'—'}</b></div>`}).join('');
+  // your race: position vs grid, time, best lap, lap chart, best sectors
+  const d=grid(p)-pos,laps=p.laps||[],mx=Math.max(...laps,1),mn=Math.min(...laps);
+  const SC=['#ff3b3b','#38b6ff','#ffd21f'];
+  $('r-stats').innerHTML=`<div class="rph"><h3>Your race</h3><span>${esc(team(p.team).name)}</span></div>
+    <div class="rbig"><div class="pos"><b>P${pos}</b><p>Started ${ord(grid(p))}<br>${d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p></div>
+      <div><span>Race time</span><b>${fmt(p.finT)}</b></div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div></div>
+    <div class="rsub">Lap times</div>
+    <div class="rlaps">${laps.map((t,i)=>`<div class="${t===mn?'best':''}" style="--i:${i};height:${20+70*((t-mn*0.97)/(mx-mn*0.97||1))}%"><em>${fmt(t).replace(/^0:/,'')}</em><span>L${i+1}</span></div>`).join('')||'<p style="color:var(--dim)">No complete laps.</p>'}</div>
+    <div class="rsub">Best sectors</div>
+    <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>`;
 }
