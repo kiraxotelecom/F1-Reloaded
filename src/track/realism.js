@@ -105,6 +105,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name));o.receiveShadow=true;
+    o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
     if(kerbN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchKerb(o.material,UK)}o.position.y+=0.012}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
     else if(isRoad){rubberAttr(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}

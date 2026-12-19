@@ -87,6 +87,6 @@ async function switchTrack(id){
 
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
-if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='suzuka';
+if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='monza';
 menu.open('main');
 requestAnimationFrame(frame);

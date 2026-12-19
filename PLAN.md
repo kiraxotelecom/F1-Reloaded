@@ -183,7 +183,26 @@ Matches the references and stays readable on a 6" landscape screen:
 
 ---
 
+## Phase M: Monza benchmark (release 1.0: Quick race at Monza, game-ready)
+Decided 2026-12-19. Only Quick race at Monza is playable. Other circuits and modes are locked ("Coming soon") and arrive later as updates, each built to this benchmark. Realism comes first: the i5 is no longer a limit, and any Quality preset may use heavy effects as long as Low and Medium still work. The circuit model may be edited in Blender. CC0 and other free assets may be downloaded (credited in About).
+References: the user's images (F1 25 at Monza and the F1 2026 cockpit; Monoposto in the sun and at night) and videos (front-wheel onboard at a sunny circuit; a night street GP with damage; a Monza start with the light gantry and a grid fly-over; an F1 game time trial; LibreCorner; a night race in a desert setting).
+Traits to take from them:
+1. **Lock and target:** circuit screen shows Monza only, the others "Coming soon"; modes other than Quick race show "Soon". New **Ultra** preset (full resolution, large sharp shadows over the visible track, high-res textures).
+2. **Lighting (biggest gap):** clear sunny afternoon like F1 25 at Monza and Monoposto: high bright sun, crisp dark car shadows on light grey asphalt, blue sky with a few clouds, warm saturated colours, light distance haze. Shadows from barriers, stands, gantries and trees along the track, ambient occlusion, subtle bloom, exposure and colour grade. **Time of day** setting per circuit: Afternoon (default), Evening (golden low sun) and Night (floodlights; for night circuits later).
+3. **Asphalt v2:** high-res race asphalt with visible grain, braking-zone rubber and skid marks, dust near the edges, repair seams; lighter grey in the sun as in the references.
+4. **Kerbs v2:** real raised 3D kerbs rebuilt in Blender (Monza red/white, sausage kerbs at the chicanes), green/white run-off paint where Monza has it.
+5. **Racing line v2:** F1 25 style: flat segmented bars on the asphalt, green on the straights, yellow then red into braking (Monoposto-style chevrons as an option); fades where you're on the line; setting Off / Corners only / Full.
+6. **Trackside life:** 3D start-light gantry over the grid, grid boxes and a grid fly-over intro, crowd with waving flags, Italian-flag barrier colours at Monza, marshal posts.
+7. **Effects:** tyre smoke under hard braking and lock-ups, dust and gravel spray off track, sparks from the plank on the straights, heat haze, speed camera shake; damage (lost front wing) later.
+8. **AI cars:** every team gets the same quality model as the player's car with correct liveries, and lower detail only far away.
+9. **Cockpit realism:** properly shaped gloves and hands (not boxes); helmet lowered to sit right in the seat under the halo; driver position checked against onboard footage. Every team's steering-wheel display must work: some cars show nothing or have no screen yet.
+10. **Cameras:** add a front-wheel (T-wing / wheel) onboard camera like the video.
+11. **Circuit card** re-rendered from the game when the visuals are final.
+12. **Then sound** (engine per gear, tyres, kerbs, crowd, radio) as its own phase.
+**Milestone:** a Monza race that looks spectacular in a screenshot next to the F1 25 reference, with no visual weak spot from menu to podium.
+
 ## Order of work
+**Now: Phase M (Monza benchmark), stages 1 → 12 in order.** The rest of this section is the original order.
 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Track before cars, cars before grid, grid before modes. Hosting (Phase 9) can happen any time after Phase 0 if the user wants to test on the girlfriend's phone early. After Phase 3, more circuits are added one per session (Spa, Silverstone and Monza next).
 
 ## Verification (every phase)
