@@ -9,25 +9,37 @@
 // Textures: assets/tex/*.jpg (1024 px). Everything is shared per circuit and disposed with the track.
 import * as THREE from 'three';
 import{plantTrees}from'./trees.js';
+import{speedProfile}from'../ai.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
 const REAL={monza:{kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25']}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
+// kerbs (PLAN Phase M stage 3): raised profile (flush at the track side, ~6 cm at the outer edge) and ribbed paint
+function raiseKerb(T,mesh){
+  trackAttrs(T,mesh);const pos=mesh.geometry.attributes.position,trk=mesh.geometry.attributes.trk.array,n=pos.count,ext=new Map();
+  const key=k=>Math.floor(trk[k*4]/6)+(trk[k*4+1]<0?'L':'R');
+  for(let k=0;k<n;k++){const a=Math.abs(trk[k*4+1]),e=ext.get(key(k));if(!e)ext.set(key(k),[a,a]);else{e[0]=Math.min(e[0],a);e[1]=Math.max(e[1],a)}}
+  for(let k=0;k<n;k++){const e=ext.get(key(k)),a=Math.abs(trk[k*4+1]);if(e[1]-e[0]>0.3)pos.setY(k,pos.getY(k)+0.06*Math.min(1,(a-e[0])/(e[1]-e[0])))}
+  pos.needsUpdate=true;mesh.geometry.computeVertexNormals();
+}
 function patchKerb(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
-    sh.vertexShader=sh.vertexShader.replace(...WP_V).replace(...WP_W);
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D aCol,aNrm;uniform float aAvg,aWet;varying vec3 vWP;')
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 trk;attribute vec2 tdir;varying vec4 vTrk;varying vec2 vTd;varying vec3 vWP;')
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vTrk=trk;vTd=tdir;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D aCol,aNrm;uniform float aAvg,aWet;varying vec4 vTrk;varying vec2 vTd;varying vec3 vWP;')
       .replace('#include <map_fragment>',`#include <map_fragment>
   float red=diffuseColor.r-max(diffuseColor.g,diffuseColor.b),w=fwidth(red)*0.75+0.004;
   float paint=smoothstep(0.09-w,0.09+w,red);                                                      // sharp edge between the blurry stripes
   vec3 det=texture2D(aCol,vWP.xz/1.6).rgb/aAvg,grime=texture2D(aCol,vWP.xz/23.0+0.6).rgb/aAvg;
-  diffuseColor.rgb=mix(vec3(0.74,0.74,0.72),vec3(0.52,0.025,0.022),paint)*mix(vec3(1.0),det,0.22)*mix(1.0,grime.g,0.35);
+  float rib=0.5+0.5*sin(vTrk.x*6.2832/0.45);                                                      // ribs across the kerb every 45 cm
+  diffuseColor.rgb=mix(vec3(0.78,0.78,0.76),vec3(0.55,0.02,0.018),paint)*mix(vec3(1.0),det,0.2)*mix(1.0,grime.g,0.3)*(0.86+0.14*rib);
   diffuseColor.rgb*=1.0-0.3*aWet;`)
-      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n  roughnessFactor=mix(0.5,0.12,aWet);')
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n  roughnessFactor=mix(0.45,0.12,aWet);')
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-  {vec3 tn=texture2D(aNrm,vWP.xz/1.6).xyz*2.0-1.0;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.35));}`)};
-  mt.customProgramCacheKey=()=>'kerb-real';mt.needsUpdate=true;
+  {float sl=cos(vTrk.x*6.2832/0.45)*0.45;vec3 wn=normalize(vec3(-vTd.x*sl,1.0,-vTd.y*sl));
+   normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.7));}`)};
+  mt.customProgramCacheKey=()=>'kerb-real2';mt.needsUpdate=true;
 }
 function patchGravel(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -41,38 +53,67 @@ function patchGravel(mt,U){
   mt.customProgramCacheKey=()=>'gravel-real';mt.needsUpdate=true;
 }
 
-// per-vertex racing-line weight (1 on the line, fading over ~1.3 m) for the road meshes
-function rubberAttr(T,mesh){
-  const pos=mesh.geometry.attributes.position,n=pos.count,rub=new Float32Array(n),v=new THREE.Vector3();mesh.updateMatrixWorld(true);
-  // nearest centreline index via a 20 m bucket grid, then the exact lateral offset from T.project
+// per-vertex track data for the road meshes (fragment shader turns them into crisp masks):
+//  rub   racing-line weight (1 on the line, fading over ~1.3 m)
+//  trk   x: distance along the lap (m), y: lateral offset from the centreline (m), z: braking weight (0..1, peaks
+//        where cars brake hardest: rubber and skid marks), w: distance to the nearer road edge (m): dust and grit
+function trackAttrs(T,mesh){
+  const pos=mesh.geometry.attributes.position,n=pos.count,rub=new Float32Array(n),trk=new Float32Array(n*4),td=new Float32Array(n*2),v=new THREE.Vector3();mesh.updateMatrixWorld(true);
   if(!T.__grid){const g=new Map();T.pts.forEach((p,i)=>{const k=(Math.floor(p[0]/20))+','+(Math.floor(p[1]/20));(g.get(k)||g.set(k,[]).get(k)).push(i)});T.__grid=g}
+  if(!T.__cum){const c=new Float32Array(T.N);for(let i=1;i<T.N;i++)c[i]=c[i-1]+T.seg[i-1];T.__cum=c;
+    const z=speedProfile(T).zone,b=new Float32Array(T.N);   // braking: strongest in the last ~60 m before the corner
+    for(let i=0;i<T.N;i++)if(z[i]===2&&z[T.M(i+1)]!==2)for(let k=0;k<24;k++){const j=T.M(i-k);b[j]=Math.max(b[j],1-k/24)}
+    for(let i=0;i<T.N;i++)if(z[i]===1)b[i]=Math.max(b[i],0.35);
+    const sm=new Float32Array(T.N);for(let i=0;i<T.N;i++){let a=0;for(let k=-3;k<=3;k++)a+=b[T.M(i+k)];sm[i]=a/7}T.__brk=sm}
   const near=(x,z)=>{let best=-1,bd=1e18;const gx=Math.floor(x/20),gz=Math.floor(z/20);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const L=T.__grid.get((gx+a)+','+(gz+b));if(L)for(const i of L){const p=T.pts[i],d=(p[0]-x)**2+(p[1]-z)**2;if(d<bd){bd=d;best=i}}}return best};
   const off=T.line&&T.line.off;
   for(let k=0;k<n;k++){v.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);const i=near(v.x,v.z);if(i<0||!off)continue;
-    const pr=T.project(v.x,v.z,i),d=pr.s-off[pr.i];rub[k]=Math.exp(-(d*d)/(2*1.3*1.3))}
-  mesh.geometry.setAttribute('rub',new THREE.BufferAttribute(rub,1));
+    const pr=T.project(v.x,v.z,i),d=pr.s-off[pr.i];rub[k]=Math.exp(-(d*d)/(2*1.3*1.3));
+    trk[k*4]=T.__cum[pr.i]+pr.t*T.seg[pr.i];trk[k*4+1]=pr.s;trk[k*4+2]=T.__brk[pr.i];trk[k*4+3]=pr.s<0?pr.wl+pr.s:pr.wr-pr.s;const an=T.ang(pr.i);td[k*2]=Math.cos(an);td[k*2+1]=Math.sin(an)}
+  mesh.geometry.setAttribute('rub',new THREE.BufferAttribute(rub,1));mesh.geometry.setAttribute('trk',new THREE.BufferAttribute(trk,4));mesh.geometry.setAttribute('tdir',new THREE.BufferAttribute(td,2));
 }
 
-// shader patch: world-space planar UVs (x/z), detail colour, normal (horizontal surfaces: tangent = +x, bitangent = +z)
+// Race asphalt (PLAN Phase M stage 3): the model's own colour is kept only for its paint (white lines, grid boxes);
+// everything else becomes light-grey race asphalt in world space (1.6 m tiles of a 2K CC0 scan) with:
+//  a darker, smoother rubbered racing line; braking zones with heavy rubber and tyre streaks along the lap;
+//  dust and grit near the edges; resurfaced patches with crisp seams; slow large-scale tone variation.
+const ASPHALT=[0.098,0.1,0.104];   // linear base colour (light grey in the sun, like the references)
 function patchRoad(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float rub;varying float vRub;varying vec3 vWP;')
-      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vRub=rub;');
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float rub;attribute vec4 trk;varying float vRub;varying vec4 vTrk;varying vec3 vWP;')
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vRub=rub;vTrk=trk;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-uniform sampler2D aCol,aNrm,aRgh;uniform float aAvg,aWet,aDry;varying float vRub;varying vec3 vWP;`)
+uniform sampler2D aCol,aNrm,aRgh;uniform float aAvg,aWet,aDry;varying float vRub;varying vec4 vTrk;varying vec3 vWP;
+float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
-  vec2 auv=vWP.xz/1.6;vec3 det=texture2D(aCol,auv).rgb/aAvg;                     // 1.6 m tiles: fine race-asphalt grain
-  float big=0.85+0.3*texture2D(aCol,vWP.xz/57.0+0.37).r/aAvg*0.5;                 // slow patching / weathering
-  diffuseColor.rgb*=mix(vec3(1.0),det,0.5)*big*0.82*(1.0-0.32*vRub);                  // rubbered racing line is darker
+  float lb=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
+  float paint=smoothstep(0.17,0.26,lb)+smoothstep(0.05,0.1,diffuseColor.r-diffuseColor.b)*step(0.12,lb);   // the model's white / yellow paint
+  vec2 auv=vWP.xz/1.6;vec3 det=(texture2D(aCol,auv).rgb+texture2D(aCol,vWP.xz/4.3+0.53).rgb)*0.5/aAvg;   // two scales: no repeating blotches
+  det=mix(vec3(dot(det,vec3(0.2126,0.7152,0.0722))),det,0.35);
+  float big=texture2D(aCol,vWP.xz/71.0+0.37).g/aAvg,mid=texture2D(aCol,vWP.xz/13.0+0.71).g/aAvg;
+  vec3 asp=vec3(${ASPHALT.join(',')})*mix(vec3(1.0),det,0.5)*(0.9+0.1*big)*(0.95+0.05*mid);
+  // resurfaced patches: 30-50 m blocks across part of the width, slightly darker and finer, crisp seams
+  {float cell=floor(vTrk.x/41.0),r=h21(vec2(cell,3.1));float x0=fract(vTrk.x/41.0);
+   float lo=-6.0+h21(vec2(cell,7.7))*6.0,hi=lo+3.5+h21(vec2(cell,9.3))*6.0;
+   float inP=step(0.62,r)*step(0.1,x0)*step(x0,0.1+0.25+0.5*h21(vec2(cell,1.9)))*step(lo,vTrk.y)*step(vTrk.y,hi);
+   asp*=1.0-0.13*inP;}
+  // rubber: the racing line, much heavier where cars brake, with streaks along the lap (two tyre tracks)
+  float streak=texture2D(aCol,vec2(vTrk.y*0.9,vTrk.x*0.011)).g/aAvg;float tyres=smoothstep(0.25,0.95,abs(sin((vTrk.y)*1.96)));
+  float rubber=vRub*(0.3+0.36*vTrk.z)+vRub*vTrk.z*tyres*smoothstep(0.85,1.25,streak)*0.35;
+  asp*=1.0-clamp(rubber,0.0,0.7);
+  // edges: dust, grit and marbles (lighter, warmer)
+  float dust=(1.0-smoothstep(0.2,1.8,vTrk.w))*(0.55+0.45*texture2D(aCol,vWP.xz/4.0+0.2).r/aAvg);
+  asp=mix(asp,asp*vec3(1.22,1.17,1.08),clamp(dust,0.0,1.0)*0.7);
+  diffuseColor.rgb=mix(asp,diffuseColor.rgb*0.82*mix(vec3(1.0),det,0.3),clamp(paint,0.0,1.0));   // paint is never pure white
   float wet=aWet*(1.0-aDry*vRub);diffuseColor.rgb*=1.0-0.45*wet;                    // weather: wet asphalt is darker; the line dries first`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.05-0.12*vRub,0.35,1.0);
+  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02-0.16*vRub*(0.5+0.5*vTrk.z),0.42,1.0);
   roughnessFactor=mix(roughnessFactor,0.08,wet*0.9);                              // wet = glossy, reflects the sky`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=0.9;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground)
+  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=1.0-0.45*vRub;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
    normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.85));}`)};
-  mt.customProgramCacheKey=()=>'road-real';mt.needsUpdate=true;
+  mt.customProgramCacheKey=()=>'road-real2';mt.needsUpdate=true;
 }
 function patchGrass(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -82,15 +123,19 @@ function patchGrass(mt,U){
   float green=smoothstep(0.015,0.07,diffuseColor.g-max(diffuseColor.r,diffuseColor.b)*0.92);    // only the green parts of the texture
   vec2 guv=vWP.xz/2.5;float gl=dot(texture2D(gCol,guv).rgb,vec3(0.3,0.59,0.11))/gAvg;
   float far=dot(texture2D(gCol,vWP.xz/31.0).rgb,vec3(0.3,0.59,0.11))/gAvg;                       // mowing / patch variation
-  diffuseColor.rgb*=mix(vec3(1.0),vec3(mix(gl,1.0,0.25)*(0.8+0.2*far)),green*0.9);`)
+  diffuseColor.rgb*=mix(vec3(1.0),vec3(mix(gl,1.0,0.25)*(0.8+0.2*far)),green*0.9);
+  {float l=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));vec3 lush=mix(vec3(l),diffuseColor.rgb,1.45)*vec3(0.82,1.08,0.62);   // lush, well-kept trackside grass
+   float stripe=0.94+0.06*step(0.5,fract(vWP.x/9.0+vWP.z/23.0));                                                                    // faint mowing stripes
+   diffuseColor.rgb=mix(diffuseColor.rgb,max(lush,0.0)*stripe,green);}`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   {vec3 tn=texture2D(gNrm,vWP.xz/2.5).xyz*2.0-1.0;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));
    normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.6*green));}`)};
   mt.customProgramCacheKey=()=>'grass-real';mt.needsUpdate=true;
 }
 
-const avgOf=t=>new Promise(r=>{const go=()=>{const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.drawImage(t.image,0,0,16,16);
-  const d=g.getImageData(0,0,16,16).data;let s=0;for(let i=0;i<d.length;i+=4)s+=(d[i]*0.3+d[i+1]*0.59+d[i+2]*0.11)/255;r(Math.pow(s/256,2.2))};   // linear-space mean
+const lin=v=>Math.pow(v/255,2.2);
+const avgOf=t=>new Promise(r=>{const go=()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');g.drawImage(t.image,0,0,64,64);
+  const d=g.getImageData(0,0,64,64).data;let s=0;for(let i=0;i<d.length;i+=4)s+=lin(d[i])*0.3+lin(d[i+1])*0.59+lin(d[i+2])*0.11;r(Math.max(1e-3,s/(64*64)))};   // mean of the linear values (what the shader samples)
   t.image?go():t.source&&t.source.data?go():(t.onUpdate=go)});
 
 export async function applyRealism(T,root,maxAniso=8){
@@ -106,9 +151,9 @@ export async function applyRealism(T,root,maxAniso=8){
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name));o.receiveShadow=true;
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
-    if(kerbN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchKerb(o.material,UK)}o.position.y+=0.012}   // paint sits a touch proud
+    if(kerbN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchKerb(o.material,UK)}raiseKerb(T,o);o.position.y+=0.01}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
-    else if(isRoad){rubberAttr(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
+    else if(isRoad){trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
     else if(!o.material.transparent&&o.material.map){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}

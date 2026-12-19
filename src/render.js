@@ -59,7 +59,10 @@ export const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},sat:{value:1.
   void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
     c.rgb=mix(vec3(l),c.rgb,sat);c.rgb=(c.rgb-0.5)*con+0.5;c.rgb*=vec3(1.0+warm,1.0,1.0-warm);
     vec2 d=vUv-0.5;c.rgb*=1.0-vig*dot(d,d)*1.6;gl_FragColor=vec4(clamp(c.rgb,0.0,1.0),c.a);}`});
-composer.addPass(renderPass);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(grade);
+// guard before bloom: a single invalid (NaN/Inf) or extreme pixel would be smeared over the screen by the blur
+const sane=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);bvec3 bad=bvec3(!(c.r==c.r)||c.r>6e4,!(c.g==c.g)||c.g>6e4,!(c.b==c.b)||c.b>6e4);if(any(bad))c.rgb=vec3(0.0);gl_FragColor=vec4(min(c.rgb,vec3(48.0)),1.0);}'});
+composer.addPass(renderPass);composer.addPass(sane);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(grade);
 const usePost=()=>hasSky&&(quality.level==='high'||quality.level==='ultra');
 
 const hud=document.getElementById('c');
