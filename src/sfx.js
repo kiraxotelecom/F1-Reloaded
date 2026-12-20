@@ -103,13 +103,23 @@ function beds(ctx,dest,noise){
   const lkO=ctx.createOscillator();lkO.type='square';lkO.frequency.value=1000;const lfm=ctx.createGain();lfm.gain.value=110;wlp.connect(lfm);lfm.connect(lkO.frequency);lkO.connect(lkB);lkO.start();
   const lkJ=ctx.createGain();lkJ.gain.value=1;const jud=ctx.createOscillator();jud.frequency.value=18;const jg=ctx.createGain();jg.gain.value=0.35;jud.connect(jg);jg.connect(lkJ.gain);jud.start();
   lkB.connect(lkJ);lkJ.connect(lkT);lkT.connect(tyre);const lkN=bed('bandpass',3000,4,lkT);lkN.g.gain.value=0.6;
-  const kerb=bed('lowpass',140,1),grav=bed('bandpass',700,0.8);
-  // kerb rumble: amplitude-modulated (the kerb's stripes)
-  const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=20;lg.gain.value=0;lfo.connect(lg);lg.connect(kerb.g.gain);lfo.start();
+  // ---- kerbs: a pulse train at (speed / stripe length), one per side, panned to that side's wheels ----
+  const kerb=[-1,1].map(sd=>{const pn=ctx.createStereoPanner();pn.pan.value=sd*0.55;pn.connect(dest);const g=ctx.createGain();g.gain.value=0;g.connect(pn);
+    // body: the kerb's teeth hitting the tyre (square at the stripe rate, low-passed into a thud) ...
+    const o=ctx.createOscillator();o.type='square';o.frequency.value=20;const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=220;lp.Q.value=2;o.connect(lp);lp.connect(g);o.start();
+    // ... and a rattle on top (noise gated by the same pulse)
+    const s=noise(),bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=380;bp.Q.value=1.2;const ng=ctx.createGain();ng.gain.value=0;
+    const am=ctx.createGain();am.gain.value=0.5;o.connect(am);am.connect(ng.gain);s.connect(bp);bp.connect(ng);ng.connect(g);
+    return{g,o,lp}});
+  // ---- off the road: grass (a soft swish + low thumps) and gravel (crunch: a noise band and grains added in update) ----
+  const grass=bed('lowpass',420,0.9),grassHi=bed('bandpass',1400,1.4),grav=bed('bandpass',2300,0.8),gravLo=bed('lowpass',260,1);
   const wind=bed('bandpass',520,0.5);
-  return{tyre,sqT,sqB,sqO,sq,sq2,scrub,lkT,lkB,lkO,jud,kerb,grav,wind,lfo,lg};
+  return{tyre,sqT,sqB,sqO,sq,sq2,scrub,lkT,lkB,lkO,jud,kerb,grass,grassHi,grav,gravLo,wind,grain:0,thump:0};
 }
 
+// one grain of gravel / a thump on the grass
+function grain(vol,f,len){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.02,s=ctx.createBufferSource();s.buffer=a.nb;const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f*(0.7+Math.random()*0.6);b.Q.value=1.5;
+  const g=ctx.createGain();g.gain.setValueAtTime(vol*(0.4+Math.random()*0.6),T);g.gain.exponentialRampToValueAtTime(0.001,T+len);s.connect(b);b.connect(g);g.connect(a.master);s.start(T,Math.random()*1.5);s.stop(T+len+0.02)}
 // one-off sounds: impact (low thump + crunch), crackle pops
 function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
   const dest=ctx.createGain();dest.gain.value=vol;if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));dest.connect(p);p.connect(a.master)}else dest.connect(a.master);
@@ -189,8 +199,20 @@ export function updateSfx(R,dt,camera,paused){
   B.scrub.g.gain.setTargetAtTime(scr*Math.min(1,sp/40)*0.22,T,0.06);B.scrub.b.frequency.setTargetAtTime(450+sp*3,T,0.1);
   B.lkT.gain.setTargetAtTime(lock*0.13,T,lock?0.02:0.06);B.lkO.frequency.setTargetAtTime(620+sp*5,T,0.05);B.lkB.frequency.setTargetAtTime(1500+sp*9,T,0.05);
   B.jud.frequency.setTargetAtTime(Math.max(4,sp*0.48),T,0.05);
-  const onK=p.surf==='k'&&sp>5;B.kerb.g.gain.setTargetAtTime(onK?0.25:0,T,0.02);B.lg.gain.setTargetAtTime(onK?0.22:0,T,0.02);B.lfo.frequency.setTargetAtTime(Math.max(6,sp/1.0),T,0.05);
-  const off=(p.off||p.surf==='s'||p.surf==='g')&&sp>3;B.grav.g.gain.setTargetAtTime(off?Math.min(0.35,0.08+sp*0.006)*(p.surf==='s'?1.3:0.8):0,T,0.05);
+  // kerbs: which side's wheels are on one (the ground under each side's tyres, ~0.85 m either side of the centre line;
+  // track s grows to the right), a pulse at speed / ~1.1 m stripe, louder and tighter with speed
+  const G=R.track&&R.track.ground,kOn=[0,0];
+  if(G&&!p.inPit&&sp>3){for(const k of[0,1]){const g=G.at(p.idx,p.t||0,(p.s||0)+(k?0.85:-0.85),R.track.step);kOn[k]=g&&g.kind==='k'?1:0}}
+  else if(p.surf==='k'&&sp>3)kOn[0]=kOn[1]=1;
+  B.lastK=kOn;
+  B.kerb.forEach((K,k)=>{K.g.gain.setTargetAtTime(kOn[k]?0.34*Math.min(1,0.3+sp/40):0,T,0.015);K.o.frequency.setTargetAtTime(Math.max(8,sp/1.1),T,0.03);K.lp.frequency.setTargetAtTime(140+sp*2.5,T,0.05)});
+  // grass: a soft swish and the odd thump; gravel: a crunching band, a low rumble and grains of stone flicked up
+  const grassOn=(p.surf==='g'||(p.off&&p.surf!=='s'))&&!p.inPit&&sp>2,gravOn=p.surf==='s'&&sp>1;
+  const gv=Math.min(1,sp/45);
+  B.grass.g.gain.setTargetAtTime(grassOn?0.1+0.2*gv:0,T,0.06);B.grassHi.g.gain.setTargetAtTime(grassOn?0.05*gv:0,T,0.06);
+  B.grav.g.gain.setTargetAtTime(gravOn?0.08+0.2*gv:0,T,0.05);B.gravLo.g.gain.setTargetAtTime(gravOn?0.18+0.25*gv:0,T,0.05);
+  if(gravOn){B.grain+=dt*(8+sp*2.2);while(B.grain>1){B.grain--;grain(0.12+0.18*gv,2600,0.025)}}else B.grain=0;
+  if(grassOn){B.thump+=dt*(1+sp/10);while(B.thump>1){B.thump--;grain(0.25*gv+0.05,140,0.09)}}else B.thump=0;
   B.wind.g.gain.setTargetAtTime(Math.min(0.2,(sp/90)**2*0.2),T,0.2);B.wind.b.frequency.setTargetAtTime(380+sp*6,T,0.2);
   // ---- impacts: every car within ~150 m (louder for the player) ----
   for(const c of R.cars){const seq=c.impSeq||0,last=a.lastHit.get(c);if(seq===last)continue;a.lastHit.set(c,seq);if(last===undefined)continue;
