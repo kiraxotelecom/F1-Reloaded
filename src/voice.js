@@ -49,20 +49,22 @@ const CH={eng:{busy:0,q:[]},com:{busy:0,q:[]}};
 // one voice at a time across both: engineer and commentator never talk over each other (shared queue, engineer first)
 const Q=[];let busyUntil=0;
 const anyBusy=()=>busyUntil>performance.now();
-export function say(ch,ids,prio=1){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const now=performance.now();
-  if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now});return}
+// still(): optional check run again just before a queued line plays (drops it if the moment has passed)
+export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const now=performance.now();
+  if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now,still});return}
   busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
 async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=busyUntil=performance.now()+8000;
   const bs=(await Promise.all(ids.map(load))).filter(Boolean);
   voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();if(!bs.length){C.busy=busyUntil=0;next();return}
-  if(c.state==='suspended'){try{await c.resume()}catch(e){}}
+  if(c.state==='suspended')c.resume().catch(()=>{});   // don't wait: if the browser hasn't unlocked audio yet, the queue must still move on
   const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
   if(ch==='eng'){const txt=ids.map(i=>lineText[i]).filter(Boolean).join(' ');for(const f of radioListeners)f({text:txt,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
-function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(now-Q[i].t>6000)Q.splice(i,1);if(!Q.length)return;busyUntil=now+8000;
-  Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);const n=Q.shift();play(n.ch,n.ids)}
+function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);   // must-say lines never go staleif(!Q.length)return;busyUntil=now+8000;
+  Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);let n=Q.shift();
+  while(n&&n.still&&!n.still())n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
 export function stopVoices(){Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
 
 // ---- what to say ----
@@ -87,20 +89,20 @@ export function updateVoice(R,dt,paused){
   if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
   // lights out
   if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
-  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
+  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5&&!R.flag)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
   S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
   // player position (settled for a second before it's called)
   const pos=position(p);if(pos!==S.pos){S.pos=pos;S.posT=now}
   if(!p.done&&!p.dnf&&!R.flag&&pos!==S.posSaid&&now-S.posT>1000&&R.raceT>6){
     if(pos<S.posSaid&&cool('posup',7)){const G=gaps(R,p),opts=['eng_posup_01','eng_posup_03','eng_posup_04'];
       if(G.behind>0.7&&G.behind<1.5)opts.push('eng_posup_02');if(G.ahead>1.6&&G.ahead<2.6)opts.push('eng_posup_05');
-      say('eng',[pick(...opts),Math.random()<0.5?'eng_P'+pos:null],2);if(Math.random()<0.4&&cool('ovtc',20))say('com',[pick('com_ovt_01','com_ovt_02','com_ovt_03','com_ovt_05')],1)}
-    else if(pos>S.posSaid&&cool('posdn',9))say('eng',[rnd('eng_posdn_',3)],1);
+      const want=pos;say('eng',[pick(...opts),Math.random()<0.5?'eng_P'+pos:null],2,()=>position(p)===want);if(Math.random()<0.4&&cool('ovtc',20))say('com',[pick('com_ovt_01','com_ovt_02','com_ovt_03','com_ovt_05')],1)}
+    else if(pos>S.posSaid&&cool('posdn',9)){const want=pos;say('eng',[rnd('eng_posdn_',3)],1,()=>position(p)>=want)}
     S.posSaid=pos}
   // the lead changes hands
   const lead=R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0]);if(lead!==S.lead){S.lead=lead;S.leadT=now}
   if(S.leadSaid===null)S.leadSaid=lead;
-  if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2)}
+  if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2,()=>R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0])===lead)}
   // laps
   if(p.lap!==S.lap){S.lap=p.lap;
     if(R.laps>1&&p.lap===R.laps-1&&!p.done){say('eng',['eng_push_06'],2);say('com',[pick('com_fin_03','com_fin_05')],2)}
@@ -142,7 +144,7 @@ export function updateVoice(R,dt,paused){
   if(p.off&&!S.off&&Math.hypot(p.vx,p.vy)>22&&slowCorner(R,p)&&cool('limits',45))say('eng',['eng_flag_02'],1);
   S.surf=p.surf;S.off=p.off;
   // race control
-  if(R.flag!==S.flag){
+  if(R.flag!==S.flag){for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')
     if(R.flag==='vsc'){say('eng',['eng_vsc_01'],3);say('com',['com_vsc_01'],2)}
     else if(R.flag==='sc'){say('eng',['eng_sc_01'],3);say('com',['com_sc_01'],2)}
     else if(!R.flag&&S.flag){say('eng',['eng_sc_03'],3);if(S.flag==='sc')say('com',['com_sc_02'],2)}
