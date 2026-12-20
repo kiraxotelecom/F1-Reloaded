@@ -142,7 +142,9 @@ export function drawHud(ctx,view,R){
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
     ord.sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0));   // retired cars at the bottom
-    el.rows.innerHTML=ord.slice(0,12).map((c,i)=>{const gap=c.dnf?'DNF':i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
+    // every car (F1 TV shows the whole field); compact rows for a big grid
+    el.rows.classList.toggle('dense',ord.length>12);
+    el.rows.innerHTML=ord.map((c,i)=>{const gap=c.dnf?'DNF':i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
       const pit=!c.dnf&&(c.inPit||c.pit);
       return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${pit?'pit':''}">${pit?'PIT':gap}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}

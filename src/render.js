@@ -76,7 +76,7 @@ export const hudCtx=hud.getContext('2d');
 // shadow: map size and half-width (m) of the sun-shadow area that follows the camera (0 = off)
 // cost is mostly pixels (measured on an Intel UHD 630): High renders at 1x with post + shadows, Ultra at 1.5x
 // lodHi: AI cars use the full-detail model inside this distance (m); lod2: merged distant model beyond this
-export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:1,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:1.5,lod2:140,lodHi:110,shadow:4096,shR:95}};
+export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:2,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:2,lod2:140,lodHi:110,shadow:4096,shR:95}};
 export const quality={level:'high',...QUALITY.high};
 export function setQuality(q){
   const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;

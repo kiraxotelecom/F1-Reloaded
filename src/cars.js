@@ -35,6 +35,12 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   if(T.tint!=null){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,hi))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   if(hi)hideBase(T,m);
+  // detailed models: lacquered paint (clear coat over the livery: sharp sun / sky highlights on top of the colour, as in
+  // the garage view) and a touch more reflection on the bodywork
+  if(hi)m.traverse(o=>{if(!o.isMesh)return;const mt=o.material;if(!mt||mt.userData.coat)return;mt.userData.coat=true;
+    if(!/paint|color|colour|number|decal|livery|body/i.test(mt.name||''))return;
+    if(mt.isMeshPhysicalMaterial){mt.clearcoat=1;mt.clearcoatRoughness=0.07}
+    mt.envMapIntensity=1.3;mt.needsUpdate=true});
   const nodes={};
   m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o;
     if(o.isMesh&&/cockpit_foam|headrest/i.test(o.material.name||''))o.userData.head=true});   // padding round the driver's head: hidden in the cockpit view like the helmet
