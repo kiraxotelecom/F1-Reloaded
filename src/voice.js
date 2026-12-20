@@ -10,8 +10,10 @@ const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
 export const lineText={};
 function init(){if(ready)return ready;
-  ready=(async()=>{try{const m=await fetch('assets/audio/voice/script/manifest.json').then(r=>r.json());
-    for(const[k,ids]of Object.entries(m)){for(const id of ids)where[id]=FOLDER[k];
+  // manifest._pending: ids written into the scripts but not recorded yet - never fetched (no 404s), so they stay silent;
+  // take an id out of _pending once its clip is in the voice folder
+  ready=(async()=>{try{const m=await fetch('assets/audio/voice/script/manifest.json').then(r=>r.json()),pend=new Set(m._pending||[]);
+    for(const[k,ids]of Object.entries(m)){if(k[0]==='_')continue;for(const id of ids)if(!pend.has(id))where[id]=FOLDER[k];
       const tx=await fetch(`assets/audio/voice/script/${k}.txt`).then(r=>r.text()).catch(()=>'');
       const lines=tx.split(/\n\s*\n/).map(l=>l.trim().replace(/\s*\.\.\.$/,'')).filter(Boolean);
       lines.forEach((l,i)=>{const id=ids[i];if(!id)return;const n=id_num(id);
@@ -91,6 +93,8 @@ export function updateVoice(R,dt,paused){
   curR=R;const p=R.player,now=performance.now();
   // grid fly-over: welcome to the circuit
   if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
+  // red flag: the field back on the grid for a standing restart
+  if(R.state==='count'&&R.restart&&!S.redGrid){S.redGrid=true;say('eng',['eng_red_02'],2);say('com',['com_red_02'],2)}
   // lights out
   if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
   if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5&&!R.flag)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
@@ -165,7 +169,9 @@ export function updateVoice(R,dt,paused){
   if(R.flag!==S.flag){for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')
     if(R.flag==='vsc'){say('eng',['eng_vsc_01'],3);say('com',['com_vsc_01'],2)}
     else if(R.flag==='sc'){say('eng',['eng_sc_01'],3);say('com',['com_sc_01'],2)}
-    else if(!R.flag&&S.flag){say('eng',['eng_sc_03'],3);if(S.flag==='sc')say('com',['com_sc_02'],2)}
+    else if(R.flag==='red'){say('eng',['eng_red_01'],3);say('com',['com_red_01'],3)}
+    // after a red flag the race goes back to the grid (standing restart, below): no 'green flag, go' there
+    else if(!R.flag&&S.flag&&S.flag!=='red'){say('eng',['eng_sc_03'],3);if(S.flag==='sc')say('com',['com_sc_02'],2)}
     S.flag=R.flag;S.flagEnding=false}
   if(R.flag&&R.flagEnding&&!S.flagEnding){S.flagEnding=true;say('eng',[R.flag==='vsc'?'eng_vsc_02':'eng_sc_02'],2)}
   // the finish
