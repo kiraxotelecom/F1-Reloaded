@@ -27,7 +27,7 @@ export function pitControl(c,R,dt){
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // steer: aim at the pit-lane line a little ahead (or the box lane next to it near our box)
-  const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,near=P.phase!=='out'&&ua>box-2&&ua<box+1;   // into the box only in the last ~10 m
+  const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,near=P.phase!=='out'&&ua>box-4&&ua<box+1;   // into the box in the last ~20 m
   let lat=pitLat(T,ua);if(near||P.phase==='box')lat=I.box.lat;
   const k=T.M(Math.round(ua)),q=T.pts[k],n=T.nrm(k),tx=q[0]+n[0]*lat,ty=q[1]+n[1]*lat;
   let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;

@@ -6,6 +6,7 @@ import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
 import{initFx,updateFx,cameraShake,clearFx,addLooseWheel}from'./fx.js';
+import{updatePitCrew}from'./pitcrew.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -260,6 +261,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     camera.updateProjectionMatrix();
   }
   updateSafetyCar(rdt,now);
+  updatePitCrew(race,cars,meshes,camera,scene,now);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4));
   if(usePost())composer.render();else renderer.render(scene,camera);
   // mirror pass
