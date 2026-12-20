@@ -161,7 +161,7 @@ export function updateVoice(R,dt,paused){
     if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('com',['com_crash_06'],3);say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],2)}else say('com',[nameId(c),'com_t_out'],2)}}
   // off the road / track limits (player)
   if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&slowCorner(R,p)&&cool('gravel',30))say('com',['com_off_01'],1);
-  if(p.tlNew){say('eng',[p.tlNew>=2?'eng_flag_03':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
+  if(p.tlNew){say('eng',[p.tlNew>=3?'eng_flag_03':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
   // a local yellow in sector 2 (the one line recorded for it)
   {const y=!!(R.ylw&&R.ylw[1]>0);if(y&&!S.ylw2&&!R.flag&&!p.done&&!p.dnf&&cool('ylw',25))say('eng',['eng_flag_01'],2);S.ylw2=y}
   S.surf=p.surf;S.off=p.off;
