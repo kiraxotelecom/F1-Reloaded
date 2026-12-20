@@ -53,7 +53,7 @@ export function pitControl(c,R,dt){
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
-  if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(1.5,Math.min(P.v-2*dt,Math.sqrt(2*3*rem)));P.d+=P.v*dt;
+  if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
     const q=along(P.C,P.d);setPose(c,T,box,q,q.dir,rem>0.05?P.v:0);
     if(P.d>=P.C.len-0.02){P.phase='box';P.t=0;P.dur=2.4+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.6}
     return{script:true}}
@@ -68,7 +68,7 @@ export function pitControl(c,R,dt){
       const P3=[0,I.box.lat],L=pitLat(T,box+PULL_OUT/T.step);
       P.phase='pull';P.R=curve([P3,[7,P3[1]],[PULL_OUT-7,L],[PULL_OUT,L]]);P.d=0;P.v=0}
     return{script:true}}
-  if(P.phase==='pull'){P.v=Math.min(P.v+4*dt,9);P.d+=P.v*dt;
+  if(P.phase==='pull'){P.v=Math.min(P.v+7*dt,14);P.d+=P.v*dt;
     const q=along(P.R,P.d);setPose(c,T,box,q,q.dir,P.v);
     if(P.d>=P.R.len-0.02)P.phase='out'   // back in the fast lane, moving: the lane drives it to the exit
     return{script:true}}
@@ -81,8 +81,8 @@ export function pitControl(c,R,dt){
   let want=80;const inLimit=u>=lim[0]&&u<=lim[1];if(inLimit)want=I.speed;
   else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
   if(P.phase==='in'){const u0=box-PARK_IN/T.step,toU0=(u0-u)*T.step,held=busy(R,c,box);   // team-mate still in the box: wait in the lane
-    want=Math.min(want,Math.sqrt((held?0:64)+2*7*Math.max(0,toU0-(held?1:0))));
-    if(toU0<=0.3&&!held){P.phase='park';P.d=0;P.v=Math.max(2,Math.min(8,sp));
+    want=Math.min(want,Math.sqrt((held?0:110)+2*8*Math.max(0,toU0-(held?1:0))));
+    if(toU0<=0.3&&!held){P.phase='park';P.d=0;P.v=Math.max(2,Math.min(11,sp));
       const a0=(u-box)*T.step,l0=c.s||lat,P3=[0,I.box.lat];
       P.C=curve([[a0,l0],[a0+7,l0],[-7,P3[1]],P3]);return pitControl(c,R,dt)}}
   if(P.phase==='out'&&u>lim[1]+2){c.pit=null;c.inPit=false;c.nextComp=null}   // past the exit line: racing again
