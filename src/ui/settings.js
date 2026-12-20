@@ -54,7 +54,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
   $('padCurve').addEventListener('input',e=>{cfg.padCurve=+e.target.value/10;sync()});
   // ---- key / button rebinding (Phase 5b). Two keys + one pad button per action; a key already used elsewhere is swapped.
-  const ACTIONS=[['gas','Throttle'],['brake','Brake'],['left','Steer left'],['right','Steer right'],['cam','Change camera'],['pause','Pause / settings'],['restart','Restart race'],['box','Box (pit stop)']];
+  const ACTIONS=[['gas','Throttle'],['brake','Brake'],['left','Steer left'],['right','Steer right'],['cam','Change camera'],['pause','Pause / settings'],['restart','Restart race'],['box','Box (pit stop)'],['boost','Boost (battery, hold)'],['overtake','Overtake (within 1 s, hold)']];
   const KEYN={' ':'Space',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→',escape:'Esc',enter:'Enter',shift:'Shift',control:'Ctrl',alt:'Alt',tab:'Tab'};
   const PADN=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
   const keyName=k=>k?KEYN[k]||(k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1)):'—';

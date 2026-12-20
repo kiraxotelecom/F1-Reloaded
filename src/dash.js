@@ -51,7 +51,7 @@ export function updateDash(d,c,now){
   if(last!=null){const dl=last-c.best;g.font='800 16px Arial,sans-serif';g.fillStyle=dl<=1e-6?'#2bd14a':'#f2c21a';
     g.fillText(dl<=1e-6?'BEST LAP':'+'+dl.toFixed(3),W/2,30)}
   // status strip: overtake / tow / auto-brake
-  const st=c.boost?['OVERTAKE','#38d7ff']:c.tow?['TOW','#9ab']:R.autoBrake?['BRAKE ASSIST','#ff2d2d']:c.off?['TRACK LIMITS','#f2c21a']:null;
+  const st=c.boost?[c.boostMode==='ot'?'OVERTAKE':'BOOST',c.boostMode==='ot'?'#c56bff':'#38d7ff']:c.tow?['TOW','#9ab']:R.autoBrake?['BRAKE ASSIST','#ff2d2d']:c.off?['TRACK LIMITS','#f2c21a']:null;
   g.fillStyle=st?st[1]:'#1a1e25';g.fillRect(W/2-62,146,124,22);
   g.fillStyle=st?'#05070a':'#3a414d';g.font='800 13px Arial,sans-serif';g.fillText(st?st[0]:'ERS',W/2,157);
   d.tex.needsUpdate=true;

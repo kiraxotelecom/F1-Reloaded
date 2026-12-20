@@ -43,11 +43,13 @@ function build(){
   <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
     <path d="${ARC}" class="a0"/><path d="${ARC}" class="a1" mask="url(#h-am)"/><rect id="h-red" width="5" height="22" rx="1"/></svg>
    <div class="h-read"><div><b id="h-kmh">0</b><span>KM/H</span></div><i></i><div class="h-g"><b id="h-gear">N</b><span id="h-rpm">4000 RPM</span></div></div>
-   <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div><div class="er"><span>ERS</span><i><u id="h-ers"></u></i><em id="h-ersv">100%</em></div></div>
+   <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div></div>
    <div class="h-side"><div class="h-stat" id="h-stat"></div>
     <div class="h-car"><svg viewBox="0 0 120 170">${CAR_SVG}</svg>
      <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
+  <div class="h-batt" id="h-batt"><span class="bt-h">BATTERY</span><div class="bt-cell"><i class="bt-cap"></i><div class="bt-segs">${Array.from({length:10},()=>'<i></i>').join('')}</div><b class="bt-bolt"></b></div>
+   <b class="bt-pct" id="h-btp">100%</b><em class="bt-mode" id="h-btm">READY</em><small class="bt-keys" id="h-btk"></small></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
   <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small>Press 1 · 2 · 3 or click · until the car stops in the box</small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
@@ -96,7 +98,7 @@ export function drawHud(ctx,view,R){
   const p=R.player,live=R.state==='race'||R.state==='end';
   el.hud=el.hud||document.getElementById('hud');cls(el.hud,'on',!!p&&R.state!=='idle');if(!p)return;
   const now=performance.now();
-  if(raceGen!==R.gen){raceGen=R.gen;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
+  if(raceGen!==R.gen){raceGen=R.gen;el.btk.__v=0;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
   // lap / timing
   const lap=Math.min(p.lap+1,R.laps);set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());
   const lt=live?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
@@ -130,7 +132,13 @@ export function drawHud(ctx,view,R){
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
-  {const er=p.er??1;el.ers.style.width=er*100+'%';set(el.ersv,Math.round(er*100)+'%');cls(el.ers,'boost',!!p.boost);cls(el.ers,'ot',!!p.otAvail&&!p.boost)}
+  // battery meter (Monoposto-style): ten cells that empty as Boost / Overtake deploy and refill under braking; the mode
+  // label says what the battery is doing: BOOST, OVERTAKE, OVERTAKE READY (within 1 s, button not held), CHARGING, EMPTY
+  {const er=p.er??1,n=Math.ceil(er*10-1e-6),b=el.batt;if(b.__n!==n){b.__n=n;b.querySelectorAll('.bt-segs i').forEach((s,i)=>cls(s,'on',i<n))}
+    set(el.btp,Math.round(er*100)+'%');
+    const m=p.erEmpty?['EMPTY','empty']:p.boostMode==='ot'?['OVERTAKE','ot']:p.boostMode==='boost'?['BOOST','boost']:p.otTry?['NOT IN RANGE','warn']:p.otAvail&&er>0.05?['OVERTAKE READY','ready']:(p.erRate||0)>0.02&&er<1?['CHARGING','chg']:er<0.15?['LOW','low']:['READY',''];
+    set(el.btm,m[0]);const bc='h-batt'+(m[1]?' m-'+m[1]:'');if(b.className!==bc)b.className=bc;
+    if(!el.btk.__v){const K=cfg.binds.key,kn=k=>k?k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1):'';el.btk.__v=1;el.btk.innerHTML=`<i>${kn(K.boost.find(Boolean))||'—'}</i> boost <i>${kn(K.overtake.find(Boolean))||'—'}</i> overtake`}}
   // the compound on the car (changes at a stop)
   const ty=TYRE[p.comp||(cfg.setup&&cfg.setup.tyre)]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
   // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks
@@ -159,7 +167,7 @@ export function drawHud(ctx,view,R){
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
   const NM={soft:'Softs',mid:'Mediums',hard:'Hards'};
-  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
+  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;

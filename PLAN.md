@@ -209,7 +209,7 @@ Traits to take from them:
 - **Chequered flag (done):** F1 TV-style panel with a waving flag, position, driver, time, gap and best lap.
 
 ## Order of work
-**Now: Phase M (Monza benchmark), stages 1 → 12 in order.** The rest of this section is the original order.
+**Now: Phase M (Monza benchmark), stages 1 → 12 in order.** Agreed 2026-12-20: finish **sound first** (engine, music, crashes and all other sound effects), then the Time of day setting and the Monza release check; **drivers and helmets (Phases 4c / 4d) come after that**. The rest of this section is the original order.
 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Track before cars, cars before grid, grid before modes. Hosting (Phase 9) can happen any time after Phase 0 if the user wants to test on the girlfriend's phone early. After Phase 3, more circuits are added one per session (Spa, Silverstone and Monza next).
 
 ## Verification (every phase)
