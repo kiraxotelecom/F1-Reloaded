@@ -105,6 +105,7 @@ export function resize(){
 // rear-view mirror: the scene seen backwards from just behind the cockpit, rendered small into a target, then drawn
 // mirrored (flipped quad) into the top-centre strip of the main canvas. Off on Low quality.
 export const mirror={on:true,rect:null};
+export const photo={cam:null};
 const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
 const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
 const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
@@ -291,6 +292,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.fov=C.fov+sp/MAXV*12;
     }
     if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
+    // capture tools (circuit card, camera thumbnails) can take the camera for a still: photo.cam(camera)
+    if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
   }
   updateSafetyCar(rdt,now);
