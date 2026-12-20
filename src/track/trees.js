@@ -82,15 +82,18 @@ function thicken(trees,T,rnd){
 
 export async function plantTrees(root,names,T){
   const found=findTrees(root,new Set(names)),hide=found.hide;if(!found.trees.length)return null;
-  const U={uCam:{value:new THREE.Vector3(1e9,0,1e9)},uR:{value:RANGE[quality.level]??90}};
+  const U={uCam:{value:new THREE.Vector3(1e9,0,1e9)},uR:{value:RANGE[quality.level]??90}};const TREE_TONE=0.72;
   const sp=await Promise.all(SPECIES.map(async S=>{
     const[gl,far]=await Promise.all([new GLTFLoader().loadAsync(DIR+S.id+'.glb'),new THREE.TextureLoader().loadAsync(DIR+S.id+'_far.png')]);
     far.colorSpace=THREE.SRGBColorSpace;far.anisotropy=4;
     let trunk,leaves;gl.scene.traverse(o=>{if(o.isMesh)(o.name.includes('leaves')?leaves=o:trunk=o)});
     Object.assign(leaves.material,{transparent:false,alphaTest:0.45,side:THREE.DoubleSide,depthWrite:true});
     nearCut(trunk.material,U,'t');nearCut(leaves.material,U,'l');
+    // deeper, less washed-out foliage under the bright midday sun (near trees and their far billboards alike)
+    leaves.material.color.multiplyScalar(TREE_TONE);trunk.material.color.multiplyScalar(TREE_TONE*0.9);
     const UF={uCam:U.uCam,uR:U.uR,uFW:{value:S.frame/2},uFH:{value:S.frame}};
-    return{S,far,trunk,leaves,farMat:farMat(far,UF),depth:new THREE.MeshDepthMaterial({map:leaves.material.map,alphaTest:0.45,depthPacking:THREE.RGBADepthPacking}),list:[]}}));
+    const fm=farMat(far,UF);fm.color.multiplyScalar(TREE_TONE);
+    return{S,far,trunk,leaves,farMat:fm,depth:new THREE.MeshDepthMaterial({map:leaves.material.map,alphaTest:0.45,depthPacking:THREE.RGBADepthPacking}),list:[]}}));
   const g=new THREE.Group();g.name='trees';
   // instance transforms: base on the model's ground, height from the card, crown width near the card's (kept in the
   // tree's own proportions within limits); the bushy species goes more often to the smaller cards

@@ -106,7 +106,7 @@ function trackAttrs(T,mesh){
 // everything else becomes light-grey race asphalt in world space (1.6 m tiles of a 2K CC0 scan) with:
 //  a darker, smoother rubbered racing line; braking zones with heavy rubber and tyre streaks along the lap;
 //  dust and grit near the edges; resurfaced patches with crisp seams; slow large-scale tone variation.
-const ASPHALT=[0.098,0.1,0.104];   // linear base colour (light grey in the sun, like the references)
+const ASPHALT=[0.074,0.076,0.08];   // linear base colour: mid-dark grey (the midday benchmark light washed the lighter one out)
 function patchRoad(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float rub;attribute vec4 trk;varying float vRub;varying vec4 vTrk;varying vec3 vWP;')
@@ -136,7 +136,7 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   diffuseColor.rgb=mix(asp,diffuseColor.rgb*0.82*mix(vec3(1.0),det,0.3),clamp(paint,0.0,1.0));   // paint is never pure white
   float wet=aWet*(1.0-aDry*vRub);diffuseColor.rgb*=1.0-0.45*wet;                    // weather: wet asphalt is darker; the line dries first`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02-0.16*vRub*(0.5+0.5*vTrk.z),0.42,1.0);
+  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02+0.12-0.12*vRub*(0.5+0.5*vTrk.z),0.6,1.0);   // matte: no bright sun sheen on dry tarmac
   roughnessFactor=mix(roughnessFactor,0.08,wet*0.9);                              // wet = glossy, reflects the sky`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=1.0-0.45*vRub;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
