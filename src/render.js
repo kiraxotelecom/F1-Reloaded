@@ -215,6 +215,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // airborne (physics.js launch): a ballistic hop with a spin; bounces, then settles upright or upside down
     if(c.launch){const L=c.launch;c.launch=null;const s=Math.random()<0.5?1:-1;
       c.air={y:0,vy:L.v,p:0,r:0,wp:(Math.random()-0.5)*(L.flip?5:2.4),wr:s*(L.flip?5+Math.random()*4:0.8+Math.random()*1.4),b:0}}
+    if(c.inPit&&(c.air||c.launch)){c.air=null;c.launch=null}   // the pit lane drives the car: never airborne / on its back there
     if(c.air){const A=c.air;
       if(!A.rest){A.vy-=9.8*rdt;A.y+=A.vy*rdt;A.p+=A.wp*rdt;A.r+=A.wr*rdt;
         if(A.y<=0&&A.vy<0){A.y=0;A.b++;c.hitFx={imp:10+Math.abs(A.vy)*1.6,lon:0,lat:0};

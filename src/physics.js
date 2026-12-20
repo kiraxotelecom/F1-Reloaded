@@ -189,7 +189,7 @@ export function collide(a,b){
     if(af>0.7){b.hitBy=a;b.hitT=performance.now()}else if(bf>0.7){a.hitBy=b;a.hitT=performance.now()}
     // wheel over wheel: only when the front tyre of the car behind meets a rear tyre of the car ahead (offset by about a
     // wheel's width, not nose to gearbox) at a big closing speed does it ride up and get launched - the real mechanism
-    if(j*2>18){const W=(x,y)=>{const fx=Math.cos(y.h),fy=Math.sin(y.h),lat=Math.abs(-(x.x-y.x)*fy+(x.y-y.y)*fx);
+    if(j*2>18&&!a.inPit&&!b.inPit&&Math.hypot(a.vx,a.vy)>30&&Math.hypot(b.vx,b.vy)>30&&!a.flagCap&&!b.flagCap){const W=(x,y)=>{const fx=Math.cos(y.h),fy=Math.sin(y.h),lat=Math.abs(-(x.x-y.x)*fy+(x.y-y.y)*fx);
         if(lat>0.55&&lat<1.6&&!x.air&&!x.launch&&Math.random()<0.5)x.launch={v:Math.min(8,1+j*0.25),flip:j*2>30&&Math.random()<0.4}};
       if(af>0.7)W(a,b);else if(bf>0.7)W(b,a)}}
 }
