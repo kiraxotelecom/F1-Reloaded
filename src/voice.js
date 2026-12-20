@@ -119,7 +119,7 @@ export function updateVoice(R,dt,paused){
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if(p.flat)for(let i=0;i<4;i++){
-    if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('com',['com_crash_03'],3);say('eng',['eng_dmg_08'],2)}
+    if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('com',['com_crash_03'],3);say('eng',['eng_dmg_08'],3);if(p.dnf)S.dnf.add(p)}   // a wheel off is the end: these two lines say it
     else if(p.flat[i]&&!S.flat[i]){S.flat[i]=1;say('com',['com_crash_05'],3);say('eng',[pick('eng_tyre_05','eng_tyre_06')],2)}}
   // damage to the player's car
   if(p.dmg){const d=p.dmg,o=S.dmg;

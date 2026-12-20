@@ -198,6 +198,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
      const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
     // plus the stiff suspension's dive / squat / roll (physics.js suspStep)
     c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
+    // a missing wheel: that corner sits on the ground (nose / tail down, rolled to that side)
+    if(c.lost&&c.lost.some(Boolean)){let dp=0,dr=0;for(let k=0;k<4;k++)if(c.lost[k]){dp+=k<2?-0.05:0.05;dr+=k%2?0.06:-0.06}c.pv+=dp;c.rv+=dr;zb-=0.12}
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
     if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);

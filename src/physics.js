@@ -131,12 +131,14 @@ export function addDamage(c,imp,lon,lat){
   if(c.flat){const w=(lon>=0?0:2)+(lat>0?1:lat<0?0:(Math.random()<0.5?1:0));
     if(!c.lost[w]&&imp>17&&Math.random()<0.45){c.lost[w]=1;c.flat[w]=1;c.wheelNew={w,lost:true,imp};c.wheelLostFx=w+1}   // corner + 1 (0 = none)
     else if(!c.flat[w]&&imp>8&&Math.random()<Math.min(0.6,(imp-8)*0.06)){c.flat[w]=1;c.wheelNew={w,lost:false}}}
-  // heavy damage ends the race: most of the car wrecked, or two wheels gone
+  // race-ending damage (as in F1, the car can't go on): a wheel torn off, suspension broken, a huge impact
+  // (~100 km/h into the barrier or another car), or most of the car wrecked
   const tot=d.fw+d.rw+d.fl+d.su,lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0;
-  if(!c.dnf&&(tot>=3||lostN>=2||(lostN&&tot>=2.2)))c.dnf=true;
+  if(!c.dnf){const why=lostN?'wheel':d.su>=0.8?'suspension':imp>=28?'impact':tot>=2.6?'damage':null;if(why){c.dnf=true;c.dnfWhy=why}}
 }
 // flat tyres and lost wheels: grip, a pull towards that side and a top-speed limit (you can still limp back)
 export function wheelPenalty(c){
+  if(c.dnf&&c.lost&&c.lost.some(Boolean))return{grip:0.35,pull:0,vmax:0};   // sitting on the bare corner: it scrapes to a stop
   if(!c.flat)return{grip:1,pull:0,vmax:Infinity};let grip=1,pull=0,vmax=Infinity;
   for(let i=0;i<4;i++){const side=i%2?1:-1;
     if(c.lost[i]){grip-=0.32;pull+=side*0.09;vmax=Math.min(vmax,26)}

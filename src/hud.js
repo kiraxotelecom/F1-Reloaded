@@ -125,7 +125,7 @@ export function drawHud(ctx,view,R){
     if(p.dmgNew){banner({fw:'Front wing damage',rw:'Rear wing damage',fl:'Floor damage',su:'Suspension damage'}[p.dmgNew],'Car performance reduced','dmg');p.dmgNew=null}}
   // a puncture / lost wheel outranks the part damage from the same hit; retirement outranks both
   if(p.wheelNew){const w=p.wheelNew,cn=['front left','front right','rear left','rear right'][w.w];p.wheelNew=null;banner(w.lost?'Wheel lost':'Puncture',cn,'dmg')}
-  if(p.dnf&&!p.dnfShown){p.dnfShown=true;banner('Retired','Heavy damage','fin')}
+  if(p.dnf&&!p.dnfShown){p.dnfShown=true;banner('Retired',({wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage'}[p.dnfWhy]||'Heavy damage'),'fin')}
   // race control lives in the timing tower (F1 TV): yellow 'SAFETY CAR' / 'VIRTUAL SAFETY CAR' block and a yellow frame,
   // then a green 'GREEN FLAG' block for a few seconds after the restart
   if(R.flagMsg){const m=R.flagMsg;R.flagMsg=null;if(/green/i.test(m.title))greenT=performance.now()}
