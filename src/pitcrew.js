@@ -15,7 +15,7 @@ let src=null,loading=null,root=null,forTrack=null,teams=[];
 const POSES=['stand','gun','jack','carry','lolly'];
 // wheels in the car's frame (x forward, z right): FL FR RL RR
 const WHEELS=[['wheel_FL',1.72,-1],['wheel_FR',1.72,1],['wheel_RL',-1.8,-1],['wheel_RR',-1.8,1]];
-const T_OFF=0.3,T_ON=0.85;   // seconds into the stop: old wheel off, new wheel on
+const T_OFF=0.3;   // seconds into the stop: old wheel off; the new one goes on just before the release (P.dur - 0.35)
 
 // props (shared)
 const G={};
@@ -108,7 +108,7 @@ export function updatePitCrew(race,cars,meshes,camera,scene,now){
     const c=t.car,active=c&&now<t.until;
     t.idle.visible=!active;t.stop.visible=!!active;
     if(!active){t.F=t.F0;for(const m of t.lm){m.color.setHex(0x1a1a1a);m.emissive.setHex(0);m.emissiveIntensity=0}if(t.car){for(const w of t.W)for(const n of wheelNodes(t.mesh,w.node))n.visible=true;t.car=null}continue}
-    const P=c.pit,ph0=P?P.phase:'gone',ph=ph0==='park'?'in':ph0==='pull'?'out':ph0,st=ph==='box'?P.t:ph==='in'?-1:99,comp=c.nextComp||c.comp;
+    const P=c.pit,T_ON=Math.max(0.9,((P&&P.dur)||2.3)-0.35),ph0=P?P.phase:'gone',ph=ph0==='park'?'in':ph0==='pull'?'out':ph0,st=ph==='box'?P.t:ph==='in'?-1:99,comp=c.nextComp||c.comp;
     {const red=ph==='box',grn=ph==='out'&&ph0==='pull'||ph==='out'&&P&&P.phase==='out'&&now<t.until;for(const m of t.lm){m.color.setHex(red?0x550000:grn?0x003300:0x1a1a1a);m.emissive.setHex(red?0xff1a1a:grn?0x22ff44:0x000000);m.emissiveIntensity=red||grn?2.2:0}}
     // stopped: the crew works where the car actually is (it can stop a little off the marks)
     if(ph0==='box'&&t.stopFor!==P){t.stopFor=P;const y=t.F0.y;t.F={x:c.x,y,z:c.y,h:c.h}}

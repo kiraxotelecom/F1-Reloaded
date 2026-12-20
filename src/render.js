@@ -37,7 +37,7 @@ export function applyEnv(e){
   // sky picture (Phase 4e): background + reflections from a real sky panorama; the sun is placed where it is in the picture
   if(skyTex){skyTex.dispose();skyTex=null}if(skyEnv){skyEnv.dispose();skyEnv=null}scene.environment=roomEnv;
   const sky=e.skyHdr||e.skyImg;
-  if(sky){const[u,elv]=e.skySun,phi=(u-0.5)*2*Math.PI,ee=elv*Math.PI/180;sun.position.set(Math.cos(ee)*Math.cos(phi)*1000,Math.sin(ee)*1000,Math.cos(ee)*Math.sin(phi)*1000);
+  if(sky){const[u,elv]=e.skySun,phi=(u-0.5)*2*Math.PI,ee=(e.sunEl??elv)*Math.PI/180;   // sunEl: light higher than the picture's sun (midday look)sun.position.set(Math.cos(ee)*Math.cos(phi)*1000,Math.sin(ee)*1000,Math.cos(ee)*Math.sin(phi)*1000);
     if(e.skyHdr){   // HDR sky (real brightness: the sun disk blooms); lighting from a small copy with the sun clamped
       const L=new RGBELoader();L.setDataType(THREE.HalfFloatType);
       L.load(e.skyHdr,t=>{t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;scene.background=t});
@@ -49,6 +49,8 @@ export function applyEnv(e){
   hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];
   scene.background=new THREE.Color(e.sky);scene.fog.color.set(e.fog);scene.fog.near=e.fogNear;scene.fog.far=e.fogFar;
   renderer.toneMappingExposure=e.exposure??1;
+  // colour grade per venue (benchmark: bright, saturated midday broadcast look)
+  {const g=e.grade||{};grade.uniforms.sat.value=g.sat??1.12;grade.uniforms.con.value=g.con??1.06;grade.uniforms.warm.value=g.warm??0.02;grade.uniforms.vig.value=g.vig??0.18}
   camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();if(sky)scene.background=skyTex||scene.background;
 }
 

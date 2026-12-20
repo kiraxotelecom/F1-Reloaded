@@ -55,7 +55,7 @@ export function pitControl(c,R,dt){
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
   if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
     const q=along(P.C,P.d);setPose(c,T,box,q,q.dir,rem>0.05?P.v:0);
-    if(P.d>=P.C.len-0.02){P.phase='box';P.t=0;P.dur=2.4+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.6}
+    if(P.d>=P.C.len-0.02){P.phase='box';P.t=0;P.dur=2.1+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.5}
     return{script:true}}
   if(P.phase==='box'){P.t+=dt;setPose(c,T,box,along(P.C,P.C.len),TURN,0);
     // safe release: wait while a car is coming down the lane close behind where we'll reverse to

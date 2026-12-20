@@ -9,7 +9,8 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   const el=$('set');let open=false;
   const seen=new Set();
   $('credits').innerHTML=TEAMS.filter(t=>t.credit&&!seen.has(t.credit.url)&&seen.add(t.credit.url)).map(t=>`<p>${t.name} car: <a href="${t.credit.url}" target="_blank" rel="noopener">“${t.credit.title}”</a> by <a href="${t.credit.authorUrl}" target="_blank" rel="noopener">${t.credit.author}</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>`).join('')
-    +'<p>Car models modified: split into parts, simplified, textures compressed/baked. Williams uses a recoloured W17. Team names and liveries are trademarks of their owners.</p>';
+    +'<p>Car models modified: split into parts, simplified, textures compressed/baked. Williams uses a recoloured W17. Team names and liveries are trademarks of their owners.</p>'
+    +'<p>Monza sky: <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">“Kloofendal 48d Partly Cloudy (Pure Sky)”</a> by Greg Zaal, Poly Haven, CC0.</p>';
   function sync(){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
