@@ -10,6 +10,7 @@ import * as THREE from 'three';
 const _p=new THREE.Vector3();
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
+import{onRadio,radioLevel}from'./voice.js';
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
 const fs=t=>t==null?'--.---':t.toFixed(3);
@@ -46,6 +47,8 @@ function build(){
      <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
+  <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
+   <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="44"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
   <div class="h-chq" id="h-chq"><b>Chequered flag</b><span id="h-chqs"></span></div>`;
   document.getElementById('game').appendChild(h);
@@ -74,6 +77,7 @@ function minimap(R){
 }
 
 export function drawHud(ctx,view,R){
+  radioFrame(R);
   ctx.setTransform(1,0,0,1,0,0);if(!ctx.__cleared){ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.__cleared=true}
   if(!el)build();
   const p=R.player,live=R.state==='race'||R.state==='end';
@@ -153,4 +157,20 @@ export function drawHud(ctx,view,R){
   const key=tags.map(t=>t.c.code+t.pos).join();if(el.tags.__k!==key){el.tags.__k=key;
     el.tags.innerHTML=tags.map(t=>`<div data-c="${t.c.code}" style="--tc:${team(t.c.team).color}"><b>${t.pos}</b>${(t.c.name||t.c.code).split(' ').slice(-1)[0].toUpperCase()}</div>`).join('')}
   for(const t of tags){const n=el.tags.querySelector(`[data-c="${t.c.code}"]`);if(n){n.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;n.style.opacity=Math.max(0.45,Math.min(1,1.5-t.d/45)).toFixed(2)}}
+}
+
+// team radio panel (right side, as on the F1 broadcast): driver, number, team logo, live waveform and the words
+let radio=null;const rwave=[];
+onRadio(m=>{radio={...m,until:m.start+m.dur*1000+1400}});
+function radioFrame(R){
+  const el2=document.getElementById('h-radio');if(!el2)return;const now=performance.now(),on=!!(radio&&now<radio.until&&R.player);
+  if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  const p=R.player,T=team(p.team);
+  if(el2.__key!==radio){el2.__key=radio;el2.style.setProperty('--rc',T.color);
+    document.getElementById('h-rname').textContent=(p.name||p.code||'').split(' ').slice(-1)[0].toUpperCase();
+    document.getElementById('h-rnum').textContent=p.num??'';document.getElementById('h-rlogo').src=`assets/ui/teams/${p.team}.jpg`;
+    document.getElementById('h-rtext').textContent=radio.text?`"${radio.text.toUpperCase()}"`:'';rwave.length=0}
+  const cv=document.getElementById('h-rwave'),g=cv.getContext('2d'),lv=now<radio.start+radio.dur*1000?radioLevel():0;
+  rwave.push(lv);if(rwave.length>60)rwave.shift();g.clearRect(0,0,cv.width,cv.height);g.fillStyle='#58b4ff';
+  for(let k=0;k<rwave.length;k++){const h=Math.max(2,Math.min(1,rwave[k]*1.8)*40);g.fillRect(k*5,22-h/2,3,h)}
 }

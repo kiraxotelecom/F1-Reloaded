@@ -7,7 +7,19 @@ import{cfg,position}from'./state.js';
 const FOLDER={engineer_1:'ninja',engineer_2:'titan',engineer_positions:'titan',commentator_1:'david',commentator_names:'david'};
 const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
-function init(){if(ready)return ready;ready=fetch('assets/audio/voice/script/manifest.json').then(r=>r.json()).then(m=>{for(const[k,ids]of Object.entries(m))for(const id of ids)where[id]=FOLDER[k]}).catch(()=>{});return ready}
+export const lineText={};
+function init(){if(ready)return ready;
+  ready=(async()=>{try{const m=await fetch('assets/audio/voice/script/manifest.json').then(r=>r.json());
+    for(const[k,ids]of Object.entries(m)){for(const id of ids)where[id]=FOLDER[k];
+      const tx=await fetch(`assets/audio/voice/script/${k}.txt`).then(r=>r.text()).catch(()=>'');
+      const lines=tx.split(/\n\s*\n/).map(l=>l.trim().replace(/\s*\.\.\.$/,'')).filter(Boolean);
+      lines.forEach((l,i)=>{const id=ids[i];if(!id)return;const n=id_num(id);
+        lineText[id]=n?`P${n}.`:l.replace(/\bD R S\b/g,'DRS').replace(/\bV S C\b/g,'VSC').replace(/\bP (one|two|three)\b/g,(_,w)=>'P'+{one:1,two:2,three:3}[w])})}}catch(e){}})();
+  return ready}
+const id_num=id=>(id.match(/^eng_P(\d+)$/)||[])[1];
+// the radio panel (hud.js) listens: {text, dur} while the engineer talks; radioLevel() = live loudness 0..1
+const radioListeners=[];export const onRadio=f=>radioListeners.push(f);
+let an=null,anBuf=null;export function radioLevel(){if(!an)return 0;an.getByteTimeDomainData(anBuf);let m=0;for(let i=0;i<anBuf.length;i+=4){const v=Math.abs(anBuf[i]-128);if(v>m)m=v}return m/128}
 
 // ---- audio graph ----
 let ctx=null,engBus=null,comBus=null,comDuck=null;
@@ -18,7 +30,7 @@ function audio(){
   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3300;
   const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=1600;pk.gain.value=4;
   const sh=ctx.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(2.2*x)/Math.tanh(2.2)}sh.curve=cv;
-  engBus=ctx.createGain();engBus.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(sh);const eg=ctx.createGain();eg.gain.value=0.9;sh.connect(eg);eg.connect(ctx.destination);
+  engBus=ctx.createGain();engBus.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(sh);const eg=ctx.createGain();eg.gain.value=0.9;sh.connect(eg);eg.connect(ctx.destination);an=ctx.createAnalyser();an.fftSize=512;anBuf=new Uint8Array(an.fftSize);eg.connect(an);
   comDuck=ctx.createGain();comBus=ctx.createGain();comBus.connect(comDuck);comDuck.connect(ctx.destination);
   return ctx}
 // browsers only start audio after a click / key press
@@ -43,7 +55,7 @@ async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C
   const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
-  if(ch==='eng'){squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
+  if(ch==='eng'){const txt=ids.map(i=>lineText[i]).filter(Boolean).join(' ');for(const f of radioListeners)f({text:txt,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=performance.now()+(t-c.currentTime)*1000+350;setTimeout(()=>next(ch),(t-c.currentTime)*1000+380)}
 function next(ch){const C=CH[ch],now=performance.now();if(C.busy>now)return;C.q=C.q.filter(q=>now-q.t<6000);if(!C.q.length)return;
   C.q.sort((a,b)=>b.prio-a.prio);play(ch,C.q.shift().ids)}
@@ -66,7 +78,7 @@ export function updateVoice(R,dt,paused){
   // grid fly-over: welcome to the circuit
   if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
   // lights out
-  if(S.state==='count'&&R.state==='race')say('com',[pick('com_start_01','com_start_02')],3);
+  if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
   if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5)say('com',[Object.keys(S.contact).length?'com_start_03':'com_start_04'],1);
   S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
   // player position (settled for a second before it's called)
