@@ -34,14 +34,14 @@ export function mkCar(T,name,color,lane,backM,ai){
   return{name,color,ai,x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:a,vx:0,vy:0,idx:i0,lap:0,prog:-back,
     laps:[],lapStart:0,best:null,off:false,steer:0,skill:1,done:false,finT:null,pw:1,gr:1,tow:false,s:lane,
     sec:0,secStart:0,cur:[],last:null,bestSec:[null,null,null],
-    tw:[1,1,1,1],comp:'mid',dmg:{fw:0,rw:0,fl:0,su:0},spin:0,impact:0};   // tyres FL FR RL RR (1 = new); damage 0..1
+    tw:[1,1,1,1],comp:'mid',dmg:{fw:0,rw:0,fl:0,su:0},spin:0,impact:0,flat:[0,0,0,0],lost:[0,0,0,0]};   // flat / lost wheel per corner   // tyres FL FR RL RR (1 = new); damage 0..1
 }
 
 // R = race (track, raceT, laps)
 export function stepCar(c,dt,steerIn,gas,brake,R){
   const T=R.track,fx=Math.cos(c.h),fy=Math.sin(c.h);
   let vf=c.vx*fx+c.vy*fy,vl=-c.vx*fy+c.vy*fx;
-  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),grip=S.grip*c.gr*tyreGrip(c)*dmgGrip(c),dragF=c.tow?0.72:1;
+  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),WP=wheelPenalty(c),grip=S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip,dragF=c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
@@ -50,13 +50,14 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*grip*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
   vf+=a*dt;if(!gv&&!bk&&Math.abs(vf)<0.3)vf=0;
+  if(vf>WP.vmax)vf=Math.max(WP.vmax,vf-12*dt);   // a flat / missing wheel: the car can't go faster than this
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
   if(c===R.player){   // player: rate-limited like turning a real wheel (keys no longer snap to full lock); back to centre faster
     const d=steerIn-c.steer,back=Math.abs(steerIn)<Math.abs(c.steer)||steerIn*c.steer<0,mx=(back?5.5:2.6)*dt;
     c.steer+=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*14)))}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
-  let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0))*steerMax(sp))/WB;   // bent suspension pulls to one side
+  let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
   w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
@@ -104,7 +105,8 @@ const WEAR_K=1/3600;
 function wearTyres(c,dt,sp,lat,bk,gv,S){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0),k=dt*WEAR_K*C.wear*(c.off?2.5:1)*Math.min(1.3,0.3+sp/70);
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
-    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load)}
+    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load);
+    if(c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture
 }
 export function tyreGrip(c){
   if(!c.tw)return 1;const C=COMPOUND[c.comp]||COMPOUND.mid,w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
@@ -122,6 +124,21 @@ export function addDamage(c,imp,lon,lat){
   else if(lon<-1.6){d.rw=Math.min(1,d.rw+a*0.8*k);d.fl=Math.min(1,d.fl+a*0.3*k)}
   else{d.su=Math.min(1,d.su+a*0.7*k);d.fl=Math.min(1,d.fl+a*0.4*k);c.dmgSide=lat>0?-1:1}
   c.dmgNew=Object.keys(d).find(q=>d[q]>=0.25&&was[q]<0.25)||c.dmgNew;   // for the HUD banner
+  // the corner that took the hit: a hard knock can puncture its tyre, a very hard one tears the wheel off
+  if(c.flat){const w=(lon>=0?0:2)+(lat>0?1:lat<0?0:(Math.random()<0.5?1:0));
+    if(!c.lost[w]&&imp>17&&Math.random()<0.45){c.lost[w]=1;c.flat[w]=1;c.wheelNew={w,lost:true,imp};c.wheelLostFx=w+1}   // corner + 1 (0 = none)
+    else if(!c.flat[w]&&imp>8&&Math.random()<Math.min(0.6,(imp-8)*0.06)){c.flat[w]=1;c.wheelNew={w,lost:false}}}
+  // heavy damage ends the race: most of the car wrecked, or two wheels gone
+  const tot=d.fw+d.rw+d.fl+d.su,lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0;
+  if(!c.dnf&&(tot>=3||lostN>=2||(lostN&&tot>=2.2)))c.dnf=true;
+}
+// flat tyres and lost wheels: grip, a pull towards that side and a top-speed limit (you can still limp back)
+export function wheelPenalty(c){
+  if(!c.flat)return{grip:1,pull:0,vmax:Infinity};let grip=1,pull=0,vmax=Infinity;
+  for(let i=0;i<4;i++){const side=i%2?1:-1;
+    if(c.lost[i]){grip-=0.32;pull+=side*0.09;vmax=Math.min(vmax,26)}
+    else if(c.flat[i]){grip-=0.13;pull+=side*0.035;vmax=Math.min(vmax,44)}}
+  return{grip:Math.max(0.35,grip),pull,vmax};
 }
 
 export function hitWalls(c,W){

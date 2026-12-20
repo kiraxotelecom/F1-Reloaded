@@ -202,6 +202,11 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
     {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
+    // recovered retired car: off the circuit
+    if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
+    // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
+    if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
+      const vis=!c.lost[k];if(w.visible!==vis)w.visible=vis;const sy=c.flat[k]&&!c.lost[k]?0.88:1;if(w.scale.y!==sy){w.scale.y=sy;w.position.y=(w.userData.y0??=w.position.y)-(1-sy)*0.15}}}
     // a front wing broken off in a crash (heavy damage) disappears from the car
     if(c.dmg&&u.nodes&&u.nodes.wing_front){const gone=c.dmg.fw>=0.85;if(u.nodes.wing_front.visible===gone)u.nodes.wing_front.visible=!gone}
     if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);

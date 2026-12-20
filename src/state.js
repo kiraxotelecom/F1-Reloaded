@@ -68,6 +68,7 @@ export function updateRace(dt,ctl){
   const p=R.player;
   let{steer,gas,brake}=ctl;
   if(p.done){gas=0;brake=1;steer=0}
+  if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
   if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
@@ -77,10 +78,15 @@ export function updateRace(dt,ctl){
   p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;
-    const u=c.done?{steer:0,gas:0,brake:1}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R)}
-  const C=R.cars;for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++)collide(C[i],C[j]);
-  for(const c of C)suspStep(c,dt);
+    if(c.gone)continue;
+    // retired AI: coasts to a stop towards the edge, then is recovered (taken off the circuit) a few seconds later
+    const u=c.done?{steer:0,gas:0,brake:1}:c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R);
+    if(c.dnf&&Math.hypot(c.vx,c.vy)<1){c.dnfStill=(c.dnfStill||0)+dt;if(c.dnfStill>9){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
+  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone)for(let j=i+1;j<C.length;j++)if(!C[j].gone)collide(C[i],C[j]);
+  for(const c of C)if(!c.gone)suspStep(c,dt);
   updateFlags(R,dt);
+  // the player retired: the race ends for you a few seconds later
+  if(p.dnf&&!R.finished){p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
 }
 

@@ -62,13 +62,23 @@ function stepDebris(dt){
     _q.setFromAxisAngle(_ax.set(D.ax[k],D.ax[k+1],D.ax[k+2]),D.ang[i]);_m.compose(_p.set(D.x[k],D.x[k+1],D.x[k+2]),_q,_s.set(D.sz[k]*fade,D.sz[k+1]*fade,D.sz[k+2]*fade));debMesh.setMatrixAt(i,_m)}
   debMesh.count=D.n;debMesh.instanceMatrix.needsUpdate=true;if(debMesh.instanceColor)debMesh.instanceColor.needsUpdate=true;
 }
-export function initFx(scene){scene.add(smoke,sparks,debMesh)}
-export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0}
+// loose wheels: a torn-off wheel bounces and rolls away down the road
+const MAXW=8,whMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36,0.36,0.38,20).rotateX(Math.PI/2),new THREE.MeshStandardMaterial({color:0x121214,roughness:0.85}),MAXW);
+whMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);whMesh.count=0;whMesh.frustumCulled=false;whMesh.castShadow=true;
+const WL=[];
+function looseWheel(x,y,z,vx,vy,vz,h,g){if(WL.length>=MAXW)WL.shift();WL.push({x,y,z,vx,vy,vz,h,g,roll:0,tilt:(R()-0.5)*0.6,age:0})}
+function stepWheels(dt){let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
+    w.vy-=9.8*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;w.z+=w.vz*dt;const sp=Math.hypot(w.vx,w.vz);w.roll-=sp*dt/0.36;
+    if(w.y<w.g+0.36){w.y=w.g+0.36;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2){w.vx*=0.9;w.vz*=0.9;w.tilt+=(Math.sign(w.tilt||1)*1.5-w.tilt)*dt*2}}}
+  for(const w of WL){_q.setFromEuler(new THREE.Euler(w.tilt,-w.h,w.roll,'YXZ'));_m.compose(_p.set(w.x,w.y,w.z),_q,_s.set(1,1,1));whMesh.setMatrixAt(n++,_m)}
+  whMesh.count=n;whMesh.instanceMatrix.needsUpdate=true}
+export function initFx(scene){scene.add(smoke,sparks,debMesh,whMesh)}
+export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0;WL.length=0;whMesh.count=0}
 
 const acc=new WeakMap();   // per car: last speed, emission accumulators
 const DUST={g:[0.6,0.54,0.42],s:[0.72,0.64,0.5],k:[0.62,0.6,0.58],a:[0.82,0.82,0.84]};
 export function updateFx(dt,cars,race,camera,lit=1){
-  if(dt<=0)return;stepDebris(dt);smokeMat.uniforms.uLit.value=lit;
+  if(dt<=0)return;stepDebris(dt);stepWheels(dt);smokeMat.uniforms.uLit.value=lit;
   const live=race.state==='race'||race.state==='end';
   for(const c of cars){if(!live)break;
     const dx=c.x-camera.position.x,dz=c.y-camera.position.z;if(dx*dx+dz*dz>160*160)continue;
@@ -82,6 +92,11 @@ export function updateFx(dt,cars,race,camera,lit=1){
       for(let q=0;q<n;q++){const sp2=2+R()*h.imp*0.5;debris(hx,y+0.2,hz,c.vx*(0.35+R()*0.4)+(R()-0.5)*sp2,1+R()*3.5,c.vy*(0.35+R()*0.4)+(R()-0.5)*sp2,g,R()<0.65?0x15161a:(c.color||'#cccccc'))}
       for(let q=0;q<Math.min(40,h.imp*3);q++)spark(hx,y,hz,c.vx*0.4+(R()-0.5)*9,0.5+R()*3,c.vy*0.4+(R()-0.5)*9,0.15+R()*0.3);
       for(let q=0;q<4;q++)puff(hx,y,hz,c.vx*0.25+(R()-0.5)*3,0.4+R(),c.vy*0.25+(R()-0.5)*3,1.6,0.8,3.2,0.35,0.7,0.68,0.64,0.5)}
+    // a wheel torn off: it flies away (from c.wheelNew, physics.js addDamage); the bare corner scrapes sparks, a flat throws rubber
+    if(c.wheelLostFx){const k=c.wheelLostFx-1;c.wheelLostFx=null;const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.85:-0.85),side=k%2?1:-1;
+      looseWheel(x,y+0.25,z,c.vx*0.8-fz*side*6+(R()-0.5)*4,3+R()*3,c.vy*0.8+fx*side*6+(R()-0.5)*4,c.h,(c.zSurf??c.z))}
+    if(c.lost&&sp>3)for(let k=0;k<4;k++)if(c.lost[k])emit('lw'+k,10+sp*1.2,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.5+(R()-0.5)*5,0.6+R()*2,c.vy*0.5+(R()-0.5)*5,0.15+R()*0.25)});
+    if(c.flat&&sp>8)for(let k=0;k<4;k++)if(c.flat[k]&&!c.lost[k])emit('ft'+k,3+sp*0.15,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);debris(x,y,z,c.vx*0.6+(R()-0.5)*3,1+R()*2,c.vy*0.6+(R()-0.5)*3,(c.zSurf??c.z),0x0d0d0f)});
     // a badly damaged car trails dark smoke; a broken floor scrapes sparks at speed
     const dmg=c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
     if(dmg>1.1&&sp>4)emit('dsm',6+dmg*5,()=>{const[x,z]=wheel(-2.3,(R()-0.5)*0.6);puff(x,y+0.35,z,c.vx*0.2,0.6+R()*0.5,c.vy*0.2,1.8,0.4,2.6,0.32,0.22,0.22,0.24,0.8)});

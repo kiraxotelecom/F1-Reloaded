@@ -20,7 +20,7 @@ export function updateFlags(R,dt){
   const lead=C.reduce((a,c)=>c.prog>a.prog?c:a,C[0]),lastLap=lead.lap>=R.laps-1;
   // ---- incidents ----
   let inc=0,who=null;
-  for(const c of C){if(c.done)continue;const sp=Math.hypot(c.vx,c.vy),d=dsum(c),jump=d-(c.dmgSum||0);c.dmgSum=d;
+  for(const c of C){if(c.done||c.gone)continue;const sp=Math.hypot(c.vx,c.vy),d=dsum(c),jump=d-(c.dmgSum||0);c.dmgSum=d;
     c.stillT=sp<4&&R.raceT>6?(c.stillT||0)+dt:0;
     let s=0;if(c.stillT>3.5)s=2;else if(jump>=0.9)s=2;else if(jump>=0.45)s=1;
     if(s>inc){inc=s;who=c}}
@@ -33,10 +33,10 @@ export function updateFlags(R,dt){
   if(R.flag==='vsc'){
     if(!R.flagEnding&&R.flagT>FLAG.vsc.t-5){R.flagEnding=true;say(R,'VSC ending','Get ready','sc')}
     if(R.flagT>FLAG.vsc.t){endFlag(R);return}
-    for(const c of C)c.flagCap=c.done?null:Math.max(16,targetSpeed(T,c.idx,c.gr)*FLAG.vsc.pace);
+    for(const c of C)c.flagCap=c.done||c.dnf?null:Math.max(16,targetSpeed(T,c.idx,c.gr)*FLAG.vsc.pace);
     keepGaps(R,12);return}
   // safety car: queue in race order behind the leader
-  const order=C.filter(c=>!c.done).sort((a,b)=>b.prog-a.prog);
+  const order=C.filter(c=>!c.done&&!c.dnf).sort((a,b)=>b.prog-a.prog);
   const lapsDone=lead.lap-R.flagLap;
   if(!R.flagEnding&&R.flagT>FLAG.sc.tMin&&lapsDone>=1){R.flagEnding=true;R.flagEndT=R.flagT;say(R,'Safety car in this lap','Restart soon','sc')}
   if(R.flagEnding&&((R.sc?R.sc.gone:true)&&R.flagT-R.flagEndT>6||R.flagT-R.flagEndT>45)){endFlag(R);return}   // green once the safety car is in the pit lane
@@ -50,7 +50,7 @@ export function updateFlags(R,dt){
   keepGaps(R,10);
 }
 // everyone slows at once under a flag: never close in on the car ahead faster than it can be followed (no pile-ups)
-function keepGaps(R,min){const T=R.track,order=R.cars.filter(c=>!c.done).sort((a,b)=>b.prog-a.prog);
+function keepGaps(R,min){const T=R.track,order=R.cars.filter(c=>!c.done&&!c.dnf).sort((a,b)=>b.prog-a.prog);
   for(let i=1;i<order.length;i++){const c=order[i],a=order[i-1],g=gapTo(c,a,T);if(g>45||g<-2)continue;
     const asp=Math.hypot(a.vx,a.vy),lim=Math.max(2,asp+(g-min)*0.5);if(c.flagCap==null||lim<c.flagCap)c.flagCap=lim}}
 function endFlag(R){const was=R.flag;R.flag=null;R.sc=null;R.flagCool=FLAG.cooldown;for(const c of R.cars)c.flagCap=null;

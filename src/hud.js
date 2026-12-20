@@ -115,16 +115,20 @@ export function drawHud(ctx,view,R){
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
   const ty=TYRE[cfg.setup&&cfg.setup.tyre]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
   // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks
-  if(p.tw)for(let i=0;i<4;i++){const v=Math.round(p.tw[i]*100),n=el['tp'+i];set(n,v+'%');const cl='tp'+(v<30?' w2':v<60?' w1':'');if(n.className!==cl)n.className=cl;
-    const t=el['t'+i];if(t){const o=(0.35+0.65*p.tw[i]).toFixed(2);if(t.style.opacity!==o)t.style.opacity=o}}
+  if(p.tw)for(let i=0;i<4;i++){const v=Math.round(p.tw[i]*100),n=el['tp'+i],L=p.lost&&p.lost[i],F=p.flat&&p.flat[i];set(n,L?'LOST':F?'FLAT':v+'%');const cl='tp'+(L||F||v<30?' w2':v<60?' w1':'');if(n.className!==cl)n.className=cl;
+    const t=el['t'+i];if(t){const o=L?'0.12':(0.35+0.65*p.tw[i]).toFixed(2);if(t.style.opacity!==o)t.style.opacity=o;const tc=F&&!L?'flat':'';if((t.getAttribute('class')||'').includes('flat')!==!!tc)t.setAttribute('class','ty'+(tc?' flat':''))}}
   if(p.dmg){for(const[k,id]of[['fw','dfw'],['rw','drw'],['fl','dfl'],['su','dsu']]){const v=p.dmg[k],cl=v>=0.6?'d2':v>=0.25?'d1':'';if(el[id]&&el[id].getAttribute('class')!==cl)el[id].setAttribute('class',cl)}
     if(p.dmgNew){banner({fw:'Front wing damage',rw:'Rear wing damage',fl:'Floor damage',su:'Suspension damage'}[p.dmgNew],'Car performance reduced','dmg');p.dmgNew=null}}
+  // a puncture / lost wheel outranks the part damage from the same hit; retirement outranks both
+  if(p.wheelNew){const w=p.wheelNew,cn=['front left','front right','rear left','rear right'][w.w];p.wheelNew=null;banner(w.lost?'Wheel lost':'Puncture',cn,'dmg')}
+  if(p.dnf&&!p.dnfShown){p.dnfShown=true;banner('Retired','Heavy damage','fin')}
   if(R.flagMsg){const m=R.flagMsg;banner(m.title,m.sub,m.kind);R.flagMsg=null}
   const stat=R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
-    el.rows.innerHTML=ord.slice(0,12).map((c,i)=>{const gap=i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
+    ord.sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0));   // retired cars at the bottom
+    el.rows.innerHTML=ord.slice(0,12).map((c,i)=>{const gap=c.dnf?'DNF':i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
       return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em>${gap}</em></div>`}).join('')}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
