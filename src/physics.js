@@ -122,7 +122,8 @@ export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.f
 // impact speed (m/s) at a point on the car: lon > 0 front, < 0 rear; lat side. Small knocks do nothing.
 export function addDamage(c,imp,lon,lat){
   if(!c.dmg)return;if(imp>2.5&&(!c.hitFx||imp>c.hitFx.imp))c.hitFx={imp,lon,lat};   // debris / sparks (fx.js)
-  if(imp<3.5)return;const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
+  if(imp<3.5)return;c.impSeq=(c.impSeq||0)+1;c.impLast=imp;   // for the impact sound (sfx.js)
+  const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
   const was={...d};
   if(lon>1.6){d.fw=Math.min(1,d.fw+a*k);d.su=Math.min(1,d.su+a*0.25*k)}
   else if(lon<-1.6){d.rw=Math.min(1,d.rw+a*0.8*k);d.fl=Math.min(1,d.fl+a*0.3*k)}

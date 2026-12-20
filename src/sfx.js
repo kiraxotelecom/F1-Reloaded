@@ -1,0 +1,115 @@
+// Race sound (Web Audio, synthesised: no sample files yet; PLAN.md Audio).
+//  - player engine: a 1.6 V6 hybrid, 3 firing pulses per revolution, pitch from the gearbox rpm (dash.js gearInfo: steps
+//    down on every upshift), tone opening with throttle, turbo whistle, crackle on a lift at high rpm
+//  - the nearest AI cars: their own engine voices placed in 3D around the camera, with Doppler as they pass
+//  - tyre squeal (sliding / locking up), kerb rumble, gravel and grass, wind with speed, impacts (thump + crunch)
+// Volume: cfg.vSfx (Settings). Everything fades out in menus and when paused.
+import{cfg}from'./state.js';
+import{gearInfo}from'./dash.js';
+import * as THREE from 'three';
+const _dir=new THREE.Vector3();
+
+let A=null;
+const AI_VOICES=3;
+function init(){
+  if(A)return A;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;
+  const ctx=new AC(),master=ctx.createGain();master.gain.value=0;
+  const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;master.connect(comp);comp.connect(ctx.destination);
+  const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  const noise=()=>{const s=ctx.createBufferSource();s.buffer=nb;s.loop=true;s.start();return s};
+  A={ctx,master,noise,nb,eng:null,ai:[],bed:null,lastHit:new WeakMap(),lastGear:'N',pop:0};
+  A.eng=engineVoice(ctx,master,false);
+  for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,master,true));
+  A.bed=beds(ctx,master,noise);
+  return A;
+}
+// unlock on the first gesture (browsers start audio suspended)
+for(const ev of['keydown','pointerdown'])addEventListener(ev,()=>{const a=init();if(a&&a.ctx.state==='suspended')a.ctx.resume().catch(()=>{})},{passive:true});
+
+const softClip=(ctx,k)=>{const ws=ctx.createWaveShaper(),n=1024,c=new Float32Array(n);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/Math.tanh(k)}ws.curve=c;ws.oversample='2x';return ws};
+// one engine: three oscillators on the firing frequency (saw, sub square, 2nd harmonic), a driven waveshaper, a filter
+// that opens with throttle and rpm, intake noise and a turbo whistle
+function engineVoice(ctx,dest,spatial){
+  const o1=ctx.createOscillator(),o2=ctx.createOscillator(),o3=ctx.createOscillator();o1.type='sawtooth';o2.type='square';o3.type='sawtooth';
+  const g1=ctx.createGain(),g2=ctx.createGain(),g3=ctx.createGain();g1.gain.value=0.55;g2.gain.value=0.08;g3.gain.value=0.2;
+  const mix=ctx.createGain(),ws=softClip(ctx,2.4),lp=ctx.createBiquadFilter(),pk=ctx.createBiquadFilter(),out=ctx.createGain();
+  lp.type='lowpass';lp.Q.value=0.8;pk.type='peaking';pk.frequency.value=1800;pk.Q.value=1.1;pk.gain.value=5;out.gain.value=0;
+  o1.connect(g1);o2.connect(g2);o3.connect(g3);g1.connect(mix);g2.connect(mix);g3.connect(mix);mix.connect(ws);ws.connect(lp);lp.connect(pk);pk.connect(out);
+  // intake / exhaust roar: band-passed noise riding on the firing frequency
+  const nb=ctx.createBuffer(1,ctx.sampleRate,ctx.sampleRate),nd=nb.getChannelData(0);for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1;
+  const ns=ctx.createBufferSource();ns.buffer=nb;ns.loop=true;const nbp=ctx.createBiquadFilter();nbp.type='bandpass';nbp.Q.value=1.4;const ng=ctx.createGain();ng.gain.value=0;
+  ns.connect(nbp);nbp.connect(ng);ng.connect(out);
+  // turbo whistle
+  const tw=ctx.createOscillator();tw.type='sine';const tg=ctx.createGain();tg.gain.value=0;tw.connect(tg);tg.connect(out);
+  let pan=null;if(spatial){pan=ctx.createPanner();pan.panningModel='equalpower';pan.distanceModel='inverse';pan.refDistance=7;pan.rolloffFactor=1.3;pan.maxDistance=400;out.connect(pan);pan.connect(dest)}
+  else out.connect(dest);
+  for(const o of[o1,o2,o3,tw])o.start();ns.start();
+  const t=()=>ctx.currentTime;
+  return{pan,out,
+    set(rpm,thr,vol,doppler=1){const f=rpm/60*3*doppler,T=t(),k=0.04;
+      o1.frequency.setTargetAtTime(f,T,k);o2.frequency.setTargetAtTime(f*0.5,T,k);o3.frequency.setTargetAtTime(f*2.01,T,k);
+      lp.frequency.setTargetAtTime(500+thr*5200+rpm*0.25,T,0.05);nbp.frequency.setTargetAtTime(f*3.5,T,0.05);
+      ng.gain.setTargetAtTime(0.05+thr*0.16,T,0.05);tw.frequency.setTargetAtTime((2600+rpm*0.28)*doppler,T,0.08);tg.gain.setTargetAtTime(thr*0.018*Math.min(1,rpm/9000),T,0.1);
+      out.gain.setTargetAtTime(vol*(0.32+0.68*thr),T,0.03)},
+    cut(){out.gain.cancelScheduledValues(t());out.gain.setTargetAtTime(0.05,t(),0.008)}};
+}
+// noise beds: tyres, kerbs, gravel, wind
+function beds(ctx,dest,noise){
+  const bed=(type,f,Q)=>{const s=noise(),b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=Q;const g=ctx.createGain();g.gain.value=0;s.connect(b);b.connect(g);g.connect(dest);return{b,g}};
+  const sq=bed('bandpass',1900,7),sq2=bed('bandpass',2600,9),kerb=bed('lowpass',140,1),grav=bed('bandpass',700,0.8),wind=bed('bandpass',520,0.5);
+  // kerb rumble: amplitude-modulated (the kerb's stripes)
+  const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=20;lg.gain.value=0;lfo.connect(lg);lg.connect(kerb.g.gain);lfo.start();
+  return{sq,sq2,kerb,grav,wind,lfo,lg};
+}
+// one-off sounds: impact (low thump + crunch), crackle pops
+function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
+  const dest=ctx.createGain();dest.gain.value=vol;if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));dest.connect(p);p.connect(a.master)}else dest.connect(a.master);
+  const o=ctx.createOscillator();o.type='sine';o.frequency.setValueAtTime(90,T);o.frequency.exponentialRampToValueAtTime(38,T+0.35);
+  const og=ctx.createGain();og.gain.setValueAtTime(Math.min(1,0.25+imp*0.03),T);og.gain.exponentialRampToValueAtTime(0.001,T+0.45);o.connect(og);og.connect(dest);o.start(T);o.stop(T+0.5);
+  const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;
+  const sg=ctx.createGain();sg.gain.setValueAtTime(Math.min(0.9,0.15+imp*0.025),T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.25+Math.min(0.5,imp*0.015));
+  s.connect(hp);hp.connect(sg);sg.connect(dest);s.start(T,Math.random());s.stop(T+0.8)}
+function pop(vol){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.03;const s=ctx.createBufferSource();s.buffer=a.nb;
+  const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=500+Math.random()*900;bp.Q.value=2;const g=ctx.createGain();
+  g.gain.setValueAtTime(vol*(0.2+Math.random()*0.3),T);g.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.08)}
+
+const _f=[0,0,0];
+export function updateSfx(R,dt,camera,paused){
+  const a=A;if(!a||!a.ctx)return;const ctx=a.ctx,T=ctx.currentTime,p=R.player;
+  const live=!paused&&p&&(R.state==='race'||R.state==='count'||R.state==='end');
+  a.master.gain.setTargetAtTime(live?(cfg.vSfx??0.8):0,T,0.15);if(!live)return;
+  // listener = the camera
+  const L=ctx.listener;camera.getWorldDirection(_dir);_f[0]=_dir.x;_f[1]=_dir.y;_f[2]=_dir.z;
+  if(L.positionX){L.positionX.value=camera.position.x;L.positionY.value=camera.position.y;L.positionZ.value=camera.position.z;L.forwardX.value=_f[0];L.forwardY.value=_f[1];L.forwardZ.value=_f[2];L.upX.value=0;L.upY.value=1;L.upZ.value=0}
+  else{L.setPosition(camera.position.x,camera.position.y,camera.position.z);L.setOrientation(_f[0],_f[1],_f[2],0,1,0)}
+  // ---- player engine ----
+  const sp=Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
+  let gi=gearInfo(kmh),rpm=gi.rpm;
+  if(R.state==='count'||kmh<2)rpm=4200+thr*6500;   // on the grid: idle and revs
+  if(p.dnf&&sp<2)rpm=0;
+  if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear)a.eng.cut();a.lastGear=gi.gear}   // upshift: a short cut
+  a.eng.set(Math.max(rpm,1),thr,rpm?0.55:0);
+  // lift at high rpm: crackles
+  if(thr<0.1&&rpm>9000&&sp>30){a.pop+=dt*14;while(a.pop>1){a.pop--;if(Math.random()<0.5)pop(0.5)}}else a.pop=0;
+  // ---- nearest AI cars: 3D engines with Doppler ----
+  const near=R.cars.filter(c=>c!==p&&!c.gone).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
+  a.ai.forEach((v,i)=>{const o=near[i];if(!o){v.out.gain.setTargetAtTime(0,T,0.1);return}const c=o.c,s=Math.hypot(c.vx,c.vy);
+    const dx=camera.position.x-c.x,dz=camera.position.z-c.y,dd=Math.max(1,Math.hypot(dx,dz)),toward=(c.vx*dx+c.vy*dz)/dd-((p.vx*dx+p.vy*dz)/dd)*0.0;
+    const dop=Math.max(0.7,Math.min(1.4,343/(343-Math.max(-120,Math.min(120,toward)))));
+    const ga=gearInfo(s*3.6),ct=c.done||c.dnf?0.15:(c.brakeIn>0.3?0.1:0.85);
+    if(v.pan.positionX){v.pan.positionX.value=c.x;v.pan.positionY.value=(c.zVis??c.z)+0.6;v.pan.positionZ.value=c.y}else v.pan.setPosition(c.x,(c.zVis??c.z)+0.6,c.y);
+    v.set(s<1?4200:ga.rpm,ct,s<0.5&&c.dnf?0:0.9,dop)});
+  // ---- tyres, kerbs, gravel, wind (player) ----
+  const B=a.bed,vl=Math.abs(-p.vx*Math.sin(p.h)+p.vy*Math.cos(p.h)),onTar=!p.off&&p.surf!=='s'&&p.surf!=='g';
+  const lock=(p.brakeIn||0)>0.85&&sp>22&&R.autoBrake!==true?0.35:0;
+  const sq=onTar&&sp>6?Math.min(1,Math.max(0,(vl-2.5)/6)+lock):0;
+  B.sq.g.gain.setTargetAtTime(sq*0.22,T,0.05);B.sq2.g.gain.setTargetAtTime(sq*0.12,T,0.05);B.sq.b.frequency.setTargetAtTime(1700+vl*40+Math.random()*150,T,0.05);
+  const onK=p.surf==='k'&&sp>5;B.kerb.g.gain.setTargetAtTime(onK?0.25:0,T,0.02);B.lg.gain.setTargetAtTime(onK?0.22:0,T,0.02);B.lfo.frequency.setTargetAtTime(Math.max(6,sp/1.0),T,0.05);
+  const off=(p.off||p.surf==='s'||p.surf==='g')&&sp>3;B.grav.g.gain.setTargetAtTime(off?Math.min(0.35,0.08+sp*0.006)*(p.surf==='s'?1.3:0.8):0,T,0.05);
+  B.wind.g.gain.setTargetAtTime(Math.min(0.2,(sp/90)**2*0.2),T,0.2);B.wind.b.frequency.setTargetAtTime(380+sp*6,T,0.2);
+  // ---- impacts: every car within ~150 m (louder for the player) ----
+  for(const c of R.cars){const seq=c.impSeq||0,last=a.lastHit.get(c);if(seq===last)continue;a.lastHit.set(c,seq);if(last===undefined)continue;
+    const d=Math.hypot(c.x-camera.position.x,c.y-camera.position.z),vol=c===p?1:Math.max(0,1-d/150)*0.8;
+    const side=(c.x-camera.position.x)*-_f[2]+(c.y-camera.position.z)*_f[0];impact(c.impLast||8,vol,c===p?0:side/Math.max(8,d))}
+}
+export const sfxState=()=>A;   // debugging

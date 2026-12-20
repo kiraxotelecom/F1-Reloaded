@@ -1,5 +1,5 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
-import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
+import{renderer,scene,camera,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
 import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
@@ -12,6 +12,7 @@ import{initMenu}from'./ui/menu.js';
 import{showResults,hideResults}from'./ui/results.js';
 import{initDebug}from'./debug.js';
 import{updateVoice}from'./voice.js';
+import{updateSfx}from'./sfx.js';
 import{pickCompound}from'./pit.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
@@ -81,7 +82,7 @@ function frame(now){
   if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
   const wantEnd=race.state==='end'&&now-endAt>2600;
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
-  updateVoice(race,dt,paused||endShown);
+  updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();
