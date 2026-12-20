@@ -178,7 +178,8 @@ import{COMPOUND}from'./physics.js';
 import{pickCompound}from'./pit.js';
 const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
-  const on=!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in'));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  // a strict boolean: toggle(cls, undefined) flips the class every frame
+  const on=!!(!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
   const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
   document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});
