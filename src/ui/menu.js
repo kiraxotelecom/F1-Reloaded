@@ -128,7 +128,7 @@ export function initMenu({onStart,onSettings}){
   <div class="tydet" id="s-tdesc"></div></section>
  <section class="gpanel sp-race"><div class="sph"><h3>Race</h3><span>Length, field, rivals and weather</span></div><div class="rsets" id="s-race"></div></section></div>
  <div class="sp-row"><section class="gpanel sp-cam"><div class="sph"><h3>Camera</h3><span>Your race view</span></div>
-   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
+   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg${i===2?'?v=2':''}" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
   <section class="gpanel sp-car"><div class="sph"><h3>Car setup</h3><span>Preset</span><div class="presets">${PRESETS.map(p=>`<button data-preset="${p.id}">${p.n}</button>`).join('')}<button data-preset="custom" tabindex="-1">Custom</button></div></div>
    <div class="spbody"><div class="sls">${SLIDERS.map(s=>`<label class="sl2"><span>${s.n}<i>${s.lo} ↔ ${s.hi}</i></span><input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div>
     <div class="spbp"><div class="ctop"><img id="s-top" alt=""></div><small>Setup is saved · handling effects come in a later update</small></div></div></section></div>
