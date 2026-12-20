@@ -41,7 +41,7 @@ function build(){
   <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
     <path d="${ARC}" class="a0"/><path d="${ARC}" class="a1" mask="url(#h-am)"/><rect id="h-red" width="5" height="22" rx="1"/></svg>
    <div class="h-read"><div><b id="h-kmh">0</b><span>KM/H</span></div><i></i><div class="h-g"><b id="h-gear">N</b><span id="h-rpm">4000 RPM</span></div></div>
-   <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div></div>
+   <div class="h-bars"><div><span>THR</span><i><u id="h-thr"></u></i><em id="h-thrv">0%</em></div><div class="br"><span>BRK</span><i><u id="h-brk"></u></i><em id="h-brkv">0%</em></div><div class="er"><span>ERS</span><i><u id="h-ers"></u></i><em id="h-ersv">100%</em></div></div>
    <div class="h-side"><div class="h-stat" id="h-stat"></div>
     <div class="h-car"><svg viewBox="0 0 120 170">${CAR_SVG}</svg>
      <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
@@ -118,6 +118,7 @@ export function drawHud(ctx,view,R){
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
+  {const er=p.er??1;el.ers.style.width=er*100+'%';set(el.ersv,Math.round(er*100)+'%');cls(el.ers,'boost',!!p.boost);cls(el.ers,'ot',!!p.otAvail&&!p.boost)}
   // the compound on the car (changes at a stop)
   const ty=TYRE[p.comp||(cfg.setup&&cfg.setup.tyre)]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
   // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks

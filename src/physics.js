@@ -45,7 +45,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
-  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?OVERTAKE:1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
+  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?(c.boostK||OVERTAKE):1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
   const bk=brake===true?1:+brake||0;                            // brake: true = full, 0..1 = partial (auto-braking)
   if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*grip*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)

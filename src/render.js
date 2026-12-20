@@ -126,7 +126,8 @@ const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.03,y:0.
 const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
 const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
-let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+const angD=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+let camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
 const _wv=new THREE.Vector3();
 function wheelCamPos(pm){const u=pm.userData;if(u.wheelCam)return u.wheelCam;const n=u.nodes&&u.nodes.wheel_FL;
@@ -187,8 +188,13 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
     if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
       for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){const y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);Y.push(y);if(y!=null){sum+=y;n++}}
-      if(n>=3){const base=sum/n,heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));c.zSurf=base;zb=base+heave}   // no smoothing over time: at speed a frame is several metres
-      else c.zSurf=null;
+      // road height under the tyres, lightly smoothed (~0.06 s): the circuit mesh is stepped, and snapping to it every frame
+      // bobbed the car ~1 cm a frame on smooth tarmac; the suspension heave (kerbs, bumps) is added on top, unsmoothed
+      // when fewer than 3 points hit the road mesh: the physics ground plus the last known offset to the visible road (it
+      // used to fall back to the physics height alone, a few cm off - switching between the two was the car's bounce)
+      {const heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));let base;
+        if(n>=3){base=sum/n;c._ro=base-c.z}else base=c.z+(c._ro||0);
+        c._rb=c._rb==null||Math.abs(base-c._rb)>0.6?base:c._rb+(base-c._rb)*(1-Math.exp(-rdt/0.06));c.zSurf=c._rb;zb=c._rb+heave}
       // body tilt from the same four tyre points on the visible road (the physics ground's bumps rocked the car)
       if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2;for(let j=0;j<4;j++)if(Math.abs(Y[j]-med)>0.035)Y[j]=med;   // a point on a kerb / raised marking
         roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
@@ -249,8 +255,12 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.fov=ob.fov+sp/MAXV*8;
     }else{
       const C=CHASE[mode]||CHASE[0];
-      if(ch===null){ch=p.h;camY=p.zVis??p.z}
-      let d=p.h-ch;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;ch+=d*C.follow;
+      if(ch===null){ch=p.h;camY=p.zVis??p.z;camRoll=0}
+      // follow where the car is going (its velocity, blended with where it points) with a little lag: the car turns in the
+      // frame through a corner, as on TV / in Monoposto
+      const vh=Math.atan2(p.vy,p.vx),vw=Math.min(1,Math.max(0,(sp-4)/20));let tg=p.h+angD(vh,p.h)*vw*0.6;
+      let d=angD(tg,ch);const k=1-Math.exp(-rdt*C.follow*60*0.55);ch+=d*k;
+      const yr=d*k/Math.max(rdt,1e-3);camRoll+=(Math.max(-0.045,Math.min(0.045,-yr*0.035))-camRoll)*(1-Math.exp(-rdt*4));
       const fx=Math.cos(ch),fz=Math.sin(ch);
       camY+=((p.zVis??p.z)-camY)*Math.min(1,C.follow*3);
       camera.position.set(p.x-fx*C.dist,camY+C.hgt,p.y-fz*C.dist);
@@ -258,7 +268,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
         if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
           if(cl!==pr.s){const n=T.nrm(pr.i);camera.position.x+=n[0]*(cl-pr.s);camera.position.z+=n[1]*(cl-pr.s)}}}}
-      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
+      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);camera.rotateZ(camRoll);
       camera.fov=C.fov+sp/MAXV*12;
     }
     if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
