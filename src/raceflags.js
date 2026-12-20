@@ -23,7 +23,8 @@ export function updateFlags(R,dt){
   // like race control: a car stopped ON the track (or in the barrier at the edge of it) = safety car; a car stopped
   // off it, in the gravel / grass, needing recovery = VSC; a torn-off wheel lying on the circuit (debris) = VSC.
   // Damage alone never brings out a flag.
-  for(const c of C){if(c.done||c.gone)continue;const sp=Math.hypot(c.vx,c.vy);
+  for(const c of C){if(c.dnf&&!c.dnfFlagged&&c!==R.player){c.dnfFlagged=true;if(1>inc){inc=1;who=c}}
+    if(c.done||c.gone||c.ghost)continue;const sp=Math.hypot(c.vx,c.vy);
     c.stillT=sp<3&&R.raceT>6?(c.stillT||0)+dt:0;
     const lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0,newDebris=lostN>(c.lostSeen||0);c.lostSeen=lostN;
     let s=0;if(!c.flagged){if(c.stillT>3&&!c.off)s=2;else if(c.stillT>6)s=1}if(newDebris)s=Math.max(s,1);

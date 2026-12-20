@@ -64,6 +64,9 @@ export function resetRace(track=race.track){
   resetFlags(race);resetPenalties(race);
 }
 
+// after the chequered flag: keep driving the racing line at ~110 km/h (not a dead stop on the track for others to hit)
+function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
+  return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
@@ -73,7 +76,7 @@ export function updateRace(dt,ctl){
   R.raceT+=dt;
   const p=R.player;
   let{steer,gas,brake}=ctl;
-  if(p.done){gas=0;brake=1;steer=0}
+  if(p.done){const u=coolDown(p,R);steer=u.steer;gas=u.gas;brake=u.brake}   // after the flag: a slow cool-down lap, driven for you
   if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
@@ -86,9 +89,13 @@ export function updateRace(dt,ctl){
   for(const c of R.cars){if(!c.ai)continue;
     if(c.gone)continue;
     // retired AI: coasts to a stop towards the edge, then is recovered (taken off the circuit) a few seconds later
-    const u=c.done?{steer:0,gas:0,brake:1}:c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R);
-    if(c.dnf&&Math.hypot(c.vx,c.vy)<1){c.dnfStill=(c.dnfStill||0)+dt;if(c.dnfStill>9){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
-  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone)for(let j=i+1;j<C.length;j++)if(!C[j].gone)collide(C[i],C[j]);
+    const u=c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R);
+    // retired / finished AI cars dissolve away: no longer solid (nobody can hit them), fade out, then leave the circuit
+    if(c.dnf&&!c.ghost){c.ghost=true;c.dnfT=0}
+    if(c.dnf){c.dnfT+=dt;if(!c.fading&&(Math.hypot(c.vx,c.vy)<2||c.dnfT>3))c.fading=true}
+    if(c.done&&!c.ghost){c.doneT=(c.doneT||0)+dt;if(c.doneT>3){c.ghost=true;c.fading=true}}
+    if(c.fading){c.fade=Math.min(1,(c.fade||0)+dt/1.5);if(c.fade>=1){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
+  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost)collide(C[i],C[j]);
   for(const c of C)if(!c.gone)suspStep(c,dt);
   updateFlags(R,dt);updatePenalties(R,dt);
   // the player retired: the race ends for you a few seconds later
@@ -110,7 +117,7 @@ export function autoBrake(p,T,level){
 export function slipstream(R){
   const T=R.track,C=R.cars;
   for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;
-    for(const o of C){if(o===c||o.dnf||o.gone)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
+    for(const o of C){if(o===c||o.dnf||o.gone||o.ghost)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
       if(d>5&&d<45&&Math.abs(o.s-c.s)<1.6&&v>30)c.tow=true}
     if(v>30&&ahead<v*1.0)c.boost=true;else if(ahead>v*1.3||v<20)c.boost=false}
 }

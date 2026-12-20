@@ -200,7 +200,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
-    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
@@ -208,6 +208,10 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
     // recovered retired car: off the circuit
     if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
+    // dissolving (retired / finished AI): its own copies of the materials fade to nothing, no shadow
+    if(c.fade>0){if(!u.fadeMats){u.fadeMats=[];m.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;const ms=Array.isArray(o.material)?o.material:[o.material];
+        const cl=ms.map(x=>{const y=x.clone();y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
+      const op=Math.max(0,1-c.fade);for(const x of u.fadeMats)x.opacity=op}
     // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
     if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
       const vis=!c.lost[k];if(w.visible!==vis){w.visible=vis;if(!vis&&set===u.nodes&&!w.userData.thrown){w.userData.thrown=true;throwWheel(w,c,k)}}

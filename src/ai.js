@@ -48,6 +48,7 @@ function roomAt(T,i,lat,cars,self,gapLo,gapHi){
 }
 
 export function aiControl(c,T,cars,dt){
+  cars=cars.filter(o=>o===c||!(o.ghost||o.gone));   // dissolving cars are not there for anyone
   if(!c.brain)initBrain(c,T);
   // the grip the car really has now (worn tyres, damage, a flat): brake for corners on that, not on new tyres
   const gr=effGrip(c);
@@ -130,7 +131,14 @@ export function aiControl(c,T,cars,dt){
   // ---- steering toward the (offset) line ----
   const rate=(1.6+1.4*c.aggr)*dt;B.latOff+=Math.max(-rate,Math.min(rate,want-B.latOff));
   const Ld=10+0.4*sp,j=T.M(i+Math.round(Ld/T.step)),lp=T.line.pts[j],n=T.nrm(j);
-  const lat=Math.max(-(T.wl[j]-EDGE),Math.min(T.wr[j]-EDGE,lineLat(T,j)+B.latOff))-lineLat(T,j);
+  let absLat=Math.max(-(T.wl[j]-EDGE),Math.min(T.wr[j]-EDGE,lineLat(T,j)+B.latOff));
+  // leave room at the point we steer toward, not just here: into a corner the racing line swings across, and following
+  // it would chop a car that is overlapping us (it keeps its own lane)
+  for(const o of side){const away=Math.sign(c.s-o.s)||(c.code<o.code?1:-1);absLat=away>0?Math.max(absLat,o.s+SIDE_GAP-0.3):Math.min(absLat,o.s-SIDE_GAP+0.3)}
+  // rejoining from off the track: stay out until the cars coming along the edge have gone by
+  if(c.s>T.wr[i]-0.5||c.s<-(T.wl[i]-0.5)){const edge=c.s>0?T.wr[i]:-T.wl[i];
+    for(const o of cars){if(o===c||o.gone)continue;const g=gapTo(c,o,T);if(g>-30&&g<10&&Math.abs(o.s-edge)<4.5){absLat=c.s>0?Math.max(absLat,c.s):Math.min(absLat,c.s);break}}}
+  const lat=absLat-lineLat(T,j);
   const tx=lp[0]+n[0]*lat,ty=lp[1]+n[1]*lat;
   let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;
   const steer=Math.max(-1,Math.min(1,Math.atan(2*Math.sin(al)/Ld*WB)/steerMax(sp)));
@@ -145,7 +153,9 @@ export function aiControl(c,T,cars,dt){
   // running close behind someone into a braking zone: brake a touch earlier than on a clear track
   if(blocker&&bGap<30&&zone[T.M(i+Math.round(sp*0.6/T.step))]===2)target*=0.95+0.02*aw;
   target=Math.min(target,capV);
-  return{steer,gas:sp<target&&(sp<15||Math.abs(steer)<0.95),brake:sp>target+(capV<Infinity&&target===capV?0.3:1.5)};
+  // running out of road (exiting a corner wide, still turning): lift until the car is pointing down the road again
+  const nearEdge=c.s<-(T.wl[i]-1.4)||c.s>T.wr[i]-1.4,outward=Math.sign(c.s)!==Math.sign(steer)&&Math.abs(steer)>0.35;
+  return{steer,gas:sp<target&&(sp<15||Math.abs(steer)<0.95)&&!(nearEdge&&outward&&sp>20),brake:sp>target+(capV<Infinity&&target===capV?0.3:1.5)};
 }
 
 // ---- steering assist for the player: aim at a point ahead on a guide lane and blend with the player's input ----
