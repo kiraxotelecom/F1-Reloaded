@@ -3,13 +3,14 @@ import{mkCar,stepCar,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
+import{pitControl,pickCompound}from'./pit.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
 // control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
 // standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
-export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
-  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
+export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b','']},
+  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:-1}};
 const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
@@ -61,10 +62,16 @@ export function resetRace(track=race.track){
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
+  race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
 }
 
 // after the chequered flag: keep driving the racing line at ~110 km/h (not a dead stop on the track for others to hit)
+// AI pit strategy: box when the tyres are near the cliff (if there's racing left), on a flat, or with the front wing broken
+function aiStrategy(c,R){if(c.boxReq||c.pit||!R.track.info.pit)return;const lapsLeft=R.laps-c.lap;if(lapsLeft<1)return;
+  const w=c.tw?Math.min(...c.tw):1,flat=c.flat&&c.flat.some(Boolean),wing=c.dmg&&c.dmg.fw>=0.5;
+  if(c.wornAt==null)c.wornAt=0.2+0.12*Math.random();   // each driver's own call on when the tyres are done
+  if((w<c.wornAt&&(lapsLeft>1||w<0.1))||flat||wing){c.boxReq=true;c.nextComp=pickCompound(R,c)}}
 function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
   return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){
@@ -84,18 +91,21 @@ export function updateRace(dt,ctl){
   if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
+  {const pc=pitControl(p,R,dt);if(pc){steer=pc.steer;gas=pc.gas;brake=pc.brake}}   // the pit lane drives the car
   p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
   stepCar(p,dt,steer,gas,brake,R);
   for(const c of R.cars){if(!c.ai)continue;
     if(c.gone)continue;
     // retired AI: coasts to a stop towards the edge, then is recovered (taken off the circuit) a few seconds later
-    const u=c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt));stepCar(c,dt,u.steer,u.gas,u.brake,R);
+    if(!c.done&&!c.dnf)aiStrategy(c,R);
+    const u=pitControl(c,R,dt)||(c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt)));stepCar(c,dt,u.steer,u.gas,u.brake,R);
     // retired / finished AI cars dissolve away: no longer solid (nobody can hit them), fade out, then leave the circuit
     if(c.dnf&&!c.ghost){c.ghost=true;c.dnfT=0}
     if(c.dnf){c.dnfT+=dt;if(!c.fading&&(Math.hypot(c.vx,c.vy)<2||c.dnfT>3))c.fading=true}
     if(c.done&&!c.ghost){c.doneT=(c.doneT||0)+dt;if(c.doneT>3){c.ghost=true;c.fading=true}}
     if(c.fading){c.fade=Math.min(1,(c.fade||0)+dt/1.5);if(c.fade>=1){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
-  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost)collide(C[i],C[j]);
+  // collisions (none between dissolving cars, and none between two cars both in the pit lane: they keep to their lanes)
+  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost&&!(C[i].inPit&&C[j].inPit))collide(C[i],C[j]);
   for(const c of C)if(!c.gone)suspStep(c,dt);
   updateFlags(R,dt);updatePenalties(R,dt);
   // the player retired: the race ends for you a few seconds later

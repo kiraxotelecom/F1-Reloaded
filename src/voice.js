@@ -65,7 +65,8 @@ async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
   if(ch==='eng'){const txt=ids.map(i=>lineText[i]).filter(Boolean).join(' ');for(const f of radioListeners)f({text:txt,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
-function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);   // must-say lines never go staleif(!Q.length)return;busyUntil=now+8000;
+function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);
+  if(!Q.length)return;busyUntil=now+8000;   // must-say lines (prio 3) never go stale
   Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);let n=Q.shift();
   while(n&&((n.still&&!n.still())||boxAfterOut(n.ch,n.ids)))n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
 export function stopVoices(){Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
@@ -81,7 +82,7 @@ function gaps(R,p){const T=R.track,v=Math.max(15,Math.hypot(p.vx,p.vy));let a=In
 const slowCorner=(R,c)=>targetSpeed(R.track,c.idx,c.gr||1)<34;   // chicanes / slow corners (< ~120 km/h)
 const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
 function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
-  fast:null,tyre:0,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
+  fast:null,tyre:0,boxReq:false,inPit:false,boxSug:false,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
 
 export function updateVoice(R,dt,paused){
   if(!R||!R.player||R.state==='idle'){S=null;return}
@@ -119,6 +120,12 @@ export function updateVoice(R,dt,paused){
   if(fl&&fl.laps&&fl.laps.length>=1&&S.fast&&(fl!==S.fast.c||fl.best<S.fast.t-1e-6)&&cool('fl',20)){
     if(fl===p)say('eng',['eng_fl_01'],2),say('com',['com_fl_01'],1);else say('com',[nameId(fl),'com_t_fl'],1)}
   if(fl)S.fast={c:fl,t:fl.best};
+  // pit stops: confirm the call, limiter on at the entry, 'good stop' on the way out; suggest one when the tyres go
+  if(p.boxReq&&!S.boxReq&&!p.dnf)say('eng',['eng_box_03'],2);S.boxReq=!!p.boxReq;
+  if(p.inPit&&!S.inPit){say('eng',['eng_box_06'],2);say('com',['com_pit_01'],1)}
+  if(!p.inPit&&S.inPit&&p.stops)say('eng',['eng_box_07'],2);S.inPit=!!p.inPit;
+  if(R.pits&&!p.boxReq&&!p.inPit&&!S.boxSug&&p.tw&&Math.min(...p.tw)<0.3&&R.laps-p.lap>=1&&!p.done&&!p.dnf){S.boxSug=true;say('eng',[pick('eng_box_04','eng_tyre_03')],2)}
+  if(p.stops&&p.tw&&Math.min(...p.tw)>0.9){S.boxSug=false;S.tyre=0}   // fresh tyres: the tyre calls can come again
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if(p.flat)for(let i=0;i<4;i++){

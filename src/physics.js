@@ -73,12 +73,13 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   c.idx=pr.i;c.prog+=di;c.z=pr.z;c.s=pr.s;c.t=pr.t; // t = fraction along the current 5 m step
   if(T.ground){ // model circuits: real ground height, surface and barriers
     const g=T.ground.at(pr.i,pr.t,pr.s,T.step);c.z=g.z;c.surf=g.kind;c.pitch=Math.atan(g.slope);c.roll=-Math.atan(g.bank);c.off=g.kind==='g'||g.kind==='s'}
+  if(c.inPit){c.off=false;c.surf='p'}   // pit lane: its own asphalt, beyond the track's barrier line
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
   if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
   const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;
   const lim=T.walls?(pr.s>0?39:-39):T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
-  if(T.walls)hitWalls(c,T.walls);
-  if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
+  if(T.walls&&!c.inPit)hitWalls(c,T.walls);
+  if(!c.inPit&&Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;
       const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing

@@ -87,6 +87,9 @@ export function aiControl(c,T,cars,dt){
       if(!hit)continue;const ov=Math.hypot(o.vx,o.vy);
       if(g>2){capV=Math.min(capV,ov-1-2*(1-aw));if(B.pass&&B.pass.car===o)B.pass=null}   // he's ahead: brake
       else{const away=Math.sign(c.s-o.s)||(c.code<o.code?1:-1);want+=away*(0.8+0.6*aw);if(g>-2)capV=Math.min(capV,sp-1.5)}}}   // alongside: give room
+  // boxing this lap: move over to the pit-entry side well before the entry (not a late swerve across the track)
+  const PI=T.info&&T.info.pit;if(c.boxReq&&PI){const e=PI.path[0][0];let d=e-i;if(d<0)d+=T.N;
+    if(d<45){const side=Math.sign(PI.path[0][1])||1,lane=side>0?T.wr[i]-1.8:-(T.wl[i]-1.8);want=lane-lineLat(T,i);B.pass=null}}
   if(B.pass){ // committed to a pass: hold the chosen side until clear
     const o=B.pass.car,g=gapTo(c,o,T);B.passT-=dt;
     if(g<-7||B.passT<=0||g>60)B.pass=null;

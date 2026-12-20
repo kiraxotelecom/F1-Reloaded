@@ -117,7 +117,8 @@ export function drawHud(ctx,view,R){
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
   const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
-  const ty=TYRE[cfg.setup&&cfg.setup.tyre]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
+  // the compound on the car (changes at a stop)
+  const ty=TYRE[p.comp||(cfg.setup&&cfg.setup.tyre)]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
   // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks
   if(p.tw)for(let i=0;i<4;i++){const v=Math.round(p.tw[i]*100),n=el['tp'+i],L=p.lost&&p.lost[i],F=p.flat&&p.flat[i];set(n,L?'LOST':F?'FLAT':v+'%');const cl='tp'+(L||F||v<30?' w2':v<60?' w1':'');if(n.className!==cl)n.className=cl;
     const t=el['t'+i];if(t){const o=L?'0.12':(0.35+0.65*p.tw[i]).toFixed(2);if(t.style.opacity!==o)t.style.opacity=o;const tc=F&&!L?'flat':'';if((t.getAttribute('class')||'').includes('flat')!==!!tc)t.setAttribute('class','ty'+(tc?' flat':''))}}
@@ -132,7 +133,10 @@ export function drawHud(ctx,view,R){
   {const fl=R.flag==='sc'?(R.flagEnding?'SC ENDING':'SAFETY CAR'):R.flag==='vsc'?(R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR'):performance.now()-greenT<5000?'GREEN FLAG':'';
     const rcm=R.rcMsg&&performance.now()-R.rcMsg.t<6000?R.rcMsg:null;
     const cl=(R.flag?'h-tower fl-y':fl?'h-tower fl-g':'h-tower')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
-  const stat=R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
+  if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres fitted`,'')}
+  if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
+  const NM={soft:'Softs',mid:'Mediums',hard:'Hards'};
+  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
