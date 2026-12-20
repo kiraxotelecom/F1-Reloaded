@@ -18,6 +18,9 @@ function init(){
   const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   const noise=()=>{const s=ctx.createBufferSource();s.buffer=nb;s.loop=true;s.start();return s};
   A={ctx,master,noise,nb,eng:null,ai:[],bed:null,lastHit:new WeakMap(),lastGear:'N',pop:0,lights:0,duck:1};
+  // reverb (synthetic hall, stereo): the start-light hits ring out like a broadcast sting
+  const ir=ctx.createBuffer(2,ctx.sampleRate*3,ctx.sampleRate);for(let ch=0;ch<2;ch++){const x=ir.getChannelData(ch);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/x.length,3.2)}
+  A.verb=ctx.createConvolver();A.verb.buffer=ir;A.verbIn=ctx.createGain();A.verbIn.gain.value=0.5;A.verbIn.connect(A.verb);A.verb.connect(master);
   A.eng=engineVoice(ctx,master,false);
   for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,master,true));
   A.bed=beds(ctx,master,noise);
@@ -69,13 +72,25 @@ function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)r
   const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;
   const sg=ctx.createGain();sg.gain.setValueAtTime(Math.min(0.9,0.15+imp*0.025),T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.25+Math.min(0.5,imp*0.015));
   s.connect(hp);hp.connect(sg);sg.connect(dest);s.start(T,Math.random());s.stop(T+0.8)}
-// start lights (as on the F1 broadcast): a clean beep as each pair of reds comes on; at lights out a whoosh
-function beep(){const a=A,ctx=a.ctx,T=ctx.currentTime;const g=ctx.createGain();g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(0.32,T+0.006);g.gain.setValueAtTime(0.32,T+0.16);g.gain.exponentialRampToValueAtTime(0.001,T+0.34);g.connect(a.master);
-  for(const[f,v]of[[988,1],[1976,0.25]]){const o=ctx.createOscillator();o.type='sine';o.frequency.value=f;const og=ctx.createGain();og.gain.value=v;o.connect(og);og.connect(g);o.start(T);o.stop(T+0.36)}}
-function lightsOut(){const a=A,ctx=a.ctx,T=ctx.currentTime;const s=ctx.createBufferSource();s.buffer=a.nb;const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.2;
-  bp.frequency.setValueAtTime(260,T);bp.frequency.exponentialRampToValueAtTime(2400,T+0.55);const g=ctx.createGain();g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(0.35,T+0.08);g.gain.exponentialRampToValueAtTime(0.001,T+0.8);
-  s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.85);
-  const o=ctx.createOscillator();o.type='sine';o.frequency.setValueAtTime(70,T);o.frequency.exponentialRampToValueAtTime(40,T+0.4);const og=ctx.createGain();og.gain.setValueAtTime(0.45,T);og.gain.exponentialRampToValueAtTime(0.001,T+0.5);o.connect(og);og.connect(a.master);o.start(T);o.stop(T+0.55)}
+// start lights, cinematic: each red light lands as a bold hit - sub boom, a thick detuned tone that steps up with every
+// light (tension), a sharp transient - all into a hall reverb; lights out is the biggest hit (sub drop, crack, swell)
+function hitBus(vol){const a=A,ctx=a.ctx,g=ctx.createGain();g.gain.value=vol;g.connect(a.master);g.connect(a.verbIn);return g}
+function beep(n=1){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(0.9),f=220*Math.pow(2,(n-1)*2/12);
+  // sub boom
+  const b=ctx.createOscillator();b.type='sine';b.frequency.setValueAtTime(72,T);b.frequency.exponentialRampToValueAtTime(34,T+0.7);
+  const bg=ctx.createGain();bg.gain.setValueAtTime(0.0001,T);bg.gain.exponentialRampToValueAtTime(0.75,T+0.012);bg.gain.exponentialRampToValueAtTime(0.001,T+0.9);b.connect(bg);bg.connect(bus);b.start(T);b.stop(T+1);
+  // tone: two detuned saws an octave apart plus a fifth, through a filter that closes as it decays
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=2;lp.frequency.setValueAtTime(3800,T);lp.frequency.exponentialRampToValueAtTime(700,T+1.1);
+  const tg=ctx.createGain();tg.gain.setValueAtTime(0.0001,T);tg.gain.exponentialRampToValueAtTime(0.22,T+0.01);tg.gain.setValueAtTime(0.22,T+0.18);tg.gain.exponentialRampToValueAtTime(0.001,T+1.3);lp.connect(tg);tg.connect(bus);
+  for(const[fr,ty]of[[f,'sawtooth'],[f*1.006,'sawtooth'],[f*2,'sawtooth'],[f*1.5,'triangle']]){const o=ctx.createOscillator();o.type=ty;o.frequency.value=fr;o.connect(lp);o.start(T);o.stop(T+1.4)}
+  // transient: a short bright click of noise
+  const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=2500;const sg=ctx.createGain();
+  sg.gain.setValueAtTime(0.35,T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(hp);hp.connect(sg);sg.connect(bus);s.start(T,Math.random());s.stop(T+0.08)}
+function lightsOut(){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(1);
+  const b=ctx.createOscillator();b.type='sine';b.frequency.setValueAtTime(95,T);b.frequency.exponentialRampToValueAtTime(28,T+1.4);
+  const bg=ctx.createGain();bg.gain.setValueAtTime(0.0001,T);bg.gain.exponentialRampToValueAtTime(0.95,T+0.01);bg.gain.exponentialRampToValueAtTime(0.001,T+1.6);b.connect(bg);bg.connect(bus);b.start(T);b.stop(T+1.7);
+  const s=ctx.createBufferSource();s.buffer=a.nb;const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.Q.value=0.9;bp.frequency.setValueAtTime(3000,T);bp.frequency.exponentialRampToValueAtTime(400,T+1.2);
+  const g=ctx.createGain();g.gain.setValueAtTime(0.0001,T);g.gain.exponentialRampToValueAtTime(0.6,T+0.008);g.gain.exponentialRampToValueAtTime(0.001,T+1.3);s.connect(bp);bp.connect(g);g.connect(bus);s.start(T,Math.random());s.stop(T+1.4)}
 function pop(vol){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.03;const s=ctx.createBufferSource();s.buffer=a.nb;
   const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=500+Math.random()*900;bp.Q.value=2;const g=ctx.createGain();
   g.gain.setValueAtTime(vol*(0.2+Math.random()*0.3),T);g.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.08)}
@@ -92,7 +107,7 @@ export function updateSfx(R,dt,camera,paused){
   // ---- start lights: beeps, engines held down until lights out ----
   const cd=R.state==='count'&&!(R.intro>0);
   if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56))),lit=R.cdown>0.25?n:0;
-    if(lit>a.lights)beep();else if(lit===0&&a.lights>0)lightsOut();a.lights=lit}
+    if(lit>a.lights)beep(lit);else if(lit===0&&a.lights>0)lightsOut();a.lights=lit}
   else{if(a.lights>0&&R.state==='race')lightsOut();a.lights=0}
   a.duck+=((cd&&R.cdown>0.25?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
   // ---- player engine ----
