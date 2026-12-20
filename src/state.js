@@ -58,20 +58,38 @@ export function resetRace(track=race.track){
     if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,cons:e.d.cons,
-      aggr:Math.min(1,(e.d.aggr??0.7)*(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).k),pace:(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).pace});return c});
+      aggr:Math.min(1,(e.d.aggr??0.7)*(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).k),pace:(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).pace});
+    if(track.info&&track.info.pit){c.plan=teamPlan(c);c.comp=c.plan.start}
+    return c});
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
+  for(const k in mateIdx)delete mateIdx[k];
 }
 
+// team race strategies: starting tyre and when to stop (fractions of race distance), on new tyres of which compound.
+// Each team leans one way; team-mates often split; every stop lap moves a little.
+const PLANS={
+  mh:{start:'mid',stops:[[0.40,'hard']]},      // one stop: medium -> hard
+  sh:{start:'soft',stops:[[0.30,'hard']]},     // one stop, aggressive start: soft -> hard
+  hm:{start:'hard',stops:[[0.58,'mid']]},      // one stop, long first stint: hard -> medium
+  sms:{start:'soft',stops:[[0.30,'mid'],[0.64,'soft']]}};   // two stops
+const TEAM_PLAN={red_bull:['mh','sh'],racing_bulls:['sms','mh'],mercedes:['mh','hm'],ferrari:['sh','mh'],mclaren:['mh','mh'],aston_martin:['hm','mh'],alpine:['sms','hm'],williams:['hm','sh'],haas:['hm','sms'],audi:['mh','hm'],cadillac:['hm','sms']};
+const mateIdx={};
+function teamPlan(c){const k=mateIdx[c.team]=(mateIdx[c.team]??-1)+1,opts=TEAM_PLAN[c.team]||['mh','hm'],P=PLANS[opts[k%opts.length]];
+  return{name:opts[k%opts.length],start:P.start,stops:P.stops.map(([at,comp])=>[Math.max(0.15,Math.min(0.85,at+(Math.random()-0.5)*0.08)),comp])}}
 // after the chequered flag: keep driving the racing line at ~110 km/h (not a dead stop on the track for others to hit)
 // AI pit strategy: box when the tyres are near the cliff (if there's racing left), on a flat, or with the front wing broken
 function aiStrategy(c,R){if(c.boxReq||c.pit||!R.track.info.pit)return;const lapsLeft=R.laps-c.lap;if(lapsLeft<1)return;
+  // the planned stop (brought forward a little when a safety car makes it cheap)
+  const done=(c.lap+(c.prog%R.track.N)/R.track.N)/R.laps,nx=c.plan&&c.plan.stops[0];
+  const box=k=>{c.boxReq=true;c.nextComp=k;if(c.plan)c.plan.stops=c.plan.stops.filter(s=>s[0]>done+0.18)};
+  if(nx&&(done>=nx[0]||(R.flag&&done>=nx[0]-0.12))){box(nx[1]);return}
   const w=c.tw?Math.min(...c.tw):1,flat=c.flat&&c.flat.some(Boolean),wing=c.dmg&&c.dmg.fw>=0.5;
   if(c.wornAt==null)c.wornAt=0.2+0.12*Math.random();   // each driver's own call on when the tyres are done
-  if((w<c.wornAt&&(lapsLeft>1||w<0.1))||flat||wing){c.boxReq=true;c.nextComp=pickCompound(R,c)}}
+  if((w<c.wornAt&&(lapsLeft>1||w<0.1))||flat||wing)box(nx&&nx[0]-done<0.25?nx[1]:pickCompound(R,c))}
 function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
   return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){

@@ -32,7 +32,7 @@ const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on
 
 function build(){
   const h=document.createElement('div');h.id='hud';
-  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div></aside>
+  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div><div class="h-pitf" id="h-pitf"></div></aside>
   <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path class="mf1" d="${MPATH}"/><path class="mf2" d="${MPATH}"/></svg></div>
   <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
@@ -143,7 +143,9 @@ export function drawHud(ctx,view,R){
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
     ord.sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0));   // retired cars at the bottom
     el.rows.innerHTML=ord.slice(0,12).map((c,i)=>{const gap=c.dnf?'DNF':i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
-      return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em>${gap}</em></div>`}).join('')}
+      const pit=!c.dnf&&(c.inPit||c.pit);
+      return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${pit?'pit':''}">${pit?'PIT':gap}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
+    const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
   if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56)));el.lightsDots.forEach((d,i)=>cls(d,'lit',i<n&&R.cdown>0.25))}
@@ -178,6 +180,9 @@ function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!
   const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
   document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});
+// tyre compound badge (F1 TV): coloured ring with the initial
+const TY={soft:['S','#ff2d2d'],mid:['M','#ffd21f'],hard:['H','#f4f4f4'],inter:['I','#3ecf4a'],wet:['W','#2f8cff']};
+function tyreDot(k){const t=TY[k]||TY.mid;return`<u class="ty" style="--c:${t[1]}">${t[0]}</u>`}
 // team radio panel (right side, as on the F1 broadcast): driver, number, team logo, live waveform and the words
 let radio=null,greenT=-1e9;const rwave=[];
 onRadio(m=>{radio={...m,until:m.start+m.dur*1000+1400}});

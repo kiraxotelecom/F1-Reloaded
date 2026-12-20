@@ -90,6 +90,8 @@ export function aiControl(c,T,cars,dt){
   // boxing this lap: move over to the pit-entry side well before the entry (not a late swerve across the track)
   const PI=T.info&&T.info.pit;if(c.boxReq&&PI){const e=PI.path[0][0];let d=e-i;if(d<0)d+=T.N;
     if(d<45){const side=Math.sign(PI.path[0][1])||1,lane=side>0?T.wr[i]-1.8:-(T.wl[i]-1.8);want=lane-lineLat(T,i);B.pass=null}}
+  // under a safety car / VSC: single file, no passing and no defending
+  const flagOn=c.flagCap!=null;if(flagOn)B.pass=null;
   if(B.pass){ // committed to a pass: hold the chosen side until clear
     const o=B.pass.car,g=gapTo(c,o,T);B.passT-=dt;
     if(g<-7||B.passT<=0||g>60)B.pass=null;
@@ -102,7 +104,7 @@ export function aiControl(c,T,cars,dt){
       // try to pass: faster (or towed) and brave enough; inside of the next corner first
       let curvAhead=0;for(let k=4;k<40;k+=4)curvAhead+=T.curv[T.M(i+k)];
       const inside=curvAhead>0?1:-1,eager=(0.25+0.75*c.aggr)*dt*2.5;
-      if((closing>0.6||c.tow||sp>ov-0.5&&zone[i]===0)&&B.rnd()<eager){
+      if(!flagOn&&(closing>0.6||c.tow||sp>ov-0.5&&zone[i]===0)&&B.rnd()<eager){
         for(const side of[inside,-inside]){const lat=blocker.s+side*SIDE_GAP;
           if(roomAt(T,T.M(i+Math.round(bGap/T.step)),lat,cars,c,-8,bGap+12)){B.pass={car:blocker,side};B.passT=5;break}}
       }
@@ -116,7 +118,7 @@ export function aiControl(c,T,cars,dt){
     if(bGap<8)capV=Math.min(capV,ov-3)}
   // defend: one move toward the inside when attacked on a straight (not once they're alongside)
   B.defendT-=dt;
-  if(!B.pass&&B.defendT<=0&&zone[i]===0&&!side.length)for(const o of cars){if(o===c)continue;const g=gapTo(c,o,T);
+  if(!flagOn&&!B.pass&&B.defendT<=0&&zone[i]===0&&!side.length)for(const o of cars){if(o===c)continue;const g=gapTo(c,o,T);
     if(g<-8&&g>-25&&Math.abs(o.s-c.s)>1&&Math.hypot(o.vx,o.vy)>sp+1&&B.rnd()<c.aggr*dt*1.5){
       let curvAhead=0;for(let k=4;k<60;k+=4)curvAhead+=T.curv[T.M(i+k)];
       want=(curvAhead>0?1:-1)*2.2;B.defendT=8;break}}

@@ -41,7 +41,9 @@ export function pitControl(c,R,dt){
     // safe release: wait while a car is coming down the lane close behind
     const traffic=R.cars.some(o=>o!==c&&o.pit&&o.pit.phase!=='box'&&(()=>{const uo=unwrap(T,o.idx+(o.t||0),I.path[0][0]);return uo<u&&uo>u-6})());
     if(P.t>=P.dur&&!traffic){// the stop: tyres, a new front wing
-      c.comp=c.nextComp||pickCompound(R,c);c.tw=[1,1,1,1];c.flat=[0,0,0,0];if(c.dmg&&c.dmg.fw>=0.25)c.dmg.fw=0;
+      const was=c.comp;c.comp=c.nextComp||pickCompound(R,c);
+      // pit-stop notice for the timing tower
+      R.pitFeed={code:c.code,team:c.team,from:was,to:c.comp,dur:P.t,t:performance.now()};c.tw=[1,1,1,1];c.flat=[0,0,0,0];if(c.dmg&&c.dmg.fw>=0.25)c.dmg.fw=0;
       c.stops=(c.stops||0)+1;c.pitDone={t:P.t,comp:c.comp};P.phase='out'}}
   if(P.phase==='out'&&u>lim[1]+2){c.pit=null;c.inPit=false;c.nextComp=null}   // past the exit line: racing again
   return{steer,gas:sp<want-0.5?(want>30?true:0.6):0,brake:sp>want+0.8?Math.min(1,(sp-want)/6):0};

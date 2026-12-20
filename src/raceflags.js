@@ -57,14 +57,16 @@ export function updateFlags(R,dt){
     if(i===0){const S=R.sc;if(S&&S.phase==='track'){const g=(S.prog-(c.prog+(c.t||0)))*T.step,want=S.out?120:25;c.flagCap=Math.max(4,Math.min(pace*(S.out?2:1.6),S.v+(g-want)*0.4))}else c.flagCap=pace;return}
     const a=order[i-1],gap=gapTo(c,a,T),asp=Math.hypot(a.vx,a.vy);
     // close up to ~14 m behind the car ahead, never past it
-    c.flagCap=gap<6?Math.max(4,asp-4):Math.min(pace*1.5,Math.max(6,asp+(gap-FLAG.sc.gap)*0.45))});
+    c.flagCap=gap<6?Math.max(4,asp-4):Math.min(pace*1.5,Math.max(6,asp+(gap-FLAG.sc.gap)*0.45),safeV(asp,gap,10))});
   for(const c of C)if(c.done)c.flagCap=null;
   keepGaps(R,10);
 }
 // everyone slows at once under a flag: never close in on the car ahead faster than it can be followed (no pile-ups)
 function keepGaps(R,min){const T=R.track,order=R.cars.filter(c=>!c.done&&!c.dnf&&!c.inPit).sort((a,b)=>b.prog-a.prog);
   for(let i=1;i<order.length;i++){const c=order[i],a=order[i-1],g=gapTo(c,a,T);if(g>45||g<-2)continue;
-    const asp=Math.hypot(a.vx,a.vy),lim=Math.max(2,asp+(g-min)*0.5);if(c.flagCap==null||lim<c.flagCap)c.flagCap=lim}}
+    const asp=Math.hypot(a.vx,a.vy),lim=Math.max(2,Math.min(asp+(g-min)*0.5,safeV(asp,g,min-2)));if(c.flagCap==null||lim<c.flagCap)c.flagCap=lim}}
+// the fastest a car may go and still stop (at a gentle 6 m/s²) short of the car ahead if that car stops dead
+function safeV(asp,gap,min){return Math.sqrt(Math.max(0,asp*asp+2*6*(gap-min)))}
 function endFlag(R){const was=R.flag;R.flag=null;if(!(R.sc&&R.sc.phase==='pitin'))R.sc=null;R.flagCool=FLAG.cooldown;for(const c of R.cars)c.flagCap=null;
   say(R,'Green flag',was==='sc'?'Racing resumes':'VSC over','grn')}
 
@@ -103,5 +105,5 @@ function place(S,T,u,lat){const i=T.M(Math.floor(u)),f=u-Math.floor(u),a=T.pts[i
 export function applyCap(c,ctl){
   if(c.flagCap==null)return ctl;const sp=Math.hypot(c.vx,c.vy),over=sp-c.flagCap;
   if(over<=0){if(over>-1.5&&ctl.gas)return{...ctl,gas:Math.min(ctl.gas===true?1:+ctl.gas,0.35)};return ctl}
-  return{steer:ctl.steer,gas:0,brake:Math.max(ctl.brake===true?1:+ctl.brake||0,Math.min(0.85,over/10))};
+  return{steer:ctl.steer,gas:0,brake:Math.max(ctl.brake===true?1:+ctl.brake||0,Math.min(1,over/5))};
 }
