@@ -117,14 +117,14 @@ export function updateRace(dt,ctl){
   if(!p.done&&!toPit&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
-  {const pc=pitControl(p,R,dt);if(pc){steer=pc.steer;gas=pc.gas;brake=pc.brake}}   // the pit lane drives the car
+  const ppc=pitControl(p,R,dt);if(ppc&&!ppc.script){steer=ppc.steer;gas=ppc.gas;brake=ppc.brake}   // the pit lane drives the car
   p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
-  stepCar(p,dt,steer,gas,brake,R);
+  if(!(ppc&&ppc.script))stepCar(p,dt,steer,gas,brake,R);   // parking / reversing in the box: placed by the pit
   for(const c of R.cars){if(!c.ai)continue;
     if(c.gone)continue;
     // retired AI: coasts to a stop towards the edge, then is recovered (taken off the circuit) a few seconds later
     if(!c.done&&!c.dnf)aiStrategy(c,R);
-    const u=pitControl(c,R,dt)||(c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt)));stepCar(c,dt,u.steer,u.gas,u.brake,R);
+    const u=pitControl(c,R,dt)||(c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt)));if(!u.script)stepCar(c,dt,u.steer,u.gas,u.brake,R);
     // retired / finished AI cars dissolve away: no longer solid (nobody can hit them), fade out, then leave the circuit
     if(c.dnf&&!c.ghost){c.ghost=true;c.dnfT=0}
     if(c.dnf){c.dnfT+=dt;if(!c.fading&&(Math.hypot(c.vx,c.vy)<2||c.dnfT>3))c.fading=true}

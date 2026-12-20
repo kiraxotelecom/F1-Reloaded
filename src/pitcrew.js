@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import{loadGLB}from'./cars.js';
 import{TEAMS}from'./data/teams.js';
-import{boxOf}from'./pit.js';
+import{boxOf,boxPose}from'./pit.js';
 
 let src=null,loading=null,root=null,forTrack=null,teams=[];
 const POSES=['stand','gun','jack','carry','lolly'];
@@ -65,10 +65,10 @@ function put(o,F,lx,lz,yaw){const c=Math.cos(F.h),s=Math.sin(F.h);o.position.set
 function build(T,scene){
   root=new THREE.Group();root.name='pit-crew';scene.add(root);props();teams=[];
   const I=T.info.pit;
-  TEAMS.forEach(tm=>{const K=kit(tm),u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),g=new THREE.Group();root.add(g);
+  TEAMS.forEach(tm=>{const K=kit(tm),u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),bp=boxPose(T,u),FB={x:bp.x,y:F.y,z:bp.y,h:bp.h},g=new THREE.Group();root.add(g);
     // waiting in front of the garage, facing the lane
     const idle=new THREE.Group();g.add(idle);
-    for(const dx of[-2.2,0.1,2.4]){const m=member(K);m.userData.pose(dx>2?'carry':'stand');put(m,F,dx,10.2+Math.random()*0.5,-Math.PI/2+(Math.random()-0.5)*0.4);idle.add(m)}
+    for(const dx of[-2.2,0.1,2.4]){const m=member(K);m.userData.pose(dx>2?'carry':'stand');put(m,F,dx,4.3+Math.random()*0.4,-Math.PI/2+(Math.random()-0.5)*0.4);idle.add(m)}
     // the stop crew
     const stop=new THREE.Group();stop.visible=false;g.add(stop);
     const W=WHEELS.map(([node,wx,sd])=>{
@@ -84,7 +84,11 @@ function build(T,scene){
       bar.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());ft.position.copy(b)}
     put(jf,F,4.05,0,Math.PI);put(jr,F,-4.15,0,0);
     const lb=G.lolly.clone(true),rel=member(K,lb);put(rel,F,3.6,-1.9,Math.PI*0.85);stop.add(rel);
-    teams.push({id:tm.id,F,F0:F,g,idle,stop,W,jf,jr,rel,lb,car:null,until:0})});
+    // garage light panel over the box: red while the car is being worked on, green at the release
+    const lights=new THREE.Group(),lm=[];const pb=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.34,1.0),new THREE.MeshStandardMaterial({color:0x111214,roughness:0.6}));lights.add(pb);
+    for(const z of[-0.3,0,0.3]){const m=new THREE.MeshStandardMaterial({color:0x220000,emissive:0x000000,roughness:0.4});const b=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,10),m);b.position.set(0.07,0,z);lights.add(b);lm.push(m)}
+    put(lights,FB,0,4.2,-Math.PI/2);lights.position.y+=2.4;   // on the garage front, facing the carg.add(lights);
+    teams.push({id:tm.id,F:FB,F0:FB,lm,g,idle,stop,W,jf,jr,rel,lb,car:null,until:0})});
 }
 
 function wheelNodes(m,name){const u=m&&m.userData;if(!u)return[];return[u.nodes&&u.nodes[name],u.hiNodes&&u.hiNodes[name]].filter(Boolean)}
@@ -99,14 +103,15 @@ export function updatePitCrew(race,cars,meshes,camera,scene,now){
     const d=Math.hypot(cam.x-t.F.x,cam.z-t.F.z);t.g.visible=d<220;if(!t.g.visible)continue;
     // the team's car being served (in its stop, or on its way in within ~60 m of the box)
     let ci=-1;for(let i=0;i<cars.length;i++){const c=cars[i];if(c.team!==t.id||!c.pit)continue;
-      if(c.pit.phase==='box'||(c.pit.phase==='in'&&Math.abs(c.pit.boxU-((c.idx+(c.t||0))-(c.idx<T.info.pit.path[0][0]-T.N/2?-T.N:0)))*T.step<70)||c.pit.phase==='out'){ci=i;break}}
+      if(c.pit.phase==='box'||c.pit.phase==='park'||c.pit.phase==='pull'||(c.pit.phase==='in'&&Math.abs(c.pit.boxU-((c.idx+(c.t||0))-(c.idx<T.info.pit.path[0][0]-T.N/2?-T.N:0)))*T.step<70)||c.pit.phase==='out'){ci=i;break}}
     if(ci>=0){t.car=cars[ci];t.mesh=meshes[ci];t.until=now+2500}
     const c=t.car,active=c&&now<t.until;
     t.idle.visible=!active;t.stop.visible=!!active;
-    if(!active){t.F=t.F0;if(t.car){for(const w of t.W)for(const n of wheelNodes(t.mesh,w.node))n.visible=true;t.car=null}continue}
-    const P=c.pit,ph=P?P.phase:'gone',st=ph==='box'?P.t:ph==='in'?-1:99,comp=c.nextComp||c.comp;
+    if(!active){t.F=t.F0;for(const m of t.lm){m.color.setHex(0x1a1a1a);m.emissive.setHex(0);m.emissiveIntensity=0}if(t.car){for(const w of t.W)for(const n of wheelNodes(t.mesh,w.node))n.visible=true;t.car=null}continue}
+    const P=c.pit,ph0=P?P.phase:'gone',ph=ph0==='park'?'in':ph0==='pull'?'out':ph0,st=ph==='box'?P.t:ph==='in'?-1:99,comp=c.nextComp||c.comp;
+    {const red=ph==='box',grn=ph==='out'&&ph0==='pull'||ph==='out'&&P&&P.phase==='out'&&now<t.until;for(const m of t.lm){m.color.setHex(red?0x550000:grn?0x003300:0x1a1a1a);m.emissive.setHex(red?0xff1a1a:grn?0x22ff44:0x000000);m.emissiveIntensity=red||grn?2.2:0}}
     // stopped: the crew works where the car actually is (it can stop a little off the marks)
-    if(ph==='box'&&t.stopFor!==P){t.stopFor=P;const y=t.F0.y;t.F={x:c.x,y,z:c.y,h:c.h}}
+    if(ph0==='box'&&t.stopFor!==P){t.stopFor=P;const y=t.F0.y;t.F={x:c.x,y,z:c.y,h:c.h}}
     if(ph==='in'){t.stopFor=null;t.F=t.F0}
     for(const w of t.W){
       // gun man: kneels at the wheel, stands and steps back at the release
