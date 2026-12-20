@@ -4,7 +4,7 @@
 import{position,cfg}from'./state.js';
 import{team}from'./data/teams.js';
 import{gearInfo}from'./dash.js';
-import{speedProfile}from'./ai.js';
+import{speedProfile,effGrip}from'./ai.js';
 import{mirror,quality,MIRROR_SHAPE,camera,view}from'./render.js';
 import * as THREE from 'three';
 const _p=new THREE.Vector3();
@@ -32,7 +32,7 @@ const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on
 
 function build(){
   const h=document.createElement('div');h.id='hud';
-  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div id="h-rows"></div></aside>
+  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div></aside>
   <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path class="mf1" d="${MPATH}"/><path class="mf2" d="${MPATH}"/></svg></div>
   <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
@@ -111,7 +111,7 @@ export function drawHud(ctx,view,R){
   // speed guide: current speed against the safe speed for the next few metres (the AI's braking-aware speed profile)
   // green = room to accelerate, yellow = near the limit, red = too fast for what's coming, brake
   // profile zones: 0 straight / accelerating, 1 corner, 2 braking zone (ai.js speedProfile)
-  let guide='g';if(live&&R.track&&p.idx!=null){const T=R.track,P=speedProfile(T,p.gr||1),sp=Math.hypot(p.vx,p.vy),v=P.v[p.idx];
+  let guide='g';if(live&&R.track&&p.idx!=null){const T=R.track,P=speedProfile(T,p.tw?effGrip(p):(p.gr||1)),sp=Math.hypot(p.vx,p.vy),v=P.v[p.idx];
     const ahead=Math.ceil(sp*0.8/(T.total/T.N));let brakeSoon=false;for(let k=0;k<=ahead&&!brakeSoon;k++)brakeSoon=P.zone[T.M(p.idx+k)]===2;
     guide=sp>v+1.5?'r':brakeSoon||(P.zone[p.idx]===1&&sp>v*0.95)?'y':'g'}
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
@@ -130,7 +130,8 @@ export function drawHud(ctx,view,R){
   // then a green 'GREEN FLAG' block for a few seconds after the restart
   if(R.flagMsg){const m=R.flagMsg;R.flagMsg=null;if(/green/i.test(m.title))greenT=performance.now()}
   {const fl=R.flag==='sc'?(R.flagEnding?'SC ENDING':'SAFETY CAR'):R.flag==='vsc'?(R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR'):performance.now()-greenT<5000?'GREEN FLAG':'';
-    const cl=R.flag?'h-tower fl-y':fl?'h-tower fl-g':'h-tower';if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl)}
+    const rcm=R.rcMsg&&performance.now()-R.rcMsg.t<6000?R.rcMsg:null;
+    const cl=(R.flag?'h-tower fl-y':fl?'h-tower fl-g':'h-tower')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
   const stat=R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)

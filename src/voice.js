@@ -119,10 +119,12 @@ export function updateVoice(R,dt,paused){
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if(p.flat)for(let i=0;i<4;i++){
-    if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('eng',['eng_dmg_08'],3);say('com',['com_crash_03'],2)}
-    else if(p.flat[i]&&!S.flat[i]){S.flat[i]=1;say('eng',[pick('eng_tyre_05','eng_tyre_06')],3);say('com',['com_crash_05'],1)}}
+    if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('com',['com_crash_03'],3);say('eng',['eng_dmg_08'],2)}
+    else if(p.flat[i]&&!S.flat[i]){S.flat[i]=1;say('com',['com_crash_05'],3);say('eng',[pick('eng_tyre_05','eng_tyre_06')],2)}}
   // damage to the player's car
   if(p.dmg){const d=p.dmg,o=S.dmg;
+    const newPart=(d.fw>=0.25&&o.fw<0.25)||(d.rw>=0.25&&o.rw<0.25)||(d.fl>=0.25&&o.fl<0.25)||(d.su>=0.25&&o.su<0.25);
+    if(newPart&&cool('contact',8))say('com',[(p.contactImp||0)>12||(p.impact||0)>12?'com_crash_02':'com_crash_01'],3);   // the broadcaster first
     if(d.fw>=0.25&&o.fw<0.25)say('eng',[d.fw>=0.85?'eng_dmg_02':'eng_dmg_01'],2);
     else if(d.rw>=0.25&&o.rw<0.25)say('eng',['eng_dmg_03'],2);
     else if(d.fl>=0.25&&o.fl<0.25)say('eng',['eng_dmg_04'],2);
@@ -138,10 +140,10 @@ export function updateVoice(R,dt,paused){
     if(ds-was>=0.9&&cool('bigcrash',10))say('com',['com_crash_02'],2);
     if(Math.abs(c.spin||0)>1.4&&!S.spin.has(c)){S.spin.add(c);if(cool('spin',14))say('com',c===p?['com_crash_04']:[nameId(c),'com_t_spin'],1)}
     if(Math.abs(c.spin||0)<0.2)S.spin.delete(c);
-    if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],3);say('com',['com_crash_06'],2)}else say('com',[nameId(c),'com_t_out'],2)}}
+    if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('com',['com_crash_06'],3);say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],2)}else say('com',[nameId(c),'com_t_out'],2)}}
   // off the road / track limits (player)
   if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&slowCorner(R,p)&&cool('gravel',30))say('com',['com_off_01'],1);
-  if(p.off&&!S.off&&Math.hypot(p.vx,p.vy)>22&&slowCorner(R,p)&&cool('limits',45))say('eng',['eng_flag_02'],1);
+  if(p.tlNew){say('eng',[p.tlNew>=2?'eng_flag_03':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
   S.surf=p.surf;S.off=p.off;
   // race control
   if(R.flag!==S.flag){for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')

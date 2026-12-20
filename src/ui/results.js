@@ -4,6 +4,7 @@ import{team}from'../data/teams.js';
 import{createPodium}from'./podium.js';
 import{raceRewards,profile,levelSpan}from'../rewards.js';
 import{cfg}from'../state.js';
+import{raceTime}from'../penalties.js';
 let paidGen=-1,paid=null;
 let podium=null;
 const hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
@@ -16,10 +17,11 @@ const ord=n=>n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%
 export function showResults(R){
   const p=R.player,T=R.track;
   // finished cars by time, the rest by distance; gaps of running cars estimated from the winner's average speed
-  const order=[...R.cars].sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0)||(a.done&&b.done?a.finT-b.finT:a.done?-1:b.done?1:b.prog-a.prog));   // retired cars last
+  const order=[...R.cars].sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0)||(a.done&&b.done?raceTime(a)-raceTime(b):a.done?-1:b.done?1:b.prog-a.prog));   // penalties count   // retired cars last
   const pos=order.indexOf(p)+1;   // same order as the table, so the title and the table always agree
   const lead=order[0],v=lead.done&&lead.finT?R.laps*T.pts.length/lead.finT:1;
-  const gap=c=>c.dnf?'DNF':c===lead?fmt(c.finT):c.done?'+'+(c.finT-lead.finT).toFixed(3):'+'+((lead.prog-c.prog)/v+Math.max(0,R.raceT-lead.finT)).toFixed(1);
+  const pn=c=>c.pen?` <small class="pen">+${c.pen}s</small>`:'';
+  const gap=c=>(c.dnf?'DNF':c===lead?fmt(raceTime(c)):c.done?'+'+(raceTime(c)-raceTime(lead)).toFixed(3):'+'+((lead.prog-c.prog)/v+Math.max(0,R.raceT-lead.finT)).toFixed(1))+pn(c);
   const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);    // fastest lap of the race (purple)
   const grid=c=>R.cars.indexOf(c)+1;                                              // cars array is in grid order
   hideResults();   // 3D podium with the top three in their liveries behind the panels
@@ -44,7 +46,7 @@ export function showResults(R){
       ${W.lines.map(l=>`<p><span>${esc(l.label)}</span><b>+${l.xp} XP</b><b class="cn">+${l.coins}</b></p>`).join('')}</div>`:'';
   $('r-stats').innerHTML=`<div class="rph"><h3>Your race</h3><span>${esc(team(p.team).name)}</span></div>
     <div class="rbig"><div class="pos"><b>${p.dnf?'DNF':'P'+pos}</b><p>Started ${ord(grid(p))}<br>${p.dnf?'<span style="color:#ff453a">Retired: heavy damage</span>':d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p></div>
-      <div><span>Race time</span><b>${fmt(p.finT)}</b></div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div></div>
+      <div><span>Race time</span><b>${fmt(raceTime(p))}</b>${p.pen?`<small style="color:#ff9f0a">incl. ${p.pen}s penalty</small>`:''}</div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div></div>
     <div class="rsub">Lap times</div>
     <div class="rlaps">${laps.map((t,i)=>`<div class="${t===mn?'best':''}" style="--i:${i};height:${20+70*((t-mn*0.97)/(mx-mn*0.97||1))}%"><em>${fmt(t).replace(/^0:/,'')}</em><span>L${i+1}</span></div>`).join('')||'<p style="color:var(--dim)">No complete laps.</p>'}</div>
     <div class="rsub">Best sectors</div>

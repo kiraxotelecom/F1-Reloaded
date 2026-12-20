@@ -20,10 +20,16 @@ export function updateFlags(R,dt){
   const lead=C.reduce((a,c)=>c.prog>a.prog?c:a,C[0]),lastLap=lead.lap>=R.laps-1;
   // ---- incidents ----
   let inc=0,who=null;
-  for(const c of C){if(c.done||c.gone)continue;const sp=Math.hypot(c.vx,c.vy),d=dsum(c),jump=d-(c.dmgSum||0);c.dmgSum=d;
-    c.stillT=sp<4&&R.raceT>6?(c.stillT||0)+dt:0;
-    let s=0;if(c.stillT>3.5)s=2;else if(jump>=0.9)s=2;else if(jump>=0.45)s=1;
+  // like race control: a car stopped ON the track (or in the barrier at the edge of it) = safety car; a car stopped
+  // off it, in the gravel / grass, needing recovery = VSC; a torn-off wheel lying on the circuit (debris) = VSC.
+  // Damage alone never brings out a flag.
+  for(const c of C){if(c.done||c.gone)continue;const sp=Math.hypot(c.vx,c.vy);
+    c.stillT=sp<3&&R.raceT>6?(c.stillT||0)+dt:0;
+    const lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0,newDebris=lostN>(c.lostSeen||0);c.lostSeen=lostN;
+    let s=0;if(!c.flagged){if(c.stillT>3&&!c.off)s=2;else if(c.stillT>6)s=1}if(newDebris)s=Math.max(s,1);
+    if(c.stillT<0.5)c.flagged=false;
     if(s>inc){inc=s;who=c}}
+  if(inc&&who)who.flagged=true;
   if(inc&&R.flag==null&&R.flagCool<=0){
     if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc={prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
     else{R.flag='vsc';R.flagT=0;R.flagEnding=false;say(R,'Virtual safety car',who?`Incident: ${who.code||who.name}`:'Slow down','sc')}}

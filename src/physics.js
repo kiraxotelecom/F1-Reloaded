@@ -62,7 +62,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
   if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
-  wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S);
+  wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S,R);
   vl*=Math.exp(-dt*(c.off?3:10));
   const nfx=Math.cos(c.h),nfy=Math.sin(c.h);
   c.vx=nfx*vf-nfy*vl;c.vy=nfy*vf+nfx*vl;
@@ -100,13 +100,16 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
 // --- tyres ---------------------------------------------------------------------------------------------------------
 // wear per tyre from cornering load (outside tyres more), braking (fronts), traction (rears) and sliding off track;
 // medium: ~40 % left after ~30 Monza laps of race pace. Grip falls gently, then a cliff below 25 %.
-export const COMPOUND={soft:{wear:1.7,grip:1.04},mid:{wear:1,grip:1},hard:{wear:0.62,grip:0.97},inter:{wear:1.2,grip:0.9},wet:{wear:1.4,grip:0.85}};
-const WEAR_K=1/3600;
-function wearTyres(c,dt,sp,lat,bk,gv,S){
-  if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0),k=dt*WEAR_K*C.wear*(c.off?2.5:1)*Math.min(1.3,0.3+sp/70);
+// life: laps to the cliff (20 % left) over a full-length Grand Prix at race pace. The race length you pick scales it:
+// a soft that lasts 23 laps of a full race lasts 23 x 5 % = ~1.2 laps of a 5 % race (R.tyreScale = chosen share)
+export const COMPOUND={soft:{life:23,grip:1.04},mid:{life:33,grip:1},hard:{life:45,grip:0.97},inter:{life:30,grip:0.9},wet:{life:40,grip:0.85}};
+const LOAD_AVG=0.6;   // the average wear load over a Monza lap at race pace (load formula below)
+function wearTyres(c,dt,sp,lat,bk,gv,S,R){
+  if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);
+  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?2.5:1);
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
     const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load);
-    if(c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture
+    if(R.pits&&c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture (once pit stops exist)
 }
 export function tyreGrip(c){
   if(!c.tw)return 1;const C=COMPOUND[c.comp]||COMPOUND.mid,w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
@@ -177,4 +180,7 @@ export function collide(a,b){
     c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12));
     const fx=Math.cos(c.h),fy=Math.sin(c.h);addDamage(c,j*2,rx*fx+ry*fy,-rx*fy+ry*fx)}
   a.contactT=b.contactT=performance.now();a.contactImp=b.contactImp=j*2;   // closing speed (m/s)
+  // a hard hit into the back of another car: the stewards look at it (penalties.js)
+  if(j*2>8){const af=Math.cos(a.h)*nx+Math.sin(a.h)*ny,bf=-(Math.cos(b.h)*nx+Math.sin(b.h)*ny);
+    if(af>0.7){b.hitBy=a;b.hitT=performance.now()}else if(bf>0.7){a.hitBy=b;a.hitT=performance.now()}}
 }

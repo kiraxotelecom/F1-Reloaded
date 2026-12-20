@@ -1,7 +1,8 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
 import{mkCar,stepCar,collide,suspStep}from'./physics.js';
-import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
+import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
+import{resetPenalties,updatePenalties}from'./penalties.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
@@ -9,7 +10,7 @@ import{team}from'./data/teams.js';
 // standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,voiceOn:true,vEng:0.9,vCom:0.75,quality:'auto',
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -19,6 +20,9 @@ function loadCfg(){
 export const cfg=loadCfg();
 // race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
 export const RACE_LENS=[5,15,35,50,75,100];
+// AI: difficulty = pace (share of the racing-line speed), aggression = how eagerly they attack and how often they err
+export const AI_LEVELS={easy:{pace:0.93,n:'Easy'},medium:{pace:0.97,n:'Medium'},hard:{pace:1,n:'Hard'},expert:{pace:1.02,n:'Expert'}};
+export const AI_AGGR={low:{k:0.45,n:'Low'},medium:{k:0.8,n:'Medium'},high:{k:1.15,n:'High'}};
 export const raceLaps=(info,pct=cfg.raceLen)=>Math.max(1,Math.round(((info&&info.laps)||20)*(RACE_LENS.includes(pct)?pct:5)/100));
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
 
@@ -52,10 +56,12 @@ export function resetRace(track=race.track){
     const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap:8+k*8;
     if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
-    Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
+    Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,cons:e.d.cons,
+      aggr:Math.min(1,(e.d.aggr??0.7)*(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).k),pace:(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).pace});return c});
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
-  resetFlags(race);
+  race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
+  resetFlags(race);resetPenalties(race);
 }
 
 export function updateRace(dt,ctl){
@@ -84,7 +90,7 @@ export function updateRace(dt,ctl){
     if(c.dnf&&Math.hypot(c.vx,c.vy)<1){c.dnfStill=(c.dnfStill||0)+dt;if(c.dnfStill>9){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
   const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone)for(let j=i+1;j<C.length;j++)if(!C[j].gone)collide(C[i],C[j]);
   for(const c of C)if(!c.gone)suspStep(c,dt);
-  updateFlags(R,dt);
+  updateFlags(R,dt);updatePenalties(R,dt);
   // the player retired: the race ends for you a few seconds later
   if(p.dnf&&!R.finished){p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
@@ -98,7 +104,7 @@ export function updateRace(dt,ctl){
 export const AUTO_BRAKE={low:{hard:65,mul:1.08,add:2.5,force:0.6},medium:{hard:Infinity,mul:1.04,add:1.5,force:0.7},high:{hard:Infinity,mul:1,add:1.5,force:1}};
 export function autoBrake(p,T,level){
   const L=AUTO_BRAKE[level];if(!L)return 0;   // also on grass: helps rejoin
-  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,p.gr);
+  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,effGrip(p));   // on the grip you really have
   return v<L.hard&&sp>v*L.mul+L.add?L.force:0;
 }
 export function slipstream(R){
