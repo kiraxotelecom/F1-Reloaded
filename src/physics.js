@@ -59,6 +59,8 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
+  // c.load: cornering demand / grip (>1 = the tyres are past the limit and scrubbing); sfx.js uses it for the squeal
+  c.load=Math.abs(w)/Math.max(wmax,1e-3);
   w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
   if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact

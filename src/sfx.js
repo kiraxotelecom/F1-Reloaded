@@ -86,12 +86,30 @@ function sampleVoice(ctx,dest,spatial,buf,loop){
 }
 // noise beds: tyres, kerbs, gravel, wind
 function beds(ctx,dest,noise){
-  const bed=(type,f,Q)=>{const s=noise(),b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=Q;const g=ctx.createGain();g.gain.value=0;s.connect(b);b.connect(g);g.connect(dest);return{b,g}};
-  const sq=bed('bandpass',1900,7),sq2=bed('bandpass',2600,9),kerb=bed('lowpass',140,1),grav=bed('bandpass',700,0.8),wind=bed('bandpass',520,0.5);
+  const bed=(type,f,Q,to=dest)=>{const s=noise(),b=ctx.createBiquadFilter();b.type=type;b.frequency.value=f;b.Q.value=Q;const g=ctx.createGain();g.gain.value=0;s.connect(b);b.connect(g);g.connect(to);return{b,g}};
+  // ---- tyres ----
+  // a slow random wobble (noise low-passed to a few Hz) bends the squeal's pitch, like rubber stick-slipping
+  const wob=noise(),wlp=ctx.createBiquadFilter();wlp.type='lowpass';wlp.frequency.value=7;wob.connect(wlp);
+  // squeal: two detuned saws through a narrow band (a screech, not a hiss), plus narrow noise bands for the grain
+  const tyre=ctx.createGain();tyre.connect(dest);
+  const sqT=ctx.createGain();sqT.gain.value=0;const sqB=ctx.createBiquadFilter();sqB.type='bandpass';sqB.Q.value=5;sqB.frequency.value=1100;
+  const sqO=[0,1].map(k=>{const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=1050*(k?1.013:1);const fm=ctx.createGain();fm.gain.value=70;wlp.connect(fm);fm.connect(o.frequency);o.connect(sqB);o.start();return o});
+  sqB.connect(sqT);sqT.connect(tyre);
+  const sq=bed('bandpass',1900,7,tyre),sq2=bed('bandpass',2700,9,tyre);
+  // scrub: understeer, the fronts pushing wide - a broad, lower rasp
+  const scrub=bed('bandpass',650,1.1,tyre);
+  // lock-up: a hard, higher shriek that falls in pitch as the car slows, with the flat-spot judder
+  const lkT=ctx.createGain();lkT.gain.value=0;const lkB=ctx.createBiquadFilter();lkB.type='bandpass';lkB.Q.value=7;lkB.frequency.value=2100;
+  const lkO=ctx.createOscillator();lkO.type='square';lkO.frequency.value=1000;const lfm=ctx.createGain();lfm.gain.value=110;wlp.connect(lfm);lfm.connect(lkO.frequency);lkO.connect(lkB);lkO.start();
+  const lkJ=ctx.createGain();lkJ.gain.value=1;const jud=ctx.createOscillator();jud.frequency.value=18;const jg=ctx.createGain();jg.gain.value=0.35;jud.connect(jg);jg.connect(lkJ.gain);jud.start();
+  lkB.connect(lkJ);lkJ.connect(lkT);lkT.connect(tyre);const lkN=bed('bandpass',3000,4,lkT);lkN.g.gain.value=0.6;
+  const kerb=bed('lowpass',140,1),grav=bed('bandpass',700,0.8);
   // kerb rumble: amplitude-modulated (the kerb's stripes)
   const lfo=ctx.createOscillator(),lg=ctx.createGain();lfo.frequency.value=20;lg.gain.value=0;lfo.connect(lg);lg.connect(kerb.g.gain);lfo.start();
-  return{sq,sq2,kerb,grav,wind,lfo,lg};
+  const wind=bed('bandpass',520,0.5);
+  return{tyre,sqT,sqB,sqO,sq,sq2,scrub,lkT,lkB,lkO,jud,kerb,grav,wind,lfo,lg};
 }
+
 // one-off sounds: impact (low thump + crunch), crackle pops
 function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
   const dest=ctx.createGain();dest.gain.value=vol;if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));dest.connect(p);p.connect(a.master)}else dest.connect(a.master);
@@ -157,9 +175,20 @@ export function updateSfx(R,dt,camera,paused){
     const av=(s<0.5&&c.dnf?0:0.9)*a.duck,ar=s<1?4200:ga.rpm;v.set(ar,ct,sv?av*SYNTH_UNDER:av,dop);if(sv)sv.set(ar,ct,av,dop)});
   // ---- tyres, kerbs, gravel, wind (player) ----
   const B=a.bed,vl=Math.abs(-p.vx*Math.sin(p.h)+p.vy*Math.cos(p.h)),onTar=!p.off&&p.surf!=='s'&&p.surf!=='g';
-  const lock=(p.brakeIn||0)>0.85&&sp>22&&R.autoBrake!==true?0.35:0;
-  const sq=onTar&&sp>6?Math.min(1,Math.max(0,(vl-2.5)/6)+lock):0;
-  B.sq.g.gain.setTargetAtTime(sq*0.22,T,0.05);B.sq2.g.gain.setTargetAtTime(sq*0.12,T,0.05);B.sq.b.frequency.setTargetAtTime(1700+vl*40+Math.random()*150,T,0.05);
+  // slide (oversteer, spins): lateral speed; at the limit (c.load ~1) the tyres start to sing; past it (understeer) they scrub
+  const ld=p.load||0,slide=Math.max(0,(vl-1.8)/5),edge=Math.max(0,(ld-0.9)/0.25);
+  // lock-up: very hard braking at speed (a stab on the brake locks them for a moment; trail-braking into a turn keeps them
+  // locked); not with the auto-brake assist, which brakes like ABS
+  const bk=p.brakeIn||0,hard=bk>0.85&&sp>22&&R.autoBrake!==true;
+  if(hard&&!a.bkWas&&sp>45)a.lkHold=0.45;a.bkWas=hard;a.lkHold=Math.max(0,(a.lkHold||0)-dt);
+  const lock=onTar&&hard?Math.min(1,0.25+(a.lkHold>0?0.6:0)+Math.max(0,ld-0.6)*1.2+Math.max(0,1-Math.min(...(p.tw||[1])))*0.4):0;
+  const sq=onTar&&sp>6?Math.min(1,slide+edge*0.45):0,scr=onTar&&sp>8?Math.min(1,Math.max(0,ld-1)*2.5):0;
+  B.sqT.gain.setTargetAtTime(sq*0.09,T,0.04);B.sq.g.gain.setTargetAtTime(sq*0.16,T,0.05);B.sq2.g.gain.setTargetAtTime(sq*0.08,T,0.05);
+  const sf=950+Math.min(500,vl*30)+edge*80;for(const[i,o]of B.sqO.entries())o.frequency.setTargetAtTime(sf*(i?1.013:1),T,0.06);
+  B.sqB.frequency.setTargetAtTime(sf*1.15,T,0.06);B.sq.b.frequency.setTargetAtTime(sf*1.8+Math.random()*120,T,0.05);
+  B.scrub.g.gain.setTargetAtTime(scr*Math.min(1,sp/40)*0.22,T,0.06);B.scrub.b.frequency.setTargetAtTime(450+sp*3,T,0.1);
+  B.lkT.gain.setTargetAtTime(lock*0.13,T,lock?0.02:0.06);B.lkO.frequency.setTargetAtTime(620+sp*5,T,0.05);B.lkB.frequency.setTargetAtTime(1500+sp*9,T,0.05);
+  B.jud.frequency.setTargetAtTime(Math.max(4,sp*0.48),T,0.05);
   const onK=p.surf==='k'&&sp>5;B.kerb.g.gain.setTargetAtTime(onK?0.25:0,T,0.02);B.lg.gain.setTargetAtTime(onK?0.22:0,T,0.02);B.lfo.frequency.setTargetAtTime(Math.max(6,sp/1.0),T,0.05);
   const off=(p.off||p.surf==='s'||p.surf==='g')&&sp>3;B.grav.g.gain.setTargetAtTime(off?Math.min(0.35,0.08+sp*0.006)*(p.surf==='s'?1.3:0.8):0,T,0.05);
   B.wind.g.gain.setTargetAtTime(Math.min(0.2,(sp/90)**2*0.2),T,0.2);B.wind.b.frequency.setTargetAtTime(380+sp*6,T,0.2);
