@@ -85,6 +85,7 @@ export function pitControl(c,R,dt){
     if(toU0<=0.3&&!held){P.phase='park';P.d=0;P.v=Math.max(2,Math.min(11,sp));
       const a0=(u-box)*T.step,l0=c.s||lat,P3=[0,I.box.lat];
       P.C=curve([[a0,l0],[a0+7,l0],[-7,P3[1]],P3]);return pitControl(c,R,dt)}}
-  if(P.phase==='out'&&u>lim[1]+2){c.pit=null;c.inPit=false;c.nextComp=null}   // past the exit line: racing again
+  // past the exit line: racing again (an out lap in the timing tower until the car next crosses the line)
+  if(P.phase==='out'&&u>lim[1]+2){c.pit=null;c.inPit=false;c.nextComp=null;c.outLap=c.lap}
   return{steer,gas:sp<want-0.5?(want>30?true:0.6):0,brake:sp>want+0.8?Math.min(1,(sp-want)/6):0};
 }

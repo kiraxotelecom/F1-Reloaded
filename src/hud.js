@@ -162,9 +162,10 @@ export function drawHud(ctx,view,R){
     ord.sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0));   // retired cars at the bottom
     // every car (F1 TV shows the whole field); compact rows for a big grid
     el.rows.classList.toggle('dense',ord.length>12);
-    el.rows.innerHTML=ord.map((c,i)=>{const gap=c.dnf?'DNF':i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
-      const pit=!c.dnf&&(c.inPit||c.pit);
-      return`<div class="${c===p?'you':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${pit?'pit':''}">${pit?'PIT':gap}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
+    // status in place of the gap (F1 TV): RET retired, PIT in the pit lane, OUT LAP from the pit exit until the line
+    el.rows.innerHTML=ord.map((c,i)=>{const gap=i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
+      const st=c.dnf?['ret','RET']:c.inPit||c.pit?['pit','PIT']:c.outLap!=null&&c.lap===c.outLap&&!c.done?['out','OUT LAP']:['',gap];
+      return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
