@@ -13,6 +13,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   function sync(){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
+    el.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('sel',(b.dataset.voice==='1')===(cfg.voiceOn!==false)));$('vEng').value=Math.round((cfg.vEng??0.9)*100);$('vCom').value=Math.round((cfg.vCom??0.75)*100);
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
@@ -23,7 +24,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     $('padCurve').value=Math.round(cfg.padCurve*10);$('padCurve').style.setProperty('--p',(cfg.padCurve*10-10)/12*100+'%');$('crv').textContent=cfg.padCurve<=1.05?'linear':cfg.padCurve.toFixed(1);
     $('lock').value=cfg.lock;$('lock').style.setProperty('--p',(cfg.lock-10)/35*100+'%');$('lockv').textContent=cfg.lock;$('inv').checked=cfg.inv;saveCfg()}
   // section tabs: click, Tab / Shift+Tab, or LB / RB (menu.js gamepad poll calls settingsTab)
-  const TABS=['aids','controls','camera','graphics','about'];
+  const TABS=['aids','controls','camera','graphics','audio','about'];
   function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0}
   function step(k){const i=TABS.indexOf(el.querySelector('[data-tab].on').dataset.tab);tab(TABS[(i+k+TABS.length)%TABS.length])}
   window.settingsTab=step;
@@ -43,10 +44,12 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     if(b.dataset.sassist)cfg.sassist=b.dataset.sassist;
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     if(b.dataset.line)cfg.line=b.dataset.line;
+    if(b.dataset.voice)cfg.voiceOn=b.dataset.voice==='1';
     if(b.id==='cal'&&tilt.raw!=null)cfg.centre=tilt.raw;
     if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
+  $('vEng').addEventListener('input',e=>{cfg.vEng=+e.target.value/100;sync()});$('vCom').addEventListener('input',e=>{cfg.vCom=+e.target.value/100;sync()});
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
   $('padCurve').addEventListener('input',e=>{cfg.padCurve=+e.target.value/10;sync()});
   // ---- key / button rebinding (Phase 5b). Two keys + one pad button per action; a key already used elsewhere is swapped.

@@ -612,7 +612,7 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 <div id="menu"></div>
 <div id="set"><div class="st-shell">
 <header class="st-hd"><div><h2>Settings</h2><p>Options // <b>tune your race</b></p></div></header>
-<nav class="st-tabs"><button data-tab="aids" class="on"><i>01</i>Driving aids</button><button data-tab="controls"><i>02</i>Controls</button><button data-tab="camera"><i>03</i>Camera</button><button data-tab="graphics"><i>04</i>Graphics</button><button data-tab="about"><i>05</i>About &amp; credits</button></nav>
+<nav class="st-tabs"><button data-tab="aids" class="on"><i>01</i>Driving aids</button><button data-tab="controls"><i>02</i>Controls</button><button data-tab="camera"><i>03</i>Camera</button><button data-tab="graphics"><i>04</i>Graphics</button><button data-tab="audio"><i>05</i>Audio</button><button data-tab="about"><i>06</i>About &amp; credits</button></nav>
 <main class="st-body">
 <section class="st-pg on" data-pg="aids"><h3>Driving aids</h3>
 <div class="srow"><div class="sl"><b>Braking assist</b><span>Brakes for you before corners. High brakes earliest.</span></div><div class="seg"><button data-assist="off">Off</button><button data-assist="low">Low</button><button data-assist="medium">Medium</button><button data-assist="high">High</button></div></div>
@@ -638,6 +638,11 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 </section>
 <section class="st-pg" data-pg="graphics"><h3>Graphics</h3>
 <div class="srow"><div class="sl"><b>Quality</b><span>Auto picks for your PC. Low keeps older laptops smooth; High adds shadows and reflections; Ultra is full resolution with long, sharp shadows.</span></div><div class="seg"><button data-quality="auto">Auto</button><button data-quality="low">Low</button><button data-quality="medium">Medium</button><button data-quality="high">High</button><button data-quality="ultra">Ultra</button></div></div>
+</section>
+<section class="st-pg" data-pg="audio"><h3>Audio</h3>
+<div class="srow"><div class="sl"><b>Team radio &amp; commentary</b><span>Your race engineer and the TV commentator.</span></div><div class="seg"><button data-voice="1">On</button><button data-voice="0">Off</button></div></div>
+<div class="srow"><div class="sl"><b>Race engineer volume</b><span>Team radio.</span></div><input id="vEng" class="srng" type="range" min="0" max="100" step="5"></div>
+<div class="srow"><div class="sl"><b>Commentary volume</b><span>TV commentator.</span></div><input id="vCom" class="srng" type="range" min="0" max="100" step="5"></div>
 </section>
 <section class="st-pg" data-pg="about"><h3>About &amp; credits</h3>
 <p><b>F1 Reloaded</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>

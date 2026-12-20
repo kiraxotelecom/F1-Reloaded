@@ -9,7 +9,7 @@ import{team}from'./data/teams.js';
 // standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,quality:'auto',
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,voiceOn:true,vEng:0.9,vCom:0.75,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){

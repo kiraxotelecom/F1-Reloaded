@@ -1,0 +1,133 @@
+// Voices: the race engineer (team radio) and the TV commentator, from the clips in assets/audio/voice/<voice>/<id>.mp3
+// (assets/audio/voice/script/manifest.json says which script, and so which voice folder, each id belongs to).
+// The engineer goes through a radio filter with a squelch click; the commentator dips while the engineer talks.
+// updateVoice() watches the race each frame and turns what happens into lines.
+import{cfg,position}from'./state.js';
+
+const FOLDER={engineer_1:'ninja',engineer_2:'titan',engineer_positions:'titan',commentator_1:'david',commentator_names:'david'};
+const where={};let ready=null;
+export const voiceLog=[];   // what was played (debugging)
+function init(){if(ready)return ready;ready=fetch('assets/audio/voice/script/manifest.json').then(r=>r.json()).then(m=>{for(const[k,ids]of Object.entries(m))for(const id of ids)where[id]=FOLDER[k]}).catch(()=>{});return ready}
+
+// ---- audio graph ----
+let ctx=null,engBus=null,comBus=null,comDuck=null;
+function audio(){
+  if(ctx)return ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ctx=new AC();
+  // engineer: band-limited, slightly driven radio
+  const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=330;
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3300;
+  const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=1600;pk.gain.value=4;
+  const sh=ctx.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(2.2*x)/Math.tanh(2.2)}sh.curve=cv;
+  engBus=ctx.createGain();engBus.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(sh);const eg=ctx.createGain();eg.gain.value=0.9;sh.connect(eg);eg.connect(ctx.destination);
+  comDuck=ctx.createGain();comBus=ctx.createGain();comBus.connect(comDuck);comDuck.connect(ctx.destination);
+  return ctx}
+// browsers only start audio after a click / key press
+for(const ev of['pointerdown','keydown','touchstart'])addEventListener(ev,()=>{const c=audio();if(c&&c.state==='suspended')c.resume()},{passive:true});
+
+const buf=new Map();
+function load(id){if(buf.has(id))return buf.get(id);const f=where[id];if(!f)return Promise.resolve(null);
+  const p=fetch(`assets/audio/voice/${f}/${id}.mp3`).then(r=>r.ok?r.arrayBuffer():null).then(a=>a&&audio()?ctx.decodeAudioData(a):null).catch(()=>null);buf.set(id,p);return p}
+function squelch(at,vol){const n=ctx.sampleRate*0.05|0,b=ctx.createBuffer(1,n,ctx.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,2)*0.5;const s=ctx.createBufferSource();s.buffer=b;const g=ctx.createGain();g.gain.value=vol;s.connect(g);g.connect(engBus);s.start(at)}
+
+// ---- channels: one line at a time each; important lines wait, chatter is dropped when busy ----
+const CH={eng:{busy:0,q:[]},com:{busy:0,q:[]}};
+// say('eng', ['eng_posup_01','eng_P4'], 2): ids play back to back; prio 3 = must say, 2 = important, 1 = chatter
+export function say(ch,ids,prio=1){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const C=CH[ch],now=performance.now();
+  if(C.busy>now){if(prio<2)return;if(C.q.length>=2){if(prio<=Math.min(...C.q.map(q=>q.prio)))return;C.q.sort((a,b)=>a.prio-b.prio).shift()}C.q.push({ids,prio,t:now});return}
+  play(ch,ids)}
+async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=performance.now()+8000;
+  const bs=(await Promise.all(ids.map(load))).filter(Boolean);
+  voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();if(!bs.length){C.busy=0;next(ch);return}
+  if(c.state==='suspended'){try{await c.resume()}catch(e){}}
+  const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
+  if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
+  for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
+  if(ch==='eng'){squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
+  C.busy=performance.now()+(t-c.currentTime)*1000+350;setTimeout(()=>next(ch),(t-c.currentTime)*1000+380)}
+function next(ch){const C=CH[ch],now=performance.now();if(C.busy>now)return;C.q=C.q.filter(q=>now-q.t<6000);if(!C.q.length)return;
+  C.q.sort((a,b)=>b.prio-a.prio);play(ch,C.q.shift().ids)}
+export function stopVoices(){for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
+
+// ---- what to say ----
+const pick=(...a)=>a[Math.random()*a.length|0];
+const rnd=(p,n)=>`${p}${String(1+(Math.random()*n|0)).padStart(2,'0')}`;
+const nameId=c=>c&&c.code&&where['com_name_'+c.code]?'com_name_'+c.code:null;
+let S=null;
+const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
+function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
+  fast:null,tyre:0,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
+
+export function updateVoice(R,dt,paused){
+  if(!R||!R.player||R.state==='idle'){S=null;return}
+  init();if(!S||S.gen!==R.gen){S=fresh(R);for(const C of Object.values(CH)){C.q=[];C.busy=0}}
+  if(paused)return;
+  const p=R.player,now=performance.now();
+  // grid fly-over: welcome to the circuit
+  if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
+  // lights out
+  if(S.state==='count'&&R.state==='race')say('com',[pick('com_start_01','com_start_02')],3);
+  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5)say('com',[Object.keys(S.contact).length?'com_start_03':'com_start_04'],1);
+  S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
+  // player position (settled for a second before it's called)
+  const pos=position(p);if(pos!==S.pos){S.pos=pos;S.posT=now}
+  if(!p.done&&!p.dnf&&pos!==S.posSaid&&now-S.posT>1000&&R.raceT>6){
+    if(pos<S.posSaid&&cool('posup',7)){say('eng',[rnd('eng_posup_',5),Math.random()<0.5?'eng_P'+pos:null],2);if(Math.random()<0.4&&cool('ovtc',20))say('com',[rnd('com_ovt_',5)],1)}
+    else if(pos>S.posSaid&&cool('posdn',9))say('eng',[rnd('eng_posdn_',3)],1);
+    S.posSaid=pos}
+  // the lead changes hands
+  const lead=R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0]);if(lead!==S.lead){S.lead=lead;S.leadT=now}
+  if(S.leadSaid===null)S.leadSaid=lead;
+  if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2)}
+  // laps
+  if(p.lap!==S.lap){S.lap=p.lap;
+    if(R.laps>1&&p.lap===R.laps-1&&!p.done){say('eng',['eng_push_06'],2);say('com',[pick('com_fin_03','com_fin_05')],2)}
+    else if(p.lap>0&&!p.done&&Math.random()<0.5&&cool('push',40))say('eng',[pick('eng_push_01','eng_push_02','eng_push_03','eng_push_05')],1)}
+  // overtake mode (within a second of the car ahead)
+  if(p.boost&&!S.boost&&cool('boost',45))say('eng',[pick('eng_drs_02','eng_drs_03','eng_drs_04')],1);S.boost=!!p.boost;
+  // fastest lap of the race
+  const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);
+  if(fl&&fl.laps&&fl.laps.length>=1&&S.fast&&(fl!==S.fast.c||fl.best<S.fast.t-1e-6)&&cool('fl',20)){
+    if(fl===p)say('eng',['eng_fl_01'],2),say('com',['com_fl_01'],1);else say('com',[nameId(fl),'com_t_fl'],1)}
+  if(fl)S.fast={c:fl,t:fl.best};
+  // tyres
+  if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
+  if(p.flat)for(let i=0;i<4;i++){
+    if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('eng',['eng_dmg_08'],3);say('com',['com_crash_03'],2)}
+    else if(p.flat[i]&&!S.flat[i]){S.flat[i]=1;say('eng',[pick('eng_tyre_05','eng_tyre_06')],3);say('com',['com_crash_05'],1)}}
+  // damage to the player's car
+  if(p.dmg){const d=p.dmg,o=S.dmg;
+    if(d.fw>=0.25&&o.fw<0.25)say('eng',[d.fw>=0.85?'eng_dmg_02':'eng_dmg_01'],2);
+    else if(d.rw>=0.25&&o.rw<0.25)say('eng',['eng_dmg_03'],2);
+    else if(d.fl>=0.25&&o.fl<0.25)say('eng',['eng_dmg_04'],2);
+    else if(d.su>=0.25&&o.su<0.25)say('eng',['eng_dmg_05'],2);
+    S.dmg={...d}}
+  // contacts, crashes and spins anywhere on track
+  for(const c of R.cars){
+    if(c.contactT&&c.contactT!==S.contact[c.code]){const first=S.contact[c.code]==null;S.contact[c.code]=c.contactT;
+      if(!first||R.raceT>2){if(cool('contact',12))say('com',['com_crash_01'],1);
+        if(c===p&&!(p.dmg&&(p.dmg.fw>=0.25||p.dmg.rw>=0.25||p.dmg.fl>=0.25||p.dmg.su>=0.25))&&cool('dmgok',25))setTimeout(()=>say('eng',[pick('eng_dmg_07','eng_dmg_06')],1),900)}}
+    const ds=c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0,was=S.dsum.get(c)||0;S.dsum.set(c,ds);
+    if(ds-was>=0.9&&cool('bigcrash',10))say('com',['com_crash_02'],2);
+    if(Math.abs(c.spin||0)>1.4&&!S.spin.has(c)){S.spin.add(c);if(cool('spin',14))say('com',c===p?['com_crash_04']:[nameId(c),'com_t_spin'],1)}
+    if(Math.abs(c.spin||0)<0.2)S.spin.delete(c);
+    if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],3);say('com',['com_crash_06'],2)}else say('com',[nameId(c),'com_t_out'],2)}}
+  // off the road / track limits (player)
+  if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&cool('gravel',30))say('com',['com_off_01'],1);
+  if(p.off&&!S.off&&Math.hypot(p.vx,p.vy)>35&&cool('limits',45))say('eng',['eng_flag_02'],1);
+  S.surf=p.surf;S.off=p.off;
+  // race control
+  if(R.flag!==S.flag){
+    if(R.flag==='vsc'){say('eng',['eng_vsc_01'],3);say('com',['com_vsc_01'],2)}
+    else if(R.flag==='sc'){say('eng',['eng_sc_01'],3);say('com',['com_sc_01'],2)}
+    else if(!R.flag&&S.flag){say('eng',['eng_sc_03'],3);if(S.flag==='sc')say('com',['com_sc_02'],2)}
+    S.flag=R.flag;S.flagEnding=false}
+  if(R.flag&&R.flagEnding&&!S.flagEnding){S.flagEnding=true;say('eng',[R.flag==='vsc'?'eng_vsc_02':'eng_sc_02'],2)}
+  // the finish
+  if(p.done&&!S.done){S.done=true;const P=position(p),N=R.cars.length;
+    if(P===1){say('eng',[pick('eng_win_01','eng_win_02','eng_win_03')],3);say('com',[pick('com_fin_01','com_fin_02')],3)}
+    else if(P<=3){say('eng',[P===2?'eng_pod_01':'eng_pod_02'],3);say('com',['com_fin_04'],2)}
+    else say('eng',[pick('eng_fin_02',P>N/2?'eng_fin_03':'eng_fin_01'),'eng_P'+P],3)}
+  const winner=R.cars.find(c=>c.done&&c.finT!=null&&R.cars.every(o=>!o.done||o.finT>=c.finT));
+  if(winner&&winner!==p&&!S.winSaid){S.winSaid=true;say('com',[nameId(winner),'com_t_win'],2)}
+}

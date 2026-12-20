@@ -11,6 +11,7 @@ import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
 import{showResults,hideResults}from'./ui/results.js';
 import{initDebug}from'./debug.js';
+import{updateVoice}from'./voice.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
 let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
@@ -76,6 +77,7 @@ function frame(now){
   if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
   const wantEnd=race.state==='end'&&now-endAt>2600;
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
+  updateVoice(race,dt,paused||endShown);
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();
