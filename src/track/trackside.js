@@ -93,6 +93,9 @@ export function plantFlags(root,names,T){
       for(const id of ids){v.fromBufferAttribute(pos,id).applyMatrix4(o.matrixWorld);w.add(v);mnY=Math.min(mnY,v.y);mxY=Math.max(mxY,v.y)}
       w.multiplyScalar(1/3);spots.push([w.x+(rnd()-0.5)*1.5,mxY+0.2,w.z+(rnd()-0.5)*1.5])}});
   if(!spots.length)return null;
+  // where the crowd is, for the sound (sfx.js crowdNear): the spots binned on a 25 m grid, [x, z, count]
+  {const bins=new Map();for(const s of spots){const k=Math.round(s[0]/25)+','+Math.round(s[2]/25),b=bins.get(k);if(b){b[0]+=s[0];b[1]+=s[2];b[2]++}else bins.set(k,[s[0],s[2],1])}
+   T.crowd=[...bins.values()].map(b=>[b[0]/b[2],b[1]/b[2],b[2]])}
   // flag designs in a 4-cell atlas
   const cv=document.createElement('canvas');cv.width=512;cv.height=128;const c=cv.getContext('2d');
   const cell=(i,f)=>{c.save();c.translate(i*128,0);f();c.restore()};

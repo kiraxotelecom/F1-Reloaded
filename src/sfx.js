@@ -114,9 +114,25 @@ function beds(ctx,dest,noise){
   // ---- off the road: grass (a soft swish + low thumps) and gravel (crunch: a noise band and grains added in update) ----
   const grass=bed('lowpass',420,0.9),grassHi=bed('bandpass',1400,1.4),grav=bed('bandpass',2300,0.8),gravLo=bed('lowpass',260,1);
   const wind=bed('bandpass',520,0.5);
-  return{tyre,sqT,sqB,sqO,sq,sq2,scrub,lkT,lkB,lkO,jud,kerb,grass,grassHi,grav,gravLo,wind,grain:0,thump:0};
+  // ---- crowd: a murmur of many voices - noise through three vowel formants, each breathing with its own slow wobble ----
+  const crowd=ctx.createGain();crowd.gain.value=0;crowd.connect(dest);const cv=[];
+  for(const[f,q,l]of[[520,3,1],[1150,4,0.7],[2500,5,0.35],[260,1.5,0.5]]){const b=bed('bandpass',f,q,crowd);b.g.gain.value=l;
+    const lo=ctx.createOscillator();lo.frequency.value=0.13+Math.random()*0.3;const lg=ctx.createGain();lg.gain.value=l*0.35;lo.connect(lg);lg.connect(b.g.gain);lo.start();cv.push(b)}
+  return{tyre,sqT,sqB,sqO,sq,sq2,scrub,lkT,lkB,lkO,jud,kerb,grass,grassHi,grav,gravLo,wind,crowd,cv,grain:0,thump:0};
 }
 
+// crowd cheer: a swell of the voice bands, brighter, with whistles and air horns scattered through it
+function cheer(vol,dur=4){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.02)return;
+  const g=ctx.createGain();g.gain.setValueAtTime(0.0001,T);g.gain.exponentialRampToValueAtTime(vol,T+0.35);g.gain.setValueAtTime(vol,T+dur*0.45);g.gain.exponentialRampToValueAtTime(0.001,T+dur);g.connect(a.master);
+  for(const[f,q,l]of[[700,2.2,1],[1500,3,0.8],[3000,3.5,0.45]]){const s=ctx.createBufferSource();s.buffer=a.nb;s.loop=true;const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f;b.Q.value=q;
+    const lg=ctx.createGain();lg.gain.value=l*0.5;s.connect(b);b.connect(lg);lg.connect(g);s.start(T,Math.random());s.stop(T+dur+0.1)}
+  // whistles: short sine glides
+  for(let i=0;i<7;i++){const t0=T+0.2+Math.random()*dur*0.6,f=1800+Math.random()*1400,o=ctx.createOscillator();o.type='sine';o.frequency.setValueAtTime(f*0.85,t0);o.frequency.linearRampToValueAtTime(f,t0+0.12);o.frequency.setValueAtTime(f,t0+0.4);o.frequency.linearRampToValueAtTime(f*0.9,t0+0.6);
+    const og=ctx.createGain();og.gain.setValueAtTime(0.0001,t0);og.gain.exponentialRampToValueAtTime(0.05,t0+0.05);og.gain.exponentialRampToValueAtTime(0.001,t0+0.6);o.connect(og);og.connect(g);o.start(t0);o.stop(t0+0.65)}
+  // air horns: two brassy blasts
+  for(let i=0;i<2;i++){const t0=T+0.3+Math.random()*dur*0.4,f=330+Math.random()*80,lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=1800;const og=ctx.createGain();
+    og.gain.setValueAtTime(0.0001,t0);og.gain.exponentialRampToValueAtTime(0.06,t0+0.04);og.gain.setValueAtTime(0.06,t0+0.7);og.gain.exponentialRampToValueAtTime(0.001,t0+0.9);lp.connect(og);og.connect(g);
+    for(const m of[1,1.26]){const o=ctx.createOscillator();o.type='sawtooth';o.frequency.value=f*m;o.connect(lp);o.start(t0);o.stop(t0+0.95)}}}
 // one grain of gravel / a thump on the grass
 function grain(vol,f,len){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.02,s=ctx.createBufferSource();s.buffer=a.nb;const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f*(0.7+Math.random()*0.6);b.Q.value=1.5;
   const g=ctx.createGain();g.gain.setValueAtTime(vol*(0.4+Math.random()*0.6),T);g.gain.exponentialRampToValueAtTime(0.001,T+len);s.connect(b);b.connect(g);g.connect(a.master);s.start(T,Math.random()*1.5);s.stop(T+len+0.02)}
@@ -142,6 +158,8 @@ function beep(n=1){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(0.9),f=220*M
   // transient: a short bright click of noise
   const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=2500;const sg=ctx.createGain();
   sg.gain.setValueAtTime(0.35,T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(hp);hp.connect(sg);sg.connect(bus);s.start(T,Math.random());s.stop(T+0.08)}
+// lights out: the hit, and the grandstands erupt
+function goCheer(a){lightsOut();cheer(0.2+0.45*(a.cn||0),5)}
 function lightsOut(){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(1);
   const b=ctx.createOscillator();b.type='sine';b.frequency.setValueAtTime(95,T);b.frequency.exponentialRampToValueAtTime(28,T+1.4);
   const bg=ctx.createGain();bg.gain.setValueAtTime(0.0001,T);bg.gain.exponentialRampToValueAtTime(0.95,T+0.01);bg.gain.exponentialRampToValueAtTime(0.001,T+1.6);b.connect(bg);bg.connect(bus);b.start(T);b.stop(T+1.7);
@@ -151,6 +169,8 @@ function pop(vol){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.03;const
   const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=500+Math.random()*900;bp.Q.value=2;const g=ctx.createGain();
   g.gain.setValueAtTime(vol*(0.2+Math.random()*0.3),T);g.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.08)}
 
+// how close the camera is to the grandstands (T.crowd: clustered crowd spots from the circuit model), 0..1
+function crowdNear(T,x,z){const C=T&&T.crowd;if(!C||!C.length)return 0;let s=0;for(const[cx,cz,n]of C){const d2=(cx-x)**2+(cz-z)**2;s+=n/(1+d2/1600)}return Math.min(1,s/30)}
 const _f=[0,0,0];
 export function updateSfx(R,dt,camera,paused){
   const a=A;if(!a||!a.ctx)return;const ctx=a.ctx,T=ctx.currentTime,p=R.player;
@@ -163,8 +183,8 @@ export function updateSfx(R,dt,camera,paused){
   // ---- start lights: beeps, engines held down until lights out ----
   const cd=R.state==='count'&&!(R.intro>0);
   if(cd){const n=Math.max(0,Math.min(5,Math.floor((R.cd0??5.6)-R.cdown))),lit=R.cdown>0?n:0;   // a light a second, then the hold
-    if(lit>a.lights)beep(lit);else if(lit===0&&a.lights>0)lightsOut();a.lights=lit}
-  else{if(a.lights>0&&R.state==='race')lightsOut();a.lights=0}
+    if(lit>a.lights)beep(lit);else if(lit===0&&a.lights>0)goCheer(a);a.lights=lit}
+  else{if(a.lights>0&&R.state==='race')goCheer(a);a.lights=0}
   a.duck+=((cd&&R.cdown>0?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
   // ---- player engine ----
   const sp=Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
@@ -214,6 +234,12 @@ export function updateSfx(R,dt,camera,paused){
   if(gravOn){B.grain+=dt*(8+sp*2.2);while(B.grain>1){B.grain--;grain(0.12+0.18*gv,2600,0.025)}}else B.grain=0;
   if(grassOn){B.thump+=dt*(1+sp/10);while(B.thump>1){B.thump--;grain(0.25*gv+0.05,140,0.09)}}else B.thump=0;
   B.wind.g.gain.setTargetAtTime(Math.min(0.2,(sp/90)**2*0.2),T,0.2);B.wind.b.frequency.setTargetAtTime(380+sp*6,T,0.2);
+  // ---- crowd: a bed that grows near the grandstands (main straight, first chicane, Parabolica); cheers at lights out
+  // and as the winner and the player take the flag ----
+  const cn=crowdNear(R.track,camera.position.x,camera.position.z);a.cn=cn;
+  B.crowd.gain.setTargetAtTime(0.015+cn*0.2,T,0.4);
+  if(a.gen!==R.gen){a.gen=R.gen;a.fin=new Set()}
+  for(const c of R.cars)if(c.done&&!a.fin.has(c)){const first=!a.fin.size;a.fin.add(c);if(first||c===p)cheer(0.18+0.5*cn,first?6:4)}
   // ---- impacts: every car within ~150 m (louder for the player) ----
   for(const c of R.cars){const seq=c.impSeq||0,last=a.lastHit.get(c);if(seq===last)continue;a.lastHit.set(c,seq);if(last===undefined)continue;
     const d=Math.hypot(c.x-camera.position.x,c.y-camera.position.z),vol=c===p?1:Math.max(0,1-d/150)*0.8;
