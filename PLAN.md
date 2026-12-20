@@ -201,6 +201,11 @@ Traits to take from them:
 12. **Then sound** (engine per gear, tyres, kerbs, crowd, radio) as its own phase.
 **Milestone:** a Monza race that looks spectacular in a screenshot next to the F1 25 reference, with no visual weak spot from menu to podium.
 
+## Next: race control and timing tower (noted 2026-12-20, from the Monoposto recordings)
+- **Sector yellow flags:** a stopped or spun car shows "YELLOW FLAG · SECTOR n" in the tower and lights that sector yellow on the minimap; "TRACK CLEARED" (green) when it's clear. Use these for small incidents, so not every one brings out a VSC.
+- **Red flag** for a big crash that blocks the track: race direction calls it, and cars line up in the pit lane.
+- **Tower:** RET for retired cars (instead of DNF), OUT LAP for a car leaving the pits, PIT while in the lane (done).
+
 ## Order of work
 **Now: Phase M (Monza benchmark), stages 1 → 12 in order.** The rest of this section is the original order.
 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Track before cars, cars before grid, grid before modes. Hosting (Phase 9) can happen any time after Phase 0 if the user wants to test on the girlfriend's phone early. After Phase 3, more circuits are added one per session (Spa, Silverstone and Monza next).
