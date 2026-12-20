@@ -11,6 +11,7 @@ const _p=new THREE.Vector3();
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
 import{RED}from'./raceflags.js';
+import{raceTime}from'./penalties.js';
 import{onRadio,radioLevel}from'./voice.js';
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
@@ -52,7 +53,10 @@ function build(){
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
    <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
-  <div class="h-chq" id="h-chq"><b>Chequered flag</b><span id="h-chqs"></span></div>`;
+  <div class="h-chq" id="h-chq"><canvas id="h-chqf" width="400" height="300"></canvas>
+   <div class="cq-body"><div class="cq-k"><b>CHEQUERED FLAG</b><em id="h-chqt"></em></div>
+    <div class="cq-main"><b class="cq-pos" id="h-chqp"></b><div class="cq-drv"><span id="h-chqn"></span><small><i></i><em id="h-chqm"></em></small></div></div>
+    <div class="cq-row"><div><span>Race time</span><b id="h-chqs"></b></div><div><span id="h-chqgl">Gap</span><b id="h-chqg"></b></div><div><span>Best lap</span><b id="h-chqb"></b></div></div></div></div>`;
   document.getElementById('game').appendChild(h);
   el={};h.querySelectorAll('[id]').forEach(n=>el[n.id.replace('h-','')]=n);el.dash=h.querySelector('.h-dash');
   el.lightsDots=[...h.querySelectorAll('.h-lights>div')];el.amp=h.querySelector('#h-amp');
@@ -179,7 +183,15 @@ export function drawHud(ctx,view,R){
   if(R.state==='race'&&el.__st==='count'&&R.raceT>1)banner('Race restart',`Lap ${R.restartLap||''}`,'red');el.__st=R.state;
   if(el.banner.classList.contains('on')&&now-bannerT>2200)el.banner.classList.remove('on');
   // chequered flag when the player finishes (results follow, main.js)
-  const fin=R.state==='end';cls(el.chq,'on',fin);if(fin)set(el.chqs,`P${position(p)} // ${fmt(p.finT)}`);
+  // chequered flag (F1 TV style) when the player finishes: waving flag, position, driver, race time, gap, best lap
+  const fin=R.state==='end'&&p.done;cls(el.chq,'on',fin);
+  if(fin){const pos=p.finPos||position(p),T=team(p.team),rt=raceTime(p),win=R.cars.filter(c=>c.done&&c.finT!=null).reduce((a,c)=>!a||raceTime(c)<raceTime(a)?c:a,null);
+    if(el.chq.__tc!==T.color){el.chq.__tc=T.color;el.chq.style.setProperty('--tc',T.color)}
+    set(el.chqp,'P'+pos);el.chqp.className='cq-pos'+(pos<=3?' p'+pos:'');
+    set(el.chqn,(p.name||p.code).split(' ').slice(-1)[0].toUpperCase());set(el.chqm,`${p.num!=null?'#'+p.num+'  ·  ':''}${T.name}`);
+    set(el.chqt,`${R.track.name.toUpperCase()} · ${R.laps} LAP${R.laps>1?'S':''}`);
+    set(el.chqs,fmt(rt));set(el.chqgl,pos===1?'Result':'Gap');set(el.chqg,pos===1?'WINNER':win&&win!==p?'+'+(rt-raceTime(win)).toFixed(3):'—');
+    set(el.chqb,fmt(p.best).replace(/^0:/,''));chqFlag(el.chqf,now)}
   // name tags over nearby cars in view: "pos | SURNAME" in team colour (positions from the camera each frame)
   const tags=[];if(live&&!fin){const ord=[...R.cars].sort((a,b)=>b.prog-a.prog);
     for(const c of R.cars){if(c===p)continue;const d=Math.hypot(c.x-p.x,c.y-p.y);if(d>45)continue;
@@ -225,3 +237,19 @@ function radioFrame(R){
   g.fillStyle='rgba(88,180,255,.25)';g.fillRect(0,mid-0.5,cv.width,1);
   for(let k=0;k<rwave.length;k++){const x=cv.width-(rwave.length-k)*4,h=Math.max(2,rwave[k]*(H-4));g.fillStyle=k>rwave.length-4?'#cfe9ff':'#58b4ff';g.fillRect(x,mid-h/2,2.4,h)}
 }
+// waving chequered flag on a pole (canvas): a 9 x 6 grid of squares, each corner moved by a travelling wave that grows
+// away from the pole, lit by the slope of the cloth (folds catch the light, troughs go dark)
+function chqFlag(cv,now){const g=cv.getContext('2d'),W=cv.width,H=cv.height,t=now/1000,C=9,Rw=6,x0=58,y0=34,fw=300,fh=190;
+  g.clearRect(0,0,W,H);
+  const P=(u,v)=>{const a=u*u*0.9+0.1*u,ph=u*7.2-t*6.2+v*0.9,dy=Math.sin(ph)*24*a,dx=-Math.abs(Math.sin(ph*0.5))*14*a-u*u*14;
+    return[x0+u*fw+dx,y0+v*fh+dy+u*u*14,Math.cos(ph)*a]};
+  const pts=[];for(let j=0;j<=Rw;j++){const r=[];for(let i=0;i<=C;i++)r.push(P(i/C,j/Rw));pts.push(r)}
+  // soft shadow of the cloth
+  g.save();g.filter='blur(10px)';g.fillStyle='rgba(0,0,0,.35)';g.beginPath();
+  for(let i=0;i<=C;i++)g.lineTo(pts[0][i][0]+8,pts[0][i][1]+14);for(let i=C;i>=0;i--)g.lineTo(pts[Rw][i][0]+8,pts[Rw][i][1]+14);g.fill();g.restore();
+  for(let j=0;j<Rw;j++)for(let i=0;i<C;i++){const a=pts[j][i],b=pts[j][i+1],c=pts[j+1][i+1],d=pts[j+1][i],sh=(a[2]+b[2]+c[2]+d[2])/4;
+    const L=Math.max(0,Math.min(1,0.78+sh*0.5)),wht=(i+j)%2===0,v=wht?Math.round(150+105*L):Math.round(8+40*L);
+    g.fillStyle=`rgb(${v},${v},${v+(wht?0:4)})`;g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.lineTo(c[0],c[1]);g.lineTo(d[0],d[1]);g.closePath();g.fill();g.strokeStyle=g.fillStyle;g.lineWidth=0.8;g.stroke()}
+  // pole with a cap
+  const pg=g.createLinearGradient(x0-12,0,x0+2,0);pg.addColorStop(0,'#5d6169');pg.addColorStop(0.45,'#e9ecf1');pg.addColorStop(1,'#3a3d44');
+  g.fillStyle=pg;g.fillRect(x0-11,y0-14,9,H-y0+14);g.beginPath();g.arc(x0-6.5,y0-16,7,0,7);g.fillStyle='#d9dde3';g.fill()}
