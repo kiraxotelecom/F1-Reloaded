@@ -200,11 +200,13 @@ Traits to take from them:
 11. **Circuit card** re-rendered from the game when the visuals are final.
 12. **Then sound** (engine per gear, tyres, kerbs, crowd, radio) as its own phase.
 **Milestone:** a Monza race that looks spectacular in a screenshot next to the F1 25 reference, with no visual weak spot from menu to podium.
+**Status (2026-12-20):** stages 1 and 3–11 done (circuit card re-shot on the start grid). Left: stage 2's Time of day setting (Evening / Night), stage 12 sound (synth engine is a stand-in until the ElevenLabs loops; start-light sounds and voices done), then a full release check.
 
-## Next: race control and timing tower (noted 2026-12-20, from the Monoposto recordings)
-- **Sector yellow flags:** a stopped or spun car shows "YELLOW FLAG · SECTOR n" in the tower and lights that sector yellow on the minimap; "TRACK CLEARED" (green) when it's clear. Use these for small incidents, so not every one brings out a VSC.
-- **Red flag** for a big crash that blocks the track: race direction calls it, and cars line up in the pit lane.
-- **Tower:** RET for retired cars (instead of DNF), OUT LAP for a car leaving the pits, PIT while in the lane (done).
+## Race control and timing tower (done 2026-12-20, from the Monoposto recordings)
+- **Sector yellow flags (done):** a spun, stopped or off car shows "YELLOW FLAG · SECTOR n" in the tower and flashes that sector on the minimap; "TRACK CLEARED" (green) after. No overtaking in a yellow sector (AI and stewards). VSC / SC only for real blockages.
+- **Red flag (done):** three or more cars stopped in one place: RED FLAG for 8 s, then the field goes back on the grid in race order on the same lap and restarts from a standing start. Rare.
+- **Tower (done):** RET for retired cars, PIT in the lane. OUT LAP belongs to practice / qualifying (Phase 5), not races.
+- **Chequered flag (done):** F1 TV-style panel with a waving flag, position, driver, time, gap and best lap.
 
 ## Order of work
 **Now: Phase M (Monza benchmark), stages 1 → 12 in order.** The rest of this section is the original order.
