@@ -42,13 +42,33 @@ function puff(x,y,z,vx,vy,vz,life,s0,s1,a0,r,g,b,rise){if(P.n>=MAXP)return;const
   P.col[k]=r;P.col[k+1]=g;P.col[k+2]=b;P.rot[i]=R()*6.28;P.spin[i]=(R()-0.5)*1.2;P.rise[i]=rise}
 function spark(x,y,z,vx,vy,vz,life){if(Q.n>=MAXS)return;const i=Q.n++,k=i*3;Q.x[k]=x;Q.x[k+1]=y;Q.x[k+2]=z;Q.v[k]=vx;Q.v[k+1]=vy;Q.v[k+2]=vz;Q.age[i]=0;Q.life[i]=life}
 
-export function initFx(scene){scene.add(smoke,sparks)}
-export function clearFx(){P.n=0;Q.n=0}
+// debris: carbon / livery shards thrown off in a crash; tumble, bounce on the road and settle (instanced boxes)
+const MAXD=260,debMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.2}),MAXD);
+debMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);debMesh.count=0;debMesh.frustumCulled=false;debMesh.castShadow=true;
+const D={n:0,x:new Float32Array(MAXD*3),v:new Float32Array(MAXD*3),ax:new Float32Array(MAXD*3),ang:new Float32Array(MAXD),w:new Float32Array(MAXD),
+  sz:new Float32Array(MAXD*3),age:new Float32Array(MAXD),life:new Float32Array(MAXD),g:new Float32Array(MAXD)};
+const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_ax=new THREE.Vector3(),_p=new THREE.Vector3(),_s=new THREE.Vector3(),_c=new THREE.Color();
+function debris(x,y,z,vx,vy,vz,ground,col){if(D.n>=MAXD)return;const i=D.n++,k=i*3;
+  D.x[k]=x;D.x[k+1]=y;D.x[k+2]=z;D.v[k]=vx;D.v[k+1]=vy;D.v[k+2]=vz;_ax.set(R()-0.5,R()-0.5,R()-0.5).normalize();D.ax[k]=_ax.x;D.ax[k+1]=_ax.y;D.ax[k+2]=_ax.z;
+  D.ang[i]=R()*6;D.w[i]=(R()-0.5)*26;const l=0.05+R()*0.2;D.sz[k]=l;D.sz[k+1]=0.008+R()*0.02;D.sz[k+2]=l*(0.3+R()*0.7);D.age[i]=0;D.life[i]=5+R()*4;D.g[i]=ground;
+  debMesh.setColorAt(i,_c.set(col))}
+function stepDebris(dt){
+  for(let i=0;i<D.n;i++){D.age[i]+=dt;if(D.age[i]>D.life[i]){const j=--D.n;
+      for(const a of[D.ang,D.w,D.age,D.life,D.g])a[i]=a[j];for(const a of[D.x,D.v,D.ax,D.sz])for(let k=0;k<3;k++)a[i*3+k]=a[j*3+k];
+      if(debMesh.instanceColor){debMesh.getColorAt(j,_c);debMesh.setColorAt(i,_c)}i--;continue}
+    const k=i*3;D.v[k+1]-=9.8*dt;D.x[k]+=D.v[k]*dt;D.x[k+1]+=D.v[k+1]*dt;D.x[k+2]+=D.v[k+2]*dt;D.ang[i]+=D.w[i]*dt;
+    if(D.x[k+1]<D.g[i]+D.sz[k+1]){D.x[k+1]=D.g[i]+D.sz[k+1];if(D.v[k+1]<0)D.v[k+1]*=-0.3;D.v[k]*=0.82;D.v[k+2]*=0.82;D.w[i]*=0.7}   // bounce, slide, settle
+    const fade=Math.min(1,(D.life[i]-D.age[i])/0.6);
+    _q.setFromAxisAngle(_ax.set(D.ax[k],D.ax[k+1],D.ax[k+2]),D.ang[i]);_m.compose(_p.set(D.x[k],D.x[k+1],D.x[k+2]),_q,_s.set(D.sz[k]*fade,D.sz[k+1]*fade,D.sz[k+2]*fade));debMesh.setMatrixAt(i,_m)}
+  debMesh.count=D.n;debMesh.instanceMatrix.needsUpdate=true;if(debMesh.instanceColor)debMesh.instanceColor.needsUpdate=true;
+}
+export function initFx(scene){scene.add(smoke,sparks,debMesh)}
+export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0}
 
 const acc=new WeakMap();   // per car: last speed, emission accumulators
 const DUST={g:[0.6,0.54,0.42],s:[0.72,0.64,0.5],k:[0.62,0.6,0.58],a:[0.82,0.82,0.84]};
 export function updateFx(dt,cars,race,camera,lit=1){
-  if(dt<=0)return;smokeMat.uniforms.uLit.value=lit;
+  if(dt<=0)return;stepDebris(dt);smokeMat.uniforms.uLit.value=lit;
   const live=race.state==='race'||race.state==='end';
   for(const c of cars){if(!live)break;
     const dx=c.x-camera.position.x,dz=c.y-camera.position.z;if(dx*dx+dz*dz>160*160)continue;
@@ -57,6 +77,15 @@ export function updateFx(dt,cars,race,camera,lit=1){
     const fx=Math.cos(c.h),fz=Math.sin(c.h),y=(c.zSurf??c.z)+0.15;
     const wheel=(f,l)=>[c.x+fx*f-fz*l,c.y+fz*f+fx*l];
     const emit=(key,rate,fn)=>{st.e[key]=(st.e[key]||0)+rate*dt;while(st.e[key]>=1){st.e[key]-=1;fn()}};
+    // crash: shards (carbon + livery), a burst of sparks and dust where the car was hit (physics.js addDamage sets c.hitFx)
+    if(c.hitFx){const h=c.hitFx;c.hitFx=null;const g=(c.zSurf??c.z)+0.01,[hx,hz]=wheel(Math.max(-2.4,Math.min(2.4,h.lon)),Math.max(-0.9,Math.min(0.9,h.lat))),n=Math.min(46,4+h.imp*2.2);
+      for(let q=0;q<n;q++){const sp2=2+R()*h.imp*0.5;debris(hx,y+0.2,hz,c.vx*(0.35+R()*0.4)+(R()-0.5)*sp2,1+R()*3.5,c.vy*(0.35+R()*0.4)+(R()-0.5)*sp2,g,R()<0.65?0x15161a:(c.color||'#cccccc'))}
+      for(let q=0;q<Math.min(40,h.imp*3);q++)spark(hx,y,hz,c.vx*0.4+(R()-0.5)*9,0.5+R()*3,c.vy*0.4+(R()-0.5)*9,0.15+R()*0.3);
+      for(let q=0;q<4;q++)puff(hx,y,hz,c.vx*0.25+(R()-0.5)*3,0.4+R(),c.vy*0.25+(R()-0.5)*3,1.6,0.8,3.2,0.35,0.7,0.68,0.64,0.5)}
+    // a badly damaged car trails dark smoke; a broken floor scrapes sparks at speed
+    const dmg=c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
+    if(dmg>1.1&&sp>4)emit('dsm',6+dmg*5,()=>{const[x,z]=wheel(-2.3,(R()-0.5)*0.6);puff(x,y+0.35,z,c.vx*0.2,0.6+R()*0.5,c.vy*0.2,1.8,0.4,2.6,0.32,0.22,0.22,0.24,0.8)});
+    if(c.dmg&&c.dmg.fl>0.55&&sp>35)emit('fsp',(sp-30)*0.6,()=>{const[x,z]=wheel(-0.5+R()*1.6,(R()-0.5)*1.2);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.4+(R()-0.5)*4,0.4+R()*1.6,c.vy*0.4+(R()-0.5)*4,0.12+R()*0.18)});
     // launch wheelspin: thick white smoke from the rear tyres in the first seconds
     if(race.state==='race'&&race.raceT<1.6&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,14,()=>{const[x,z]=wheel(-1.8,l);
       puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,1.0+R()*0.9,0.5,2.4,0.3,0.9,0.9,0.92,0.5)});

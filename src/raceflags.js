@@ -8,7 +8,7 @@ import{targetSpeed,gapTo}from'./ai.js';
 
 export const FLAG={vsc:{t:22,pace:0.6},sc:{tMin:55,pace:0.52,gap:14},cooldown:40};
 
-export function resetFlags(R){Object.assign(R,{flag:null,flagT:0,flagMsg:null,flagCool:6,flagLap:0,flagEnding:false});
+export function resetFlags(R){Object.assign(R,{flag:null,flagT:0,flagMsg:null,flagCool:6,flagLap:0,flagEnding:false,sc:null});
   for(const c of R.cars){c.flagCap=null;c.stillT=0;c.dmgSum=0}}
 
 const dsum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
@@ -25,7 +25,7 @@ export function updateFlags(R,dt){
     let s=0;if(c.stillT>3.5)s=2;else if(jump>=0.9)s=2;else if(jump>=0.45)s=1;
     if(s>inc){inc=s;who=c}}
   if(inc&&R.flag==null&&R.flagCool<=0){
-    if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
+    if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc={prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
     else{R.flag='vsc';R.flagT=0;R.flagEnding=false;say(R,'Virtual safety car',who?`Incident: ${who.code||who.name}`:'Slow down','sc')}}
   // ---- active flag ----
   if(!R.flag){for(const c of C)c.flagCap=null;return}
@@ -39,9 +39,10 @@ export function updateFlags(R,dt){
   const order=C.filter(c=>!c.done).sort((a,b)=>b.prog-a.prog);
   const lapsDone=lead.lap-R.flagLap;
   if(!R.flagEnding&&R.flagT>FLAG.sc.tMin&&lapsDone>=1){R.flagEnding=true;R.flagEndT=R.flagT;say(R,'Safety car in this lap','Restart soon','sc')}
-  if(R.flagEnding&&R.flagT-R.flagEndT>12){endFlag(R);return}
+  if(R.flagEnding&&((R.sc?R.sc.gone:true)&&R.flagT-R.flagEndT>6||R.flagT-R.flagEndT>45)){endFlag(R);return}   // green once the safety car is in the pit lane
+  stepSafetyCar(R,dt);
   order.forEach((c,i)=>{const pace=Math.max(14,targetSpeed(T,c.idx,c.gr)*FLAG.sc.pace);
-    if(i===0){c.flagCap=pace;return}
+    if(i===0){const S=R.sc;if(S&&!S.out){const g=(S.prog-(c.prog+(c.t||0)))*T.step;c.flagCap=Math.max(4,Math.min(pace*1.6,S.v+(g-25)*0.4))}else c.flagCap=pace;return}
     const a=order[i-1],gap=gapTo(c,a,T),asp=Math.hypot(a.vx,a.vy);
     // close up to ~14 m behind the car ahead, never past it
     c.flagCap=gap<6?Math.max(4,asp-4):Math.min(pace*1.5,Math.max(6,asp+(gap-FLAG.sc.gap)*0.45))});
@@ -52,9 +53,23 @@ export function updateFlags(R,dt){
 function keepGaps(R,min){const T=R.track,order=R.cars.filter(c=>!c.done).sort((a,b)=>b.prog-a.prog);
   for(let i=1;i<order.length;i++){const c=order[i],a=order[i-1],g=gapTo(c,a,T);if(g>45||g<-2)continue;
     const asp=Math.hypot(a.vx,a.vy),lim=Math.max(2,asp+(g-min)*0.5);if(c.flagCap==null||lim<c.flagCap)c.flagCap=lim}}
-function endFlag(R){const was=R.flag;R.flag=null;R.flagCool=FLAG.cooldown;for(const c of R.cars)c.flagCap=null;
+function endFlag(R){const was=R.flag;R.flag=null;R.sc=null;R.flagCool=FLAG.cooldown;for(const c of R.cars)c.flagCap=null;
   say(R,'Green flag',was==='sc'?'Racing resumes':'VSC over','grn')}
 
+// the safety car itself: drives the track centre at safety-car pace (a little quicker than the field's limit so the
+// queue closes up behind it); at 'in this lap' it pulls away and leaves at the pit entry. R.sc: prog (track steps), v
+function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;
+  const i=T.M(Math.floor(S.prog)),want=S.out?Math.min(80,targetSpeed(T,i,1)*0.95):Math.max(16,targetSpeed(T,i,1)*0.56);
+  S.v+=Math.max(-14*dt,Math.min(9*dt,want-S.v));S.prog+=S.v*dt/T.step;
+  if(R.flagEnding)S.out=true;
+  const pe=T.info&&T.info.pitEntry&&T.info.pitEntry.path;
+  const f=S.prog-Math.floor(S.prog),a=T.pts[i],b=T.pts[T.M(i+1)],n=T.nrm(i);
+  S.x=a[0]+(b[0]-a[0])*f;S.y=a[1]+(b[1]-a[1])*f;S.h=T.ang(i);S.idx=i;
+  // leaving: follow the pit-entry path (track index, lateral offset) and disappear at its end, inside the pit lane
+  if(S.out&&pe){const k=((S.prog-pe[0][0])%T.N+T.N)%T.N,span=pe[pe.length-1][0]-pe[0][0];
+    if(k<=span+12){let lat=pe[pe.length-1][1];for(let j=0;j<pe.length-1;j++){const a0=pe[j][0]-pe[0][0],a1=pe[j+1][0]-pe[0][0];if(k<=a1){lat=pe[j][1]+(pe[j+1][1]-pe[j][1])*Math.max(0,(k-a0)/(a1-a0));break}}
+      S.x+=n[0]*lat;S.y+=n[1]*lat;S.inPit=true;if(k>span+10)S.gone=true}}
+}
 // under a flag: cut the throttle and brake down to the car's cap
 export function applyCap(c,ctl){
   if(c.flagCap==null)return ctl;const sp=Math.hypot(c.vx,c.vy),over=sp-c.flagCap;

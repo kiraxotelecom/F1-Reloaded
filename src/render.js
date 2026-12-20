@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
-import{setLod,animateWheels,WHEEL_R,updateArms}from'./cars.js';
+import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
 import{initFx,updateFx,cameraShake,clearFx}from'./fx.js';
@@ -151,11 +151,24 @@ function introCam(T,p){
 // cars grounded in shade, where the sun shadow disappears
 const contactTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');
   const blob=(x,y,rx,ry,a)=>{const gr=g.createRadialGradient(0,0,0,0,0,1);gr.addColorStop(0,`rgba(0,0,0,${a})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.save();g.translate(x,y);g.scale(rx,ry);g.fillStyle=gr;g.beginPath();g.arc(0,0,1,0,7);g.fill();g.restore()};
-  blob(64,128,58,124,0.55);for(const[x,y]of[[22,50],[106,50],[22,206],[106,206]])blob(x,y,22,34,0.75);   // body, then the four tyres
+  blob(64,128,60,126,0.5);blob(64,128,40,110,0.45);for(const[x,y]of[[22,50],[106,50],[22,206],[106,206]]){blob(x,y,24,38,0.7);blob(x,y,13,22,0.85)}   // floor (soft + core), then the four tyres (wide + tight contact patch)
   const t=new THREE.CanvasTexture(c);return t})();
 const contactMat=new THREE.MeshBasicMaterial({map:contactTex,transparent:true,depthWrite:false,color:0x000000,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
 contactMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','vec4 sampledDiffuseColor=texture2D(map,vMapUv);diffuseColor=vec4(0.0,0.0,0.0,sampledDiffuseColor.a);')};
 const contactGeo=new THREE.PlaneGeometry(2.5,5.9).rotateX(-Math.PI/2).rotateY(Math.PI/2);   // 5.9 m along the car (local x), 2.5 m across
+// safety car ('Mercedes SLS Safety Car' by Dave Love, CC BY 4.0): loaded with the first race, shown while race.sc is out;
+// wheels spin, the roof light bar flashes amber
+let scCar=null,scLoad=null;const scMats=[];
+function loadSafetyCar(){if(scLoad)return;scLoad=loadGLB('assets/cars/safety_car.glb').then(g=>{scCar=g.clone(true);scCar.visible=false;
+  scCar.traverse(o=>{if(o.isMesh){o.castShadow=true;if(o.material&&/safety_light/.test(o.material.name)){o.material=o.material.clone();o.material.emissive=new THREE.Color(0xff9a10);scMats.push(o.material)}}});
+  scCar.userData.wheels=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(n=>scCar.getObjectByName(n)).filter(Boolean);scene.add(scCar)}).catch(()=>{})}
+function updateSafetyCar(dt,now){
+  if(race.track&&!scLoad)loadSafetyCar();
+  const S=race.sc;if(!scCar)return;const on=!!(S&&!S.gone&&S.x!=null);scCar.visible=on;if(!on)return;
+  const T=race.track,y=(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
+  scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
+  S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
+  const ph=(now/1000*2.6)%1,flash=ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
 const contacts=new Map();let fxCars=null;
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
@@ -229,6 +242,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
     camera.updateProjectionMatrix();
   }
+  updateSafetyCar(rdt,now);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4));
   if(usePost())composer.render();else renderer.render(scene,camera);
   // mirror pass
