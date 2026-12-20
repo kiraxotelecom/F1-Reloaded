@@ -45,21 +45,24 @@ function squelch(at,vol){const n=ctx.sampleRate*0.05|0,b=ctx.createBuffer(1,n,ct
 // ---- channels: one line at a time each; important lines wait, chatter is dropped when busy ----
 const CH={eng:{busy:0,q:[]},com:{busy:0,q:[]}};
 // say('eng', ['eng_posup_01','eng_P4'], 2): ids play back to back; prio 3 = must say, 2 = important, 1 = chatter
-export function say(ch,ids,prio=1){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const C=CH[ch],now=performance.now();
-  if(C.busy>now){if(prio<2)return;if(C.q.length>=2){if(prio<=Math.min(...C.q.map(q=>q.prio)))return;C.q.sort((a,b)=>a.prio-b.prio).shift()}C.q.push({ids,prio,t:now});return}
-  play(ch,ids)}
-async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=performance.now()+8000;
+// one voice at a time across both: engineer and commentator never talk over each other (shared queue, engineer first)
+const Q=[];let busyUntil=0;
+const anyBusy=()=>busyUntil>performance.now();
+export function say(ch,ids,prio=1){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const now=performance.now();
+  if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now});return}
+  busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
+async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=busyUntil=performance.now()+8000;
   const bs=(await Promise.all(ids.map(load))).filter(Boolean);
-  voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();if(!bs.length){C.busy=0;next(ch);return}
+  voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();if(!bs.length){C.busy=busyUntil=0;next();return}
   if(c.state==='suspended'){try{await c.resume()}catch(e){}}
   const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
   if(ch==='eng'){const txt=ids.map(i=>lineText[i]).filter(Boolean).join(' ');for(const f of radioListeners)f({text:txt,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
-  C.busy=performance.now()+(t-c.currentTime)*1000+350;setTimeout(()=>next(ch),(t-c.currentTime)*1000+380)}
-function next(ch){const C=CH[ch],now=performance.now();if(C.busy>now)return;C.q=C.q.filter(q=>now-q.t<6000);if(!C.q.length)return;
-  C.q.sort((a,b)=>b.prio-a.prio);play(ch,C.q.shift().ids)}
-export function stopVoices(){for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
+  C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
+function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(now-Q[i].t>6000)Q.splice(i,1);if(!Q.length)return;busyUntil=now+8000;
+  Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);const n=Q.shift();play(n.ch,n.ids)}
+export function stopVoices(){Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
 
 // ---- what to say ----
 const pick=(...a)=>a[Math.random()*a.length|0];
@@ -72,7 +75,7 @@ function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:posi
 
 export function updateVoice(R,dt,paused){
   if(!R||!R.player||R.state==='idle'){S=null;return}
-  init();if(!S||S.gen!==R.gen){S=fresh(R);for(const C of Object.values(CH)){C.q=[];C.busy=0}}
+  init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
   const p=R.player,now=performance.now();
   // grid fly-over: welcome to the circuit
