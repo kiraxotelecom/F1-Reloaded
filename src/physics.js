@@ -81,7 +81,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;
-      const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
+      const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
     c.vx*=0.97;c.vy*=0.97}
   // sectors and laps
   const lapNo=Math.floor(c.prog/T.N),frac=c.prog/T.N-lapNo,sec=c.prog<0?0:T.sectorAt(frac);
@@ -152,7 +152,7 @@ export function hitWalls(c,W){
     const hit=W.contact(c.x+fx*off,c.y+fy*off,1.05,c.z);if(!hit)continue;
     c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
     const vn=c.vx*hit.nx+c.vy*hit.nz;
-    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);addDamage(c,imp,off*1.2,0);
+    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);if(imp>3.5)c.lastWallImp=imp;addDamage(c,imp,off*1.2,0);
       c.vx-=1.06*vn*hit.nx;c.vy-=1.06*vn*hit.nz;                   // stop the motion into the wall, very small bounce
       const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed
       if(off>0&&imp>4){const tx=-hit.nz,tz=hit.nx,side=Math.sign(fx*tx+fy*tz)||1;c.h+=(Math.atan2(tz*side,tx*side)-c.h+3*Math.PI)%(2*Math.PI)-Math.PI>0?0.02:-0.02}}

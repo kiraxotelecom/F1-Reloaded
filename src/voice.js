@@ -47,10 +47,13 @@ function squelch(at,vol){const n=ctx.sampleRate*0.05|0,b=ctx.createBuffer(1,n,ct
 const CH={eng:{busy:0,q:[]},com:{busy:0,q:[]}};
 // say('eng', ['eng_posup_01','eng_P4'], 2): ids play back to back; prio 3 = must say, 2 = important, 1 = chatter
 // one voice at a time across both: engineer and commentator never talk over each other (shared queue, engineer first)
-const Q=[];let busyUntil=0;
+const Q=[];let busyUntil=0,curR=null;
+// once your car is out of the race the engineer only gives the retirement message (and 'wheel gone, stop the car');
+// no more 'box', race instructions or flag calls to a driver who is out. The commentator carries on with the race.
+const boxAfterOut=(ch,ids)=>ch==='eng'&&curR&&curR.player&&curR.player.dnf&&!ids.every(id=>/^eng_dnf_0[1345]$|^eng_dmg_08$/.test(id));
 const anyBusy=()=>busyUntil>performance.now();
 // still(): optional check run again just before a queued line plays (drops it if the moment has passed)
-export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn)return;const now=performance.now();
+export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn||boxAfterOut(ch,ids))return;const now=performance.now();
   if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now,still});return}
   busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
 async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=busyUntil=performance.now()+8000;
@@ -64,7 +67,7 @@ async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
 function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);   // must-say lines never go staleif(!Q.length)return;busyUntil=now+8000;
   Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);let n=Q.shift();
-  while(n&&n.still&&!n.still())n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
+  while(n&&((n.still&&!n.still())||boxAfterOut(n.ch,n.ids)))n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
 export function stopVoices(){Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
 
 // ---- what to say ----
@@ -84,7 +87,7 @@ export function updateVoice(R,dt,paused){
   if(!R||!R.player||R.state==='idle'){S=null;return}
   init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
-  const p=R.player,now=performance.now();
+  curR=R;const p=R.player,now=performance.now();
   // grid fly-over: welcome to the circuit
   if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
   // lights out
@@ -124,8 +127,12 @@ export function updateVoice(R,dt,paused){
   // damage to the player's car
   if(p.dmg){const d=p.dmg,o=S.dmg;
     const newPart=(d.fw>=0.25&&o.fw<0.25)||(d.rw>=0.25&&o.rw<0.25)||(d.fl>=0.25&&o.fl<0.25)||(d.su>=0.25&&o.su<0.25);
-    if(newPart&&cool('contact',8))say('com',[(p.contactImp||0)>12||(p.impact||0)>12?'com_crash_02':'com_crash_01'],3);   // the broadcaster first
-    if(d.fw>=0.25&&o.fw<0.25)say('eng',[d.fw>=0.85?'eng_dmg_02':'eng_dmg_01'],2);
+    // the broadcaster first: 'contact' only when it was another car; a solo hit on the barrier is 'in the wall'
+    if(newPart){const withCar=p.contactT&&now-p.contactT<600;
+      if(withCar&&cool('contact',8))say('com',[(p.contactImp||0)>12?'com_crash_02':'com_crash_01'],3);
+      else if(!withCar&&(p.lastWallImp||0)>9&&cool('wall',8))say('com',['com_crash_02'],3)}
+    if(p.dnf);   // race over: the retirement call replaces the damage report
+    else if(d.fw>=0.25&&o.fw<0.25)say('eng',[d.fw>=0.85?'eng_dmg_02':'eng_dmg_01'],2);
     else if(d.rw>=0.25&&o.rw<0.25)say('eng',['eng_dmg_03'],2);
     else if(d.fl>=0.25&&o.fl<0.25)say('eng',['eng_dmg_04'],2);
     else if(d.su>=0.25&&o.su<0.25)say('eng',['eng_dmg_05'],2);
