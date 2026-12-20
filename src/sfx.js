@@ -29,7 +29,7 @@ function init(){
   A.eng=engineVoice(ctx,engBus,false);
   for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,engBus,true));
   A.bed=beds(ctx,trkBus,noise,crowdBus);
-  loadEngine(ctx,engBus);
+  loadEngine(ctx,engBus);loadSamples(ctx);
   return A;
 }
 // unlock on the first gesture (browsers start audio suspended)
@@ -64,6 +64,15 @@ function engineVoice(ctx,dest,spatial){
 }
 // recorded engine loop: decoded once, then one looping voice for the player and one per nearby AI car
 const ENGINE_LOOP='assets/audio/engine/cruise.m4a',LOOP_RPM=10440,SYNTH_UNDER=0.22;
+// recorded crowd and crash sounds (Envato, cut from the files in assets/src/sfx_envato; credited in About): the crowd
+// bed loops under the grandstand level and the cheers / impacts play from these; until they load (or if one fails)
+// the synthesised versions stand in
+const SAMPLES={bed:'crowd/bed',roar:'crowd/roar',horns:'crowd/horns',swell:'crowd/swell',heavy:'crash/heavy',light:'crash/light',debris:'crash/debris'};
+function loadSamples(ctx){A.smp={};for(const[k,f]of Object.entries(SAMPLES))fetch(`assets/audio/${f}.m4a`).then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).then(buf=>{A.smp[k]=buf;
+  if(k==='bed'){const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;const g=ctx.createGain();g.gain.value=0;s.connect(g);g.connect(A.crowdBus);s.start(0,Math.random()*buf.duration);A.bedRec=g}}).catch(e=>console.warn('sfx sample',f,e))}
+// play one recorded sample: gain, stereo pan, playback rate (a little variation each time)
+function playSmp(k,vol,dest,pan=0,rate=1){const a=A,b=a.smp&&a.smp[k];if(!b)return false;const ctx=a.ctx,s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=rate;
+  const g=ctx.createGain();g.gain.value=vol;s.connect(g);if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));g.connect(p);p.connect(dest)}else g.connect(dest);s.start();return true}
 async function loadEngine(ctx,master){try{
   const buf=await ctx.decodeAudioData(await (await fetch(ENGINE_LOOP)).arrayBuffer());
   // the AAC encoder pads the start and end with silence: loop only the sound itself (the file is cut to loop seamlessly)
@@ -124,7 +133,8 @@ function beds(ctx,dest,noise,crowdDest){
 }
 
 // crowd cheer: a swell of the voice bands, brighter, with whistles and air horns scattered through it
-function cheer(vol,dur=4){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.02)return;
+function cheer(vol,dur=4,kind='roar'){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.02)return;
+  if(playSmp(kind,vol*1.6,a.crowdBus,0,0.96+Math.random()*0.08))return;
   const g=ctx.createGain();g.gain.setValueAtTime(0.0001,T);g.gain.exponentialRampToValueAtTime(vol,T+0.35);g.gain.setValueAtTime(vol,T+dur*0.45);g.gain.exponentialRampToValueAtTime(0.001,T+dur);g.connect(a.crowdBus);
   for(const[f,q,l]of[[700,2.2,1],[1500,3,0.8],[3000,3.5,0.45]]){const s=ctx.createBufferSource();s.buffer=a.nb;s.loop=true;const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f;b.Q.value=q;
     const lg=ctx.createGain();lg.gain.value=l*3.2;s.connect(b);b.connect(lg);lg.connect(g);s.start(T,Math.random());s.stop(T+dur+0.1)}
@@ -140,6 +150,11 @@ function grain(vol,f,len){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.
   const g=ctx.createGain();g.gain.setValueAtTime(vol*(0.4+Math.random()*0.6),T);g.gain.exponentialRampToValueAtTime(0.001,T+len);s.connect(b);b.connect(g);g.connect(a.trkBus);s.start(T,Math.random()*1.5);s.stop(T+len+0.02)}
 // one-off sounds: impact (low thump + crunch), crackle pops
 function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
+  // recorded: a light knock, a crunch with debris, or the big one (with the debris falling after it)
+  const r=0.9+Math.random()*0.2;
+  if(a.smp&&a.smp.heavy){if(imp<9)playSmp('light',vol*Math.min(1.2,0.5+imp*0.08),a.trkBus,pan,r);
+    else if(imp<18)playSmp('debris',vol*1.1,a.trkBus,pan,r),playSmp('light',vol*0.6,a.trkBus,pan,r);
+    else playSmp('heavy',vol*1.2,a.trkBus,pan,r),playSmp('debris',vol*0.5,a.trkBus,pan,r*0.95);return}
   const dest=ctx.createGain();dest.gain.value=vol;if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));dest.connect(p);p.connect(a.trkBus)}else dest.connect(a.trkBus);
   const o=ctx.createOscillator();o.type='sine';o.frequency.setValueAtTime(90,T);o.frequency.exponentialRampToValueAtTime(38,T+0.35);
   const og=ctx.createGain();og.gain.setValueAtTime(Math.min(1,0.25+imp*0.03),T);og.gain.exponentialRampToValueAtTime(0.001,T+0.45);o.connect(og);og.connect(dest);o.start(T);o.stop(T+0.5);
@@ -161,7 +176,7 @@ function beep(n=1){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(0.9),f=220*M
   const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=2500;const sg=ctx.createGain();
   sg.gain.setValueAtTime(0.35,T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(hp);hp.connect(sg);sg.connect(bus);s.start(T,Math.random());s.stop(T+0.08)}
 // lights out: the hit, and the grandstands erupt
-function goCheer(a){lightsOut();cheer(0.2+0.45*(a.cn||0),5)}
+function goCheer(a){lightsOut();cheer(0.3+0.45*(a.cn||0),5,'roar')}
 function lightsOut(){const a=A,ctx=a.ctx,T=ctx.currentTime,bus=hitBus(1);
   const b=ctx.createOscillator();b.type='sine';b.frequency.setValueAtTime(95,T);b.frequency.exponentialRampToValueAtTime(28,T+1.4);
   const bg=ctx.createGain();bg.gain.setValueAtTime(0.0001,T);bg.gain.exponentialRampToValueAtTime(0.95,T+0.01);bg.gain.exponentialRampToValueAtTime(0.001,T+1.6);b.connect(bg);bg.connect(bus);b.start(T);b.stop(T+1.7);
@@ -241,16 +256,16 @@ export function updateSfx(R,dt,camera,paused){
   // and as the winner and the player take the flag ----
   const cn=crowdNear(R.track,camera.position.x,camera.position.z);a.cn=cn;
   // (narrow noise bands carry little energy: these gains are high on purpose)
-  B.crowd.gain.setTargetAtTime(0.05+cn*1.5,T,0.4);
+  B.crowd.gain.setTargetAtTime(a.bedRec?0:0.05+cn*1.5,T,0.4);if(a.bedRec)a.bedRec.gain.setTargetAtTime(0.06+cn*0.95,T,0.4);
   // driving past a grandstand: the fans there cheer you by (once per stand, not more than every 6 s); an overtake in
   // front of them gets a bigger one
   const pos=position(p),now=ctx.currentTime;
   if(R.state==='race'&&!p.done&&!p.dnf&&Math.hypot(p.vx,p.vy)>15){
-    if(cn>0.5&&(a.cnWas||0)<=0.5&&now>(a.cheerT||0)){a.cheerT=now+6;cheer(0.25+0.45*cn,3.5)}
-    if(a.pos&&pos<a.pos&&cn>0.3&&now>(a.ovtT||0)){a.ovtT=now+4;a.cheerT=now+6;cheer(0.35+0.5*cn,4)}}
+    if(cn>0.5&&(a.cnWas||0)<=0.5&&now>(a.cheerT||0)){a.cheerT=now+6;cheer(0.25+0.45*cn,3.5,'swell')}
+    if(a.pos&&pos<a.pos&&cn>0.3&&now>(a.ovtT||0)){a.ovtT=now+4;a.cheerT=now+6;cheer(0.35+0.5*cn,4,'roar')}}
   a.cnWas=cn;a.pos=pos;
   if(a.gen!==R.gen){a.gen=R.gen;a.fin=new Set()}
-  for(const c of R.cars)if(c.done&&!a.fin.has(c)){const first=!a.fin.size;a.fin.add(c);if(first||c===p)cheer(0.18+0.5*cn,first?6:4)}
+  for(const c of R.cars)if(c.done&&!a.fin.has(c)){const first=!a.fin.size;a.fin.add(c);if(first||c===p)cheer(0.25+0.5*cn,first?6:4,first?'roar':'horns')}
   // ---- impacts: every car within ~150 m (louder for the player) ----
   for(const c of R.cars){const seq=c.impSeq||0,last=a.lastHit.get(c);if(seq===last)continue;a.lastHit.set(c,seq);if(last===undefined)continue;
     const d=Math.hypot(c.x-camera.position.x,c.y-camera.position.z),vol=c===p?1:Math.max(0,1-d/150)*0.8;
