@@ -22,7 +22,7 @@ export function createPodium(host,entries){   // entries: [{helmet,color,accent,
   const band=new THREE.Mesh(G(new THREE.PlaneGeometry(30,0.12)),new THREE.MeshBasicMaterial({color:0xe10600}));own.push(band.material);band.position.set(0,3.4,-4);scene.add(band);
   const wall=new THREE.Mesh(G(new THREE.PlaneGeometry(30,9)),M(0x101217,0.8,0));wall.position.set(0,4,-4.05);scene.add(wall);
   // numbered steps: P2 left, P1 centre, P3 right
-  const STEP=[{x:0,h:1.05},{x:-1.75,h:0.7},{x:1.75,h:0.45}];
+  const STEP=[{x:0,h:1.05},{x:-1.62,h:0.7},{x:1.62,h:0.45}];
   function numTex(n){const c=document.createElement('canvas');c.width=256;c.height=256;const g=c.getContext('2d');
     g.fillStyle='#16181d';g.fillRect(0,0,256,256);g.fillStyle='#e10600';g.fillRect(0,236,256,20);
     g.fillStyle='#f4f4f4';g.font='italic 900 170px Arial,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(n,128,120);
@@ -46,7 +46,7 @@ export function createPodium(host,entries){   // entries: [{helmet,color,accent,
   const cm=new THREE.PointsMaterial({size:0.05,vertexColors:true,transparent:true,opacity:0.95});own.push(cm);scene.add(new THREE.Points(cg,cm));
   let dead=false,raf=0,last=performance.now(),t=0;
   function size(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;
-    const d=Math.max(7.2,7.2*1.6/camera.aspect);camera.position.set(0,2.2,d);camera.lookAt(0,1.45,0);camera.updateProjectionMatrix()}
+    const d=Math.max(10.5,10.5*1.6/camera.aspect);camera.position.set(0,2.4,d);camera.lookAt(0,1.25,0);camera.updateProjectionMatrix()}   // all three steps fit between the results panels
   const ro=new ResizeObserver(size);ro.observe(host);size();
   function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;t+=dt;
     for(let i=0;i<N;i++){pos[i*3+1]-=vel[i]*dt;pos[i*3]+=Math.sin(t*1.7+i)*0.15*dt;if(pos[i*3+1]<0){pos[i*3+1]=7;pos[i*3]=(Math.random()-0.5)*9}}

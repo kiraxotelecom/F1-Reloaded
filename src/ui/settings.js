@@ -5,14 +5,16 @@ import{TEAMS}from'../data/teams.js';
 
 const $=id=>document.getElementById(id);
 
-export function initSettings({onOpen,onClose,onQuality,onQuit}){
+export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   const el=$('set');let open=false;
   const seen=new Set();
   $('credits').innerHTML=TEAMS.filter(t=>t.credit&&!seen.has(t.credit.url)&&seen.add(t.credit.url)).map(t=>`<p>${t.name} car: <a href="${t.credit.url}" target="_blank" rel="noopener">“${t.credit.title}”</a> by <a href="${t.credit.authorUrl}" target="_blank" rel="noopener">${t.credit.author}</a>, <a href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</p>`).join('')
-    +'<p>Car models modified: split into parts, simplified, textures compressed/baked. Williams uses a recoloured W17. Team names and liveries are trademarks of their owners.</p>';
+    +'<p>Car models modified: split into parts, simplified, textures compressed/baked. Williams uses a recoloured W17. Team names and liveries are trademarks of their owners.</p>'
+    +'<p>Monza sky: <a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky" target="_blank" rel="noopener">“Kloofendal 48d Partly Cloudy (Pure Sky)”</a> by Greg Zaal, Poly Haven, CC0.</p>';
   function sync(){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
+    el.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('sel',(b.dataset.voice==='1')===(cfg.voiceOn!==false)));$('vEng').value=Math.round((cfg.vEng??0.9)*100);$('vCom').value=Math.round((cfg.vCom??0.75)*100);$('vSfx').value=Math.round((cfg.vSfx??0.8)*100);for(const k of['vEngine','vTrack','vCrowd'])$(k).value=Math.round((cfg[k]??0.8)*100);
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
@@ -23,7 +25,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
     $('padCurve').value=Math.round(cfg.padCurve*10);$('padCurve').style.setProperty('--p',(cfg.padCurve*10-10)/12*100+'%');$('crv').textContent=cfg.padCurve<=1.05?'linear':cfg.padCurve.toFixed(1);
     $('lock').value=cfg.lock;$('lock').style.setProperty('--p',(cfg.lock-10)/35*100+'%');$('lockv').textContent=cfg.lock;$('inv').checked=cfg.inv;saveCfg()}
   // section tabs: click, Tab / Shift+Tab, or LB / RB (menu.js gamepad poll calls settingsTab)
-  const TABS=['aids','controls','camera','graphics','about'];
+  const TABS=['aids','controls','camera','graphics','audio','about'];
   function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0}
   function step(k){const i=TABS.indexOf(el.querySelector('[data-tab].on').dataset.tab);tab(TABS[(i+k+TABS.length)%TABS.length])}
   window.settingsTab=step;
@@ -43,14 +45,17 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
     if(b.dataset.sassist)cfg.sassist=b.dataset.sassist;
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     if(b.dataset.line)cfg.line=b.dataset.line;
+    if(b.dataset.voice)cfg.voiceOn=b.dataset.voice==='1';
     if(b.id==='cal'&&tilt.raw!=null)cfg.centre=tilt.raw;
-    if(b.id==='close'||b.id==='quit'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit()}
+    if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
+  $('vEng').addEventListener('input',e=>{cfg.vEng=+e.target.value/100;sync()});$('vCom').addEventListener('input',e=>{cfg.vCom=+e.target.value/100;sync()});$('vSfx').addEventListener('input',e=>{cfg.vSfx=+e.target.value/100;sync()});
+  for(const k of['vEngine','vTrack','vCrowd'])$(k).addEventListener('input',e=>{cfg[k]=+e.target.value/100;sync()});
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
   $('padCurve').addEventListener('input',e=>{cfg.padCurve=+e.target.value/10;sync()});
   // ---- key / button rebinding (Phase 5b). Two keys + one pad button per action; a key already used elsewhere is swapped.
-  const ACTIONS=[['gas','Throttle'],['brake','Brake'],['left','Steer left'],['right','Steer right'],['cam','Change camera'],['pause','Pause / settings'],['restart','Restart race']];
+  const ACTIONS=[['gas','Throttle'],['brake','Brake'],['left','Steer left'],['right','Steer right'],['cam','Change camera'],['pause','Pause / settings'],['restart','Restart race'],['box','Box (pit stop)'],['boost','Boost (battery, hold)'],['overtake','Overtake (within 1 s, hold)']];
   const KEYN={' ':'Space',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→',escape:'Esc',enter:'Enter',shift:'Shift',control:'Ctrl',alt:'Alt',tab:'Tab'};
   const PADN=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
   const keyName=k=>k?KEYN[k]||(k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1)):'—';
@@ -77,7 +82,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit}){
   $('bindReset').addEventListener('click',()=>{cfg.binds=structuredClone(BIND_DEFAULTS);cfg.padDz=0.12;cfg.padCurve=1.4;sync();paintBinds()});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
-  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt()}
+  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt()}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

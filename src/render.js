@@ -2,94 +2,313 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
-import{setLod,animateWheels,WHEEL_R}from'./cars.js';
+import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
+import{race,INTRO}from'./state.js';
+import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
+import{updatePitCrew}from'./pitcrew.js';
+import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
+import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
+import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
+import{OutputPass}from'../lib/addons/postprocessing/OutputPass.js';
+import{ShaderPass}from'../lib/addons/postprocessing/ShaderPass.js';
+import{RGBELoader}from'../lib/addons/loaders/RGBELoader.js';
 
 export const view={W:0,H:0,DPR:1};
 export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 export const scene=new THREE.Scene();
-{const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose()}
+const roomEnv=(()=>{const pm=new THREE.PMREMGenerator(renderer),t=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();return t})();scene.environment=roomEnv;
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 scene.background=new THREE.Color(0x7fb2e0);scene.fog=new THREE.Fog(0x9cc4e8,250,1400);
 export const camera=new THREE.PerspectiveCamera(70,1,0.2,1800);
+initFx(scene);
 const hemi=new THREE.HemisphereLight(0xffffff,0x3a5a35,1.0);scene.add(hemi);
-const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun);
+const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200);scene.add(sun,sun.target);
+// sun shadows only around the player (cars cast, the realism track receives): a small, sharp map that follows the car
+sun.shadow.camera.left=sun.shadow.camera.bottom=-24;sun.shadow.camera.right=sun.shadow.camera.top=24;sun.shadow.camera.near=1;sun.shadow.camera.far=1400;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
+const _fw=new THREE.Vector3();const sunDir=new THREE.Vector3(0.4,0.8,0.3).normalize();let skyTex=null,skyEnv=null,hasSky=false,mirrorFrame=0;
 // per-venue light, white balance, sky and haze (data/tracks.js env)
 export function applyEnv(e){
   if(!e)return;
   const az=e.sun[0]*Math.PI/180,el=e.sun[1]*Math.PI/180;
   sun.position.set(Math.sin(az)*Math.cos(el)*1000,Math.sin(el)*1000,Math.cos(az)*Math.cos(el)*1000);
+  // sky picture (Phase 4e): background + reflections from a real sky panorama; the sun is placed where it is in the picture
+  if(skyTex){skyTex.dispose();skyTex=null}if(skyEnv){skyEnv.dispose();skyEnv=null}scene.environment=roomEnv;
+  const sky=e.skyHdr||e.skyImg;
+  if(sky){const[u,elv]=e.skySun,phi=(u-0.5)*2*Math.PI,ee=(e.sunEl??elv)*Math.PI/180;   // sunEl: light higher than the picture's sun (midday look)sun.position.set(Math.cos(ee)*Math.cos(phi)*1000,Math.sin(ee)*1000,Math.cos(ee)*Math.sin(phi)*1000);
+    if(e.skyHdr){   // HDR sky (real brightness: the sun disk blooms); lighting from a small copy with the sun clamped
+      const L=new RGBELoader();L.setDataType(THREE.HalfFloatType);
+      L.load(e.skyHdr,t=>{t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;scene.background=t});
+      L.load(e.skyEnv||e.skyHdr,t=>{t.mapping=THREE.EquirectangularReflectionMapping;const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv})}
+    else new THREE.TextureLoader().load(e.skyImg,t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;skyTex=t;scene.background=t;
+      const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();scene.environment=skyEnv})}
+  sunDir.copy(sun.position).normalize();hasSky=!!sky;applyShadow();
   sun.color.set(e.sunColor);sun.intensity=e.sunI;
   hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];
   scene.background=new THREE.Color(e.sky);scene.fog.color.set(e.fog);scene.fog.near=e.fogNear;scene.fog.far=e.fogFar;
   renderer.toneMappingExposure=e.exposure??1;
-  camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();
+  // colour grade per venue (benchmark: bright, saturated midday broadcast look)
+  {const g=e.grade||{};grade.uniforms.sat.value=g.sat??1.12;grade.uniforms.con.value=g.con??1.06;grade.uniforms.warm.value=g.warm??0.02;grade.uniforms.vig.value=g.vig??0.18}
+  camera.far=Math.max(1800,e.fogFar+200);camera.updateProjectionMatrix();if(sky)scene.background=skyTex||scene.background;
 }
+
+// Post (High/Ultra on sky-lit circuits, PLAN Phase M): HDR render -> soft bloom on bright highlights -> tone map ->
+// colour grade (saturation, contrast, white balance, light vignette): the "broadcast" look of the references
+const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4}));
+const renderPass=new RenderPass(scene,camera);
+const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.14,0.35,1.6);   // only true highlights (sun glints, chrome), no haze on white paint
+export const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},sat:{value:1.12},con:{value:1.06},warm:{value:0.02},vig:{value:0.18}},
+  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float sat,con,warm,vig;varying vec2 vUv;
+  void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
+    c.rgb=mix(vec3(l),c.rgb,sat);c.rgb=(c.rgb-0.5)*con+0.5;c.rgb*=vec3(1.0+warm,1.0,1.0-warm);
+    vec2 d=vUv-0.5;c.rgb*=1.0-vig*dot(d,d)*1.6;gl_FragColor=vec4(clamp(c.rgb,0.0,1.0),c.a);}`});
+// guard before bloom: a single invalid (NaN/Inf) or extreme pixel would be smeared over the screen by the blur
+const sane=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+  fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);bvec3 bad=bvec3(!(c.r==c.r)||c.r>6e4,!(c.g==c.g)||c.g>6e4,!(c.b==c.b)||c.b>6e4);if(any(bad))c.rgb=vec3(0.0);gl_FragColor=vec4(min(c.rgb,vec3(48.0)),1.0);}'});
+composer.addPass(renderPass);composer.addPass(sane);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(grade);
+const usePost=()=>hasSky&&(quality.level==='high'||quality.level==='ultra');
 
 const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');
 // Quality: render resolution (pixel ratio cap) and how near AI cars switch to their simple model.
 // auto = Medium on touch devices (phones/tablets), High on computers.
-export const QUALITY={low:{dpr:0.85,lod2:18},medium:{dpr:1.15,lod2:30},high:{dpr:1.5,lod2:60}};
+// shadow: map size and half-width (m) of the sun-shadow area that follows the camera (0 = off)
+// cost is mostly pixels (measured on an Intel UHD 630): High renders at 1x with post + shadows, Ultra at 1.5x
+// lodHi: AI cars use the full-detail model inside this distance (m); lod2: merged distant model beyond this
+export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:2,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:2,lod2:140,lodHi:110,shadow:4096,shR:95}};
 export const quality={level:'high',...QUALITY.high};
 export function setQuality(q){
   const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;
-  Object.assign(quality,{level:lv},QUALITY[lv]);resize();return lv;
+  Object.assign(quality,{level:lv},QUALITY[lv]);applyShadow();resize();return lv;
+}
+// sun shadows (sky-lit circuits): map size and area by Quality; the area follows the camera
+function applyShadow(){
+  sun.castShadow=hasSky&&quality.shadow>0;if(!sun.castShadow)return;
+  const c=sun.shadow.camera,r=quality.shR;c.left=c.bottom=-r;c.right=c.top=r;c.updateProjectionMatrix();
+  if(sun.shadow.mapSize.x!==quality.shadow){sun.shadow.mapSize.set(quality.shadow,quality.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
 }
 export function resize(){
   view.DPR=Math.min(devicePixelRatio||1,quality.dpr);
   const rot=matchMedia('(orientation:portrait) and (pointer:coarse)').matches; // #game is rotated 90° on portrait touch screens (index.html)
   view.W=rot?innerHeight:innerWidth;view.H=rot?innerWidth:innerHeight;
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
-  renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);
+  renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);composer.setPixelRatio(view.DPR);composer.setSize(view.W,view.H);
   camera.aspect=view.W/view.H;camera.updateProjectionMatrix();
+  // mirror strip (CSS px): top centre, about 30% of the width; the HUD frames the same rect
+  const u=Math.max(0.62,Math.min(view.H*0.00093,view.W*0.00052,1.4)),mw=Math.round(Math.min(560*u,view.W*0.34)),mh=Math.round(mw*0.2);
+  mirror.rect={x:Math.round((view.W-mw)/2),y:Math.round(Math.max(12,view.H*0.022)),w:mw,h:mh};
+  mirrorCam.aspect=mw/mh;mirrorCam.updateProjectionMatrix();mirrorRT.setSize(Math.round(mw*Math.min(view.DPR,1)),Math.round(mh*Math.min(view.DPR,1)));
 }
+// rear-view mirror: the scene seen backwards from just behind the cockpit, rendered small into a target, then drawn
+// mirrored (flipped quad) into the top-centre strip of the main canvas. Off on Low quality.
+export const mirror={on:true,rect:null};
+export const photo={cam:null};
+const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
+const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
+const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+// mirror shape: chamfered hexagon (same points as the HUD frame, MIRROR_SHAPE), as an alpha mask so the corners show the race view
+export const MIRROR_SHAPE=[[0.045,0],[0.955,0],[1,0.42],[0.962,1],[0.038,1],[0,0.42]];
+const mirrorMask=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=205;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+  g.fillStyle='#fff';g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=18;g.beginPath();MIRROR_SHAPE.forEach(([x,y],i)=>{const X=9+x*(c.width-18),Y=9+y*(c.height-18);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill();g.stroke();
+  return new THREE.CanvasTexture(c)})();
+{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,alphaMap:mirrorMask,transparent:true,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q)}
 addEventListener('resize',resize);resize();
 
+
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
-export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit'];
+export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit','Wheel cam'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.18,y:0.95,look:25,lookY:0.4,fov:62}]
+// 2 T-cam: on the front edge of the T-cam pod just behind the helmet, tilted ~25 degrees down so the top half of the
+// helmet sits at the bottom of the frame with the halo and wheel above it (Monoposto / broadcast style)
+const ONBOARD=[null,null,{x:-0.4,y:1.3,look:30,lookY:-12.69,fov:74},{x:-0.03,y:0.86,look:25,lookY:-2.9,fov:52},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
-export const COCKPIT={low:{x:-0.16,y:0.8,lookY:0.45},mid:{x:-0.18,y:0.95,lookY:0.4},high:{x:-0.24,y:1.1,lookY:0.33}};;
-let ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+// eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
+// a soft fill light over the cockpit (the tub is otherwise nearly black): always in the scene so the light count never
+// changes (no shader recompiles), zero intensity outside the cockpit view
+const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
+const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0;
+export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
+const angD=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+let camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+// wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
+const _wv=new THREE.Vector3();
+function wheelCamPos(pm){const u=pm.userData;if(u.wheelCam)return u.wheelCam;const n=u.nodes&&u.nodes.wheel_FL;
+  if(!n)return u.wheelCam=new THREE.Vector3(1.75,0.36,-0.8);
+  pm.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(n);b.getCenter(_wv);u.wheelCam=pm.worldToLocal(_wv.clone());
+  if(u.wheelCam.z>0)u.wheelCam.z*=-1;   // left side of the car (-z)
+  return u.wheelCam}
 const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
 const _o=new THREE.Object3D();_o.rotation.order='YZX';
 export function resetCamera(){ch=null}
+// grid fly-over (PLAN Phase M stage 5): from high in front of the start line, back over the grid, down into the
+// normal camera behind the player; a smooth spline for position and for the look-at point
+const _ip=[0,1,2,3,4].map(()=>new THREE.Vector3()),_il=[0,1,2,3,4].map(()=>new THREE.Vector3()),_cp=new THREE.CatmullRomCurve3(_ip),_cl=new THREE.CatmullRomCurve3(_il),_d=new THREE.Vector3();
+function introCam(T,p){
+  const t=Math.min(1,Math.max(0,1-race.intro/INTRO)),e=t*t*(3-2*t),s=T.pts[0],a=T.ang(0),f=[Math.cos(a),Math.sin(a)],n=T.nrm(0),y=T.elev[0];
+  const P=(al,lat,h,v)=>v.set(s[0]+f[0]*al+n[0]*lat,y+h,s[1]+f[1]*al+n[1]*lat);
+  camera.getWorldDirection(_d);_il[4].copy(camera.position).addScaledVector(_d,30);_ip[4].copy(camera.position);
+  P(70,-22,26,_ip[0]);P(10,16,14,_ip[1]);P(-30,-10,6,_ip[2]);_ip[3].set(p.x-Math.cos(p.h)*16,(p.zVis??p.z)+3.2,p.y-Math.sin(p.h)*16);
+  P(-30,0,0,_il[0]);P(-40,0,1,_il[1]);_il[2].set(p.x,(p.zVis??p.z)+1,p.y);_il[3].set(p.x+Math.cos(p.h)*20,(p.zVis??p.z)+1,p.y+Math.sin(p.h)*20);
+  camera.position.copy(_cp.getPoint(e));camera.lookAt(_cl.getPoint(e));camera.fov=48+t*14;
+}
+// contact shadow under every car (soft ambient occlusion where the car meets the road, darkest under the tyres): keeps
+// cars grounded in shade, where the sun shadow disappears
+const contactTex=(()=>{const c=document.createElement('canvas');c.width=128;c.height=256;const g=c.getContext('2d');
+  const blob=(x,y,rx,ry,a)=>{const gr=g.createRadialGradient(0,0,0,0,0,1);gr.addColorStop(0,`rgba(0,0,0,${a})`);gr.addColorStop(1,'rgba(0,0,0,0)');g.save();g.translate(x,y);g.scale(rx,ry);g.fillStyle=gr;g.beginPath();g.arc(0,0,1,0,7);g.fill();g.restore()};
+  blob(64,128,60,126,0.5);blob(64,128,40,110,0.45);for(const[x,y]of[[22,50],[106,50],[22,206],[106,206]]){blob(x,y,24,38,0.7);blob(x,y,13,22,0.85)}   // floor (soft + core), then the four tyres (wide + tight contact patch)
+  const t=new THREE.CanvasTexture(c);return t})();
+const contactMat=new THREE.MeshBasicMaterial({map:contactTex,transparent:true,depthWrite:false,color:0x000000,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4});
+contactMat.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','vec4 sampledDiffuseColor=texture2D(map,vMapUv);diffuseColor=vec4(0.0,0.0,0.0,sampledDiffuseColor.a);')};
+const contactGeo=new THREE.PlaneGeometry(2.5,5.9).rotateX(-Math.PI/2).rotateY(Math.PI/2);   // 5.9 m along the car (local x), 2.5 m across
+// safety car ('Mercedes SLS Safety Car' by Dave Love, CC BY 4.0): loaded with the first race, shown while race.sc is out;
+// wheels spin, the roof light bar flashes amber
+let scCar=null,scLoad=null;const scMats=[];
+function loadSafetyCar(){if(scLoad)return;scLoad=loadGLB('assets/cars/safety_car.glb').then(g=>{scCar=g.clone(true);scCar.visible=false;
+  scCar.traverse(o=>{if(o.isMesh){o.castShadow=true;if(o.material&&/safety_light/.test(o.material.name)){o.material=o.material.clone();o.material.emissive=new THREE.Color(0xff9a10);scMats.push(o.material)}}});
+  scCar.userData.wheels=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(n=>scCar.getObjectByName(n)).filter(Boolean);scene.add(scCar)}).catch(()=>{})}
+function updateSafetyCar(dt,now){
+  if(race.track&&!scLoad)loadSafetyCar();
+  const S=race.sc;if(!scCar)return;const on=!!(S&&!S.gone&&S.x!=null);scCar.visible=on;if(!on)return;
+  const T=race.track,y=(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
+  scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
+  S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
+  const ph=(now/1000*2.6)%1,flash=ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
+// a broken-off wing: a copy of the car's own part, thrown clear (fx.js addLoosePart tumbles it and lays it on the road)
+function throwPart(w,c,dir){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
+  const fx=Math.cos(c.h),fz=Math.sin(c.h);addLoosePart(cl,c.vx*0.75+fx*dir*3+(Math.random()-0.5)*4,2+Math.random()*3,c.vy*0.75+fz*dir*3+(Math.random()-0.5)*4,c.zSurf??c.z)}
+// a torn-off wheel: a copy of the car's own wheel (tyre, rim, brake) thrown clear, bouncing and rolling (fx.js)
+function throwWheel(w,c,k){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
+  const fx=Math.cos(c.h),fz=Math.sin(c.h),side=k%2?1:-1;
+  addLooseWheel(cl,c.vx*0.8-fz*side*6+(Math.random()-0.5)*4,3+Math.random()*3,c.vy*0.8+fx*side*6+(Math.random()-0.5)*4,(c.zSurf??c.z),c.h)}
+const contacts=new Map();let fxCars=null;
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
+  for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
+  if(cars!==fxCars){fxCars=cars;clearFx()}
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
-    const zb=c.zs??c.z;c.zVis=zb;
-    m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rs||0,-c.h,c.ps||0);
+    // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
+    // suspension heave; the physics ground's few-cm bumps no longer show as bouncing or lifting
+    let zb=c.zs??c.z;const T=race.track;
+    let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
+    if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
+      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){let y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null&&Math.abs(y-c.z)>1)y=null;Y.push(y);if(y!=null){sum+=y;n++}}   // another road far above / below (an underpass, a bridge) is not this one
+      // road height under the tyres, lightly smoothed (~0.06 s): the circuit mesh is stepped, and snapping to it every frame
+      // bobbed the car ~1 cm a frame on smooth tarmac; the suspension heave (kerbs, bumps) is added on top, unsmoothed
+      // when fewer than 3 points hit the road mesh: the physics ground plus the last known offset to the visible road (it
+      // used to fall back to the physics height alone, a few cm off - switching between the two was the car's bounce)
+      {const heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));let base;
+        if(n>=3){base=sum/n;c._ro=base-c.z}else base=c.z+(c._ro||0);
+        c._rb=c._rb==null||Math.abs(base-c._rb)>0.6?base:c._rb+(base-c._rb)*(1-Math.exp(-rdt/0.06));c.zSurf=c._rb;zb=c._rb+heave}
+      // body tilt from the same four tyre points on the visible road (the physics ground's bumps rocked the car)
+      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2;for(let j=0;j<4;j++)if(Math.abs(Y[j]-med)>0.035)Y[j]=med;   // a point on a kerb / raised marking
+        roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
+        // pitch over 16 m: the circuit mesh is terraced (flat steps and short ramps), so a wheelbase-long baseline rocked the car
+        let yf=T.__surfY(c.x+fx*8,c.y+fz*8,c.z),yr=T.__surfY(c.x-fx*8,c.y-fz*8,c.z);if(yf!=null&&Math.abs(yf-c.z)>1.5)yf=null;if(yr!=null&&Math.abs(yr-c.z)>1.5)yr=null;
+        roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/16):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
+    {if(roadP==null&&c._rp==null){roadP=c.pitch||0;roadR=c.roll||0}
+     const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
+    // plus the stiff suspension's dive / squat / roll (physics.js suspStep)
+    c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
+    // a missing wheel: that corner sits on the ground (nose / tail down, rolled to that side)
+    if(c.lost&&c.lost.some(Boolean)){let dp=0,dr=0;for(let k=0;k<4;k++)if(c.lost[k]){dp+=k<2?-0.05:0.05;dr+=k%2?0.06:-0.06}c.pv+=dp;c.rv+=dr;zb-=0.12}
+    // airborne (physics.js launch): a ballistic hop with a spin; bounces, then settles upright or upside down
+    if(c.launch){const L=c.launch;c.launch=null;const s=Math.random()<0.5?1:-1;
+      c.air={y:0,vy:L.v,p:0,r:0,wp:(Math.random()-0.5)*(L.flip?5:2.4),wr:s*(L.flip?5+Math.random()*4:0.8+Math.random()*1.4),b:0}}
+    if(c.inPit&&(c.air||c.launch)){c.air=null;c.launch=null}   // the pit lane drives the car: never airborne / on its back there
+    if(c.air){const A=c.air;
+      if(!A.rest){A.vy-=9.8*rdt;A.y+=A.vy*rdt;A.p+=A.wp*rdt;A.r+=A.wr*rdt;
+        if(A.y<=0&&A.vy<0){A.y=0;A.b++;c.hitFx={imp:10+Math.abs(A.vy)*1.6,lon:0,lat:0};
+          if(Math.abs(A.vy)<2.6||A.b>=3){const r=((A.r%(2*Math.PI))+2*Math.PI)%(2*Math.PI);A.r=Math.abs(r-Math.PI)<Math.PI/2?Math.PI:0;A.p=0;A.rest=true;
+            if(A.r)Object.assign(c,{dnf:c.dnf||true,dnfWhy:c.dnfWhy||'impact'})}   // on its back: out of the race
+          else{A.vy=-A.vy*0.35;A.wr*=0.6;A.wp*=0.6}}}
+      zb+=A.y+Math.abs(Math.sin(A.r))*0.55+(A.rest&&A.r?0.95:0);c.pv+=A.p;c.rv+=A.r}
+    c.zVis=zb;
+    let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
+    m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
-    const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);u.spin=(u.spin+vf*rdt/WHEEL_R)%(2*Math.PI);
-    setLod(m,c===p||camera.position.distanceTo(m.position)<quality.lod2?1:2);
-    if(u.lod===1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
-    if(u.sw){u.sw.rotation.x=(c.steer||0)*1.4;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now)}});   // wheel + hands: ~80 deg at full lock
+    const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
+    {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
+    {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
+    // recovered retired car: off the circuit
+    if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
+    // dissolving (retired / finished AI): its own copies of the materials fade to nothing, no shadow
+    if(c.fade>0){if(!u.fadeMats){u.fadeMats=[];m.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;const ms=Array.isArray(o.material)?o.material:[o.material];
+        const cl=ms.map(x=>{const y=x.clone();y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
+      const op=Math.max(0,1-c.fade);for(const x of u.fadeMats)x.opacity=op}
+    // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
+    if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
+      const vis=!c.lost[k];if(w.visible!==vis){w.visible=vis;if(!vis&&set===u.nodes&&!w.userData.thrown){w.userData.thrown=true;throwWheel(w,c,k)}}
+      // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
+      const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0-drop/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
+    // a front wing broken off in a crash (heavy damage) disappears from the car
+    // a broken wing comes off: the car's own wing is thrown (a copy, from whichever model is showing) and the car loses it
+    if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
+      for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w||w.visible===!gone)continue;
+        if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}w.visible=!gone}}
+    if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
+    if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
+  if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
+    camera.getWorldDirection(_fw);_fw.y=0;_fw.normalize();const r=quality.shR,tx=2*r/quality.shadow*4;
+    const gx=camera.position.x+_fw.x*r*0.55,gz=camera.position.z+_fw.z*r*0.55;
+    sun.target.position.set(Math.round(gx/tx)*tx,p.zVis??p.z??0,Math.round(gz/tx)*tx);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
+  for(const m of meshes)if(m&&!m.userData.shadowSet){m.userData.shadowSet=true;m.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   if(p){
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
     const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
+    if(mode!==3)cockpitFill.intensity=0;
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
-      if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rs||0)*f,-p.h,(p.ps||0)*f);_o.updateMatrix();
-        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,0).applyMatrix4(_o.matrix))}
+      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
+        const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
+      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
+        // cockpit: the head looks into the turn (up to ~22 degrees at full lock), like a driver eyeing the apex
+        lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*0.1;
+        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));
+        if(mode===3){cockpitFill.position.set(0.55,0.95,0).applyMatrix4(_o.matrix);cockpitFill.intensity=COCKPIT_FILL}}
       else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;
     }else{
       const C=CHASE[mode]||CHASE[0];
-      if(ch===null){ch=p.h;camY=p.zVis??p.z}
-      let d=p.h-ch;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;ch+=d*C.follow;
+      if(ch===null){ch=p.h;camY=p.zVis??p.z;camRoll=0}
+      // follow where the car is going (its velocity, blended with where it points) with a little lag: the car turns in the
+      // frame through a corner, as on TV / in Monoposto
+      const vh=Math.atan2(p.vy,p.vx),vw=Math.min(1,Math.max(0,(sp-4)/20));let tg=p.h+angD(vh,p.h)*vw*0.6;
+      let d=angD(tg,ch);const k=1-Math.exp(-rdt*C.follow*60*0.55);ch+=d*k;
+      const yr=d*k/Math.max(rdt,1e-3);camRoll+=(Math.max(-0.045,Math.min(0.045,-yr*0.035))-camRoll)*(1-Math.exp(-rdt*4));
       const fx=Math.cos(ch),fz=Math.sin(ch);
       camY+=((p.zVis??p.z)-camY)*Math.min(1,C.follow*3);
       camera.position.set(p.x-fx*C.dist,camY+C.hgt,p.y-fz*C.dist);
-      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
+      // never behind a barrier: with the car against a wall the camera stayed inside it (a blurred wall filled the screen)
+      {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
+        if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
+          if(cl!==pr.s){const n=T.nrm(pr.i);camera.position.x+=n[0]*(cl-pr.s);camera.position.z+=n[1]*(cl-pr.s)}}}}
+      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);camera.rotateZ(camRoll);
       camera.fov=C.fov+sp/MAXV*12;
     }
+    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
+    // capture tools (circuit card, camera thumbnails) can take the camera for a still: photo.cam(camera)
+    if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
   }
-  renderer.render(scene,camera);
+  updateSafetyCar(rdt,now);
+  updatePitCrew(race,cars,meshes,camera,scene,now);
+  updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4));
+  if(usePost())composer.render();else renderer.render(scene,camera);
+  // mirror pass
+  const pm=p&&meshes[cars.indexOf(p)];
+  if(pm&&mirror.on&&mirror.rect&&quality.level!=='low'){const fresh=quality.level!=='medium'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
+    _o.position.copy(pm.position);_o.rotation.set(0,-p.h,0);_o.updateMatrix();
+    mirrorCam.position.set(-0.55,1.3,0).applyMatrix4(_o.matrix);mirrorCam.lookAt(_t.set(-40,0.95,0).applyMatrix4(_o.matrix));
+    if(fresh){renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null)}
+    const r=mirror.rect;renderer.autoClear=false;renderer.setScissorTest(true);
+    renderer.setViewport(r.x,view.H-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,view.H-r.y-r.h,r.w,r.h);renderer.render(mScene,mCam);
+    renderer.setScissorTest(false);renderer.setViewport(0,0,view.W,view.H);renderer.autoClear=true}
 }

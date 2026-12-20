@@ -1,21 +1,32 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
 import{mkCar,stepCar,collide,suspStep}from'./physics.js';
-import{aiControl,targetSpeed,gapTo,assistSteer}from'./ai.js';
+import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
+import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
+import{resetPenalties,updatePenalties}from'./penalties.js';
+import{pitControl,pickCompound}from'./pit.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
 // control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
 // standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
-export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r','']},
-  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,quality:'auto',
+export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
+  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:-1,boost:5,overtake:4}};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.cam===4)c.cam=0;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});
+  // saves from before Overtake had its own button: E (and nothing else) moves from Boost to Overtake
+  if(b.key&&b.key.boost&&!b.key.overtake){c.binds.key.boost=c.binds.key.boost.map(k=>k==='e'?'':k);if(!c.binds.key.boost.some(Boolean))c.binds.key.boost=['shift','']}c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();
+// race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
+export const RACE_LENS=[5,15,35,50,75,100];
+// AI: difficulty = pace (share of the racing-line speed), aggression = how eagerly they attack and how often they err
+export const AI_LEVELS={easy:{pace:0.93,n:'Easy'},medium:{pace:0.97,n:'Medium'},hard:{pace:1,n:'Hard'},expert:{pace:1.02,n:'Expert'}};
+export const AI_AGGR={low:{k:0.45,n:'Low'},medium:{k:0.8,n:'Medium'},high:{k:1.15,n:'High'}};
+export const raceLaps=(info,pct=cfg.raceLen)=>Math.max(1,Math.round(((info&&info.laps)||20)*(RACE_LENS.includes(pct)?pct:5)/100));
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
 
 // human drivers, one per slot (slot 1 = 2-player, later)
@@ -35,39 +46,110 @@ function aiLineup(n,skip){
 }
 
 // grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). With more cars you start at the back (grid order comes from qualifying in Phase 5).
+export const INTRO=6;   // seconds of grid fly-over before the start lights (PLAN Phase M stage 5)
 export function resetRace(track=race.track){
   const q=+new URLSearchParams(location.search).get('grid');
-  const n=Math.max(2,Math.min(24,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
+  const n=Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
   const playerBack=n>2;
   const entries=ai.map(d=>({d,ai:true}));
   if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});
   const cars=entries.map((e,k)=>{
-    const lane=k%2?2.8:-2.8,back=8+k*8;
-    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num});return c}
+    // grid slots: the circuit's own painted boxes when known (info.grid: centre of slot 1 behind the line, gap between
+    // consecutive slots, lane offset, pole side), else 8 m apart, alternating 2.8 m either side
+    const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap:8+k*8;
+    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
-    Object.assign(c,{code:e.d.code,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,aggr:e.d.aggr,cons:e.d.cons});return c});
+    Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,cons:e.d.cons,
+      aggr:Math.min(1,(e.d.aggr??0.7)*(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).k),pace:(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).pace});
+    if(track.info&&track.info.pit){c.plan=teamPlan(c);c.comp=c.plan.start}
+    return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,raceT:0,laps:3,finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,goT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
+  race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
+  race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
+  resetFlags(race);resetPenalties(race);
+  for(const k in mateIdx)delete mateIdx[k];
 }
 
+// team race strategies: starting tyre and when to stop (fractions of race distance), on new tyres of which compound.
+// Each team leans one way; team-mates often split; every stop lap moves a little.
+const PLANS={
+  mh:{start:'mid',stops:[[0.40,'hard']]},      // one stop: medium -> hard
+  sh:{start:'soft',stops:[[0.30,'hard']]},     // one stop, aggressive start: soft -> hard
+  hm:{start:'hard',stops:[[0.58,'mid']]},      // one stop, long first stint: hard -> medium
+  sms:{start:'soft',stops:[[0.30,'mid'],[0.64,'soft']]}};   // two stops
+const TEAM_PLAN={red_bull:['mh','sh'],racing_bulls:['sms','mh'],mercedes:['mh','hm'],ferrari:['sh','mh'],mclaren:['mh','mh'],aston_martin:['hm','mh'],alpine:['sms','hm'],williams:['hm','sh'],haas:['hm','sms'],audi:['mh','hm'],cadillac:['hm','sms']};
+const mateIdx={};
+function teamPlan(c){const k=mateIdx[c.team]=(mateIdx[c.team]??-1)+1,opts=TEAM_PLAN[c.team]||['mh','hm'],P=PLANS[opts[k%opts.length]];
+  return{name:opts[k%opts.length],start:P.start,stops:P.stops.map(([at,comp])=>[Math.max(0.15,Math.min(0.85,at+(Math.random()-0.5)*0.08)),comp])}}
+// after the chequered flag: keep driving the racing line at ~110 km/h (not a dead stop on the track for others to hit)
+// AI pit strategy: box when the tyres are near the cliff (if there's racing left), on a flat, or with the front wing broken
+function aiStrategy(c,R){if(c.boxReq||c.pit||!R.track.info.pit)return;const lapsLeft=R.laps-c.lap;if(lapsLeft<1)return;
+  // the planned stop (brought forward a little when a safety car makes it cheap)
+  const done=(c.lap+(c.prog%R.track.N)/R.track.N)/R.laps,nx=c.plan&&c.plan.stops[0];
+  const box=k=>{c.boxReq=true;c.nextComp=k;if(c.plan)c.plan.stops=c.plan.stops.filter(s=>s[0]>done+0.18)};
+  if(nx&&(done>=nx[0]||(R.flag&&done>=nx[0]-0.12))){box(nx[1]);return}
+  const w=c.tw?Math.min(...c.tw):1,flat=c.flat&&c.flat.some(Boolean),wing=c.dmg&&c.dmg.fw>=0.5;
+  if(c.wornAt==null)c.wornAt=0.2+0.12*Math.random();   // each driver's own call on when the tyres are done
+  if((w<c.wornAt&&(lapsLeft>1||w<0.1))||flat||wing)box(nx&&nx[0]-done<0.25?nx[1]:pickCompound(R,c))}
+function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
+  return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
-  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
+  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);
+    if(R.intro>0){R.intro-=dt;if(ctl&&ctl.gas>0.5)R.intro=0;return}   // grid fly-over before the lights; throttle skips it
+    R.cdown-=dt;if(R.cdown<=0){R.state='race';if(!R.restart)R.raceT=0;R.restart=false;R.goT=R.raceT}return}
   R.raceT+=dt;
   const p=R.player;
   let{steer,gas,brake}=ctl;
-  if(p.done){gas=0;brake=1;steer=0}
+  if(p.done){const u=coolDown(p,R);steer=u.steer;gas=u.gas;brake=u.brake}   // after the flag: a slow cool-down lap, driven for you
+  if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
   if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
-  if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
+  // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
+  // pull you back to the racing line; driving into the entry lane calls the stop for you
+  const PI=R.track.info.pit;let toPit=false;
+  if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
+    toPit=p.boxReq&&d>-2&&d<15;   // only after Parabolica: the last ~75 m before the entry
+    // on the right-hand side around the entry (turning in or about to): the assist leaves the steering to you
+    if(d<=0&&d>-60&&(p.s||0)>2)toPit=true}
+  if(p.pit)toPit=true;
+  if(!p.done&&!toPit&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
-  stepCar(p,dt,steer,gas,brake,R);
+  // battery deploy, two buttons (the player's own call):
+  //  - Boost: hold anywhere on the lap, +8 % power, a full battery lasts ~10 s
+  //  - Overtake: hold within ~1 s of the car ahead, +12 % power, drains faster (~7 s from full)
+  // no deploy under the VSC / safety car / red flag; recharged under braking (and a little off the throttle). p.boostMode = 'boost' / 'ot' / null for the battery meter;
+  // p.otTry = Overtake held out of range, p.erEmpty = a button held with a flat battery
+  {if(p.er==null)p.er=1;const sp=Math.hypot(p.vx,p.vy),close=p.boost,er0=p.er;   // slipstream() set boost = within ~1 s of the car ahead
+    p.otAvail=close&&sp>30;const ok=!p.done&&!p.dnf&&!p.pit&&!R.flag&&gas&&sp>8,want=ctl.boost||ctl.overtake;
+    p.boostMode=ok&&p.er>0.01?(ctl.overtake&&p.otAvail?'ot':ctl.boost?'boost':null):null;
+    p.boost=!!p.boostMode;p.boostK=p.boostMode==='ot'?1.12:1.08;p.otTry=!!(ctl.overtake&&!p.otAvail&&!ctl.boost);p.erEmpty=!!(want&&p.er<=0.01);
+    if(p.boost)p.er=Math.max(0,p.er-dt/(p.boostMode==='ot'?7:10));
+    else if(brake)p.er=Math.min(1,p.er+dt*(brake===true?1:+brake)*0.12);else if(!gas)p.er=Math.min(1,p.er+dt*0.04);
+    p.erRate=(p.er-er0)/dt}
+  if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
+  const ppc=pitControl(p,R,dt);if(ppc&&!ppc.script){steer=ppc.steer;gas=ppc.gas;brake=ppc.brake}   // the pit lane drives the car
+  p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
+  if(!(ppc&&ppc.script))stepCar(p,dt,steer,gas,brake,R);   // parking / reversing in the box: placed by the pit
   for(const c of R.cars){if(!c.ai)continue;
-    const u=c.done?{steer:0,gas:0,brake:1}:aiControl(c,R.track,R.cars,dt);stepCar(c,dt,u.steer,u.gas,u.brake,R)}
-  const C=R.cars;for(let i=0;i<C.length;i++)for(let j=i+1;j<C.length;j++)collide(C[i],C[j]);
-  for(const c of C)suspStep(c,dt);
+    if(c.gone)continue;
+    // retired AI: coasts to a stop towards the edge, then is recovered (taken off the circuit) a few seconds later
+    if(!c.done&&!c.dnf)aiStrategy(c,R);
+    const u=pitControl(c,R,dt)||(c.done?coolDown(c,R):c.dnf?{steer:Math.sign(c.s||1)*0.35*(Math.hypot(c.vx,c.vy)>3?1:0),gas:0,brake:0.45}:applyCap(c,aiControl(c,R.track,R.cars,dt)));if(!u.script)stepCar(c,dt,u.steer,u.gas,u.brake,R);
+    // retired / finished AI cars dissolve away: no longer solid (nobody can hit them), fade out, then leave the circuit
+    if(c.dnf&&!c.ghost){c.ghost=true;c.dnfT=0}
+    if(c.dnf){c.dnfT+=dt;if(!c.fading&&(Math.hypot(c.vx,c.vy)<2||c.dnfT>3))c.fading=true}
+    if(c.done&&!c.ghost){c.doneT=(c.doneT||0)+dt;if(c.doneT>3){c.ghost=true;c.fading=true}}
+    if(c.fading){c.fade=Math.min(1,(c.fade||0)+dt/1.5);if(c.fade>=1){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
+  // collisions (none between dissolving cars, and none between two cars both in the pit lane: they keep to their lanes)
+  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost&&!(C[i].inPit&&C[j].inPit))collide(C[i],C[j]);
+  for(const c of C)if(!c.gone)suspStep(c,dt);
+  updateFlags(R,dt);updatePenalties(R,dt);
+  // the player retired: the race ends for you a few seconds later
+  if(p.dnf&&!R.finished){p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
 }
 
@@ -79,15 +161,24 @@ export function updateRace(dt,ctl){
 export const AUTO_BRAKE={low:{hard:65,mul:1.08,add:2.5,force:0.6},medium:{hard:Infinity,mul:1.04,add:1.5,force:0.7},high:{hard:Infinity,mul:1,add:1.5,force:1}};
 export function autoBrake(p,T,level){
   const L=AUTO_BRAKE[level];if(!L)return 0;   // also on grass: helps rejoin
-  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,p.gr);
+  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,effGrip(p));   // on the grip you really have
   return v<L.hard&&sp>v*L.mul+L.add?L.force:0;
 }
 export function slipstream(R){
   const T=R.track,C=R.cars;
   for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;
-    for(const o of C){if(o===c)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
+    for(const o of C){if(o===c||o.dnf||o.gone||o.ghost)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
       if(d>5&&d<45&&Math.abs(o.s-c.s)<1.6&&v>30)c.tow=true}
     if(v>30&&ahead<v*1.0)c.boost=true;else if(ahead>v*1.3||v<20)c.boost=false}
 }
 
+// red-flag restart (raceflags.js): the field back on the grid in the given order, each car on its own lap (behind the
+// line, so the lap it is on carries on), then the start lights again; the race clock stays where it stopped
+export function restartGrid(R,order){const T=R.track,G=T.info&&T.info.grid;
+  for(const c of R.cars)if(c.dnf||c.ghost){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}
+  order.forEach((c,k)=>{const lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=Math.round((G?G.first+k*G.gap:8+k*8)/T.step),i0=T.M(-back),p=T.pts[i0],n=T.nrm(i0);
+    Object.assign(c,{x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:T.ang(i0),vx:0,vy:0,idx:i0,s:lane,t:0,prog:c.lap*T.N-back,steer:0,spin:0,
+      sec:0,cur:[],secStart:R.raceT,lapStart:R.raceT,pit:null,inPit:false,boxReq:false,nextComp:null,flagCap:null,stillT:0,flagged:0,off:false,yellow:false,flagPos:null,brain:null,er:1});
+    if(c.zVis!=null)c.zVis=c.z});
+  const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}
 export const position=c=>1+race.cars.filter(o=>o!==c&&o.prog>c.prog).length;

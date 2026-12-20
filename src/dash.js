@@ -6,16 +6,23 @@ import{race,position}from'./state.js';
 
 const W=320,H=180,GEARS=[0,85,120,155,190,225,260,295,1e9];  // km/h at which each gear starts
 const gearOf=k=>{let g=1;while(g<8&&k>=GEARS[g])g++;return g};
+// shared with the HUD: gear, rev fraction (0..1) and rpm from speed
+export function gearInfo(kmh){const gear=kmh<2?'N':gearOf(kmh),lo=GEARS[gear==='N'?1:gear-1]||0,hi=Math.min(GEARS[gear==='N'?1:gear],340);
+  const frac=gear==='N'?0.08:Math.max(0,Math.min(1,0.45+0.55*(kmh-lo)/Math.max(1,hi-lo)));return{gear,frac,rpm:Math.round((4000+frac*8500)/50)*50}}
 const LED=['#2bd14a','#2bd14a','#2bd14a','#2bd14a','#2bd14a','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#3d7bff','#3d7bff','#3d7bff','#3d7bff','#3d7bff'];
 
 // wheelBox: Box3 of the wheel in the pivot's local space (centre at 0)
-export function makeDash(pivot,wheelBox){
+export function makeDash(pivot,wheelBox,screen=null){
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
-  const w=Math.min(0.11,(wheelBox.max.z-wheelBox.min.z)*0.42),h=w*H/W;
+  let w,h,x,y;
+  if(screen){ // fit inside the car's own LCD (keeps the 16:9 layout, centred on the screen)
+    const sw=screen.max.z-screen.min.z,sh=screen.max.y-screen.min.y;w=Math.min(sw,sh*W/H)*0.96;h=w*H/W;
+    x=screen.min.x-0.002;y=(screen.max.y+screen.min.y)/2}
+  else{w=Math.min(0.11,(wheelBox.max.z-wheelBox.min.z)*0.42);h=w*H/W;x=wheelBox.min.x-0.004;y=wheelBox.min.y+(wheelBox.max.y-wheelBox.min.y)*0.68}   // upper part, where wheel screens sit
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,toneMapped:false}));
   mesh.rotation.y=-Math.PI/2;                                   // plane faces -x: towards the driver
-  mesh.position.set(wheelBox.min.x-0.004,(wheelBox.max.y+wheelBox.min.y)/2+h*0.15,0);
+  mesh.position.set(x,y,screen?(screen.max.z+screen.min.z)/2:0);
   pivot.add(mesh);
   return{mesh,cv,g:cv.getContext('2d'),tex,last:0};
 }
@@ -44,7 +51,7 @@ export function updateDash(d,c,now){
   if(last!=null){const dl=last-c.best;g.font='800 16px Arial,sans-serif';g.fillStyle=dl<=1e-6?'#2bd14a':'#f2c21a';
     g.fillText(dl<=1e-6?'BEST LAP':'+'+dl.toFixed(3),W/2,30)}
   // status strip: overtake / tow / auto-brake
-  const st=c.boost?['OVERTAKE','#38d7ff']:c.tow?['TOW','#9ab']:R.autoBrake?['BRAKE ASSIST','#ff2d2d']:c.off?['TRACK LIMITS','#f2c21a']:null;
+  const st=c.boost?[c.boostMode==='ot'?'OVERTAKE':'BOOST',c.boostMode==='ot'?'#c56bff':'#38d7ff']:c.tow?['TOW','#9ab']:R.autoBrake?['BRAKE ASSIST','#ff2d2d']:c.off?['TRACK LIMITS','#f2c21a']:null;
   g.fillStyle=st?st[1]:'#1a1e25';g.fillRect(W/2-62,146,124,22);
   g.fillStyle=st?'#05070a':'#3a414d';g.font='800 13px Arial,sans-serif';g.fillText(st?st[0]:'ERS',W/2,157);
   d.tex.needsUpdate=true;

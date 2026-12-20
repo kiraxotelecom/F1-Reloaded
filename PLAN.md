@@ -128,12 +128,15 @@ Matches the references and stays readable on a 6" landscape screen:
 ## Phase 7: Physics depth and fun
 - **Tyres:** each compound has peak grip, wear rate and temperature window. Wear lowers grip and is shown per corner. Inters and wets suit a wet track and overheat on a dry one.
 - **Fuel:** mass falls over the race, giving lap-time gain.
-- **ERS:** battery store, harvest on braking, deploy modes. **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
+- **Overtake mode (2026 rules):** a button (keyboard / pad, remappable) that spends extra battery for a short boost when within 1 s of the car ahead; HUD pill shows Available / Active. Replaces the current automatic overtake boost.
+- **Boost:** a hold-to-boost button (ERS deploy on demand, anywhere on the lap) that drains the battery fast; recharges under braking. HUD pill + battery bar.
+- **ERS:** battery store, harvest on braking, deploy modes; ERS bar in the speed cluster. **Tyre wear:** per corner, shown on the cluster's mini car (currently 100%). **DRS:** zones from the track JSON, enabled when within 1 s at the detection point, from lap 3.
 - **Setup effects:** wings trade top speed for corner grip, brake balance changes lock-up and rotation, and aero balance moves under- and oversteer.
 - **Pit stops:** pit lane with speed limiter, box at the team garage, and AI strategies (1–2 stops). **A pit stop fixes everything:** new tyres, both wings and all damage repaired, and fuel and battery topped up. **Restarting a race always gives every car a fresh, fully repaired car.**
-- **Weather:** dry, cloudy, light or heavy rain, changing within a session. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
+- **Weather:** dry, cloudy, light or heavy rain, changing within a session. Track and air temperature affect tyre warm-up and grip. The realism asphalt already has a wetness / drying-line hook (`setWetness` in `src/track/realism.js`) for rain to drive. Rain uses particles, wet asphalt (roughness or reflections), a drying racing line, spray sprites behind cars and a grip multiplier.
 - **Safety Car / VSC:** a heavy crash or a stopped car deploys a VSC (delta speed) or the Safety Car (Mercedes SLS model). The field queues behind it without overtaking, AI cars pit under it, and there's a restart. It shows on the timing tower and minimap.
 - **Damage:** contact speed above a threshold detaches the front or rear wing node (it becomes a short-lived physics debris object). Downforce loss and steering pull follow, and the wing can be fixed in the pits.
+- **Car movement from the split parts** (cars are already split into wheels, wings and body by `tools/blender_split.py`, Phase 2): suspension travel per wheel, body pitch under braking and acceleration and roll in corners, visible front-wheel steering lock, tyre flex hint, wheel spin matched to speed, a slightly sprung driver head in the cockpit; a smoother fixed-step physics with interpolated rendering so it feels fluid at any frame rate.
 - **Surface feel:** grass/gravel get camera and body shake (stronger on gravel), small steering wobble, dust/grass spray behind the rear wheels, kerb rumble, and phone vibration on Android (iOS Safari has none). Grass/gravel tyre sounds come with audio.
 - **Cameras:** chase, far chase, T-cam, cockpit (with halo and a simple wheel/dash), plus a TV replay cam later if time allows.
 
@@ -180,7 +183,33 @@ Matches the references and stays readable on a 6" landscape screen:
 
 ---
 
+## Phase M: Monza benchmark (release 1.0: Quick race at Monza, game-ready)
+Decided 2026-12-19. Only Quick race at Monza is playable. Other circuits and modes are locked ("Coming soon") and arrive later as updates, each built to this benchmark. Realism comes first: the i5 is no longer a limit, and any Quality preset may use heavy effects as long as Low and Medium still work. The circuit model may be edited in Blender. CC0 and other free assets may be downloaded (credited in About).
+References: the user's images (F1 25 at Monza and the F1 2026 cockpit; Monoposto in the sun and at night) and videos (front-wheel onboard at a sunny circuit; a night street GP with damage; a Monza start with the light gantry and a grid fly-over; an F1 game time trial; LibreCorner; a night race in a desert setting).
+Traits to take from them:
+1. **Lock and target:** circuit screen shows Monza only, the others "Coming soon"; modes other than Quick race show "Soon". New **Ultra** preset (full resolution, large sharp shadows over the visible track, high-res textures).
+2. **Lighting (biggest gap):** clear sunny afternoon like F1 25 at Monza and Monoposto: high bright sun, crisp dark car shadows on light grey asphalt, blue sky with a few clouds, warm saturated colours, light distance haze. Shadows from barriers, stands, gantries and trees along the track, ambient occlusion, subtle bloom, exposure and colour grade. **Time of day** setting per circuit: Afternoon (default), Evening (golden low sun) and Night (floodlights; for night circuits later).
+3. **Asphalt v2:** high-res race asphalt with visible grain, braking-zone rubber and skid marks, dust near the edges, repair seams; lighter grey in the sun as in the references.
+4. **Kerbs v2:** real raised 3D kerbs rebuilt in Blender (Monza red/white, sausage kerbs at the chicanes), green/white run-off paint where Monza has it.
+5. **Racing line v2:** F1 25 style: flat segmented bars on the asphalt, green on the straights, yellow then red into braking (Monoposto-style chevrons as an option); fades where you're on the line; setting Off / Corners only / Full.
+6. **Trackside life:** 3D start-light gantry over the grid, grid boxes and a grid fly-over intro, crowd with waving flags, Italian-flag barrier colours at Monza, marshal posts.
+7. **Effects:** tyre smoke under hard braking and lock-ups, dust and gravel spray off track, sparks from the plank on the straights, heat haze, speed camera shake; damage (lost front wing) later.
+8. **AI cars:** every team gets the same quality model as the player's car with correct liveries, and lower detail only far away.
+9. **Cockpit realism:** properly shaped gloves and hands (not boxes); helmet lowered to sit right in the seat under the halo; driver position checked against onboard footage. Every team's steering-wheel display must work: some cars show nothing or have no screen yet.
+10. **Cameras:** add a front-wheel (T-wing / wheel) onboard camera like the video.
+11. **Circuit card** re-rendered from the game when the visuals are final.
+12. **Then sound** (engine per gear, tyres, kerbs, crowd, radio) as its own phase.
+**Milestone:** a Monza race that looks spectacular in a screenshot next to the F1 25 reference, with no visual weak spot from menu to podium.
+**Status (2026-12-20):** stages 1 and 3–11 done (circuit card re-shot on the start grid). Left: stage 2's Time of day setting (Evening / Night), stage 12 sound (synth engine is a stand-in until the ElevenLabs loops; start-light sounds and voices done), then a full release check.
+
+## Race control and timing tower (done 2026-12-20, from the Monoposto recordings)
+- **Sector yellow flags (done):** a spun, stopped or off car shows "YELLOW FLAG · SECTOR n" in the tower and flashes that sector on the minimap; "TRACK CLEARED" (green) after. No overtaking in a yellow sector (AI and stewards). VSC / SC only for real blockages.
+- **Red flag (done):** three or more cars stopped in one place: RED FLAG for 8 s, then the field goes back on the grid in race order on the same lap and restarts from a standing start. Rare.
+- **Tower (done):** RET for retired cars, PIT in the lane. OUT LAP belongs to practice / qualifying (Phase 5), not races.
+- **Chequered flag (done):** F1 TV-style panel with a waving flag, position, driver, time, gap and best lap.
+
 ## Order of work
+**Now: Phase M (Monza benchmark), stages 1 → 12 in order.** Agreed 2026-12-20: finish **sound first** (engine, music, crashes and all other sound effects), then the Time of day setting and the Monza release check; **drivers and helmets (Phases 4c / 4d) come after that**. The rest of this section is the original order.
 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. Track before cars, cars before grid, grid before modes. Hosting (Phase 9) can happen any time after Phase 0 if the user wants to test on the girlfriend's phone early. After Phase 3, more circuits are added one per session (Spa, Silverstone and Monza next).
 
 ## Verification (every phase)

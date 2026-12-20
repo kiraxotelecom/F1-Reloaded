@@ -1,8 +1,9 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
-import{renderer,scene,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
+import{renderer,scene,camera,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
-import{makeTeamCar,fallbackCar}from'./cars.js';
+import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
+import{team}from'./data/teams.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
@@ -10,19 +11,26 @@ import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
 import{showResults,hideResults}from'./ui/results.js';
 import{initDebug}from'./debug.js';
+import{updateVoice}from'./voice.js';
+import{updateSfx}from'./sfx.js';
+import{pickCompound}from'./pit.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
 let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
 
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
-const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};
-const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu});
+const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
+const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu,onRestart:()=>newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT'||window.bindCapture)return;
+  if(endShown){if(e.key==='Enter')newRace();else if(e.key==='Escape')toMenu();return}   // results: Enter = race again, Esc = main menu
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key))newRace();
+  // tyre choice for the stop: 1 soft, 2 medium, 3 hard (until the car stops in its box)
+  {const p=race.player,n=['1','2','3'].indexOf(e.key);if(p&&n>=0&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=['soft','mid','hard'][n]}
+  if(isBound('box',e.key)&&race.state==='race'&&race.player&&!race.player.pit&&!race.player.done&&!race.player.dnf){const p=race.player;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq?pickCompound(race,p):null}   // call / cancel a pit stop
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 $('again').addEventListener('click',newRace);$('tomenu').addEventListener('click',toMenu);
 // Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
@@ -35,7 +43,10 @@ async function buildMeshes(){
   const gen=race.gen,cars=race.cars;
   const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai})
     .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
-  if(race.gen===gen&&race.cars===cars)setMeshes(list);
+  if(race.gen===gen&&race.cars===cars)setMeshes(list);else return;
+  // then, in the background, give every AI car its full-detail model for close range (one team file at a time)
+  for(let k=0;k<cars.length;k++){if(!cars[k].ai||!list[k].userData.nodes)continue;if(race.gen!==gen)return;
+    await upgradeCar(list[k],cars[k].team,{helmet:cars[k].helmet,suit:team(cars[k].team).color}).catch(e=>console.warn('car upgrade',e))}
 }
 function newRace(){resetRace();buildMeshes()}
 
@@ -52,19 +63,26 @@ function toMenu(){
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
 
-let padCam=false,padStart=false,padRestart=false;
+let endAt=0,padCam=false,padStart=false,padRestart=false,padA=true,padB=true;
 function frame(now){
   requestAnimationFrame(frame);
   // gamepad in race: Y = camera, Start = pause (settings); steering / throttle / brake come through readControls
-  if(!inMenu&&!window.bindCapture){readPad();if(pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
+  if(!inMenu&&!window.bindCapture){readPad();const gp=pad.raw,bA=!!(gp&&gp.buttons[0]&&gp.buttons[0].pressed),bB=!!(gp&&gp.buttons[1]&&gp.buttons[1].pressed);
+    if(endShown){if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu
+    if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
     if(pad.start&&!padStart){if($('set').style.display==='block')$('close').click();else settings.open(true)}}
   padCam=pad.cam;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
-  if(trackGroup){const L=trackGroup.userData.line;L.full.visible=cfg.line==='full';L.corners.visible=cfg.line==='corners'}
+  // racing line: only once the race is on (no line on the grid)
+  if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race)}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
-  if((race.state==='end')!==endShown){endShown=race.state==='end';if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
+  // finish: 2.6 s of chequered flag (HUD) before the results screen
+  if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
+  const wantEnd=race.state==='end'&&now-endAt>2600;
+  if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
+  updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);
   renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
   drawHud(hudCtx,view,race);
   debugTick();
@@ -81,6 +99,6 @@ async function switchTrack(id){
 
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
-if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='suzuka';
+if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='monza';
 menu.open('main');
 requestAnimationFrame(frame);

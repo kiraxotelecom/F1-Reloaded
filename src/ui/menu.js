@@ -1,11 +1,13 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
-import{cfg,saveCfg,playerDriver}from'../state.js';
+import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../state.js';
+import{profile,levelOf}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{createPreview}from'./preview.js';
+import{rotateStart}from'../track/track.js';
 
 const $=id=>document.getElementById(id);
 const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast. Best for short races.'},
@@ -23,10 +25,9 @@ const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50"
  <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c)" stroke-width="5"/><circle cx="50" cy="50" r="27" fill="#1d1f24" stroke="#3a3d44" stroke-width="1.5"/>
  ${[0,1,2,3,4,5,6,7].map(i=>{const a=i*Math.PI/4;return`<line x1="${50+Math.cos(a)*9}" y1="${50+Math.sin(a)*9}" x2="${50+Math.cos(a)*25}" y2="${50+Math.sin(a)*25}" stroke="#4a4e57" stroke-width="3"/>`}).join('')}
  <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
-// race cameras (cfg.cam 0..3); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
-const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];
+// race cameras (cfg.cam 0..4); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
+const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];   // the wheel cam is for replays / TV mode
 const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
-const QUICK_LAPS=3;
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
 const CIRCUIT={
   albert_park:{t:14,r:'asia',st:1,i:'Fast, flowing lakeside layout on temporary roads around Albert Park in Melbourne.'},
@@ -78,6 +79,8 @@ const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></
 const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
 const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
 
+// driver badge (top right of every menu screen): helmet, number, name, then level and coins (rewards.js)
+const meHTML=d=>`<i style="background:#${(+d.helmet).toString(16).padStart(6,'0')}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div><div class="mewal"><b>LV ${levelOf(profile.xp)}</b><span><em>●</em> ${profile.coins.toLocaleString()}</span></div>`;
 export function initMenu({onStart,onSettings}){
   const root=$('menu');
   root.innerHTML=`
@@ -85,7 +88,7 @@ export function initMenu({onStart,onSettings}){
  <header class="mtop"><div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div>
   <div class="hr"><div class="me"></div><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div></header>
  <nav class="mnav" aria-label="Main menu"><div class="mlbl">Race hub</div>
-  ${mi(0,'Quick Race',`${QUICK_LAPS} laps · pick your driver, car and circuit`,'data-go="quick"')}
+  ${mi(0,'Quick Race',`${cfg.raceLen||5}% race distance · pick your driver, car and circuit`,'data-go="quick"')}
   ${mi(1,'Career','Sign with a team and build your legacy','data-soon="Career"','Soon')}
   ${mi(2,'Grand Prix','Practice, qualifying and race on one circuit','data-soon="Grand Prix"','Soon')}
   ${mi(3,'Championship','A full season, points and standings','data-soon="Championship"','Soon')}
@@ -120,11 +123,12 @@ export function initMenu({onStart,onSettings}){
  ${HINT('Switch circuit')}</section>
 <section class="scr fs" id="m-setup"><div class="mbg" id="pv-setup"><div class="spin" id="s-load">Loading car</div></div><div class="mscrim"></div>
  <div class="shd">${hd('Race setup','Quick race // <b>Tyres, camera &amp; car setup</b> <em id="s-where"></em>')}</div>
- <section class="gpanel sp-ty"><div class="sph"><h3>Tyres</h3><span>Choose your starting compound · Q / E</span></div>
+ <div class="sp-left"><section class="gpanel sp-ty"><div class="sph"><h3>Tyres</h3><span>Choose your starting compound · Q / E</span></div>
   <div class="tyres2">${TYRES.map(t=>`<button class="ty2" data-tyre="${t.id}" style="--c:${t.c}">${TYRE_SVG}<b>${t.n}</b><small>${t.k==='I'?'Intermediate':t.k==='W'?'Full wet':'Slick'} · ×${t.sets}</small></button>`).join('')}</div>
   <div class="tydet" id="s-tdesc"></div></section>
+ <section class="gpanel sp-race"><div class="sph"><h3>Race</h3><span>Length, field, rivals and weather</span></div><div class="rsets" id="s-race"></div></section></div>
  <div class="sp-row"><section class="gpanel sp-cam"><div class="sph"><h3>Camera</h3><span>Your race view</span></div>
-   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
+   <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg${i===2?'?v=2':''}" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
   <section class="gpanel sp-car"><div class="sph"><h3>Car setup</h3><span>Preset</span><div class="presets">${PRESETS.map(p=>`<button data-preset="${p.id}">${p.n}</button>`).join('')}<button data-preset="custom" tabindex="-1">Custom</button></div></div>
    <div class="spbody"><div class="sls">${SLIDERS.map(s=>`<label class="sl2"><span>${s.n}<i>${s.lo} ↔ ${s.hi}</i></span><input type="range" id="s-${s.k}" min="${s.min}" max="${s.max}" step="1"><em id="s-${s.k}v"></em></label>`).join('')}</div>
     <div class="spbp"><div class="ctop"><img id="s-top" alt=""></div><small>Setup is saved · handling effects come in a later update</small></div></div></section></div>
@@ -145,9 +149,9 @@ export function initMenu({onStart,onSettings}){
   function show(name){
     if(pv)pv.pause();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(P.helmet)}"></i><div><b>#${P.num} ${esc(P.code)}</b><span>${esc(P.name)}</span></div>`);
+    const P=drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(P));
     if(name==='main'){const t=trackInfo(cfg.track),T=team(),[first,...rest]=P.name.split(' ');
-      $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${QUICK_LAPS} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
+      $('h-what').textContent=t?t.name:T.name;$('h-sub').textContent=`${T.name} ${T.car} · ${t?raceLaps(t):''} laps · ${t?t.country:''}`;$('h-logo').src=logo(T.id);
       $('h-cont').style.setProperty('--tc',T.color);
       const cap=$('h-cap');cap.style.setProperty('--tc',T.color);cap.innerHTML=`<span>${esc(first)}</span><b><em>${P.num}</em>${esc(rest.join(' '))}</b><small>${esc(T.name)} · ${esc(T.car)}</small>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';
@@ -204,7 +208,7 @@ export function initMenu({onStart,onSettings}){
     radarTo('d-r',[pace,craft,cons,car]);
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
-    root.querySelectorAll('.me').forEach(el=>el.innerHTML=`<i style="background:${hex(d.helmet)}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div>`);
+    root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(d));
     const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
   function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
@@ -239,7 +243,7 @@ export function initMenu({onStart,onSettings}){
     const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
-  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
+  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
   // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
   function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
     const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;
@@ -318,14 +322,18 @@ export function initMenu({onStart,onSettings}){
       return`<div class="gname"><span>Round ${String(trackIdx+1).padStart(2,'0')} · ${esc(T.country)}</span><b>${esc(T.name)}</b></div>
       <div class="gteam"><span style="font-size:calc(30*var(--u))">${T.flag}</span><div><b>${esc(T.country)}</b> · 2026 calendar</div></div><div class="gsep"></div>
       <div class="kstats"><div><span>Length</span><b>${len?(len/1000).toFixed(3):'–'}<small> km</small></b></div><div><span>Grand Prix</span><b>${T.laps}<small> laps</small></b></div>
-       <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>Quick race</span><b>${QUICK_LAPS}<small> laps</small></b></div>
+       <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>This race</span><b>${raceLaps(T)}<small> laps</small></b></div>
        <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Turns</span><b>${C.t||'–'}</b></div>
        <div><span>Flat-out (est.)</span><b>${an?an.flat:'–'}<small> %</small></b></div><div><span>Type</span><b>${C.st?'Street':'Permanent'}</b></div><div><span>Session</span><b>${tod}</b></div></div>
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars']]
-      .map(([ic,l,v])=>`<div><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+      .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
+    const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
+    cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
+    // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
+    const rl=$('k-cfg').querySelector('[data-rlen]');if(rl)rl.onclick=()=>{const i=RACE_LENS.indexOf(cfg.raceLen);cfg.raceLen=RACE_LENS[(i+1)%RACE_LENS.length];saveCfg();showTrack(false)};
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
     if(T.soon){K=null;kPhoto(null);const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
@@ -345,7 +353,15 @@ export function initMenu({onStart,onSettings}){
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
   function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
-  function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
+  // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
+  const GRIDS=[2,6,10,16,22];   // 22 = the full field (11 teams x 2)
+  function paintRace(){const t=trackInfo(cfg.track),seg=(k,cur,opts)=>`<div class="rs"><span>${k}</span><div class="seg2">${opts.map(([v,l,sub,dis])=>`<button ${dis?'disabled title="Coming soon"':''} data-rs="${k}" data-v="${v}" class="${String(v)===String(cur)?'sel':''}">${l}${sub?`<small>${sub}</small>`:''}</button>`).join('')}</div></div>`;
+    $('s-race').innerHTML=seg('Race length',cfg.raceLen||5,RACE_LENS.map(p=>[p,p+'%',t?raceLaps(t,p)+' laps':'']))
+      +seg('Cars',Math.max(2,cfg.grid||2),GRIDS.map(n=>[n,n,n===2?'you + 1':n===22?'full grid':'']))
+      +seg('AI difficulty',cfg.aiLevel||'medium',Object.entries(AI_LEVELS).map(([k,v])=>[k,v.n]))
+      +seg('AI aggression',cfg.aiAggr||'medium',Object.entries(AI_AGGR).map(([k,v])=>[k,v.n]))
+      +seg('Weather','dry',[['dry','Dry'],['rain','Rain','soon',1],['storm','Heavy rain','soon',1]])}
+  function paintSetup(){paintRace();for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
     root.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     const pr=PRESETS.find(p=>SLIDERS.every(s=>p.v[s.k]===S[s.k]));root.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('sel',b.dataset.preset===(pr?pr.id:'custom')));
@@ -378,6 +394,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cam!=null&&cur==='setup'){cfg.cam=+ds.cam;saveCfg();paintSetup()}
+    if(ds.rs&&cur==='setup'){const v=ds.v;({'Race length':()=>cfg.raceLen=+v,'Cars':()=>cfg.grid=+v,'AI difficulty':()=>cfg.aiLevel=v,'AI aggression':()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintRace()}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----

@@ -38,7 +38,7 @@ export function readPad(){const gp=[...(navigator.getGamepads?navigator.getGamep
   let x=gp.axes[0]||0;const dz=cfg.padDz;x=Math.abs(x)<dz?0:Math.sign(x)*(Math.abs(x)-dz)/(1-dz);x=Math.sign(x)*Math.pow(Math.abs(x),cfg.padCurve);   // dead zone + response curve
   if(v(P.left)>0.5)x=-1;if(v(P.right)>0.5)x=1;
   pad.steer=Math.max(-1,Math.min(1,x));pad.gas=v(P.gas);pad.brake=v(P.brake);
-  pad.cam=v(P.cam)>0.5;pad.start=v(P.pause)>0.5;pad.restart=v(P.restart)>0.5}
+  pad.cam=v(P.cam)>0.5;pad.start=v(P.pause)>0.5;pad.restart=v(P.restart)>0.5;pad.boost=v(P.boost??-1)>0.5;pad.overtake=v(P.overtake??-1)>0.5}
 export function readControls(){
   readPad();
   const K=cfg.binds.key,on=a=>K[a].some(k=>k&&keys[k]);
@@ -46,5 +46,5 @@ export function readControls(){
   if(!steer&&pad.steer)steer=pad.steer;
   if(!steer&&cfg.steer==='tilt'&&tilt.raw!=null)steer=tilt.steer;
   const kGas=!!(on('gas')||touch.G),kBrake=!!(on('brake')||touch.B);
-  return{steer,gas:kGas?true:pad.gas>0.04?pad.gas:false,brake:kBrake?true:pad.brake>0.04?pad.brake:false};
+  return{steer,gas:kGas?true:pad.gas>0.04?pad.gas:false,brake:kBrake?true:pad.brake>0.04?pad.brake:false,boost:!!(on('boost')||pad.boost),overtake:!!(on('overtake')||pad.overtake)};
 }
