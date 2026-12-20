@@ -10,6 +10,7 @@ import * as THREE from 'three';
 const _p=new THREE.Vector3();
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
+import{RED}from'./raceflags.js';
 import{onRadio,radioLevel}from'./voice.js';
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
@@ -142,7 +143,8 @@ export function drawHud(ctx,view,R){
   // local yellows: 'YELLOW FLAG · SECTOR n' (yellow block, no frame), then 'TRACK CLEARED' (green) for a few seconds;
   // red flag: red block and frame
   {const ys=R.ylw?[0,1,2].filter(k=>R.ylw[k]>0):[];let fl='',fk='';
-    if(R.flag==='red'){fl=R.red&&R.red.phase==='hold'?'RED FLAG · RESTART SOON':'RED FLAG';fk='fl-r'}
+    if(R.flag==='red'){fl=R.flagT>RED.show-3?'RED FLAG · RESTART':'RED FLAG';fk='fl-r'}
+    else if(R.restart&&R.state==='count'){fl=`RESTART · LAP ${R.restartLap||''}`;fk='fl-r'}
     else if(R.flag==='sc'){fl=R.flagEnding?'SC ENDING':'SAFETY CAR';fk='fl-y'}
     else if(R.flag==='vsc'){fl=R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR';fk='fl-y'}
     else if(now-greenT<5000){fl='GREEN FLAG';fk='fl-g'}
@@ -153,7 +155,7 @@ export function drawHud(ctx,view,R){
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
   const NM={soft:'Softs',mid:'Mediums',hard:'Hards'};
-  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · into the pit lane','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
+  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
@@ -173,6 +175,7 @@ export function drawHud(ctx,view,R){
     if(p.best!=null&&p.best!==lastBest){const fastest=R.cars.every(c=>c===p||c.best==null||p.best<=c.best);if(lastBest!==null||p.laps.length===1)banner(fastest?'Fastest lap':'Personal best',fmt(p.best),fastest?'pur':'grn');lastBest=p.best}
   }
   if(R.state==='race'&&R.raceT<0.05&&R.raceT>0)banner('Lights out','Go!','red');
+  if(R.state==='race'&&el.__st==='count'&&R.raceT>1)banner('Race restart',`Lap ${R.restartLap||''}`,'red');el.__st=R.state;
   if(el.banner.classList.contains('on')&&now-bannerT>2200)el.banner.classList.remove('on');
   // chequered flag when the player finishes (results follow, main.js)
   const fin=R.state==='end';cls(el.chq,'on',fin);if(fin)set(el.chqs,`P${position(p)} // ${fmt(p.finT)}`);
@@ -195,7 +198,7 @@ import{pickCompound}from'./pit.js';
 const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
   // a strict boolean: toggle(cls, undefined) flips the class every frame
-  const on=!!(!p.done&&!p.dnf&&R.flag!=='red'&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  const on=!!(!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
   const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
   document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});

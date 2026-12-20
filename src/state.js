@@ -62,7 +62,7 @@ export function resetRace(track=race.track){
     if(track.info&&track.info.pit){c.plan=teamPlan(c);c.comp=c.plan.start}
     return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,goT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
@@ -97,7 +97,7 @@ export function updateRace(dt,ctl){
   if(R.state==='idle')return;
   if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);
     if(R.intro>0){R.intro-=dt;if(ctl&&ctl.gas>0.5)R.intro=0;return}   // grid fly-over before the lights; throttle skips it
-    R.cdown-=dt;if(R.cdown<=0){R.state='race';R.raceT=0}return}
+    R.cdown-=dt;if(R.cdown<=0){R.state='race';if(!R.restart)R.raceT=0;R.restart=false;R.goT=R.raceT}return}
   R.raceT+=dt;
   const p=R.player;
   let{steer,gas,brake}=ctl;
@@ -164,4 +164,13 @@ export function slipstream(R){
     if(v>30&&ahead<v*1.0)c.boost=true;else if(ahead>v*1.3||v<20)c.boost=false}
 }
 
+// red-flag restart (raceflags.js): the field back on the grid in the given order, each car on its own lap (behind the
+// line, so the lap it is on carries on), then the start lights again; the race clock stays where it stopped
+export function restartGrid(R,order){const T=R.track,G=T.info&&T.info.grid;
+  for(const c of R.cars)if(c.dnf||c.ghost){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}
+  order.forEach((c,k)=>{const lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=Math.round((G?G.first+k*G.gap:8+k*8)/T.step),i0=T.M(-back),p=T.pts[i0],n=T.nrm(i0);
+    Object.assign(c,{x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:T.ang(i0),vx:0,vy:0,idx:i0,s:lane,t:0,prog:c.lap*T.N-back,steer:0,spin:0,
+      sec:0,cur:[],secStart:R.raceT,lapStart:R.raceT,pit:null,inPit:false,boxReq:false,nextComp:null,flagCap:null,stillT:0,flagged:0,off:false,yellow:false,flagPos:null,brain:null,er:1});
+    if(c.zVis!=null)c.zVis=c.z});
+  const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}
 export const position=c=>1+race.cars.filter(o=>o!==c&&o.prog>c.prog).length;
