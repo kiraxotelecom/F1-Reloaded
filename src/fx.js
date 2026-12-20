@@ -43,7 +43,7 @@ function puff(x,y,z,vx,vy,vz,life,s0,s1,a0,r,g,b,rise){if(P.n>=MAXP)return;const
 function spark(x,y,z,vx,vy,vz,life){if(Q.n>=MAXS)return;const i=Q.n++,k=i*3;Q.x[k]=x;Q.x[k+1]=y;Q.x[k+2]=z;Q.v[k]=vx;Q.v[k+1]=vy;Q.v[k+2]=vz;Q.age[i]=0;Q.life[i]=life}
 
 // debris: carbon / livery shards thrown off in a crash; tumble, bounce on the road and settle (instanced boxes)
-const MAXD=260,debMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.2}),MAXD);
+const MAXD=600,debMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.2}),MAXD);
 debMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);debMesh.count=0;debMesh.frustumCulled=false;debMesh.castShadow=true;
 const D={n:0,x:new Float32Array(MAXD*3),v:new Float32Array(MAXD*3),ax:new Float32Array(MAXD*3),ang:new Float32Array(MAXD),w:new Float32Array(MAXD),
   sz:new Float32Array(MAXD*3),age:new Float32Array(MAXD),life:new Float32Array(MAXD),g:new Float32Array(MAXD)};
@@ -96,10 +96,12 @@ export function updateFx(dt,cars,race,camera,lit=1){
     const wheel=(f,l)=>[c.x+fx*f-fz*l,c.y+fz*f+fx*l];
     const emit=(key,rate,fn)=>{st.e[key]=(st.e[key]||0)+rate*dt;while(st.e[key]>=1){st.e[key]-=1;fn()}};
     // crash: shards (carbon + livery), a burst of sparks and dust where the car was hit (physics.js addDamage sets c.hitFx)
-    if(c.hitFx){const h=c.hitFx;c.hitFx=null;const g=(c.zSurf??c.z)+0.01,[hx,hz]=wheel(Math.max(-2.4,Math.min(2.4,h.lon)),Math.max(-0.9,Math.min(0.9,h.lat))),n=Math.min(46,4+h.imp*2.2);
+    if(c.hitFx){const h=c.hitFx;c.hitFx=null;const g=(c.zSurf??c.z)+0.01,[hx,hz]=wheel(Math.max(-2.4,Math.min(2.4,h.lon)),Math.max(-0.9,Math.min(0.9,h.lat))),n=Math.min(110,4+h.imp*3);
       for(let q=0;q<n;q++){const sp2=2+R()*h.imp*0.5;debris(hx,y+0.2,hz,c.vx*(0.35+R()*0.4)+(R()-0.5)*sp2,1+R()*3.5,c.vy*(0.35+R()*0.4)+(R()-0.5)*sp2,g,R()<0.65?0x15161a:(c.color||'#cccccc'))}
       for(let q=0;q<Math.min(40,h.imp*3);q++)spark(hx,y,hz,c.vx*0.4+(R()-0.5)*9,0.5+R()*3,c.vy*0.4+(R()-0.5)*9,0.15+R()*0.3);
-      for(let q=0;q<4;q++)puff(hx,y,hz,c.vx*0.25+(R()-0.5)*3,0.4+R(),c.vy*0.25+(R()-0.5)*3,1.6,0.8,3.2,0.35,0.7,0.68,0.64,0.5)}
+      // the crash cloud: dust (gravel / grass) or grey tyre smoke on tarmac, billowing out from the impact
+      const col=c.off||c.surf==='s'||c.surf==='g'?(DUST[c.surf]||DUST.g):[0.78,0.78,0.8],nc=Math.min(30,4+h.imp*0.8),big=Math.min(9,3.2+h.imp*0.14);
+      for(let q=0;q<nc;q++){const an=R()*6.283,v=1.5+R()*4.5;puff(hx+(R()-0.5)*1.5,y+R()*0.4,hz+(R()-0.5)*1.5,c.vx*0.3+Math.cos(an)*v,0.5+R()*1.6,c.vy*0.3+Math.sin(an)*v,2.2+R()*2.2,1.0,big*(0.7+R()*0.6),0.55,col[0],col[1],col[2],0.35)}}
     // a wheel torn off: it flies away (from c.wheelNew, physics.js addDamage); the bare corner scrapes sparks, a flat throws rubber
     c.wheelLostFx=null;   // the wheel itself is thrown by render.js (a copy of the car's own wheel)
     if(c.lost&&sp>3)for(let k=0;k<4;k++)if(c.lost[k])emit('lw'+k,10+sp*1.2,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.5+(R()-0.5)*5,0.6+R()*2,c.vy*0.5+(R()-0.5)*5,0.15+R()*0.25)});
@@ -119,6 +121,10 @@ export function updateFx(dt,cars,race,camera,lit=1){
     if((c.off||c.surf==='s'||c.surf==='g')&&sp>6){const col=DUST[c.surf]||DUST.g,heavy=c.surf==='s';
       for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('d'+f+l,(heavy?26:14)+sp*0.5,()=>{const[x,z]=wheel(f,l);
         puff(x,y-0.05,z,c.vx*0.35+(R()-0.5)*3,0.6+R()*1.6,c.vy*0.35+(R()-0.5)*3,1.3+R()*1.4,0.8,heavy?4.2:3.4,heavy?0.75:0.62,col[0],col[1],col[2],0.5)})}
+    // spinning / sliding sideways on tarmac: white tyre smoke pouring off the tyres
+    {const vl=-c.vx*Math.sin(c.h)+c.vy*Math.cos(c.h);if(Math.abs(vl)>5&&sp>7&&!c.off&&c.surf!=='s'&&c.surf!=='g')
+      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('sm'+f+l,Math.abs(vl)*2.2,()=>{const[x,z]=wheel(f,l);
+        puff(x,y,z,c.vx*0.2+(R()-0.5)*1.5,0.3+R()*0.7,c.vy*0.2+(R()-0.5)*1.5,1.6+R()*1.2,0.6,3.4,0.42,0.9,0.9,0.92,0.45)})}
     // kerbs: a little grit at speed
     if(c.surf==='k'&&sp>25)emit('kb',10,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
     // sparks from the plank: at top speed, more where the car compresses over bumps and crests

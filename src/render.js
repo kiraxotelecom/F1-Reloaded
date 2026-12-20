@@ -209,6 +209,16 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
     // a missing wheel: that corner sits on the ground (nose / tail down, rolled to that side)
     if(c.lost&&c.lost.some(Boolean)){let dp=0,dr=0;for(let k=0;k<4;k++)if(c.lost[k]){dp+=k<2?-0.05:0.05;dr+=k%2?0.06:-0.06}c.pv+=dp;c.rv+=dr;zb-=0.12}
+    // airborne (physics.js launch): a ballistic hop with a spin; bounces, then settles upright or upside down
+    if(c.launch){const L=c.launch;c.launch=null;const s=Math.random()<0.5?1:-1;
+      c.air={y:0,vy:L.v,p:0,r:0,wp:(Math.random()-0.5)*(L.flip?5:2.4),wr:s*(L.flip?5+Math.random()*4:0.8+Math.random()*1.4),b:0}}
+    if(c.air){const A=c.air;
+      if(!A.rest){A.vy-=9.8*rdt;A.y+=A.vy*rdt;A.p+=A.wp*rdt;A.r+=A.wr*rdt;
+        if(A.y<=0&&A.vy<0){A.y=0;A.b++;c.hitFx={imp:10+Math.abs(A.vy)*1.6,lon:0,lat:0};
+          if(Math.abs(A.vy)<2.6||A.b>=3){const r=((A.r%(2*Math.PI))+2*Math.PI)%(2*Math.PI);A.r=Math.abs(r-Math.PI)<Math.PI/2?Math.PI:0;A.p=0;A.rest=true;
+            if(A.r)Object.assign(c,{dnf:c.dnf||true,dnfWhy:c.dnfWhy||'impact'})}   // on its back: out of the race
+          else{A.vy=-A.vy*0.35;A.wr*=0.6;A.wp*=0.6}}}
+      zb+=A.y+Math.abs(Math.sin(A.r))*0.55+(A.rest&&A.r?0.95:0);c.pv+=A.p;c.rv+=A.r}
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
     if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
