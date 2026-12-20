@@ -254,6 +254,10 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       const fx=Math.cos(ch),fz=Math.sin(ch);
       camY+=((p.zVis??p.z)-camY)*Math.min(1,C.follow*3);
       camera.position.set(p.x-fx*C.dist,camY+C.hgt,p.y-fz*C.dist);
+      // never behind a barrier: with the car against a wall the camera stayed inside it (a blurred wall filled the screen)
+      {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
+        if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
+          if(cl!==pr.s){const n=T.nrm(pr.i);camera.position.x+=n[0]*(cl-pr.s);camera.position.z+=n[1]*(cl-pr.s)}}}}
       camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);
       camera.fov=C.fov+sp/MAXV*12;
     }

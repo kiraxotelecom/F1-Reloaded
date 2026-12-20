@@ -22,8 +22,12 @@ export function pitControl(c,R,dt){
   const sp=Math.hypot(c.vx,c.vy),u=unwrap(T,c.idx+(c.t||0),I.path[0][0]);
   if(!c.pit){   // take the car in at the entry if it asked to box
     // taken over at the entry; or, if the car is already in the entry lane (you drove in yourself), right there
-    const inLane=u>=I.path[0][0]&&u<I.limit[0]&&Math.abs((c.s||0)-pitLat(T,u))<3.5&&pitLat(T,u)>6;
-    if(c.boxReq&&!c.done&&!c.dnf&&((u>=I.path[0][0]-1&&u<I.path[0][0]+2)||inLane)){c.pit={phase:'in',boxU:boxOf(T,c)};c.inPit=true;c.boxReq=false}
+    // anywhere in the pit lane (the player drove in, called or not): the lane takes the car - to its box if it can still
+    // stop there, else straight through and out
+    const last=I.path[I.path.length-1][0],inLane=u>=I.path[0][0]&&u<last&&pitLat(T,u)>=3.5&&Math.abs((c.s||0)-pitLat(T,u))<4;
+    if(!c.done&&!c.dnf&&((c.boxReq&&u>=I.path[0][0]-1&&u<I.path[0][0]+2)||(inLane&&(c.boxReq||!c.ai)))){
+      const bu=boxOf(T,c);c.pit={phase:u<bu-1.5?'in':'out',boxU:bu};c.inPit=true;c.boxReq=false;
+      if(!c.nextComp)c.nextComp=pickCompound(R,c)}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // steer: aim at the pit-lane line a little ahead (or the box lane next to it near our box)

@@ -1,6 +1,6 @@
 // Pit crew (circuits with a pit lane): figures from assets/drivers/crew.glb (tools/pose_pit_crew.py: the v2 driver posed
 // and baked, one static mesh per pose: stand / gun / jack / carry / lolly), suits and helmets in team colours.
-//  - waiting: three of each team stand in front of their garage
+//  - waiting: three of each team stand at their garage door (off the working lane and the fast lane)
 //  - a car of the team on its way in (pit phase 'in', near the box) or stopped ('box'): the stop crew is out around the
 //    box: four wheel-gun men kneeling at the wheels, a front and a rear jack man, a release man, and per wheel a tyre-off
 //    and a tyre-on carrier; during the stop each old wheel comes off (the car's wheel is hidden, the carrier walks away
@@ -68,7 +68,7 @@ function build(T,scene){
   TEAMS.forEach(tm=>{const K=kit(tm),u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),g=new THREE.Group();root.add(g);
     // waiting in front of the garage, facing the lane
     const idle=new THREE.Group();g.add(idle);
-    for(const dx of[-2.2,0.1,2.4]){const m=member(K);m.userData.pose(dx>2?'carry':'stand');put(m,F,dx,3.9+Math.random()*0.4,-Math.PI/2+(Math.random()-0.5)*0.4);idle.add(m)}
+    for(const dx of[-2.2,0.1,2.4]){const m=member(K);m.userData.pose(dx>2?'carry':'stand');put(m,F,dx,10.2+Math.random()*0.5,-Math.PI/2+(Math.random()-0.5)*0.4);idle.add(m)}
     // the stop crew
     const stop=new THREE.Group();stop.visible=false;g.add(stop);
     const W=WHEELS.map(([node,wx,sd])=>{

@@ -111,7 +111,9 @@ export function updateRace(dt,ctl){
   const PI=R.track.info.pit;let toPit=false;
   if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
     toPit=p.boxReq&&d>-2&&d<15;   // only after Parabolica: the last ~75 m before the entry
-    if(!p.boxReq&&d<=-14&&d>-40&&(p.s||0)>7){p.boxReq=true;p.nextComp=pickCompound(R,p);toPit=true}}
+    // on the right-hand side around the entry (turning in or about to): the assist leaves the steering to you
+    if(d<=0&&d>-60&&(p.s||0)>2)toPit=true}
+  if(p.pit)toPit=true;
   if(!p.done&&!toPit&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
