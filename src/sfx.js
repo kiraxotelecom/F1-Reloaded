@@ -17,7 +17,7 @@ function init(){
   const comp=ctx.createDynamicsCompressor();comp.threshold.value=-14;comp.ratio.value=4;master.connect(comp);comp.connect(ctx.destination);
   const nb=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate),d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
   const noise=()=>{const s=ctx.createBufferSource();s.buffer=nb;s.loop=true;s.start();return s};
-  A={ctx,master,noise,nb,eng:null,ai:[],bed:null,lastHit:new WeakMap(),lastGear:'N',pop:0};
+  A={ctx,master,noise,nb,eng:null,ai:[],bed:null,lastHit:new WeakMap(),lastGear:'N',pop:0,lights:0,duck:1};
   A.eng=engineVoice(ctx,master,false);
   for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,master,true));
   A.bed=beds(ctx,master,noise);
@@ -69,6 +69,13 @@ function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)r
   const s=ctx.createBufferSource();s.buffer=a.nb;const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=900;
   const sg=ctx.createGain();sg.gain.setValueAtTime(Math.min(0.9,0.15+imp*0.025),T);sg.gain.exponentialRampToValueAtTime(0.001,T+0.25+Math.min(0.5,imp*0.015));
   s.connect(hp);hp.connect(sg);sg.connect(dest);s.start(T,Math.random());s.stop(T+0.8)}
+// start lights (as on the F1 broadcast): a clean beep as each pair of reds comes on; at lights out a whoosh
+function beep(){const a=A,ctx=a.ctx,T=ctx.currentTime;const g=ctx.createGain();g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(0.32,T+0.006);g.gain.setValueAtTime(0.32,T+0.16);g.gain.exponentialRampToValueAtTime(0.001,T+0.34);g.connect(a.master);
+  for(const[f,v]of[[988,1],[1976,0.25]]){const o=ctx.createOscillator();o.type='sine';o.frequency.value=f;const og=ctx.createGain();og.gain.value=v;o.connect(og);og.connect(g);o.start(T);o.stop(T+0.36)}}
+function lightsOut(){const a=A,ctx=a.ctx,T=ctx.currentTime;const s=ctx.createBufferSource();s.buffer=a.nb;const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.Q.value=1.2;
+  bp.frequency.setValueAtTime(260,T);bp.frequency.exponentialRampToValueAtTime(2400,T+0.55);const g=ctx.createGain();g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(0.35,T+0.08);g.gain.exponentialRampToValueAtTime(0.001,T+0.8);
+  s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.85);
+  const o=ctx.createOscillator();o.type='sine';o.frequency.setValueAtTime(70,T);o.frequency.exponentialRampToValueAtTime(40,T+0.4);const og=ctx.createGain();og.gain.setValueAtTime(0.45,T);og.gain.exponentialRampToValueAtTime(0.001,T+0.5);o.connect(og);og.connect(a.master);o.start(T);o.stop(T+0.55)}
 function pop(vol){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.03;const s=ctx.createBufferSource();s.buffer=a.nb;
   const bp=ctx.createBiquadFilter();bp.type='bandpass';bp.frequency.value=500+Math.random()*900;bp.Q.value=2;const g=ctx.createGain();
   g.gain.setValueAtTime(vol*(0.2+Math.random()*0.3),T);g.gain.exponentialRampToValueAtTime(0.001,T+0.05);s.connect(bp);bp.connect(g);g.connect(a.master);s.start(T,Math.random());s.stop(T+0.08)}
@@ -82,13 +89,19 @@ export function updateSfx(R,dt,camera,paused){
   const L=ctx.listener;camera.getWorldDirection(_dir);_f[0]=_dir.x;_f[1]=_dir.y;_f[2]=_dir.z;
   if(L.positionX){L.positionX.value=camera.position.x;L.positionY.value=camera.position.y;L.positionZ.value=camera.position.z;L.forwardX.value=_f[0];L.forwardY.value=_f[1];L.forwardZ.value=_f[2];L.upX.value=0;L.upY.value=1;L.upZ.value=0}
   else{L.setPosition(camera.position.x,camera.position.y,camera.position.z);L.setOrientation(_f[0],_f[1],_f[2],0,1,0)}
+  // ---- start lights: beeps, engines held down until lights out ----
+  const cd=R.state==='count'&&!(R.intro>0);
+  if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56))),lit=R.cdown>0.25?n:0;
+    if(lit>a.lights)beep();else if(lit===0&&a.lights>0)lightsOut();a.lights=lit}
+  else{if(a.lights>0&&R.state==='race')lightsOut();a.lights=0}
+  a.duck+=((cd&&R.cdown>0.25?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
   // ---- player engine ----
   const sp=Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
   let gi=gearInfo(kmh),rpm=gi.rpm;
   if(R.state==='count'||kmh<2)rpm=4200+thr*6500;   // on the grid: idle and revs
   if(p.dnf&&sp<2)rpm=0;
   if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear)a.eng.cut();a.lastGear=gi.gear}   // upshift: a short cut
-  a.eng.set(Math.max(rpm,1),thr,rpm?0.55:0);
+  a.eng.set(Math.max(rpm,1),thr,rpm?0.55*a.duck:0);
   // lift at high rpm: crackles
   if(thr<0.1&&rpm>9000&&sp>30){a.pop+=dt*14;while(a.pop>1){a.pop--;if(Math.random()<0.5)pop(0.5)}}else a.pop=0;
   // ---- nearest AI cars: 3D engines with Doppler ----
@@ -98,7 +111,7 @@ export function updateSfx(R,dt,camera,paused){
     const dop=Math.max(0.7,Math.min(1.4,343/(343-Math.max(-120,Math.min(120,toward)))));
     const ga=gearInfo(s*3.6),ct=c.done||c.dnf?0.15:(c.brakeIn>0.3?0.1:0.85);
     if(v.pan.positionX){v.pan.positionX.value=c.x;v.pan.positionY.value=(c.zVis??c.z)+0.6;v.pan.positionZ.value=c.y}else v.pan.setPosition(c.x,(c.zVis??c.z)+0.6,c.y);
-    v.set(s<1?4200:ga.rpm,ct,s<0.5&&c.dnf?0:0.9,dop)});
+    v.set(s<1?4200:ga.rpm,ct,(s<0.5&&c.dnf?0:0.9)*a.duck,dop)});
   // ---- tyres, kerbs, gravel, wind (player) ----
   const B=a.bed,vl=Math.abs(-p.vx*Math.sin(p.h)+p.vy*Math.cos(p.h)),onTar=!p.off&&p.surf!=='s'&&p.surf!=='g';
   const lock=(p.brakeIn||0)>0.85&&sp>22&&R.autoBrake!==true?0.35:0;
