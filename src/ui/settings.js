@@ -14,7 +14,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   function sync(){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
-    el.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('sel',(b.dataset.voice==='1')===(cfg.voiceOn!==false)));$('vEng').value=Math.round((cfg.vEng??0.9)*100);$('vCom').value=Math.round((cfg.vCom??0.75)*100);$('vSfx').value=Math.round((cfg.vSfx??0.8)*100);
+    el.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('sel',(b.dataset.voice==='1')===(cfg.voiceOn!==false)));$('vEng').value=Math.round((cfg.vEng??0.9)*100);$('vCom').value=Math.round((cfg.vCom??0.75)*100);$('vSfx').value=Math.round((cfg.vSfx??0.8)*100);for(const k of['vEngine','vTrack','vCrowd'])$(k).value=Math.round((cfg[k]??0.8)*100);
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
@@ -51,6 +51,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
   $('vEng').addEventListener('input',e=>{cfg.vEng=+e.target.value/100;sync()});$('vCom').addEventListener('input',e=>{cfg.vCom=+e.target.value/100;sync()});$('vSfx').addEventListener('input',e=>{cfg.vSfx=+e.target.value/100;sync()});
+  for(const k of['vEngine','vTrack','vCrowd'])$(k).addEventListener('input',e=>{cfg[k]=+e.target.value/100;sync()});
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
   $('padCurve').addEventListener('input',e=>{cfg.padCurve=+e.target.value/10;sync()});
   // ---- key / button rebinding (Phase 5b). Two keys + one pad button per action; a key already used elsewhere is swapped.
