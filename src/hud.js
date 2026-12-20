@@ -151,7 +151,7 @@ export function drawHud(ctx,view,R){
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
-  if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56)));el.lightsDots.forEach((d,i)=>cls(d,'lit',i<n&&R.cdown>0.25))}
+  if(cd){const n=Math.max(0,Math.min(5,Math.floor((R.cd0??5.6)-R.cdown)));el.lightsDots.forEach((d,i)=>cls(d,'lit',i<n&&R.cdown>0))}
   else el.lightsDots.forEach(d=>cls(d,'lit',false));
   // banners
   if(R.state==='race'){if(lastLap!==p.lap){if(lastLap>=0&&p.lap<R.laps)banner(p.lap===R.laps-1?'Final lap':`Lap ${p.lap+1}`,`${R.laps-p.lap} to go`,p.lap===R.laps-1?'fin':'');lastLap=p.lap}

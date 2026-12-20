@@ -62,7 +62,7 @@ export function resetRace(track=race.track){
     if(track.info&&track.info.pit){c.plan=teamPlan(c);c.comp=c.plan.start}
     return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',cdown:3.2,intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);

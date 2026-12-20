@@ -106,10 +106,10 @@ export function updateSfx(R,dt,camera,paused){
   else{L.setPosition(camera.position.x,camera.position.y,camera.position.z);L.setOrientation(_f[0],_f[1],_f[2],0,1,0)}
   // ---- start lights: beeps, engines held down until lights out ----
   const cd=R.state==='count'&&!(R.intro>0);
-  if(cd){const n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/0.56))),lit=R.cdown>0.25?n:0;
+  if(cd){const n=Math.max(0,Math.min(5,Math.floor((R.cd0??5.6)-R.cdown))),lit=R.cdown>0?n:0;   // a light a second, then the hold
     if(lit>a.lights)beep(lit);else if(lit===0&&a.lights>0)lightsOut();a.lights=lit}
   else{if(a.lights>0&&R.state==='race')lightsOut();a.lights=0}
-  a.duck+=((cd&&R.cdown>0.25?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
+  a.duck+=((cd&&R.cdown>0?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
   // ---- player engine ----
   const sp=Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
   let gi=gearInfo(kmh),rpm=gi.rpm;
