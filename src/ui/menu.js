@@ -123,9 +123,10 @@ export function initMenu({onStart,onSettings}){
  ${HINT('Switch circuit')}</section>
 <section class="scr fs" id="m-setup"><div class="mbg" id="pv-setup"><div class="spin" id="s-load">Loading car</div></div><div class="mscrim"></div>
  <div class="shd">${hd('Race setup','Quick race // <b>Tyres, camera &amp; car setup</b> <em id="s-where"></em>')}</div>
- <section class="gpanel sp-ty"><div class="sph"><h3>Tyres</h3><span>Choose your starting compound · Q / E</span></div>
+ <div class="sp-left"><section class="gpanel sp-ty"><div class="sph"><h3>Tyres</h3><span>Choose your starting compound · Q / E</span></div>
   <div class="tyres2">${TYRES.map(t=>`<button class="ty2" data-tyre="${t.id}" style="--c:${t.c}">${TYRE_SVG}<b>${t.n}</b><small>${t.k==='I'?'Intermediate':t.k==='W'?'Full wet':'Slick'} · ×${t.sets}</small></button>`).join('')}</div>
   <div class="tydet" id="s-tdesc"></div></section>
+ <section class="gpanel sp-race"><div class="sph"><h3>Race</h3><span>Length, field, rivals and weather</span></div><div class="rsets" id="s-race"></div></section></div>
  <div class="sp-row"><section class="gpanel sp-cam"><div class="sph"><h3>Camera</h3><span>Your race view</span></div>
    <div class="cams">${CAMS.map((c,i)=>`<button class="cam" data-cam="${i}"><img src="assets/ui/cams/cam${i}.jpg" alt="" loading="lazy" decoding="async"><b>${c.n}</b></button>`).join('')}</div></section>
   <section class="gpanel sp-car"><div class="sph"><h3>Car setup</h3><span>Preset</span><div class="presets">${PRESETS.map(p=>`<button data-preset="${p.id}">${p.n}</button>`).join('')}<button data-preset="custom" tabindex="-1">Custom</button></div></div>
@@ -352,7 +353,15 @@ export function initMenu({onStart,onSettings}){
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
   function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
-  function paintSetup(){for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
+  // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
+  const GRIDS=[2,6,10,16,22];   // 22 = the full field (11 teams x 2)
+  function paintRace(){const t=trackInfo(cfg.track),seg=(k,cur,opts)=>`<div class="rs"><span>${k}</span><div class="seg2">${opts.map(([v,l,sub,dis])=>`<button ${dis?'disabled title="Coming soon"':''} data-rs="${k}" data-v="${v}" class="${String(v)===String(cur)?'sel':''}">${l}${sub?`<small>${sub}</small>`:''}</button>`).join('')}</div></div>`;
+    $('s-race').innerHTML=seg('Race length',cfg.raceLen||5,RACE_LENS.map(p=>[p,p+'%',t?raceLaps(t,p)+' laps':'']))
+      +seg('Cars',Math.max(2,cfg.grid||2),GRIDS.map(n=>[n,n,n===2?'you + 1':n===22?'full grid':'']))
+      +seg('AI difficulty',cfg.aiLevel||'medium',Object.entries(AI_LEVELS).map(([k,v])=>[k,v.n]))
+      +seg('AI aggression',cfg.aiAggr||'medium',Object.entries(AI_AGGR).map(([k,v])=>[k,v.n]))
+      +seg('Weather','dry',[['dry','Dry'],['rain','Rain','soon',1],['storm','Heavy rain','soon',1]])}
+  function paintSetup(){paintRace();for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
     root.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     const pr=PRESETS.find(p=>SLIDERS.every(s=>p.v[s.k]===S[s.k]));root.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('sel',b.dataset.preset===(pr?pr.id:'custom')));
@@ -385,6 +394,7 @@ export function initMenu({onStart,onSettings}){
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cam!=null&&cur==='setup'){cfg.cam=+ds.cam;saveCfg();paintSetup()}
+    if(ds.rs&&cur==='setup'){const v=ds.v;({'Race length':()=>cfg.raceLen=+v,'Cars':()=>cfg.grid=+v,'AI difficulty':()=>cfg.aiLevel=v,'AI aggression':()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintRace()}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----

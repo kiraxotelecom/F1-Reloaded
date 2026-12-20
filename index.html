@@ -431,6 +431,14 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .rtot{display:flex;align-items:center;gap:calc(18*var(--u));margin-bottom:calc(6*var(--u))}.rtot>div>b{display:block;font:900 italic calc(26*var(--u))/1 var(--ff);color:#8fd3ff}.rtot>div>span{font:700 calc(10*var(--u))/1 var(--ff);letter-spacing:1.5px;color:var(--dim);text-transform:uppercase}
 .rlv{flex:1}.rlv span{font:800 calc(12*var(--u))/1 var(--ff)}.rlv em{color:#ffd23f;font-style:normal;margin-left:6px}.rlv i{display:block;height:6px;margin:6px 0 4px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.rlv u{display:block;height:100%;background:linear-gradient(90deg,#38b6ff,#8fd3ff)}.rlv small{font:600 calc(10*var(--u))/1 var(--ff);color:var(--dim)}
 .mewal{margin-left:12px;padding-left:12px;border-left:1px solid var(--line);text-align:right}.mewal b{color:#8fd3ff}.mewal em{color:#ffd23f;font-style:normal}
+.sp-left{position:absolute;left:var(--mx);top:calc(var(--my) + 90*var(--u));width:min(calc(720*var(--u)),50vw);display:flex;flex-direction:column;gap:calc(8*var(--u))}
+.sp-left .gpanel{position:relative;left:auto;top:auto;width:auto!important}
+.sp-race{padding:calc(10*var(--u)) calc(20*var(--u)) calc(12*var(--u))!important}.sp-race .sph{margin-bottom:calc(4*var(--u))}
+.sp-race .rsets{display:grid;grid-template-columns:1fr 1fr;gap:calc(6*var(--u)) calc(18*var(--u))}.sp-race .rs:first-child{grid-column:1 / -1}
+.rs{display:flex;flex-direction:column;gap:calc(4*var(--u))}.rs>span{font:800 calc(10*var(--u))/1 var(--ff);letter-spacing:1.5px;text-transform:uppercase;color:var(--dim)}
+.seg2{display:flex;gap:calc(5*var(--u));flex-wrap:wrap}.seg2 button{flex:1;min-width:calc(44*var(--u));padding:calc(5*var(--u)) calc(4*var(--u));border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#fff;font:800 calc(13*var(--u))/1.1 var(--ff);cursor:pointer;text-align:center}
+.seg2 button small{display:block;margin-top:3px;font:600 calc(9*var(--u))/1 var(--ff);color:var(--dim)}.seg2 button.sel{background:var(--red);border-color:var(--red)}.seg2 button.sel small{color:#fff}
+.seg2 button:hover:not(:disabled){border-color:#fff}.seg2 button:disabled{opacity:.35;cursor:not-allowed}
 .rsecs{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(8*var(--u))}
 .rsecs div{padding:calc(10*var(--u));border-radius:6px;background:rgba(255,255,255,.04);border-top:3px solid var(--sc)}
 .rsecs span{display:block;font:900 calc(12*var(--u))/1 var(--ff);color:var(--sc);margin-bottom:5px}.rsecs b{font:800 calc(16*var(--u))/1 var(--ff);font-variant-numeric:tabular-nums}

@@ -46,7 +46,7 @@ function aiLineup(n,skip){
 export const INTRO=6;   // seconds of grid fly-over before the start lights (PLAN Phase M stage 5)
 export function resetRace(track=race.track){
   const q=+new URLSearchParams(location.search).get('grid');
-  const n=Math.max(2,Math.min(24,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
+  const n=Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
   const playerBack=n>2;
   const entries=ai.map(d=>({d,ai:true}));
   if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});

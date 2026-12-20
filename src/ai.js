@@ -52,6 +52,9 @@ export function aiControl(c,T,cars,dt){
   // the grip the car really has now (worn tyres, damage, a flat): brake for corners on that, not on new tyres
   const gr=effGrip(c);
   const B=c.brain,i=c.idx,sp=Math.hypot(c.vx,c.vy),{zone}=speedProfile(T,gr);
+  // awareness 0..1 from the driver's rating (skill + consistency): how far ahead he reads the cars around him,
+  // how well he judges gaps, and how much speed he carries through corners
+  const aw=c.aw??=Math.max(0,Math.min(1,0.6*((c.skill??0.95)-0.93)/0.07+0.4*((c.cons??0.9)-0.86)/0.12));
   // personal line: low-frequency wobble around the racing line, bigger for less consistent drivers
   const amp=0.25+(1-c.cons)*3.2;
   let want=amp*Math.sin(c.prog*0.013+B.ph1)+amp*0.5*Math.sin(c.prog*0.031+B.ph2);
@@ -72,6 +75,17 @@ export function aiControl(c,T,cars,dt){
       const fits=lane<T.wr[i]-EDGE+1&&lane>-(T.wl[i]-EDGE+1);
       if(fits)want=lane-lineLat(T,i);else capV=Math.min(capV,Math.max(4,ov+(g-12)*0.35));
       if(g<25)capV=Math.min(capV,Math.max(ov+6,g*0.9));B.pass=null}}
+  // anticipate contact (straights and corners alike): project every nearby car and this one ahead in time; if the two
+  // would touch, the car behind brakes, and a car alongside eases off and moves away. Better drivers look further ahead.
+  {const H=0.5+0.5*aw,fx=Math.cos(c.h),fy=Math.sin(c.h);
+    for(const o of cars){if(o===c||o.gone)continue;const g=gapTo(c,o,T);if(g<-6||g>40)continue;
+      // each car's own braking / acceleration along its heading is included (a car braking ahead closes the gap fast)
+      const oa=0.5*(o.ax||0),ca=0.5*(c.ax||0),ofx=Math.cos(o.h),ofy=Math.sin(o.h);
+      let hit=false;for(let k=1;k<=4&&!hit;k++){const t=H*k/4,t2=t*t,dx=(o.x+o.vx*t+ofx*oa*t2)-(c.x+c.vx*t+fx*ca*t2),dy=(o.y+o.vy*t+ofy*oa*t2)-(c.y+c.vy*t+fy*ca*t2);
+        const lon=dx*fx+dy*fy,lat=-dx*fy+dy*fx;hit=Math.abs(lon)<5.6&&Math.abs(lat)<2.25}
+      if(!hit)continue;const ov=Math.hypot(o.vx,o.vy);
+      if(g>2){capV=Math.min(capV,ov-1-2*(1-aw));if(B.pass&&B.pass.car===o)B.pass=null}   // he's ahead: brake
+      else{const away=Math.sign(c.s-o.s)||(c.code<o.code?1:-1);want+=away*(0.8+0.6*aw);if(g>-2)capV=Math.min(capV,sp-1.5)}}}   // alongside: give room
   if(B.pass){ // committed to a pass: hold the chosen side until clear
     const o=B.pass.car,g=gapTo(c,o,T);B.passT-=dt;
     if(g<-7||B.passT<=0||g>60)B.pass=null;
@@ -79,7 +93,7 @@ export function aiControl(c,T,cars,dt){
   }
   if(blocker&&!B.pass){
     const ov=Math.hypot(blocker.vx,blocker.vy),closing=sp-ov;
-    const follow=10+0.3*sp;                       // nose-to-tail distance kept when stuck behind (~0.45 s at top speed)
+    const follow=10+(0.36-0.08*aw)*sp;              // nose-to-tail gap when stuck behind: ~0.5 s (rookie) .. ~0.4 s (best)
     if(bGap<follow+8+Math.max(0,closing)*2){
       // try to pass: faster (or towed) and brave enough; inside of the next corner first
       let curvAhead=0;for(let k=4;k<40;k+=4)curvAhead+=T.curv[T.M(i+k)];
@@ -94,7 +108,7 @@ export function aiControl(c,T,cars,dt){
   // never drive into the back of anyone: if the car ahead in this lane would be reached in under ~1.3 s, slow to its
   // speed (also mid-pass, until actually alongside)
   if(blocker){const ov=Math.hypot(blocker.vx,blocker.vy),closing=sp-ov;
-    if(closing>0&&bGap/closing<1.3+0.5*(1-c.aggr))capV=Math.min(capV,ov-1.5);
+    if(closing>0&&bGap/closing<1.1+0.5*aw+0.4*(1-c.aggr))capV=Math.min(capV,ov-1.5);
     if(bGap<8)capV=Math.min(capV,ov-3)}
   // defend: one move toward the inside when attacked on a straight (not once they're alongside)
   B.defendT-=dt;
@@ -126,8 +140,10 @@ export function aiControl(c,T,cars,dt){
   if(zone[i]===2&&B.lastZone!==2&&bGap>45&&B.rnd()<(1-c.cons)*0.3*(0.5+c.aggr))B.mistakeT=1.1; // braked too late (not right behind someone)
   B.lastZone=zone[i];B.mistakeT-=dt;
   let target=targetSpeed(T,i,gr)*(0.6+0.4*c.skill)*B.noise*(1+0.012*c.aggr)*(c.pace||1);   // difficulty
-  if(zone[i]!==0)target*=1-0.05*Math.min(1,Math.abs(B.latOff)/4);
+  if(zone[i]!==0)target*=(1-0.05*Math.min(1,Math.abs(B.latOff)/4))*(0.985+0.025*aw);   // corner craft
   if(B.mistakeT>0)target*=1.07;
+  // running close behind someone into a braking zone: brake a touch earlier than on a clear track
+  if(blocker&&bGap<30&&zone[T.M(i+Math.round(sp*0.6/T.step))]===2)target*=0.95+0.02*aw;
   target=Math.min(target,capV);
   return{steer,gas:sp<target&&(sp<15||Math.abs(steer)<0.95),brake:sp>target+(capV<Infinity&&target===capV?0.3:1.5)};
 }
