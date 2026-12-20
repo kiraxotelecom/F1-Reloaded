@@ -43,14 +43,14 @@ function puff(x,y,z,vx,vy,vz,life,s0,s1,a0,r,g,b,rise){if(P.n>=MAXP)return;const
 function spark(x,y,z,vx,vy,vz,life){if(Q.n>=MAXS)return;const i=Q.n++,k=i*3;Q.x[k]=x;Q.x[k+1]=y;Q.x[k+2]=z;Q.v[k]=vx;Q.v[k+1]=vy;Q.v[k+2]=vz;Q.age[i]=0;Q.life[i]=life}
 
 // debris: carbon / livery shards thrown off in a crash; tumble, bounce on the road and settle (instanced boxes)
-const MAXD=600,debMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.55,metalness:0.2}),MAXD);
+const MAXD=600,debMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.38,metalness:0.25}),MAXD);   // carbon sheen
 debMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);debMesh.count=0;debMesh.frustumCulled=false;debMesh.castShadow=true;
 const D={n:0,x:new Float32Array(MAXD*3),v:new Float32Array(MAXD*3),ax:new Float32Array(MAXD*3),ang:new Float32Array(MAXD),w:new Float32Array(MAXD),
   sz:new Float32Array(MAXD*3),age:new Float32Array(MAXD),life:new Float32Array(MAXD),g:new Float32Array(MAXD)};
 const _m=new THREE.Matrix4(),_q=new THREE.Quaternion(),_ax=new THREE.Vector3(),_p=new THREE.Vector3(),_s=new THREE.Vector3(),_c=new THREE.Color();
-function debris(x,y,z,vx,vy,vz,ground,col){if(D.n>=MAXD)return;const i=D.n++,k=i*3;
+function debris(x,y,z,vx,vy,vz,ground,col,big=0){if(D.n>=MAXD)return;const i=D.n++,k=i*3;
   D.x[k]=x;D.x[k+1]=y;D.x[k+2]=z;D.v[k]=vx;D.v[k+1]=vy;D.v[k+2]=vz;_ax.set(R()-0.5,R()-0.5,R()-0.5).normalize();D.ax[k]=_ax.x;D.ax[k+1]=_ax.y;D.ax[k+2]=_ax.z;
-  D.ang[i]=R()*6;D.w[i]=(R()-0.5)*26;const l=0.05+R()*0.2;D.sz[k]=l;D.sz[k+1]=0.008+R()*0.02;D.sz[k+2]=l*(0.3+R()*0.7);D.age[i]=0;D.life[i]=5+R()*4;D.g[i]=ground;
+  D.ang[i]=R()*6;D.w[i]=(R()-0.5)*26;const l=big||0.05+R()*0.2;D.sz[k]=l;D.sz[k+1]=big?0.012+R()*0.01:0.008+R()*0.02;D.sz[k+2]=l*(0.3+R()*0.7);D.age[i]=0;D.life[i]=big?14+R()*6:5+R()*4;D.g[i]=ground;
   debMesh.setColorAt(i,_c.set(col))}
 function stepDebris(dt){
   for(let i=0;i<D.n;i++){D.age[i]+=dt;if(D.age[i]>D.life[i]){const j=--D.n;
@@ -75,13 +75,19 @@ function stepObjWheels(dt){for(let i=OW.length-1;i>=0;i--){const o=OW[i],w=o.use
     if(o.position.y<w.g+w.r){o.position.y=w.g+w.r;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2.5){w.vx*=0.92;w.vz*=0.92;w.tilt+=(1.45-w.tilt)*dt*1.6}}
     w.roll+=sp*dt/w.r;_e.set(w.tilt,0,0);o.quaternion.copy(w.q0).multiply(_q.setFromAxisAngle(_ax.set(1,0,0),w.roll));
     if(w.tilt){_q.setFromAxisAngle(_ax.set(Math.cos(w.h),0,Math.sin(w.h)),w.tilt);o.quaternion.premultiply(_q);o.position.y=Math.max(o.position.y,w.g+0.2)}}}
-function stepWheels(dt){stepObjWheels(dt);let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
+const OP=[];
+export function addLoosePart(obj,vx,vy,vz,ground){obj.userData.lp={vx,vy,vz,g:ground,age:0,ax:new THREE.Vector3(R()-0.5,R()-0.5,R()-0.5).normalize(),w:(R()-0.5)*14,rest:false};OP.push(obj);if(OP.length>10){const o=OP.shift();o.parent&&o.parent.remove(o)}}
+function stepParts(dt){for(let i=OP.length-1;i>=0;i--){const o=OP[i],p=o.userData.lp;p.age+=dt;if(p.age>40){o.parent&&o.parent.remove(o);OP.splice(i,1);continue}if(p.rest)continue;
+    p.vy-=9.8*dt;o.position.x+=p.vx*dt;o.position.y+=p.vy*dt;o.position.z+=p.vz*dt;o.quaternion.premultiply(_q.setFromAxisAngle(p.ax,p.w*dt));
+    if(o.position.y<p.g+0.05){o.position.y=p.g+0.05;if(p.vy<0)p.vy*=-0.25;p.vx*=0.9;p.vz*=0.9;p.w*=0.6;   // scrapes along, loses spin
+      if(Math.hypot(p.vx,p.vz)<0.6&&Math.abs(p.vy)<0.5){p.rest=true;_e.setFromQuaternion(o.quaternion,'YXZ');o.quaternion.setFromEuler(_e.set(0,_e.y,0,'YXZ'))}}}}   // lies flat
+function stepWheels(dt){stepObjWheels(dt);stepParts(dt);let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
     w.vy-=9.8*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;w.z+=w.vz*dt;const sp=Math.hypot(w.vx,w.vz);w.roll-=sp*dt/0.36;
     if(w.y<w.g+0.36){w.y=w.g+0.36;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2){w.vx*=0.9;w.vz*=0.9;w.tilt+=(Math.sign(w.tilt||1)*1.5-w.tilt)*dt*2}}}
   for(const w of WL){_q.setFromEuler(new THREE.Euler(w.tilt,-w.h,w.roll,'YXZ'));_m.compose(_p.set(w.x,w.y,w.z),_q,_s.set(1,1,1));whMesh.setMatrixAt(n++,_m)}
   whMesh.count=n;whMesh.instanceMatrix.needsUpdate=true}
 export function initFx(scene){scene.add(smoke,sparks,debMesh,whMesh)}
-export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0;WL.length=0;whMesh.count=0;for(const o of OW)o.parent&&o.parent.remove(o);OW.length=0}
+export function clearFx(){for(const o of OP)o.parent&&o.parent.remove(o);OP.length=0;P.n=0;Q.n=0;D.n=0;debMesh.count=0;WL.length=0;whMesh.count=0;for(const o of OW)o.parent&&o.parent.remove(o);OW.length=0}
 
 const acc=new WeakMap();   // per car: last speed, emission accumulators
 const DUST={g:[0.6,0.54,0.42],s:[0.72,0.64,0.5],k:[0.62,0.6,0.58],a:[0.82,0.82,0.84]};
@@ -98,6 +104,8 @@ export function updateFx(dt,cars,race,camera,lit=1){
     // crash: shards (carbon + livery), a burst of sparks and dust where the car was hit (physics.js addDamage sets c.hitFx)
     if(c.hitFx){const h=c.hitFx;c.hitFx=null;const g=(c.zSurf??c.z)+0.01,[hx,hz]=wheel(Math.max(-2.4,Math.min(2.4,h.lon)),Math.max(-0.9,Math.min(0.9,h.lat))),n=Math.min(110,4+h.imp*3);
       for(let q=0;q<n;q++){const sp2=2+R()*h.imp*0.5;debris(hx,y+0.2,hz,c.vx*(0.35+R()*0.4)+(R()-0.5)*sp2,1+R()*3.5,c.vy*(0.35+R()*0.4)+(R()-0.5)*sp2,g,R()<0.65?0x15161a:(c.color||'#cccccc'))}
+      // a few big pieces: bodywork panels, endplates, bargeboard bits (carbon or in the livery)
+      for(let q=0;q<Math.min(7,Math.floor(h.imp/5));q++){const sp2=2+R()*h.imp*0.3;debris(hx,y+0.3,hz,c.vx*(0.4+R()*0.3)+(R()-0.5)*sp2,1.5+R()*3,c.vy*(0.4+R()*0.3)+(R()-0.5)*sp2,g,R()<0.5?0x111215:(c.color||'#cccccc'),0.25+R()*0.45)}
       for(let q=0;q<Math.min(40,h.imp*3);q++)spark(hx,y,hz,c.vx*0.4+(R()-0.5)*9,0.5+R()*3,c.vy*0.4+(R()-0.5)*9,0.15+R()*0.3);
       // the crash cloud: dust (gravel / grass) or grey tyre smoke on tarmac, billowing out from the impact
       const col=c.off||c.surf==='s'||c.surf==='g'?(DUST[c.surf]||DUST.g):[0.78,0.78,0.8],nc=Math.min(30,4+h.imp*0.8),big=Math.min(9,3.2+h.imp*0.14);

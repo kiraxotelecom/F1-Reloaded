@@ -5,7 +5,7 @@ import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
-import{initFx,updateFx,cameraShake,clearFx,addLooseWheel}from'./fx.js';
+import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
 import{updatePitCrew}from'./pitcrew.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
@@ -173,6 +173,9 @@ function updateSafetyCar(dt,now){
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
+// a broken-off wing: a copy of the car's own part, thrown clear (fx.js addLoosePart tumbles it and lays it on the road)
+function throwPart(w,c,dir){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
+  const fx=Math.cos(c.h),fz=Math.sin(c.h);addLoosePart(cl,c.vx*0.75+fx*dir*3+(Math.random()-0.5)*4,2+Math.random()*3,c.vy*0.75+fz*dir*3+(Math.random()-0.5)*4,c.zSurf??c.z)}
 // a torn-off wheel: a copy of the car's own wheel (tyre, rim, brake) thrown clear, bouncing and rolling (fx.js)
 function throwWheel(w,c,k){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
   const fx=Math.cos(c.h),fz=Math.sin(c.h),side=k%2?1:-1;
@@ -239,7 +242,10 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
       const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0-drop/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
     // a front wing broken off in a crash (heavy damage) disappears from the car
-    if(c.dmg&&u.nodes&&u.nodes.wing_front){const gone=c.dmg.fw>=0.85;if(u.nodes.wing_front.visible===gone)u.nodes.wing_front.visible=!gone}
+    // a broken wing comes off: the car's own wing is thrown (a copy, from whichever model is showing) and the car loses it
+    if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
+      for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w||w.visible===!gone)continue;
+        if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}w.visible=!gone}}
     if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
     if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)

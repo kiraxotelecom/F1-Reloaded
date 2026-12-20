@@ -122,8 +122,6 @@ export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.f
 // impact speed (m/s) at a point on the car: lon > 0 front, < 0 rear; lat side. Small knocks do nothing.
 export function addDamage(c,imp,lon,lat){
   if(!c.dmg)return;if(imp>2.5&&(!c.hitFx||imp>c.hitFx.imp))c.hitFx={imp,lon,lat};   // debris / sparks (fx.js)
-  // a huge hit can launch the car (render.js: airborne, possibly rolling over)
-  if(imp>24&&!c.air&&!c.launch&&Math.random()<Math.min(0.85,(imp-24)/14))c.launch={v:Math.min(10,2+imp*0.18),flip:Math.random()<0.5};
   if(imp<3.5)return;const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
   const was={...d};
   if(lon>1.6){d.fw=Math.min(1,d.fw+a*k);d.su=Math.min(1,d.su+a*0.25*k)}
@@ -188,6 +186,9 @@ export function collide(a,b){
   // a hard hit into the back of another car: the stewards look at it (penalties.js)
   if(j*2>8){const af=Math.cos(a.h)*nx+Math.sin(a.h)*ny,bf=-(Math.cos(b.h)*nx+Math.sin(b.h)*ny);
     if(af>0.7){b.hitBy=a;b.hitT=performance.now()}else if(bf>0.7){a.hitBy=b;a.hitT=performance.now()}
-    // a big closing speed into the back of a car: the one behind rides up over the rear wheels and is launched
-    if(j*2>13){const L=x=>{if(!x.air&&!x.launch)x.launch={v:Math.min(9,1.5+j*0.35),flip:j*2>22&&Math.random()<0.6}};if(af>0.7)L(a);else if(bf>0.7)L(b)}}
+    // wheel over wheel: only when the front tyre of the car behind meets a rear tyre of the car ahead (offset by about a
+    // wheel's width, not nose to gearbox) at a big closing speed does it ride up and get launched - the real mechanism
+    if(j*2>18){const W=(x,y)=>{const fx=Math.cos(y.h),fy=Math.sin(y.h),lat=Math.abs(-(x.x-y.x)*fy+(x.y-y.y)*fx);
+        if(lat>0.55&&lat<1.6&&!x.air&&!x.launch&&Math.random()<0.5)x.launch={v:Math.min(8,1+j*0.25),flip:j*2>30&&Math.random()<0.4}};
+      if(af>0.7)W(a,b);else if(bf>0.7)W(b,a)}}
 }
