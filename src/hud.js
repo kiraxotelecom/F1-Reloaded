@@ -48,8 +48,9 @@ function build(){
     <div class="h-car"><svg viewBox="0 0 120 170">${CAR_SVG}</svg>
      <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
-  <div class="h-batt" id="h-batt"><span class="bt-h">BATTERY</span><div class="bt-cell"><i class="bt-cap"></i><div class="bt-segs">${Array.from({length:10},()=>'<i></i>').join('')}</div><b class="bt-bolt"></b></div>
-   <b class="bt-pct" id="h-btp">100%</b><em class="bt-mode" id="h-btm">READY</em><small class="bt-keys" id="h-btk"></small></div>
+  <div class="h-batt" id="h-batt"><div class="bt-l"><span class="bt-h">BATTERY</span><b class="bt-pct" id="h-btp">100%</b></div>
+   <div class="bt-cell"><i class="bt-cap"></i><div class="bt-segs">${Array.from({length:10},()=>'<i></i>').join('')}</div><b class="bt-bolt"></b></div>
+   <div class="bt-r"><em class="bt-mode" id="h-btm">READY</em><small class="bt-keys" id="h-btk"></small></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
   <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small>Press 1 · 2 · 3 or click · until the car stops in the box</small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
@@ -136,7 +137,7 @@ export function drawHud(ctx,view,R){
   // label says what the battery is doing: BOOST, OVERTAKE, OVERTAKE READY (within 1 s, button not held), CHARGING, EMPTY
   {const er=p.er??1,n=Math.ceil(er*10-1e-6),b=el.batt;if(b.__n!==n){b.__n=n;b.querySelectorAll('.bt-segs i').forEach((s,i)=>cls(s,'on',i<n))}
     set(el.btp,Math.round(er*100)+'%');
-    const m=p.erEmpty?['EMPTY','empty']:p.boostMode==='ot'?['OVERTAKE','ot']:p.boostMode==='boost'?['BOOST','boost']:p.otTry?['NOT IN RANGE','warn']:p.otAvail&&er>0.05?['OVERTAKE READY','ready']:(p.erRate||0)>0.02&&er<1?['CHARGING','chg']:er<0.15?['LOW','low']:['READY',''];
+    const m=p.erEmpty?['EMPTY','empty']:p.boostMode==='ot'?['OVERTAKE','ot']:p.boostMode==='boost'?['BOOST','boost']:R.flag?['NO DEPLOY · '+(R.flag==='red'?'RED FLAG':R.flag==='sc'?'SC':'VSC'),'']:p.otTry?['NOT IN RANGE','warn']:p.otAvail&&er>0.05?['OVERTAKE READY','ready']:(p.erRate||0)>0.02&&er<1?['CHARGING','chg']:er<0.15?['LOW','low']:['READY',''];
     set(el.btm,m[0]);const bc='h-batt'+(m[1]?' m-'+m[1]:'');if(b.className!==bc)b.className=bc;
     if(!el.btk.__v){const K=cfg.binds.key,kn=k=>k?k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1):'';el.btk.__v=1;el.btk.innerHTML=`<i>${kn(K.boost.find(Boolean))||'—'}</i> boost <i>${kn(K.overtake.find(Boolean))||'—'}</i> overtake`}}
   // the compound on the car (changes at a stop)
