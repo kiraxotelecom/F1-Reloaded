@@ -9,8 +9,8 @@ import{pitLat}from'./pit.js';
 
 export const FLAG={vsc:{t:22,pace:0.6},sc:{tMin:55,pace:0.52,gap:14},cooldown:40};
 
-export function resetFlags(R){Object.assign(R,{flag:null,flagT:0,flagMsg:null,flagCool:6,flagLap:0,flagEnding:false,sc:null});
-  for(const c of R.cars){c.flagCap=null;c.stillT=0;c.dmgSum=0}}
+export function resetFlags(R){Object.assign(R,{flag:null,flagT:0,flagMsg:null,flagCool:6,flagLap:0,flagEnding:false,sc:null,ylw:[0,0,0],ylwWho:[null,null,null],clearT:-1e9});
+  for(const c of R.cars){c.flagCap=null;c.stillT=0;c.dmgSum=0;c.yellow=false;c.flagged=0}}
 
 const dsum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
 function say(R,title,sub,kind){R.flagMsg={title,sub,kind}}
@@ -21,19 +21,20 @@ export function updateFlags(R,dt){
   if(!R.flag&&R.sc){stepSafetyCar(R,dt);if(R.sc.gone)R.sc=null}   // after the green: the safety car still drives down the pit lane to park
   const lead=C.reduce((a,c)=>c.prog>a.prog?c:a,C[0]),lastLap=lead.lap>=R.laps-1;
   // ---- incidents ----
+  // like race control: a spun, stopped or off car (or a wreck / lost wheel on the circuit) = a local yellow for its
+  // sector (yellows()); the neutralisations are kept for real blockages:
+  //  - a car stopped ON the track for 5 s = VSC; stopped there 12 s, or two cars stopped in the same place = safety car
+  //  - a car beached off the track (needs a crane) for 15 s = VSC
+  yellows(R,dt);
   let inc=0,who=null;
-  // like race control: a car stopped ON the track (or in the barrier at the edge of it) = safety car; a car stopped
-  // off it, in the gravel / grass, needing recovery = VSC; a torn-off wheel lying on the circuit (debris) = VSC.
-  // Damage alone never brings out a flag.
-  for(const c of C){if(c.dnf&&!c.dnfFlagged&&c!==R.player){c.dnfFlagged=true;if(1>inc){inc=1;who=c}}
+  for(const c of C){if(c.dnf)c.dnfFlagged=true;
     if(c.done||c.gone||c.ghost||c.inPit)continue;const sp=Math.hypot(c.vx,c.vy);
     c.stillT=sp<3&&R.raceT>6?(c.stillT||0)+dt:0;
-    const lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0,newDebris=lostN>(c.lostSeen||0);c.lostSeen=lostN;
-    let s=0;if(!c.flagged){if(c.stillT>3&&!c.off)s=2;else if(c.stillT>6)s=1}if(newDebris)s=Math.max(s,1);
-    if(c.stillT<0.5)c.flagged=false;
+    let s=0;if(c.stillT>12&&!c.off)s=2;else if(c.stillT>5&&!c.off)s=1;else if(c.stillT>15)s=1;
+    if(s<=(c.flagged||0))s=0;if(c.stillT<0.5)c.flagged=0;
     if(s>inc){inc=s;who=c}}
-  if(inc&&who)who.flagged=true;
-  if(inc&&R.flag==null&&R.flagCool<=0){
+  const B=blockage(R);if(B.n>=2&&B.fresh>=2&&B.on>=1&&inc<2&&R.flag==null&&R.flagCool<=0){inc=2;who=B.at;for(const c of B.g)c.flagged=2}
+  if(inc&&R.flag==null&&R.flagCool<=0){who.flagged=Math.max(who.flagged||0,inc);
     if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc=T.info.pit?{phase:'wait',u:T.info.pit.box.to+1,v:0,out:false}:{phase:'track',prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
     else{R.flag='vsc';R.flagT=0;R.flagEnding=false;say(R,'Virtual safety car',who?`Incident: ${who.code||who.name}`:'Slow down','sc')}}
   // ---- active flag ----
@@ -107,3 +108,31 @@ export function applyCap(c,ctl){
   if(over<=0){if(over>-1.5&&ctl.gas)return{...ctl,gas:Math.min(ctl.gas===true?1:+ctl.gas,0.35)};return ctl}
   return{steer:ctl.steer,gas:0,brake:Math.max(ctl.brake===true?1:+ctl.brake||0,Math.min(1,over/5))};
 }
+
+// ---- local yellow flags ----
+// R.ylw[k] = seconds the yellow in sector k stays out (held 4 s after the last incident car there has gone);
+// R.ylwWho[k] = the car that brought it out; R.clearT = race time of the last 'track cleared'. Each car gets c.yellow
+// (it is in a yellow sector: no overtaking, the AI lifts a little).
+export const sectorOf=(T,i)=>{const f=i/T.N,s=(T.info&&T.info.sectors)||[0.33,0.66];return f<s[0]?0:f<s[1]?1:2};
+function yellows(R,dt){const T=R.track,hot=[null,null,null];
+  // under the VSC / safety car the whole lap is neutralised: no local yellows (and no 'track cleared')
+  if(R.flag){R.ylw.fill(0);R.ylwWho.fill(null);for(const c of R.cars)c.yellow=false;return}
+  if(R.raceT>6)for(const c of R.cars){if(c.gone||c.inPit||c.pit||c.done||c.fade>=1)continue;const sp=Math.hypot(c.vx,c.vy);
+    // spun: pointing more than ~100 degrees away from the direction of the track
+    let da=c.h-T.ang(c.idx);while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;
+    const lostN=c.lost?c.lost.reduce((a,b)=>a+b,0):0,debris=lostN>(c.ylwLost||0);c.ylwLost=lostN;if(debris)c.debrisT=R.raceT;
+    const inc=c.dnf||sp<6||Math.abs(da)>1.75||(c.off&&sp<22)||R.raceT-(c.debrisT??-1e9)<8;
+    if(inc){const k=sectorOf(T,c.idx);if(!hot[k])hot[k]=c}}
+  const was=R.ylw.some(v=>v>0);
+  for(let k=0;k<3;k++){if(hot[k]){if(!(R.ylw[k]>0))R.ylwWho[k]=hot[k];R.ylw[k]=4}else R.ylw[k]=Math.max(0,R.ylw[k]-dt);if(!(R.ylw[k]>0))R.ylwWho[k]=null}
+  const now=R.ylw.some(v=>v>0);if(was&&!now)R.clearT=R.raceT;
+  for(const c of R.cars)c.yellow=!R.flag&&R.ylw[sectorOf(T,c.idx)]>0}
+// cars stopped on the circuit (or wrecked and not yet recovered), grouped by place: the biggest group (n cars, `on` of
+// them on the track itself) and a car in it
+function blockage(R){const T=R.track;if(R.raceT<3)return{n:0,fresh:0,on:0,at:null,g:[]};
+  const L=R.cars.filter(c=>!c.gone&&!c.inPit&&!c.pit&&!c.done&&((c.dnf&&c!==R.player)||(c.stillT||0)>1.5));
+  let best={n:0,fresh:0,on:0,at:null,g:[]};
+  for(const a of L){const g=L.filter(b=>Math.abs(gapTo(a,b,T))<120);
+    if(g.length>best.n)best={n:g.length,fresh:g.filter(b=>(b.flagged||0)<2).length,on:g.filter(b=>!b.off).length,at:a,g}}
+  return best}
+

@@ -158,6 +158,8 @@ export function updateVoice(R,dt,paused){
   // off the road / track limits (player)
   if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&slowCorner(R,p)&&cool('gravel',30))say('com',['com_off_01'],1);
   if(p.tlNew){say('eng',[p.tlNew>=2?'eng_flag_03':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
+  // a local yellow in sector 2 (the one line recorded for it)
+  {const y=!!(R.ylw&&R.ylw[1]>0);if(y&&!S.ylw2&&!R.flag&&!p.done&&!p.dnf&&cool('ylw',25))say('eng',['eng_flag_01'],2);S.ylw2=y}
   S.surf=p.surf;S.off=p.off;
   // race control
   if(R.flag!==S.flag){for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')

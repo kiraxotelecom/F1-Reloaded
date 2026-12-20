@@ -71,10 +71,17 @@ function minimap(R){
   g.strokeStyle='rgba(0,0,0,.55)';g.lineWidth=11;g.stroke(mapPath);
   const SC={pur:'#b14cff',grn:'#2bd14a',yel:'#f2c21a',run:'#e9ebef',old:'#9aa1ad','':'#e9ebef'};
   mapSec.forEach((P,k)=>{const st=el['s'+k].__st||'';g.strokeStyle=SC[st]||'#e9ebef';g.lineWidth=5;g.stroke(P)});
+  // race control on the map: a sector under a local yellow (flashing yellow, as on the F1 broadcast), the whole lap
+  // yellow under the VSC / safety car, red under a red flag
+  const fAll=R.flag==='red'?'#ff2a1f':R.flag?'#ffd21f':null,fl=(performance.now()/380|0)%2;
+  mapSec.forEach((P,k)=>{const c=fAll||(R.ylw&&R.ylw[k]>0?'#ffd21f':null);if(!c)return;
+    g.globalAlpha=fAll?1:fl?1:0.45;g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=11;g.stroke(P);g.strokeStyle=c;g.lineWidth=7;g.stroke(P);g.globalAlpha=1});
   for(const[x,y,a]of mapCut){g.save();g.translate(x,y);g.rotate(a);g.fillStyle='#fff';g.fillRect(-1.2,-7,2.4,14);g.restore()}
   const s0=T.pts[0];g.fillStyle='#fff';g.fillRect(mapX(s0[0])-1.5,mapY(s0[1])-5,3,10);
   for(const car of[...R.cars].reverse()){const me=car===R.player;g.fillStyle=me?'#fff':team(car.team).color;g.beginPath();g.arc(mapX(car.x),mapY(car.y),me?7:5,0,7);g.fill();
-    if(me){g.strokeStyle='#e10600';g.lineWidth=2;g.stroke()}else{g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1;g.stroke()}}
+    if(me){g.strokeStyle='#e10600';g.lineWidth=2;g.stroke()}else{g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1;g.stroke()}
+    // the car that brought out a yellow: a yellow ring
+    if(R.ylwWho&&R.ylwWho.includes(car)&&!car.gone){g.beginPath();g.arc(mapX(car.x),mapY(car.y),9,0,7);g.strokeStyle='#ffd21f';g.lineWidth=2.5;g.stroke()}}
 }
 
 export function drawHud(ctx,view,R){
@@ -132,13 +139,21 @@ export function drawHud(ctx,view,R){
   // race control lives in the timing tower (F1 TV): yellow 'SAFETY CAR' / 'VIRTUAL SAFETY CAR' block and a yellow frame,
   // then a green 'GREEN FLAG' block for a few seconds after the restart
   if(R.flagMsg){const m=R.flagMsg;R.flagMsg=null;if(/green/i.test(m.title))greenT=performance.now()}
-  {const fl=R.flag==='sc'?(R.flagEnding?'SC ENDING':'SAFETY CAR'):R.flag==='vsc'?(R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR'):performance.now()-greenT<5000?'GREEN FLAG':'';
-    const rcm=R.rcMsg&&performance.now()-R.rcMsg.t<6000?R.rcMsg:null;
-    const cl=(R.flag?'h-tower fl-y':fl?'h-tower fl-g':'h-tower')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
+  // local yellows: 'YELLOW FLAG · SECTOR n' (yellow block, no frame), then 'TRACK CLEARED' (green) for a few seconds;
+  // red flag: red block and frame
+  {const ys=R.ylw?[0,1,2].filter(k=>R.ylw[k]>0):[];let fl='',fk='';
+    if(R.flag==='red'){fl=R.red&&R.red.phase==='hold'?'RED FLAG · RESTART SOON':'RED FLAG';fk='fl-r'}
+    else if(R.flag==='sc'){fl=R.flagEnding?'SC ENDING':'SAFETY CAR';fk='fl-y'}
+    else if(R.flag==='vsc'){fl=R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR';fk='fl-y'}
+    else if(now-greenT<5000){fl='GREEN FLAG';fk='fl-g'}
+    else if(ys.length){fl='YELLOW FLAG · SECTOR'+(ys.length>1?'S ':' ')+ys.map(k=>k+1).join(' & ');fk='fl-ly'}
+    else if(R.state==='race'&&R.raceT-(R.clearT??-1e9)<4){fl='TRACK CLEARED';fk='fl-g'}
+    const rcm=R.rcMsg&&now-R.rcMsg.t<6000?R.rcMsg:null;
+    const cl='h-tower'+(fk?' '+fk:'')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
   const NM={soft:'Softs',mid:'Mediums',hard:'Hards'};
-  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
+  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · into the pit lane','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
@@ -180,7 +195,7 @@ import{pickCompound}from'./pit.js';
 const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
   // a strict boolean: toggle(cls, undefined) flips the class every frame
-  const on=!!(!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  const on=!!(!p.done&&!p.dnf&&R.flag!=='red'&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
   const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
   document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});

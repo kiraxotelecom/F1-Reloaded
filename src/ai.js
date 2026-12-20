@@ -91,7 +91,8 @@ export function aiControl(c,T,cars,dt){
   const PI=T.info&&T.info.pit;if(c.boxReq&&PI){const e=PI.path[0][0];let d=e-i;if(d<0)d+=T.N;
     if(d<45){const side=Math.sign(PI.path[0][1])||1,lane=side>0?T.wr[i]-1.8:-(T.wl[i]-1.8);want=lane-lineLat(T,i);B.pass=null}}
   // under a safety car / VSC: single file, no passing and no defending
-  const flagOn=c.flagCap!=null;if(flagOn)B.pass=null;
+  // a local yellow in this sector: no passing either (and a lift, below)
+  const flagOn=c.flagCap!=null||!!c.yellow;if(flagOn)B.pass=null;
   if(B.pass){ // committed to a pass: hold the chosen side until clear
     const o=B.pass.car,g=gapTo(c,o,T);B.passT-=dt;
     if(g<-7||B.passT<=0||g>60)B.pass=null;
@@ -155,6 +156,7 @@ export function aiControl(c,T,cars,dt){
   let target=targetSpeed(T,i,gr)*(0.6+0.4*c.skill)*B.noise*(1+0.012*c.aggr)*(c.pace||1);   // difficulty
   if(zone[i]!==0)target*=(1-0.05*Math.min(1,Math.abs(B.latOff)/4))*(0.985+0.025*aw);   // corner craft
   if(B.mistakeT>0)target*=1.07;
+  if(c.yellow)target*=0.92;
   // running close behind someone into a braking zone: brake a touch earlier than on a clear track
   if(blocker&&bGap<30&&zone[T.M(i+Math.round(sp*0.6/T.step))]===2)target*=0.95+0.02*aw;
   target=Math.min(target,capV);
