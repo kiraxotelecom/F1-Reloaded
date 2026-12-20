@@ -3,6 +3,7 @@
 // The engineer goes through a radio filter with a squelch click; the commentator dips while the engineer talks.
 // updateVoice() watches the race each frame and turns what happens into lines.
 import{cfg,position}from'./state.js';
+import{gapTo,targetSpeed}from'./ai.js';
 
 const FOLDER={engineer_1:'ninja',engineer_2:'titan',engineer_positions:'titan',commentator_1:'david',commentator_names:'david'};
 const where={};let ready=null;
@@ -69,6 +70,10 @@ const pick=(...a)=>a[Math.random()*a.length|0];
 const rnd=(p,n)=>`${p}${String(1+(Math.random()*n|0)).padStart(2,'0')}`;
 const nameId=c=>c&&c.code&&where['com_name_'+c.code]?'com_name_'+c.code:null;
 let S=null;
+const live=(R,c)=>c&&!c.dnf&&!c.gone;
+function gaps(R,p){const T=R.track,v=Math.max(15,Math.hypot(p.vx,p.vy));let a=Infinity,b=Infinity;
+  for(const o of R.cars){if(o===p||!live(R,o))continue;const d=gapTo(p,o,T);if(d>0)a=Math.min(a,d);else b=Math.min(b,-d)}return{ahead:a/v,behind:b/v}}
+const slowCorner=(R,c)=>targetSpeed(R.track,c.idx,c.gr||1)<34;   // chicanes / slow corners (< ~120 km/h)
 const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
 function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
   fast:null,tyre:0,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
@@ -82,12 +87,14 @@ export function updateVoice(R,dt,paused){
   if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
   // lights out
   if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
-  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5)say('com',[Object.keys(S.contact).length?'com_start_03':'com_start_04'],1);
+  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
   S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
   // player position (settled for a second before it's called)
   const pos=position(p);if(pos!==S.pos){S.pos=pos;S.posT=now}
-  if(!p.done&&!p.dnf&&pos!==S.posSaid&&now-S.posT>1000&&R.raceT>6){
-    if(pos<S.posSaid&&cool('posup',7)){say('eng',[rnd('eng_posup_',5),Math.random()<0.5?'eng_P'+pos:null],2);if(Math.random()<0.4&&cool('ovtc',20))say('com',[rnd('com_ovt_',5)],1)}
+  if(!p.done&&!p.dnf&&!R.flag&&pos!==S.posSaid&&now-S.posT>1000&&R.raceT>6){
+    if(pos<S.posSaid&&cool('posup',7)){const G=gaps(R,p),opts=['eng_posup_01','eng_posup_03','eng_posup_04'];
+      if(G.behind>0.7&&G.behind<1.5)opts.push('eng_posup_02');if(G.ahead>1.6&&G.ahead<2.6)opts.push('eng_posup_05');
+      say('eng',[pick(...opts),Math.random()<0.5?'eng_P'+pos:null],2);if(Math.random()<0.4&&cool('ovtc',20))say('com',[pick('com_ovt_01','com_ovt_02','com_ovt_03','com_ovt_05')],1)}
     else if(pos>S.posSaid&&cool('posdn',9))say('eng',[rnd('eng_posdn_',3)],1);
     S.posSaid=pos}
   // the lead changes hands
@@ -97,9 +104,11 @@ export function updateVoice(R,dt,paused){
   // laps
   if(p.lap!==S.lap){S.lap=p.lap;
     if(R.laps>1&&p.lap===R.laps-1&&!p.done){say('eng',['eng_push_06'],2);say('com',[pick('com_fin_03','com_fin_05')],2)}
-    else if(p.lap>0&&!p.done&&Math.random()<0.5&&cool('push',40))say('eng',[pick('eng_push_01','eng_push_02','eng_push_03','eng_push_05')],1)}
+    else if(p.lap>0&&!p.done&&!R.flag&&Math.random()<0.5&&cool('push',40)){const G=gaps(R,p);
+      say('eng',[G.ahead>0.9&&G.ahead<1.6?'eng_push_03':pick('eng_push_01','eng_push_02')],1)}}
   // overtake mode (within a second of the car ahead)
-  if(p.boost&&!S.boost&&cool('boost',45))say('eng',[pick('eng_drs_02','eng_drs_03','eng_drs_04')],1);S.boost=!!p.boost;
+  if(p.boost&&!S.boost&&R.raceT>25&&!R.flag&&!p.done&&!p.dnf&&Math.hypot(p.vx,p.vy)>50&&gaps(R,p).ahead<1.05&&cool('boost',60))say('eng',[pick('eng_drs_02','eng_drs_03')],1);
+  S.boost=!!p.boost;
   // fastest lap of the race
   const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);
   if(fl&&fl.laps&&fl.laps.length>=1&&S.fast&&(fl!==S.fast.c||fl.best<S.fast.t-1e-6)&&cool('fl',20)){
@@ -120,16 +129,17 @@ export function updateVoice(R,dt,paused){
   // contacts, crashes and spins anywhere on track
   for(const c of R.cars){
     if(c.contactT&&c.contactT!==S.contact[c.code]){const first=S.contact[c.code]==null;S.contact[c.code]=c.contactT;
-      if(!first||R.raceT>2){if(cool('contact',12))say('com',['com_crash_01'],1);
-        if(c===p&&!(p.dmg&&(p.dmg.fw>=0.25||p.dmg.rw>=0.25||p.dmg.fl>=0.25||p.dmg.su>=0.25))&&cool('dmgok',25))setTimeout(()=>say('eng',[pick('eng_dmg_07','eng_dmg_06')],1),900)}}
+      const imp=c.contactImp||0;if(R.raceT<9&&imp>6)S.bigStart=true;
+      if((!first||R.raceT>2)&&imp>4){if(cool('contact',12))say('com',['com_crash_01'],1);
+        if(c===p&&imp>7&&!(p.dmg&&(p.dmg.fw>=0.25||p.dmg.rw>=0.25||p.dmg.fl>=0.25||p.dmg.su>=0.25))&&cool('dmgok',25))setTimeout(()=>say('eng',[pick('eng_dmg_07','eng_dmg_06')],1),900)}}
     const ds=c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0,was=S.dsum.get(c)||0;S.dsum.set(c,ds);
     if(ds-was>=0.9&&cool('bigcrash',10))say('com',['com_crash_02'],2);
     if(Math.abs(c.spin||0)>1.4&&!S.spin.has(c)){S.spin.add(c);if(cool('spin',14))say('com',c===p?['com_crash_04']:[nameId(c),'com_t_spin'],1)}
     if(Math.abs(c.spin||0)<0.2)S.spin.delete(c);
     if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],3);say('com',['com_crash_06'],2)}else say('com',[nameId(c),'com_t_out'],2)}}
   // off the road / track limits (player)
-  if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&cool('gravel',30))say('com',['com_off_01'],1);
-  if(p.off&&!S.off&&Math.hypot(p.vx,p.vy)>35&&cool('limits',45))say('eng',['eng_flag_02'],1);
+  if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&slowCorner(R,p)&&cool('gravel',30))say('com',['com_off_01'],1);
+  if(p.off&&!S.off&&Math.hypot(p.vx,p.vy)>22&&slowCorner(R,p)&&cool('limits',45))say('eng',['eng_flag_02'],1);
   S.surf=p.surf;S.off=p.off;
   // race control
   if(R.flag!==S.flag){

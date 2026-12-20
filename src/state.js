@@ -104,7 +104,7 @@ export function autoBrake(p,T,level){
 export function slipstream(R){
   const T=R.track,C=R.cars;
   for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;
-    for(const o of C){if(o===c)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
+    for(const o of C){if(o===c||o.dnf||o.gone)continue;const d=gapTo(c,o,T);if(d<=0)continue;ahead=Math.min(ahead,d);
       if(d>5&&d<45&&Math.abs(o.s-c.s)<1.6&&v>30)c.tow=true}
     if(v>30&&ahead<v*1.0)c.boost=true;else if(ahead>v*1.3||v<20)c.boost=false}
 }

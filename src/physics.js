@@ -176,5 +176,5 @@ export function collide(a,b){
   for(const[c,s]of[[a,-1],[b,1]]){const rx=px-c.x,ry=py-c.y,arm=rx*ny*s-ry*nx*s;   // lever of the impulse about the car's centre
     c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12));
     const fx=Math.cos(c.h),fy=Math.sin(c.h);addDamage(c,j*2,rx*fx+ry*fy,-rx*fy+ry*fx)}
-  a.contactT=b.contactT=performance.now();
+  a.contactT=b.contactT=performance.now();a.contactImp=b.contactImp=j*2;   // closing speed (m/s)
 }
