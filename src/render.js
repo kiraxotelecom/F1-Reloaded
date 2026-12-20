@@ -121,7 +121,9 @@ addEventListener('resize',resize);resize();
 // camera modes: 0 chase (F1-game style, low and close), 1 far chase, 2 T-cam (on the airbox), 3 cockpit (driver's eyes)
 export const CAM_NAMES=['Chase','Far chase','T-cam','Cockpit','Wheel cam'];
 const CHASE=[{dist:5.6,hgt:1.55,look:7,lookY:0.75,fov:58,follow:0.16},{dist:10,hgt:3.4,look:10,lookY:0.6,fov:62,follow:0.1}];
-const ONBOARD=[null,null,{x:-0.5,y:1.34,look:30,lookY:0.35,fov:60},{x:-0.03,y:0.86,look:25,lookY:-2.9,fov:52},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
+// 2 T-cam: on the front edge of the T-cam pod just behind the helmet, tilted ~25 degrees down so the top half of the
+// helmet sits at the bottom of the frame with the halo and wheel above it (Monoposto / broadcast style)
+const ONBOARD=[null,null,{x:-0.4,y:1.3,look:30,lookY:-12.69,fov:74},{x:-0.03,y:0.86,look:25,lookY:-2.9,fov:52},{wheel:true,fov:66}]   // 4: low beside the front-left tyre (PLAN Phase M stage 10)
 // cockpit eye height (Settings): low = real driver's eye, mid = default, high = sees more of the track
 // eye heights match the seated driver's helmet (tools/pose_incar_driver.py: helmet centre 0.78 m, eyes ~0.82 m)
 // a soft fill light over the cockpit (the tub is otherwise nearly black): always in the scene so the light count never

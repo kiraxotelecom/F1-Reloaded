@@ -1,6 +1,9 @@
-// Race sound (Web Audio, synthesised: no sample files yet; PLAN.md Audio).
-//  - player engine: a 1.6 V6 hybrid, 3 firing pulses per revolution, pitch from the gearbox rpm (dash.js gearInfo: steps
-//    down on every upshift), tone opening with throttle, turbo whistle, crackle on a lift at high rpm
+// Race sound (Web Audio; PLAN.md Audio).
+//  - engines: a recorded engine loop (assets/audio/engine/cruise.m4a, cut from the Envato racing-game engine recording:
+//    a steady cruise, harmonics on ~174 / 348 / 522 Hz = this game's firing pitch at ~10,400 rpm) played back at the
+//    gearbox rpm (dash.js gearInfo: steps down on every upshift), opening up with throttle; the synthesised V6 (3 firing
+//    pulses per revolution, turbo whistle) stays underneath for body, and alone until the loop has loaded
+//  - crackle on a lift at high rpm
 //  - the nearest AI cars: their own engine voices placed in 3D around the camera, with Doppler as they pass
 //  - tyre squeal (sliding / locking up), kerb rumble, gravel and grass, wind with speed, impacts (thump + crunch)
 // Volume: cfg.vSfx (Settings). Everything fades out in menus and when paused.
@@ -24,6 +27,7 @@ function init(){
   A.eng=engineVoice(ctx,master,false);
   for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,master,true));
   A.bed=beds(ctx,master,noise);
+  loadEngine(ctx,master);
   return A;
 }
 // unlock on the first gesture (browsers start audio suspended)
@@ -55,6 +59,30 @@ function engineVoice(ctx,dest,spatial){
       ng.gain.setTargetAtTime(0.05+thr*0.16,T,0.05);tw.frequency.setTargetAtTime((2600+rpm*0.28)*doppler,T,0.08);tg.gain.setTargetAtTime(thr*0.018*Math.min(1,rpm/9000),T,0.1);
       out.gain.setTargetAtTime(vol*(0.32+0.68*thr),T,0.03)},
     cut(){out.gain.cancelScheduledValues(t());out.gain.setTargetAtTime(0.05,t(),0.008)}};
+}
+// recorded engine loop: decoded once, then one looping voice for the player and one per nearby AI car
+const ENGINE_LOOP='assets/audio/engine/cruise.m4a',LOOP_RPM=10440,SYNTH_UNDER=0.22;
+async function loadEngine(ctx,master){try{
+  const buf=await ctx.decodeAudioData(await (await fetch(ENGINE_LOOP)).arrayBuffer());
+  // the AAC encoder pads the start and end with silence: loop only the sound itself (the file is cut to loop seamlessly)
+  const d=buf.getChannelData(0);let a=0,b=d.length-1;while(a<b&&Math.abs(d[a])<1e-3)a++;while(b>a&&Math.abs(d[b])<1e-3)b--;
+  const loop=[a/buf.sampleRate,(b+1)/buf.sampleRate];
+  A.seng=sampleVoice(ctx,master,false,buf,loop);A.sai=[];for(let i=0;i<AI_VOICES;i++)A.sai.push(sampleVoice(ctx,master,true,buf,loop))}catch(e){console.warn('engine loop',e)}}
+function sampleVoice(ctx,dest,spatial,buf,loop){
+  const s=ctx.createBufferSource();s.buffer=buf;s.loop=true;s.loopStart=loop[0];s.loopEnd=loop[1];
+  // throttle: the tone opens (low-pass) and the level rises; off throttle it is darker and quieter (overrun)
+  const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.Q.value=0.7;lp.frequency.value=2000;
+  const lo=ctx.createBiquadFilter();lo.type='lowshelf';lo.frequency.value=220;lo.gain.value=4;
+  const out=ctx.createGain();out.gain.value=0;s.connect(lo);lo.connect(lp);lp.connect(out);
+  let pan=null;if(spatial){pan=ctx.createPanner();pan.panningModel='equalpower';pan.distanceModel='inverse';pan.refDistance=7;pan.rolloffFactor=1.3;pan.maxDistance=400;out.connect(pan);pan.connect(dest)}
+  else out.connect(dest);
+  s.start(0,loop[0]+Math.random()*(loop[1]-loop[0]));   // each voice from its own point in the loop (no phasing between cars)
+  const t=()=>ctx.currentTime;
+  return{pan,out,
+    set(rpm,thr,vol,doppler=1){const T=t(),r=Math.max(0.3,Math.min(1.7,rpm/LOOP_RPM*doppler));
+      s.playbackRate.setTargetAtTime(r,T,0.04);lp.frequency.setTargetAtTime(900+thr*9000+rpm*0.3,T,0.05);
+      out.gain.setTargetAtTime(vol*(0.3+0.7*thr)*1.25,T,0.03)},
+    cut(){out.gain.cancelScheduledValues(t());out.gain.setTargetAtTime(0.04,t(),0.008)}};
 }
 // noise beds: tyres, kerbs, gravel, wind
 function beds(ctx,dest,noise){
@@ -115,18 +143,18 @@ export function updateSfx(R,dt,camera,paused){
   let gi=gearInfo(kmh),rpm=gi.rpm;
   if(R.state==='count'||kmh<2)rpm=4200+thr*6500;   // on the grid: idle and revs
   if(p.dnf&&sp<2)rpm=0;
-  if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear)a.eng.cut();a.lastGear=gi.gear}   // upshift: a short cut
-  a.eng.set(Math.max(rpm,1),thr,rpm?0.55*a.duck:0);
+  if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear){a.eng.cut();if(a.seng)a.seng.cut()}a.lastGear=gi.gear}   // upshift: a short cut
+  const ev=rpm?0.55*a.duck:0;a.eng.set(Math.max(rpm,1),thr,a.seng?ev*SYNTH_UNDER:ev);if(a.seng)a.seng.set(Math.max(rpm,1),thr,ev);
   // lift at high rpm: crackles
   if(thr<0.1&&rpm>9000&&sp>30){a.pop+=dt*14;while(a.pop>1){a.pop--;if(Math.random()<0.5)pop(0.5)}}else a.pop=0;
   // ---- nearest AI cars: 3D engines with Doppler ----
   const near=R.cars.filter(c=>c!==p&&!c.gone).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
-  a.ai.forEach((v,i)=>{const o=near[i];if(!o){v.out.gain.setTargetAtTime(0,T,0.1);return}const c=o.c,s=Math.hypot(c.vx,c.vy);
+  a.ai.forEach((v,i)=>{const sv=a.sai&&a.sai[i],o=near[i];if(!o){v.out.gain.setTargetAtTime(0,T,0.1);if(sv)sv.out.gain.setTargetAtTime(0,T,0.1);return}const c=o.c,s=Math.hypot(c.vx,c.vy);
     const dx=camera.position.x-c.x,dz=camera.position.z-c.y,dd=Math.max(1,Math.hypot(dx,dz)),toward=(c.vx*dx+c.vy*dz)/dd-((p.vx*dx+p.vy*dz)/dd)*0.0;
     const dop=Math.max(0.7,Math.min(1.4,343/(343-Math.max(-120,Math.min(120,toward)))));
     const ga=gearInfo(s*3.6),ct=c.done||c.dnf?0.15:(c.brakeIn>0.3?0.1:0.85);
-    if(v.pan.positionX){v.pan.positionX.value=c.x;v.pan.positionY.value=(c.zVis??c.z)+0.6;v.pan.positionZ.value=c.y}else v.pan.setPosition(c.x,(c.zVis??c.z)+0.6,c.y);
-    v.set(s<1?4200:ga.rpm,ct,(s<0.5&&c.dnf?0:0.9)*a.duck,dop)});
+    for(const P of sv?[v.pan,sv.pan]:[v.pan]){if(P.positionX){P.positionX.value=c.x;P.positionY.value=(c.zVis??c.z)+0.6;P.positionZ.value=c.y}else P.setPosition(c.x,(c.zVis??c.z)+0.6,c.y)}
+    const av=(s<0.5&&c.dnf?0:0.9)*a.duck,ar=s<1?4200:ga.rpm;v.set(ar,ct,sv?av*SYNTH_UNDER:av,dop);if(sv)sv.set(ar,ct,av,dop)});
   // ---- tyres, kerbs, gravel, wind (player) ----
   const B=a.bed,vl=Math.abs(-p.vx*Math.sin(p.h)+p.vy*Math.cos(p.h)),onTar=!p.off&&p.surf!=='s'&&p.surf!=='g';
   const lock=(p.brakeIn||0)>0.85&&sp>22&&R.autoBrake!==true?0.35:0;
