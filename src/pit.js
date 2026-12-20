@@ -21,7 +21,9 @@ export function pitControl(c,R,dt){
   const T=R.track,I=T.info.pit;if(!I)return null;
   const sp=Math.hypot(c.vx,c.vy),u=unwrap(T,c.idx+(c.t||0),I.path[0][0]);
   if(!c.pit){   // take the car in at the entry if it asked to box
-    if(c.boxReq&&!c.done&&!c.dnf&&u>=I.path[0][0]-1&&u<I.path[0][0]+2){c.pit={phase:'in',boxU:boxOf(T,c)};c.inPit=true;c.boxReq=false}
+    // taken over at the entry; or, if the car is already in the entry lane (you drove in yourself), right there
+    const inLane=u>=I.path[0][0]&&u<I.limit[0]&&Math.abs((c.s||0)-pitLat(T,u))<3.5&&pitLat(T,u)>6;
+    if(c.boxReq&&!c.done&&!c.dnf&&((u>=I.path[0][0]-1&&u<I.path[0][0]+2)||inLane)){c.pit={phase:'in',boxU:boxOf(T,c)};c.inPit=true;c.boxReq=false}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // steer: aim at the pit-lane line a little ahead (or the box lane next to it near our box)

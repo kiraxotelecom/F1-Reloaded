@@ -47,6 +47,7 @@ function build(){
      <b class="tp" id="h-tp0" style="left:0;top:24%">100%</b><b class="tp" id="h-tp1" style="right:0;top:24%">100%</b><b class="tp" id="h-tp2" style="left:0;top:70%">100%</b><b class="tp" id="h-tp3" style="right:0;top:70%">100%</b>
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
+  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small>Press 1 · 2 · 3 or click · until the car stops in the box</small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
    <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
@@ -77,7 +78,7 @@ function minimap(R){
 }
 
 export function drawHud(ctx,view,R){
-  radioFrame(R);
+  radioFrame(R);pitSelFrame(R);
   ctx.setTransform(1,0,0,1,0,0);if(!ctx.__cleared){ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.__cleared=true}
   if(!el)build();
   const p=R.player,live=R.state==='race'||R.state==='end';
@@ -168,6 +169,15 @@ export function drawHud(ctx,view,R){
   for(const t of tags){const n=el.tags.querySelector(`[data-c="${t.c.code}"]`);if(n){n.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;n.style.opacity=Math.max(0.45,Math.min(1,1.5-t.d/45)).toFixed(2)}}
 }
 
+// pit stop tyre choice: shown from the box call until the car stops in its box
+import{COMPOUND}from'./physics.js';
+import{pickCompound}from'./pit.js';
+const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4']];
+function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
+  const on=!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in'));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
+  document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});
 // team radio panel (right side, as on the F1 broadcast): driver, number, team logo, live waveform and the words
 let radio=null,greenT=-1e9;const rwave=[];
 onRadio(m=>{radio={...m,until:m.start+m.dur*1000+1400}});

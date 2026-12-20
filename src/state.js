@@ -88,7 +88,13 @@ export function updateRace(dt,ctl){
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
   if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
-  if(!p.done&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
+  // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
+  // pull you back to the racing line; driving into the entry lane calls the stop for you
+  const PI=R.track.info.pit;let toPit=false;
+  if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
+    toPit=p.boxReq&&d>-2&&d<15;   // only after Parabolica: the last ~75 m before the entry
+    if(!p.boxReq&&d<=-14&&d>-40&&(p.s||0)>7){p.boxReq=true;p.nextComp=pickCompound(R,p);toPit=true}}
+  if(!p.done&&!toPit&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
   slipstream(R);
   if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
   {const pc=pitControl(p,R,dt);if(pc){steer=pc.steer;gas=pc.gas;brake=pc.brake}}   // the pit lane drives the car

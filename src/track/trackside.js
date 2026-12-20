@@ -70,9 +70,7 @@ export function buildPitEntry(T){
   const latAt=i=>{for(let q=0;q<P.length-1;q++)if(i>=P[q][0]&&i<=P[q+1][0])return P[q][1]+(P[q+1][1]-P[q][1])*(i-P[q][0])/(P[q+1][0]-P[q][0]);return null};
   const g=new THREE.Group();g.name='pit-entry';const white=new THREE.MeshStandardMaterial({color:0xf2f2f0,roughness:0.5}),orange=new THREE.MeshStandardMaterial({color:0xff6a00,roughness:0.5,emissive:0x331000});
   const body=new THREE.CylinderGeometry(0.11,0.13,0.9,12),band=new THREE.CylinderGeometry(0.115,0.115,0.16,12);
-  for(let i=P[0][0];i<P[P.length-1][0];i++)for(const f of[0,0.5]){const k=T.M(i),q=T.M(i+1),p=T.pts[k],r=T.pts[q],x0=p[0]+(r[0]-p[0])*f,z0=p[1]+(r[1]-p[1])*f,n=T.nrm(k),L=latAt(i+f),x=x0+n[0]*L,z=z0+n[1]*L;
-    const y=(T.__surfY&&T.__surfY(x,z,T.elev[k]))??T.elev[k];
-    const b=new THREE.Mesh(body,white);b.position.set(x,y+0.45,z);const o=new THREE.Mesh(band,orange);o.position.set(x,y+0.68,z);g.add(b,o)}
+  // (no bollards along the split: the pit entry is open, cars turn in across the painted line)
   const cv=document.createElement('canvas');cv.width=256;cv.height=192;const c=cv.getContext('2d');c.fillStyle='#0e2a8a';c.fillRect(0,0,256,192);c.strokeStyle='#fff';c.lineWidth=10;c.strokeRect(8,8,240,176);
   c.fillStyle='#fff';c.font='900 64px Arial';c.textAlign='center';c.fillText('PIT',128,90);c.font='900 44px Arial';c.fillText('IN →',128,158);
   const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;

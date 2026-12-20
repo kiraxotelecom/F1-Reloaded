@@ -27,6 +27,8 @@ addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT'||window.bin
   if(endShown){if(e.key==='Enter')newRace();else if(e.key==='Escape')toMenu();return}   // results: Enter = race again, Esc = main menu
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key))newRace();
+  // tyre choice for the stop: 1 soft, 2 medium, 3 hard (until the car stops in its box)
+  {const p=race.player,n=['1','2','3'].indexOf(e.key);if(p&&n>=0&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=['soft','mid','hard'][n]}
   if(isBound('box',e.key)&&race.state==='race'&&race.player&&!race.player.pit&&!race.player.done&&!race.player.dnf){const p=race.player;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq?pickCompound(race,p):null}   // call / cancel a pit stop
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 $('again').addEventListener('click',newRace);$('tomenu').addEventListener('click',toMenu);
