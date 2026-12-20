@@ -32,7 +32,7 @@ const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on
 
 function build(){
   const h=document.createElement('div');h.id='hud';
-  h.innerHTML=`<aside class="h-tower"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div id="h-rows"></div></aside>
+  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div id="h-rows"></div></aside>
   <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path class="mf1" d="${MPATH}"/><path class="mf2" d="${MPATH}"/></svg></div>
   <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
@@ -48,7 +48,7 @@ function build(){
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
-   <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="44"></canvas><p id="h-rtext"></p></div>
+   <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
   <div class="h-chq" id="h-chq"><b>Chequered flag</b><span id="h-chqs"></span></div>`;
   document.getElementById('game').appendChild(h);
@@ -126,7 +126,11 @@ export function drawHud(ctx,view,R){
   // a puncture / lost wheel outranks the part damage from the same hit; retirement outranks both
   if(p.wheelNew){const w=p.wheelNew,cn=['front left','front right','rear left','rear right'][w.w];p.wheelNew=null;banner(w.lost?'Wheel lost':'Puncture',cn,'dmg')}
   if(p.dnf&&!p.dnfShown){p.dnfShown=true;banner('Retired','Heavy damage','fin')}
-  if(R.flagMsg){const m=R.flagMsg;banner(m.title,m.sub,m.kind);R.flagMsg=null}
+  // race control lives in the timing tower (F1 TV): yellow 'SAFETY CAR' / 'VIRTUAL SAFETY CAR' block and a yellow frame,
+  // then a green 'GREEN FLAG' block for a few seconds after the restart
+  if(R.flagMsg){const m=R.flagMsg;R.flagMsg=null;if(/green/i.test(m.title))greenT=performance.now()}
+  {const fl=R.flag==='sc'?(R.flagEnding?'SC ENDING':'SAFETY CAR'):R.flag==='vsc'?(R.flagEnding?'VSC ENDING':'VIRTUAL SAFETY CAR'):performance.now()-greenT<5000?'GREEN FLAG':'';
+    const cl=R.flag?'h-tower fl-y':fl?'h-tower fl-g':'h-tower';if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl)}
   const stat=R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?['Overtake','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
@@ -160,7 +164,7 @@ export function drawHud(ctx,view,R){
 }
 
 // team radio panel (right side, as on the F1 broadcast): driver, number, team logo, live waveform and the words
-let radio=null;const rwave=[];
+let radio=null,greenT=-1e9;const rwave=[];
 onRadio(m=>{radio={...m,until:m.start+m.dur*1000+1400}});
 function radioFrame(R){
   const el2=document.getElementById('h-radio');if(!el2)return;const now=performance.now(),on=!!(radio&&now<radio.until&&R.player);
@@ -170,7 +174,11 @@ function radioFrame(R){
     document.getElementById('h-rname').textContent=(p.name||p.code||'').split(' ').slice(-1)[0].toUpperCase();
     document.getElementById('h-rnum').textContent=p.num??'';document.getElementById('h-rlogo').src=`assets/ui/teams/${p.team}.jpg`;
     document.getElementById('h-rtext').textContent=radio.text?`"${radio.text.toUpperCase()}"`:'';rwave.length=0}
-  const cv=document.getElementById('h-rwave'),g=cv.getContext('2d'),lv=now<radio.start+radio.dur*1000?radioLevel():0;
-  rwave.push(lv);if(rwave.length>60)rwave.shift();g.clearRect(0,0,cv.width,cv.height);g.fillStyle='#58b4ff';
-  for(let k=0;k<rwave.length;k++){const h=Math.max(2,Math.min(1,rwave[k]*1.8)*40);g.fillRect(k*5,22-h/2,3,h)}
+  const cv=document.getElementById('h-rwave'),g=cv.getContext('2d'),talking=now>=radio.start&&now<radio.start+radio.dur*1000;
+  let lv=talking?radioLevel():0;
+  if(talking&&lv<0.02)lv=0.25+0.55*Math.abs(Math.sin(now*0.013)*Math.sin(now*0.0047+1.3))*(0.6+0.4*Math.random());   // audio still locked: keep it alive
+  rwave.push(Math.min(1,lv*1.6));if(rwave.length>75)rwave.shift();
+  g.clearRect(0,0,cv.width,cv.height);const H=cv.height,mid=H/2;
+  g.fillStyle='rgba(88,180,255,.25)';g.fillRect(0,mid-0.5,cv.width,1);
+  for(let k=0;k<rwave.length;k++){const x=cv.width-(rwave.length-k)*4,h=Math.max(2,rwave[k]*(H-4));g.fillStyle=k>rwave.length-4?'#cfe9ff':'#58b4ff';g.fillRect(x,mid-h/2,2.4,h)}
 }
