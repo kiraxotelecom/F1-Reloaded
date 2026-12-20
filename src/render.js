@@ -5,7 +5,7 @@ import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
-import{initFx,updateFx,cameraShake,clearFx}from'./fx.js';
+import{initFx,updateFx,cameraShake,clearFx,addLooseWheel}from'./fx.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -169,6 +169,10 @@ function updateSafetyCar(dt,now){
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
+// a torn-off wheel: a copy of the car's own wheel (tyre, rim, brake) thrown clear, bouncing and rolling (fx.js)
+function throwWheel(w,c,k){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
+  const fx=Math.cos(c.h),fz=Math.sin(c.h),side=k%2?1:-1;
+  addLooseWheel(cl,c.vx*0.8-fz*side*6+(Math.random()-0.5)*4,3+Math.random()*3,c.vy*0.8+fx*side*6+(Math.random()-0.5)*4,(c.zSurf??c.z),c.h)}
 const contacts=new Map();let fxCars=null;
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
@@ -206,7 +210,9 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
     // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
     if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
-      const vis=!c.lost[k];if(w.visible!==vis)w.visible=vis;const sy=c.flat[k]&&!c.lost[k]?0.88:1;if(w.scale.y!==sy){w.scale.y=sy;w.position.y=(w.userData.y0??=w.position.y)-(1-sy)*0.15}}}
+      const vis=!c.lost[k];if(w.visible!==vis){w.visible=vis;if(!vis&&set===u.nodes&&!w.userData.thrown){w.userData.thrown=true;throwWheel(w,c,k)}}
+      // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
+      const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0-drop/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
     // a front wing broken off in a crash (heavy damage) disappears from the car
     if(c.dmg&&u.nodes&&u.nodes.wing_front){const gone=c.dmg.fw>=0.85;if(u.nodes.wing_front.visible===gone)u.nodes.wing_front.visible=!gone}
     if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);

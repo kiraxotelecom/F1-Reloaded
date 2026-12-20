@@ -67,13 +67,21 @@ const MAXW=8,whMesh=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.36,0.36
 whMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);whMesh.count=0;whMesh.frustumCulled=false;whMesh.castShadow=true;
 const WL=[];
 function looseWheel(x,y,z,vx,vy,vz,h,g){if(WL.length>=MAXW)WL.shift();WL.push({x,y,z,vx,vy,vz,h,g,roll:0,tilt:(R()-0.5)*0.6,age:0})}
-function stepWheels(dt){let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
+// render.js hands over a copy of the real wheel: it flies, bounces, rolls on and finally topples (axle = its local x)
+const OW=[];const _e=new THREE.Euler();
+export function addLooseWheel(obj,vx,vy,vz,ground,h){obj.userData.lw={vx,vy,vz,g:ground,h,roll:0,tilt:0,age:0,r:0.36,q0:obj.quaternion.clone()};OW.push(obj);if(OW.length>8){const o=OW.shift();o.parent&&o.parent.remove(o)}}
+function stepObjWheels(dt){for(let i=OW.length-1;i>=0;i--){const o=OW[i],w=o.userData.lw;w.age+=dt;if(w.age>16){o.parent&&o.parent.remove(o);OW.splice(i,1);continue}
+    w.vy-=9.8*dt;o.position.x+=w.vx*dt;o.position.y+=w.vy*dt;o.position.z+=w.vz*dt;const sp=Math.hypot(w.vx,w.vz);
+    if(o.position.y<w.g+w.r){o.position.y=w.g+w.r;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2.5){w.vx*=0.92;w.vz*=0.92;w.tilt+=(1.45-w.tilt)*dt*1.6}}
+    w.roll+=sp*dt/w.r;_e.set(w.tilt,0,0);o.quaternion.copy(w.q0).multiply(_q.setFromAxisAngle(_ax.set(1,0,0),w.roll));
+    if(w.tilt){_q.setFromAxisAngle(_ax.set(Math.cos(w.h),0,Math.sin(w.h)),w.tilt);o.quaternion.premultiply(_q);o.position.y=Math.max(o.position.y,w.g+0.2)}}}
+function stepWheels(dt){stepObjWheels(dt);let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
     w.vy-=9.8*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;w.z+=w.vz*dt;const sp=Math.hypot(w.vx,w.vz);w.roll-=sp*dt/0.36;
     if(w.y<w.g+0.36){w.y=w.g+0.36;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2){w.vx*=0.9;w.vz*=0.9;w.tilt+=(Math.sign(w.tilt||1)*1.5-w.tilt)*dt*2}}}
   for(const w of WL){_q.setFromEuler(new THREE.Euler(w.tilt,-w.h,w.roll,'YXZ'));_m.compose(_p.set(w.x,w.y,w.z),_q,_s.set(1,1,1));whMesh.setMatrixAt(n++,_m)}
   whMesh.count=n;whMesh.instanceMatrix.needsUpdate=true}
 export function initFx(scene){scene.add(smoke,sparks,debMesh,whMesh)}
-export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0;WL.length=0;whMesh.count=0}
+export function clearFx(){P.n=0;Q.n=0;D.n=0;debMesh.count=0;WL.length=0;whMesh.count=0;for(const o of OW)o.parent&&o.parent.remove(o);OW.length=0}
 
 const acc=new WeakMap();   // per car: last speed, emission accumulators
 const DUST={g:[0.6,0.54,0.42],s:[0.72,0.64,0.5],k:[0.62,0.6,0.58],a:[0.82,0.82,0.84]};
@@ -93,8 +101,7 @@ export function updateFx(dt,cars,race,camera,lit=1){
       for(let q=0;q<Math.min(40,h.imp*3);q++)spark(hx,y,hz,c.vx*0.4+(R()-0.5)*9,0.5+R()*3,c.vy*0.4+(R()-0.5)*9,0.15+R()*0.3);
       for(let q=0;q<4;q++)puff(hx,y,hz,c.vx*0.25+(R()-0.5)*3,0.4+R(),c.vy*0.25+(R()-0.5)*3,1.6,0.8,3.2,0.35,0.7,0.68,0.64,0.5)}
     // a wheel torn off: it flies away (from c.wheelNew, physics.js addDamage); the bare corner scrapes sparks, a flat throws rubber
-    if(c.wheelLostFx){const k=c.wheelLostFx-1;c.wheelLostFx=null;const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.85:-0.85),side=k%2?1:-1;
-      looseWheel(x,y+0.25,z,c.vx*0.8-fz*side*6+(R()-0.5)*4,3+R()*3,c.vy*0.8+fx*side*6+(R()-0.5)*4,c.h,(c.zSurf??c.z))}
+    c.wheelLostFx=null;   // the wheel itself is thrown by render.js (a copy of the car's own wheel)
     if(c.lost&&sp>3)for(let k=0;k<4;k++)if(c.lost[k])emit('lw'+k,10+sp*1.2,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.5+(R()-0.5)*5,0.6+R()*2,c.vy*0.5+(R()-0.5)*5,0.15+R()*0.25)});
     if(c.flat&&sp>8)for(let k=0;k<4;k++)if(c.flat[k]&&!c.lost[k])emit('ft'+k,3+sp*0.15,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);debris(x,y,z,c.vx*0.6+(R()-0.5)*3,1+R()*2,c.vy*0.6+(R()-0.5)*3,(c.zSurf??c.z),0x0d0d0f)});
     // a badly damaged car trails dark smoke; a broken floor scrapes sparks at speed
