@@ -192,7 +192,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     let zb=c.zs??c.z;const T=race.track;
     let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
     if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
-      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){const y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);Y.push(y);if(y!=null){sum+=y;n++}}
+      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){let y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null&&Math.abs(y-c.z)>1)y=null;Y.push(y);if(y!=null){sum+=y;n++}}   // another road far above / below (an underpass, a bridge) is not this one
       // road height under the tyres, lightly smoothed (~0.06 s): the circuit mesh is stepped, and snapping to it every frame
       // bobbed the car ~1 cm a frame on smooth tarmac; the suspension heave (kerbs, bumps) is added on top, unsmoothed
       // when fewer than 3 points hit the road mesh: the physics ground plus the last known offset to the visible road (it
@@ -204,7 +204,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2;for(let j=0;j<4;j++)if(Math.abs(Y[j]-med)>0.035)Y[j]=med;   // a point on a kerb / raised marking
         roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
         // pitch over 16 m: the circuit mesh is terraced (flat steps and short ramps), so a wheelbase-long baseline rocked the car
-        const yf=T.__surfY(c.x+fx*8,c.y+fz*8,c.z),yr=T.__surfY(c.x-fx*8,c.y-fz*8,c.z);
+        let yf=T.__surfY(c.x+fx*8,c.y+fz*8,c.z),yr=T.__surfY(c.x-fx*8,c.y-fz*8,c.z);if(yf!=null&&Math.abs(yf-c.z)>1.5)yf=null;if(yr!=null&&Math.abs(yr-c.z)>1.5)yr=null;
         roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/16):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
     {if(roadP==null&&c._rp==null){roadP=c.pitch||0;roadR=c.roll||0}
      const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
