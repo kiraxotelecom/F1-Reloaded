@@ -191,6 +191,21 @@ def paint(layout, path):
             o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.arctan2(rp @ o_, -rp[..., 1]); hw = .0022 + .0050 * skin.sm(.16, .24, t) * (1 - skin.sm(.50, .58, t))
             put(0, on * band((ang + .45) * rr, -hw, hw, .0008) * band(t, .10, .955, .004))
             k = t2 / L2; edge = .60 + .30 * skin.sm(1.25, -.35, ang); put(1, on * np.clip((k - edge) / .006, 0, 1) * (np.abs(ang - 1.1) < 1.6)); put(2, on * np.clip((k - .925) / .004, 0, 1))
+    if layout in ('mercedes', 'mercedes_sh'):     # black; three straight stripes down the outer sides, from under the arm to the ankle
+        Yc, Hd, Xo = np.zeros(200), np.zeros(200), np.zeros(200); zi = np.clip((z * 100).astype(int), 0, 199); m = body & (nx * sd > .3)
+        for i in range(200):
+            v = y[m & (zi == i)]
+            if len(v) > 40: a, b = np.percentile(v, [3, 97]); Yc[i], Hd[i], Xo[i] = (a + b) / 2, (b - a) / 2, np.percentile(ax[m & (zi == i)], 97)
+        ok = np.nonzero(Hd)[0]; g = np.arange(200); K_ = np.ones(9) / 9; Yc, Hd, Xo = (np.convolve(np.pad(np.interp(g, ok, q[ok]), 4, mode='edge'), K_, 'valid') for q in (Yc, Hd, Xo)); zz = g / 100 + .005; yc, hd = np.interp(z, zz, Yc), np.interp(z, zz, Hd)
+        wd = np.interp(z, [.12, .45, .85, 1.02, 1.25], [1.0, 1.1, 1.15, .85, .80]); s_ = (np.radians(36) - np.arctan2(yc - y, ax - np.interp(z, zz, Xo) + hd)) * hd / wd; on = body * (nx * sd > .10)      # metres round the leg / torso from the stripes' centre line, which sits forward of the side seam
+        for k, a0, b0, top in ((0, -.027, -.009, 1.235), (1, -.002, .009, 1.205), (0, .016, .025, 1.175)): put(k, on * band(s_, a0, b0, .0008) * band(z + s_ * .9, .10, top, .002))      # broad teal, silver, slim teal; tops cut at an angle
+    if layout == 'mercedes_sh':     # plus three silver-white stripes along the top of each shoulder, broad to slim
+        Yr, Zr = np.zeros(60), np.zeros(60); xi = (ax * 200).astype(int); m = (T != 1) & (T != 2) & (z > 1.30)
+        for i in range(12, 48):
+            k = np.nonzero((m & (xi == i)).ravel())[0]
+            if len(k) > 40: zz_ = z.ravel()[k]; tq = zz_ >= np.percentile(zz_, 98.5); Yr[i], Zr[i] = y.ravel()[k][tq].mean(), zz_.max()
+        ok = np.nonzero(Zr)[0]; g = np.arange(60); K_ = np.ones(7) / 7; Yr, Zr = (np.convolve(np.pad(np.interp(g, ok, q[ok]), 3, mode='edge'), K_, 'valid') for q in (Yr, Zr)); xx = g / 200 + .0025; yr, zr = np.interp(ax, xx, Yr), np.interp(ax, xx, Zr); s_ = np.arctan2(yr - y, z - zr + .055) * .055
+        for a0, b0 in ((.036, .053), (.020, .030), (.008, .014)): put(1, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax + s_ * .25, .070, .208, .002))
     skin.save(C, path); print('suit layout', layout)
 
 
@@ -205,6 +220,11 @@ LAYOUTS = {'redbull': {'title': (('F', 0, 1.339), .290, .036), 'bulls': (('F', 0
     'r1': (('F', -.086, 1.474), .036, .028), 'r2': (('F', -.086, 1.432), .074, .036), 'r3': (('F', -.086, 1.388), .098, .018), 'l1': (('F', .086, 1.474), .036, .028), 'l2': (('F', .086, 1.434), .088, .034), 'l3': (('F', .086, 1.401), .086, .018), 'l4': (('F', .086, 1.376), .092, .015),
     'beltL': (('F', .072, .995), .110, .024), 'beltR': (('F', -.078, .995), .070, .026), 'backName': (('B', 0, 1.440), .20, .032), 'backBulls': (('B', 0, 1.345), .290, .124, 'bulls'), 'backRb': (('B', 0, 1.238), .272, .068, 'rb'), 'backSp': (('B', 0, 1.170), .19, .030),
     **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.52,), .050, .160), ('fore', 'A', 'lowerarm_', (.79,), .080, .075), ('shoulder', 'S', '', (0,), .046, .058), ('leg', 'T', '', (.690, -.90), .29, .036), ('shin', 'T', '', (.235, -.80), .10, .026))}}}
+
+LAYOUTS['mercedes'] = {'title': (('F', 0, 1.300), .290, .042), 'r1': (('F', -.088, 1.466), .050, .050), 'r2': (('F', -.088, 1.428), .090, .013), 'r3': (('F', -.088, 1.400), .090, .022), 'r4': (('F', -.088, 1.366), .096, .016),
+    'l1': (('F', .088, 1.468), .044, .044), 'l2': (('F', .088, 1.434), .078, .012), 'l3': (('F', .088, 1.404), .090, .022), 'l4': (('F', .088, 1.364), .070, .032), 'collar': (('F', 0, 1.532), .030, .030),
+    'flag': (('F', -.060, .998), .034, .020), 'beltL': (('F', .080, .998), .100, .020), 'backName': (('B', 0, 1.440), .20, .032), 'backStar': (('B', 0, 1.335), .130, .130), 'backTeam': (('B', 0, 1.240), .22, .028), 'backSp': (('B', 0, 1.180), .24, .036),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.52,), .052, .180), ('shoulder', 'S', '', (0,), .080, .016))}}
 
 
 def decals(jsonp, layout=None):

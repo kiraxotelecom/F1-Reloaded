@@ -7,15 +7,31 @@ from mathutils.kdtree import KDTree
 
 TG = os.path.expanduser("~/Library/Application Support/Blender/4.5/extensions/user_default/mpfb/data/targets/")
 LR = lambda d: {p + k: v for k, v in d.items() for p in ('l-', 'r-')}
-JAW = {'HAD': (.05, .002), 'VER': (.075, .002)}      # narrows the jaw towards the chin (share of its width) and lifts its corners (m): a rounded instead of a square lower face
-SHORT = {'HAD': .05, 'VER': .07}             # shortens the face between eyes and chin (share)
-EARS = {'HAD': (.94, .006, -.05), 'VER': (.96, .004, -.05)}      # ear height (share, measured from the lobe), drop (m), how much further the lower half stands out (share, minus = closer to the head)
-LASH = {'HAD': .55, 'VER': .40}              # length of the lashes
-ARCH = {'HAD': ([9, 18, 28, 38, 45, 51, 58], [1698.6, 1699.4, 1700.6, 1701.6, 1701.6, 1700.2, 1696.6], [1.0, 1.45, 1.65, 1.55, 1.40, 1.15, .85]),
+JAW = {'ANT': (-.005, .004), 'RUS': (.075, .003), 'HAD': (.05, .002), 'VER': (.075, .002)}      # narrows the jaw towards the chin (share of its width) and lifts its corners (m): a rounded instead of a square lower face
+SHORT = {'ANT': .065, 'HAD': .05, 'VER': .07}             # shortens the face between eyes and chin (share)
+EARS = {'ANT': (.88, .003, .0), 'RUS': (.90, .004, -.08), 'HAD': (.94, .006, -.05), 'VER': (.96, .004, -.05)}      # ear height (share, measured from the lobe), drop (m), how much further the lower half stands out (share, minus = closer to the head)
+LASH = {'ANT': .60, 'RUS': .50, 'HAD': .55, 'VER': .40}              # length of the lashes
+ARCH = {'ANT': ([9, 18, 28, 38, 45, 51, 58], [1700.2, 1701.6, 1703.4, 1704.8, 1704.8, 1703.0, 1698.6], [1.35, 1.75, 1.9, 1.8, 1.6, 1.3, .9]),
+        'RUS': ([9, 18, 28, 38, 45, 51, 58], [1700.0, 1701.4, 1703.0, 1704.2, 1704.2, 1702.6, 1698.8], [1.1, 1.8, 2.2, 2.1, 1.9, 1.5, 1.0]),
+        'HAD': ([9, 18, 28, 38, 45, 51, 58], [1698.6, 1699.4, 1700.6, 1701.6, 1701.6, 1700.2, 1696.6], [1.0, 1.45, 1.65, 1.55, 1.40, 1.15, .85]),
         'VER': ([9, 18, 28, 38, 45, 51, 58], [1696.9, 1698.3, 1699.8, 1701.2, 1701.4, 1700.0, 1696.2], [1.15, 1.65, 2.0, 2.0, 1.85, 1.5, 1.0])}      # brow: x (mm), height of its middle (mm), thickness
-BROWS = {'HAD': 1.4, 'GAS': 1.5, 'COL': 1.7}
-POSE = {'HAD': {'jawOpen': -.16, 'mouthSmileLeft': .20, 'mouthSmileRight': .20, 'browInnerUp': .15}, 'VER': {'jawOpen': -.16, 'browInnerUp': .12}, 'GAS': {'jawOpen': -.17, 'mouthSmileLeft': .16, 'mouthSmileRight': .16, 'browInnerUp': .30}, 'COL': {'jawOpen': -.15, 'mouthSmileLeft': .10, 'mouthSmileRight': .10, 'browInnerUp': .15}}      # resting expression, mixed into the face (jawOpen backwards closes the lips)
+BROWS = {'ANT': 2.0, 'RUS': 2.0, 'HAD': 1.4, 'GAS': 1.5, 'COL': 1.7}
+POSE = {'ANT': {'jawOpen': -.16, 'mouthSmileLeft': .30, 'mouthSmileRight': .22, 'browInnerUp': .10}, 'RUS': {'jawOpen': -.16, 'mouthSmileLeft': .24, 'mouthSmileRight': .20, 'browInnerUp': .12}, 'HAD': {'jawOpen': -.16, 'mouthSmileLeft': .20, 'mouthSmileRight': .20, 'browInnerUp': .15}, 'VER': {'jawOpen': -.16, 'browInnerUp': .12}, 'GAS': {'jawOpen': -.17, 'mouthSmileLeft': .16, 'mouthSmileRight': .16, 'browInnerUp': .30}, 'COL': {'jawOpen': -.15, 'mouthSmileLeft': .10, 'mouthSmileRight': .10, 'browInnerUp': .15}}      # resting expression, mixed into the face (jawOpen backwards closes the lips)
 FACES = {
+    'ANT': {'head/head-rectangular': 0.22, 'head/head-square': 0.0, 'head/head-oval': 0.32, 'head/head-age-decr': 0.8, 'chin/chin-width-incr': 0.10, 'chin/chin-width-decr': 0.0, 'chin/chin-bones-incr': 0.05, 'chin/chin-prominent-incr': 0.05, 'chin/chin-height-incr': 0.05,
+            'nose/nose-scale-vert-incr': 0.10, 'nose/nose-hump-incr': 0.0, 'nose/nose-point-width-incr': 0.35, 'nose/nose-width3-incr': 0.0, 'nose/nose-point-down': 0.0, 'nose/nose-scale-horiz-decr': 0.0, 'nose/nose-nostrils-angle-down': 0.1,
+            'mouth/mouth-lowerlip-volume-incr': 0.90, 'mouth/mouth-upperlip-volume-incr': 0.95, 'mouth/mouth-scale-horiz-incr': 0.05, 'mouth/mouth-lowerlip-middle-up': 0.4, 'mouth/mouth-upperlip-middle-down': 0.4, 'mouth/mouth-angles-up': 0.20,
+            'eyebrows/eyebrows-trans-down': 0.45, 'eyebrows/eyebrows-trans-forward': 0.10,
+            **{'cheek/' + k: v for k, v in LR({'cheek-bones-incr': 0.0, 'cheek-volume-decr': 0.0, 'cheek-volume-incr': 0.15, 'cheek-inner-decr': 0.0}).items()},
+            **{'ears/' + k: v for k, v in LR({'ear-wing-incr': 0.34, 'ear-scale-incr': 0.05, 'ear-shape-round': 0.6, 'ear-lobe-incr': 0.2}).items()},
+            **{'eyes/' + k: v for k, v in LR({'eye-eyefold-down': 0.50, 'eye-height2-decr': 0.28, 'eye-trans-in': 0.0, 'eye-trans-out': 0.10, 'eye-bag-incr': 0.05, 'eye-scale-decr': 0.0, 'eye-scale-incr': 0.65}).items()}},
+    'RUS': {'head/head-rectangular': 0.42, 'head/head-square': 0.0, 'head/head-oval': 0.20, 'head/head-age-decr': 0.3, 'chin/chin-width-incr': 0.08, 'chin/chin-width-decr': 0.0, 'chin/chin-bones-incr': 0.35, 'chin/chin-prominent-incr': 0.60, 'chin/chin-height-incr': 0.05,
+            'nose/nose-scale-vert-incr': 0.15, 'nose/nose-hump-incr': 0.0, 'nose/nose-point-width-incr': 0.20, 'nose/nose-width3-incr': 0.0, 'nose/nose-point-down': 0.10, 'nose/nose-scale-horiz-decr': 0.10, 'nose/nose-nostrils-angle-down': 0.1,
+            'mouth/mouth-lowerlip-volume-incr': 0.75, 'mouth/mouth-upperlip-volume-incr': 0.80, 'mouth/mouth-scale-horiz-incr': 0.05, 'mouth/mouth-lowerlip-middle-up': 0.4, 'mouth/mouth-upperlip-middle-down': 0.4, 'mouth/mouth-angles-up': 0.25,
+            'eyebrows/eyebrows-trans-down': 0.45, 'eyebrows/eyebrows-trans-forward': 0.10,
+            **{'cheek/' + k: v for k, v in LR({'cheek-bones-incr': 0.25, 'cheek-volume-decr': 0.50, 'cheek-inner-decr': 0.1}).items()},
+            **{'ears/' + k: v for k, v in LR({'ear-wing-incr': 0.26, 'ear-scale-incr': 0.05, 'ear-shape-round': 0.6, 'ear-lobe-incr': 0.2}).items()},
+            **{'eyes/' + k: v for k, v in LR({'eye-eyefold-down': 0.40, 'eye-height2-decr': 0.15, 'eye-trans-in': 0.20, 'eye-bag-incr': 0.15, 'eye-scale-decr': 0.0, 'eye-scale-incr': 0.70}).items()}},
     'HAD': {'head/head-rectangular': 0.05, 'head/head-square': 0.0, 'head/head-oval': 0.30, 'head/head-age-decr': 0.5, 'chin/chin-width-incr': 0.05, 'chin/chin-width-decr': 0.0, 'chin/chin-bones-incr': 0.05, 'chin/chin-prominent-incr': 0.05, 'chin/chin-height-incr': 0.05,
             'nose/nose-scale-vert-incr': 0.0, 'nose/nose-scale-vert-decr': 0.10, 'nose/nose-hump-incr': 0.0, 'nose/nose-point-width-incr': 0.80, 'nose/nose-width3-incr': 0.70, 'nose/nose-scale-horiz-incr': 0.25, 'nose/nose-flaring-incr': 0.25, 'nose/nose-point-down': 0.10, 'nose/nose-scale-horiz-decr': 0.0, 'nose/nose-nostrils-angle-down': 0.1,
             'mouth/mouth-lowerlip-volume-incr': 0.10, 'mouth/mouth-upperlip-volume-incr': 0.20, 'mouth/mouth-scale-horiz-incr': 0.20, 'mouth/mouth-lowerlip-middle-up': 0.4, 'mouth/mouth-upperlip-middle-down': 0.4, 'mouth/mouth-angles-up': 0.35, 'mouth/mouth-trans-up': 0.1,

@@ -5,6 +5,7 @@ import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 import{DIR,lookOf,tex,panels,suitAtlas,decalMaterial,dressHelmet}from'./drivers/kit.js';
 import{team}from'./data/teams.js';
 import{DRIVERS}from'./data/drivers.js';
+import{GLOVES2}from'./data/looks.js';
 import{makeDash}from'./dash.js';
 
 export const CAR_LEN=5.4,WHEEL_R=0.36; // metres (tools/blender_split.py normalises every car to this)
@@ -35,6 +36,22 @@ function paintCar(T,m,hi,code){const own=new Map(),inWing=o=>{for(let p=o;p&&p!=
   m.traverse(o=>{if(!o.isMesh)return;const n=o.material.name||'',paint=hi?/paint/i.test(n):true,num=hi&&/number/i.test(n);if(!paint&&!num)return;
     const wing=hi&&paint&&T.wingColor&&inWing(o),key=o.material.uuid+wing;   // the wings share texture with the body, so they get a plain colour
     let c=own.get(key);if(!c){c=o.material.clone();own.set(key,c);c.map=num?plate(T,code):wing?null:paintTex(T,hi);c.color.set(wing?T.wingColor:'#fff');if(!hi)c.color.setScalar(0.62);c.needsUpdate=true}o.material=c})}
+// number sheet of a team car for the driver the model was not made for: the base driver's names and numbers are cleared from the
+// model's own texture and this driver's are drawn in the same places (x, y, w, h on the 1024 x 512 sheet)
+const SHEETS={ANT:{first:'Kimi',ink:'#19d3c0'}},sheets=new Map();
+function hollow12(g,x,y,w,h,col){   // outlined "12" with rounded corners, like the 63 it replaces
+  const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d'),s=h/270;q.translate((w-330*s)/2,0);q.scale(s,s);q.lineJoin=q.lineCap='round';
+  const path=()=>{q.beginPath();q.moveTo(48,84);q.lineTo(98,46);q.lineTo(98,224);q.moveTo(182,92);q.bezierCurveTo(186,28,288,28,288,96);q.bezierCurveTo(288,140,214,176,186,224);q.lineTo(290,224)};
+  q.strokeStyle=col;q.lineWidth=82;path();q.stroke();q.globalCompositeOperation='destination-out';q.lineWidth=46;path();q.stroke();g.drawImage(c,x,y)}
+function numberSheet(map,code){if(sheets.has(code))return sheets.get(code);
+  const S=SHEETS[code],im=map.image,c=document.createElement('canvas');c.width=1024;c.height=512;const g=c.getContext('2d');g.drawImage(im,0,0,1024,512);
+  g.clearRect(0,0,560,512);g.clearRect(560,130,464,382);g.fillStyle='#0f1213';g.fillRect(690,24,286,78);
+  g.textBaseline='middle';g.textAlign='center';g.fillStyle='#eef0f1';g.font='700 92px Arial,sans-serif';g.fillText(S.first,257,64);
+  g.font='700 54px Arial,sans-serif';g.fillText(S.first,772,64);hollow12(g,868,24,100,78,'#eef0f1');
+  hollow12(g,56,200,397,270,'#0f1213');hollow12(g,571,200,394,270,S.ink);
+  const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;sheets.set(code,t);return t}
+function ownNumber(T,m,code){if(T.id!=='mercedes'||!SHEETS[code])return;
+  m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);c.needsUpdate=true}})}
 // drop cached detailed (_hi) models except the given teams' (the menu turntable loads one per team browsed)
 export function releaseCars(keepTeams=[]){
   const keep=new Set(keepTeams.map(id=>`assets/cars/${team(id).model}_hi.glb`));
@@ -47,7 +64,7 @@ export function releaseCars(keepTeams=[]){
 export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4,arms=false,code=null}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
   const m=base.clone(true);
-  if(T.livery)paintCar(T,m,hi,code);
+  if(T.livery)paintCar(T,m,hi,code);if(hi)ownNumber(T,m,code);
   if(T.tint!=null&&!(T.livery&&!hi)){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,hi))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   if(hi)hideBase(T,m);
@@ -164,7 +181,7 @@ export function setLod(car,lod){
 export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=null}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;
   const m=base.clone(true);
-  if(T.livery)paintCar(T,m,true,code);
+  if(T.livery)paintCar(T,m,true,code);ownNumber(T,m,code);
   if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,true))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   hideBase(T,m);
@@ -232,11 +249,11 @@ async function inCarLook(car,L){
 async function inCarDriver(car,helmetColor,suitColor,accent=0xffffff,code=null){
   const L=lookOf(code);if(L)try{return await inCarLook(car,L)}catch(e){console.warn('driver look',code,e)}
   const d=(await loadGLB('assets/drivers/incar_v2.glb')).clone(true);
-  const dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
+  const g2=GLOVES2[code],dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
   d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();o.material.color.set(0xffffff);
     if(n==='Suit')liveryTint(o.material,'suit_mask.png',[lift(suitColor),accent,accent,dark]);
-    if(n==='Fist'){o.material.color.set(lift(suitColor));o.material.side=THREE.DoubleSide}
-    if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',[lift(suitColor),accent,accent,dark]);
+    if(n==='Fist'){o.material.color.set(g2?g2[0]:lift(suitColor));o.material.side=THREE.DoubleSide}
+    if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',g2||[lift(suitColor),accent,accent,dark]);
     if(n==='Helmet')liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
     if(n==='Suit'||n==='Gloves')o.material.side=THREE.DoubleSide;   // no hollow-looking sleeves / gloves up close
     if(n==='Helmet'||n==='Visor'||n==='HelmetLining')o.userData.head=true});

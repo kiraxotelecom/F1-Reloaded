@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{team as teamData}from'../data/teams.js';
-import{LOOKS}from'../data/looks.js';
+import{LOOKS,GLOVES2}from'../data/looks.js';
 import{DIR as V3,lookOf,tex as tex3,panels,suitAtlas,decalMaterial,dressHelmet,capBadge,preload}from'../drivers/kit.js';
 
 const FRAG={
@@ -98,9 +98,9 @@ export async function loadDriverV2(own=[],{helmet='hand'}={}){
   m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);
   if(helmet!=='none'){const sock=m.getObjectByName(helmet==='head'?'Socket_HelmetHead':'Socket_HelmetHand');(sock||m).add(h.scene)}
   const root=new THREE.Group();root.add(m);
-  const C=()=>({value:new THREE.Color()}),kit={uP:C(),uS:C(),uA:C(),uT:C()},boot={uP:kit.uP,uS:kit.uS,uA:kit.uA,uT:{value:new THREE.Color('#d9dadc')}},
+  const C=()=>({value:new THREE.Color()}),kit={uP:C(),uS:C(),uA:C(),uT:C()},glv={uP:C(),uS:C(),uA:C(),uT:C()},boot={uP:kit.uP,uS:kit.uS,uA:kit.uA,uT:{value:new THREE.Color('#d9dadc')}},
     hel={uP:C(),uS:C(),uA:C(),uT:{value:new THREE.Color('#050505')}};
-  const MASK={M_Suit:['suit_mask',kit],M_Gloves:['gloves_mask',kit],M_Boots:['boots_mask',boot],M_Helmet:['helmet_mask',hel,'helmet_decals']};
+  const MASK={M_Suit:['suit_mask',kit],M_Gloves:['gloves_mask',glv],M_Boots:['boots_mask',boot],M_Helmet:['helmet_mask',hel,'helmet_decals']};
   const mats={},morphs=[];
   root.traverse(o=>{if(!o.isMesh)return;if(o.morphTargetDictionary)morphs.push(o);
     o.material=o.material.clone();own.push(o.material);const mt=o.material;(mats[mt.name]||(mats[mt.name]=[])).push(mt);
@@ -108,12 +108,13 @@ export async function loadDriverV2(own=[],{helmet='hand'}={}){
     if(mt.name.startsWith('M_Decal_')){mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
   let logoTeam=null,nameKey='';
   const Lum=c=>{const x=c.clone().convertLinearToSRGB();return 0.2126*x.r+0.7152*x.g+0.0722*x.b};
-  function setColours({helmet='#fff',color='#fff',accent='#fff',team=null,name=null}){
+  function setColours({helmet='#fff',color='#fff',accent='#fff',team=null,name=null,code=null}){
     if(!name&&team)name=teamData(team).name;
     const base=new THREE.Color(color),acc=new THREE.Color(accent),light=Lum(base)>0.55,ink=new THREE.Color(light?'#14161b':'#f4f4f4');
     const panel=Math.abs(Lum(acc)-Lum(base))<0.12?ink.clone():acc;
     const pipe=Math.abs(Lum(panel)-Lum(ink))<0.25?new THREE.Color(light?'#f4f4f4':'#14161b'):ink;
     kit.uP.value.copy(base);kit.uS.value.copy(panel);kit.uA.value.copy(pipe);kit.uT.value.set('#14161b');
+    const g2=GLOVES2[code];['uP','uS','uA','uT'].forEach((u,i)=>g2?glv[u].value.set(g2[i]):glv[u].value.copy(kit[u].value));   // second driver: own gloves
     const hc=new THREE.Color(helmet);hel.uP.value.copy(hc);hel.uS.value.copy(Math.abs(Lum(base)-Lum(hc))<0.1?ink:base);
     hel.uA.value.copy(Math.abs(Lum(acc)-Lum(hc))<0.12?pipe:acc);
     (mats.M_Cap||[]).forEach(x=>x.color.copy(base));(mats.M_CapUnder||[]).forEach(x=>x.color.copy(panel));

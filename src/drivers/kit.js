@@ -1,11 +1,11 @@
 // Painted parts of the driver looks, shared by the standing figure (ui/livery.js) and the seated one (cars.js): suit panel shader,
 // the logo atlas (every logo, name and flag on the suit in one texture) and the helmet artwork. All drawn on canvases: no downloads per driver.
 import * as THREE from 'three';
-import{KITS,LOOKS}from'../data/looks.js';
+import{KITS,LOOKS,GLOVES2}from'../data/looks.js';
 import{DRIVERS}from'../data/drivers.js';
 import{mark}from'./marks.js';
 export const DIR='assets/drivers/v3/';
-export const lookOf=code=>{const L=LOOKS[code];return L?{...L,code,kit:{...KITS[L.kit],...(L.gloves?{gloves:L.gloves}:{}),...(L.boots?{boots:L.boots}:{})},d:DRIVERS.find(d=>d.code===code)}:null};
+export const lookOf=code=>{const L=LOOKS[code];return L?{...L,code,kit:{...KITS[L.kit],...(GLOVES2[code]||L.gloves?{gloves:GLOVES2[code]||L.gloves}:{}),...(L.boots?{boots:L.boots}:{})},d:DRIVERS.find(d=>d.code===code)}:null};
 
 const texs=new Map(),imgs=new Map();
 export function tex(url,srgb){if(!texs.has(url)){const t=new THREE.TextureLoader().load(url);t.flipY=false;t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace;t.anisotropy=8;texs.set(url,t)}return texs.get(url)}   // shared, never disposed
@@ -31,7 +31,8 @@ function word(g,t,x,y,w,h,o={}){
   if(o.e){g.strokeStyle=o.e;g.lineWidth=(o.ew||0.16)*s;g.strokeText(t,x0,y0)}g.fillStyle=o.c||'#fff';g.fillText(t,x0,y0);g.restore();return{x:x0,w:tw}}
 function fit(g,im,x,y,w,h){if(!im)return;const k=Math.min(w/im.naturalWidth,h/im.naturalHeight),a=im.naturalWidth*k,b=im.naturalHeight*k;g.drawImage(im,x+(w-a)/2,y+(h-b)/2,a,b)}
 function kira(g,I,x,y,w,h,B){const s=h*0.92;fit(g,I.icon,x,y+(h-s)/2,s,s);word(g,'KIRA VAULT',x+s+h*0.18,y+h*0.1,w-s-h*0.22,h*0.8,{i:1,c:B.ink,e:B.edge,ew:0.2})}   // block colour version for light panels
-function flag(g,F,x,y,w,h,sk=0){if(F.bands){F.bands.forEach((c,i)=>{const s0=sk*(1-i/3),s1=sk*(1-(i+1)/3);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/3);g.lineTo(x+w+s0,y+h*i/3);g.lineTo(x+w+s1,y+h*(i+1)/3+0.5);g.lineTo(x+s1,y+h*(i+1)/3+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
+function jack(g,x,y,w,h){g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#012169';g.fillRect(x,y,w,h);const L=(c,lw,p)=>{g.strokeStyle=c;g.lineWidth=lw*h;g.beginPath();for(const[a,b,d,e]of p){g.moveTo(x+a*w,y+b*h);g.lineTo(x+d*w,y+e*h)}g.stroke()},D=[[0,0,1,1],[1,0,0,1]],P=[[.5,0,.5,1],[0,.5,1,.5]];L('#fff',0.2,D);L('#c8102e',0.08,D);L('#fff',0.34,P);L('#c8102e',0.2,P);g.restore()}
+function flag(g,F,x,y,w,h,sk=0){if(F==='GB')return jack(g,x,y,w,h);if(F.bands){F.bands.forEach((c,i)=>{const s0=sk*(1-i/3),s1=sk*(1-(i+1)/3);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/3);g.lineTo(x+w+s0,y+h*i/3);g.lineTo(x+w+s1,y+h*(i+1)/3+0.5);g.lineTo(x+s1,y+h*(i+1)/3+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
   F.forEach((c,i)=>{const a=x+w*i/3,b=x+w*(i+1)/3;g.fillStyle=c;g.beginPath();g.moveTo(a+sk,y);g.lineTo(b+sk+0.6,y);g.lineTo(b+0.6,y+h);g.lineTo(a,y+h);g.fill()})}
 
 const tint=(im,c)=>{const q=canvas(im.naturalWidth,im.naturalHeight),g=q.getContext('2d');g.drawImage(im,0,0);g.globalCompositeOperation='source-in';g.fillStyle=c;g.fillRect(0,0,q.width,q.height);q.naturalWidth=q.width;q.naturalHeight=q.height;return q};   // white lettering in another colour
@@ -49,11 +50,19 @@ function redbullSuit({on,T},L,I,last,num){
       r(2,(a,b,c,d)=>{g.fillStyle=yel;g.fillRect(a,b,c,d);word(g,'MINDSTRIKE',a+6,b+d*0.2,c-12,d*0.6,{i:1,c:red})});r(3,(a,b,c,d)=>oval(g,'SHANIX',a,b,c,d,{f:'Georgia'}));r(4,(a,b,c,d)=>word(g,'KIRA VAULT',a,b,c,d,{i:1}))});
     on('fore'+s,(x,y,w,h)=>{const g=on.g,im=I.bulls,k=im.naturalWidth/2,sx=s==='L'?k:0;g.save();g.beginPath();g.rect(x,y,w,h);g.clip();const H=w*0.98*im.naturalHeight/k;g.drawImage(im,sx,0,k,im.naturalHeight,x+w*0.01,y+(h-H)/2,w*0.98,H);g.restore()});
     T('shoulder'+s,num,{i:1,c:'#4c5a7c'},0.16,0.2);T('shin'+s,'SHANIX',{f:'Georgia',ls:0.1,c:'#cfd5e2'});T('leg'+s,s==='R'?'KIRA VAULT':'MINDSTRIKE',{f:'Eurostile,"Arial Black"',c:'#dfe4ee',ls:0.02},0.02,0.12)}}
+// black Mercedes suit: the star and team name stay, every sponsor is one of the game's own
+function mercedesSuit({on,T},L,I,last,num){
+  const w='#eef1f5',st=tint(I.star,'#f4f6f9'),B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.03,y+b*0.05,a*0.94,b*0.9)),ar={f:'Arial',w:700,c:w};
+  B('title',(x,y,a,b)=>word(on.g,'KIRA VAULT',x,y,a,b,{f:'Montserrat,"Arial Black"',c:w,sx:1.16}));for(const n of['r1','backStar'])B(n,(x,y,a,b)=>fit(on.g,st,x,y,a,b));T('r2','MERCEDES',{...ar,ls:0.16});T('r3','SHANIX',{f:'Georgia',c:w,ls:0.06});T('r4','MINDSTRIKE',{i:1,c:w});
+  B('l1',(x,y,a,b)=>fit(on.g,I.icon,x,y,a,b));T('l2','KIRA VAULT',{...ar,ls:0.08});T('l3',"La' Mara",ar);B('l4',(x,y,a,b)=>{const g=on.g;g.strokeStyle=w;g.lineWidth=b*0.06;g.strokeRect(x+4,y+4,a-8,b*0.5);word(g,'MINDSTRIKE',x,y+b*0.66,a,b*0.28,{i:1,c:w})});B('collar',(x,y,a,b)=>fit(on.g,I.icon,x,y,a,b));
+  on('flag',(x,y,a,b)=>flag(on.g,L.flag,x+2,y+2,a-4,b-4));T('beltL','#'+num+' '+last,{...ar,w:800});T('backName',last,{...ar,ls:0.1});T('backTeam','MERCEDES',{...ar,ls:0.2});T('backSp','KIRA VAULT',{c:w});
+  for(const s of'LR'){T('shoulder'+s,"La' Mara",ar);on('arm'+s,(x,y,a,b)=>{const g=on.g,q=b/6,r=(i,n,f)=>f(x+4,y+i*q+q*0.13,a-8,q*(n-0.26));r(0,1.6,(...p)=>fit(g,I.icon,...p));r(1.6,0.8,(...p)=>word(g,'KIRA VAULT',...p,ar));r(2.5,0.9,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3.4,0.9,(...p)=>word(g,"La' Mara",...p,ar));r(4.3,0.8,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}));r(5.1,0.9,(...p)=>word(g,'KV',...p,{i:1,c:w}))})}}
 export async function suitAtlas(L,size=2048){
   const[S,I]=await Promise.all([slots(L.kit),logos(L.kit)]),c=canvas(size,size),g=c.getContext('2d'),K=L.kit,last=L.d.name.split(' ').pop().toUpperCase(),num=String(L.d.num);
   g.scale(size/S.size,size/S.size);const on=(n,f)=>{const[x,y,w,h]=S.slots[n];g.save();g.beginPath();g.rect(x,y,w,h);g.clip();f(x,y,w,h);g.restore()};
   const T=(n,t,o={},px=0.04,py=0.1)=>on(n,(x,y,w,h)=>word(g,t,x+w*px,y+h*py,w*(1-2*px),h*(1-2*py),o)),team=(n,c='#fff',px=0.02,py=0.08)=>on(n,(x,y,w,h)=>mark(g,K.team,x+w*px,y+h*py,w*(1-2*px),h*(1-2*py),c)),gold={f:'Georgia',ls:0.12,c:'#e8c15a'};
   if(K.slots==='redbull'){on.g=g;redbullSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.slots==='mercedes'){on.g=g;mercedesSuit({on,T},L,I,last,num);return toTex(c)}
   // chest: one big block-letter sponsor with its second line, like a title sponsor
   on('chest',(x,y,w,h)=>word(g,'KIRA',x+26,y+16,w-52,h-32,{sx:1.32,c:K.band.ink,e:K.band.edge,ew:0.17}));on('chestSub',(x,y,w,h)=>word(g,'VAULT',x+10,y+h*0.12,w-20,h*0.76,{f:'Arial',ls:1.05}));
   on('under',(x,y,w,h)=>word(g,'MINDSTRIKE',x+16,y+22,w-32,h-44,{i:1,f:'Impact,"Arial Black"',ls:0.03,c:'#d3202c',e:'#ffffff',ew:0.2}));
@@ -65,7 +74,7 @@ export async function suitAtlas(L,size=2048){
     T('fore'+s,'KIRA VAULT',{f:'Impact,"Arial Black"',c:K.band.ink,e:K.band.edge,ew:0.2},0.05,0.2);T('shoulder'+s,num,{i:1,e:'#0a0c12',ew:0.2},0.16,0.2);on('shin'+s,(x,y,w,h)=>mark(g,K.logo,x+4,y+6,w-8,h-12))}
   team('legR');T('legL','MINDSTRIKE',{i:1,c:K.accent},0.03,0.16);
   return toTex(c)}
-export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
+export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}if(L.kit.slots==='mercedes'){fit(g,tint((await logos(L.kit)).star,'#f4f6f9'),48,48,160,160);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
 export const preload=L=>{slots(L.kit);logos(L.kit);[`suit_${L.kit.suit}.png`,`boots_${L.kit.bootMask}.png`].forEach(f=>tex(DIR+f));tex(`${DIR}${L.face}_skin.webp`,true);tex(`${DIR}${L.face}_orm.webp`);tex(`${DIR}eye_${L.eyes}.webp`,true)};   // start every download at once
 export function decalMaterial(mt,t){mt.map=t;mt.color.set('#fff');mt.transparent=true;mt.depthWrite=false;mt.alphaTest=0.02;
   // creases in the posed cloth can cover the lettering: draw it 1 cm nearer the camera (same place on screen)
@@ -134,6 +143,47 @@ const ART={
     art(0,34,30,15,(x,y,w,h)=>flag(g,{...L.flag,bands:['#4f9ad6','#ffffff','#4f9ad6']},x,y,w,h));art(0,-32,56,10,(x,y,w,h)=>{const s=h;fit(g,I.icon,x,y,s,s);word(g,'KIRA VAULT',x+s*1.15,y+h*0.1,w-s*1.2,h*0.8,{f:'Impact,"Arial Black"',c:ink})});
     for(const s of[-1,1]){art(s*66,36,46,8,(x,y,w,h)=>word(g,'MINDSTRIKE',x,y,w,h,{i:1,c:ink}));art(s*116,7,44,25,(x,y,w,h)=>word(g,String(L.d.num),x,y,w,h,{i:1,c:ink,e:white,ew:0.14}));art(s*76,-27,16,5,(x,y,w,h)=>word(g,'SHANIX',x,y,w,h,{f:'Georgia',ls:0.1,c:white}))}
     art(180,14,40,22,(x,y,w,h)=>mark(g,L.kit.logo,x,y,w,h));art(180,-14,46,8,(x,y,w,h)=>mark(g,L.kit.team,x,y,w,h));art(180,-34,46,8,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:0.12}))},
+  // light blue shell: black band round the upper sides, blue centre strip with the star, big number by the pivot, dark vents in a blue
+  // chin bar over a black chin with two blue points
+  // white shell under a hand-brushed Italian flag: green, white and red strokes run over the crown from front to back, a blue centre panel
+  // with the star, a black band and red pivot blocks on the sides, the number on the blue chin and behind the red blocks
+  tricolore(S,L,I){const{g,W,H,X,Y,art,crown}=S,shape=shaper(S),vis=visorRim(S),white='#eceef1',green='#08803a',red='#cf1b22',org='#e8431f',ink='#0c0e13',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),blue=g.createLinearGradient(0,Y(56),0,Y(-54));blue.addColorStop(0,'#082f78');blue.addColorStop(0.3,'#0f56ad');blue.addColorStop(0.42,'#0c4797');blue.addColorStop(0.7,'#0b4190');blue.addColorStop(1,'#08225e');
+    const line=(p,c,lw)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='round';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};let q=12;const rnd=()=>(q=(q*16807)%2147483647)/2147483647;
+    g.fillStyle=white;g.fillRect(0,0,W,H);
+    // brushed flag: narrow strokes of different length and tone
+    const brush=(cols,a,b)=>{for(let v=a;v<b;v+=0.011){const e=Math.min(v-a,b-v)<0.05?rnd()*9:rnd()*4;crown(cols[rnd()*cols.length|0],v,v+0.0125+rnd()*0.004,57+e,55+rnd()*5)}};
+    brush([green,green,'#0b9246','#066a30'],-0.56,-0.14);brush([red,red,'#e02b2a','#ad141b'],0.14,0.56);for(let i=0;i<9;i++){const s=i%2?1:-1,v=s*(0.10+rnd()*0.06);crown(s<0?green:red,v,v+0.004+rnd()*0.004,60+rnd()*12,58+rnd()*14)}
+    // black side band with a white band below, orange keylines
+    shape([[35,51],[62,54],[110,54],[180,53],[180,37],[110,37],[62,35],[36,37]],ink,org,1.3);
+    // green flash above the visor, red block round the pivot, green and blue behind and below it
+    shape([[44,18],[78,17],[80,22],[60,24.5]],green);shape([[82,25],[106,26],[113,20],[113,-14],[106,-21],[58,-24],[54,-17],[60,-14],[80,-13]],red,org,0.9);line([[84,23.2],[105,24],[111,18.5],[111,-13],[105,-19.2],[60,-22]],'#f7d9d4',0.4);
+    shape([[119,25],[152,25],[146,-16],[113.5,-16],[117,-8]],blue);shape([[154.5,25],[159,25],[153,-16],[148.5,-16]],green);shape([[161.5,25],[166,25],[160,-16],[155.5,-16]],red);
+    shape([[40,-14],[53,-14.5],[53,-24],[38,-27]],green);line([[44,-29],[40,-42],[30,-52],[0,-56]],green,2.2);
+    line([[66,-29],[110,-31],[180,-31]],green,1.5);line([[66,-31.7],[110,-33.7],[180,-33.7]],'#c9ced6',1.2);line([[66,-34.4],[110,-36.4],[180,-36.4]],red,1.5);
+    // blue centre panel and chin
+    shape([[0,14],[30,14],[31,27],[21,48],[25,57],[14,55],[0,53]],org);shape([[0,14],[24,14],[27.5,27],[18,48],[21,54.3],[13,52.6],[0,50.8]],blue);shape([[0,-8],[38,-8],[35,-26],[31,-40],[24,-49],[0,-53]],'#f6f7f9');shape([[0,-8],[36,-8],[33,-26],[29,-39.5],[22.5,-47.5],[0,-51]],blue);
+    shape([[9,-17],[31,-14.8],[31,-18.6],[10,-20.4]],'#07080c');line([[9,-21.4],[31.5,-19.6]],'#5fa3e6',0.4);shape([[0,-58],[180,-58],[180,-62],[0,-62]],ink);
+    vis(1.6,'#07080c',5);
+    // logos
+    art(0,36,30,25,(x,y,w,h)=>fit(g,I.star,x,y,w,h));art(0,-38,38,11,(x,y,w,h)=>word(g,'#'+num,x,y,w,h,{i:1,c:'#f7f9fb'}));
+    for(const s of[-1,1]){art(s*66,45,44,8.5,(x,y,w,h)=>word(g,'KIRA VAULT',x,y,w,h,{c:'#eef1f5'}));art(s*132,45.5,30,9,(x,y,w,h)=>word(g,'SHANIX',x,y,w,h,{f:'Georgia',c:'#eef1f5'}));art(s*97,6,25,9,(x,y,w,h)=>word(g,"La' Mara",x,y,w,h,{f:'Arial',w:700,c:'#fff'}));art(s*57,29.6,42,6.6,(x,y,w,h)=>word(g,'MINDSTRIKE',x,y,w,h,{i:1,c:ink}));art(s*133,4.5,30,25,(x,y,w,h)=>word(g,num,x,y,w,h,{i:1,c:'#f7f9fb'}));art(s*70,-42,40,6.5,(x,y,w,h)=>word(g,'KIRA VAULT',x,y,w,h,{c:ink}))}
+    art(180,8,20,20,(x,y,w,h)=>fit(g,tint(I.star,ink),x,y,w,h));art(180,45,50,8,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:0.08,c:'#fff'}))},
+  zephyr(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),sky='#1b8fba',deep='#0f688f',ink='#0c0e13',last=L.d.name.split(' ').pop().toUpperCase(),line=(p,c,lw)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='round';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#249cc6');q.addColorStop(0.55,sky);q.addColorStop(1,deep);g.fillStyle=q;g.fillRect(0,0,W,H);
+    // crown line work
+    line([[24,56],[34,66],[180,66]],'#0f5f82',0.7);line([[0,60],[20,62],[30,74],[70,79]],'#0f5f82',0.6);line([[60,57],[74,64],[88,57]],'#8fd8ee',0.7);
+    // black upper band
+    shape([[33,50],[60,53],[110,52],[180,49],[180,24],[120,24],[84,25],[56,21],[26,19]],ink);line([[31,36.5],[70,38],[90,38]],sky,0.7);
+    // sides: dark flashes and pinstripes below the number
+    shape([[76,-8],[104,-13],[180,-16],[180,-20],[104,-19],[70,-15]],ink);line([[66,-22],[110,-26],[180,-27]],'#0c4660',0.6);line([[62,-27],[110,-32],[180,-33]],'#0c4660',0.45);
+    // chin
+    shape([[0,-32],[44,-31],[62,-36],[96,-40],[180,-42],[180,-62],[0,-62]],ink);shape([[40,-34],[52,-32.5],[66,-37],[62,-50],[52,-54],[56,-44]],sky);
+    shape([[9,-17],[34,-14.5],[34,-17.5],[10,-20]],'#07080c');shape([[0,-26],[50,-24.5],[50,-25.4],[0,-27]],'#0f5f82');
+    vis(1.6,'#07080c',5);
+    // logos
+    art(0,35,28,24,(x,y,w,h)=>fit(g,tint(I.star,'#10495f'),x+w*0.012,y+h*0.02,w,h));art(0,35,28,24,(x,y,w,h)=>fit(g,I.star,x,y,w,h));art(0,-43,40,7.5,(x,y,w,h)=>word(g,'KIRA VAULT',x,y,w,h,{c:'#f2f4f7'}));
+    for(const s of[-1,1]){art(s*62,45,40,6.5,(x,y,w,h)=>word(g,'KIRA VAULT',x,y,w,h,{c:'#eef1f5'}));art(s*62,30,46,7.5,(x,y,w,h)=>word(g,'MINDSTRIKE',x,y,w,h,{i:1,c:'#eef1f5'}));art(s*122,38,40,9,(x,y,w,h)=>word(g,"La' Mara",x,y,w,h,{f:'Arial',w:700,c:'#eef1f5'}));art(s*112,6,42,24,(x,y,w,h)=>word(g,String(L.d.num),x,y,w,h,{i:1,c:'#f7f9fb',e:ink,ew:0.14}))}
+    art(180,8,34,26,(x,y,w,h)=>fit(g,I.star,x,y,w,h));art(180,43,44,7,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:0.08,c:'#fff'}))},
   // black-navy shell with glowing orange-red bands: thin red lines round the crown, dark brow plate, band sweeping back from the visor with a
   // yellow panel at the pivot, orange chin bar under the visor over a dark chin
   braise(S,L,I){const{g,W,X,Y,art,span}=S,shape=shaper(S),vis=visorRim(S),ink='#11131d',fire='#ee3f26',yel='#fbb51a',pale='#e9e4e2',last=L.d.name.split(' ').pop().toUpperCase(),ring=(el,col,lw)=>{g.fillStyle=col;g.fillRect(0,Y(el)-lw*W/720,W,lw*W/360)};
@@ -179,7 +229,7 @@ const ART={
 export async function helmetArt(L,W=3072){const I=await logos(L.kit),S=sheet(W);ART[L.helmet](S,L,I);return toTex(S.c)}
 // visor: tinted mirror with a dark sun strip carrying the team name (visor UVs: u across, v = 1 at the top)
 export function visorArt(L){const c=canvas(1024,256),g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,256);q.addColorStop(0.34,L.visor);q.addColorStop(1,'#0c1c44');g.fillStyle=q;g.fillRect(0,0,1024,256);
-  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle='#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}word(g,L.strip.t,260,18,504,56,{f:'Eurostile,"Arial Black"'})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
+  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle='#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}word(g,L.strip.t,260,18,504,56,{f:'Eurostile,"Arial Black"',c:L.strip.ink})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
 export async function dressHelmet(root,L,own,size){   // root: helmet_v2.glb scene or the seated driver; materials must already be this figure's own
   const art=await helmetArt(L,size),v=visorArt(L);own&&own.push(art,v);
   root.traverse(o=>{if(!o.isMesh)return;const m=o.material,n=m.name;if(n==='M_Helmet'||n==='Helmet'){m.map=art;m.color.set('#fff');m.roughness=0.22;m.needsUpdate=true}

@@ -6,7 +6,10 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 CROWN = Vector((0.012, 0.035, 1.80))
 # n cards, top/side/nape length (m), lift 0..1, mess, sweep (+ = towards his left), front: extra forward throw of the fringe
-STYLES = {'crop': dict(n=6400, top=.024, side=.0065, nape=.005, lift=.30, mess=.7, sweep=-.10, w=.0060, seed=6, temple=True, front=(1.7470, 5.5), curl=(.0050, .95, .0145)),      # short curly top, faded sides
+STYLES = {'curls': dict(n=1200, top=.022, side=.010, nape=.010, lift=.30, mess=.7, sweep=0, w=.0038, seed=12, temple=True, front=(1.7480, 5.0), curl=(.0050, .95, .0080),      # big loose ringlets over a short dark undercoat
+                          ring=dict(n=4200, gap=.0118, cards=7, over=.0112, L=(.066, .046, .052), H=(.0130, .0225), r=(.0062, .0100), pitch=(.026, .040), lim=(1.7270, .005), loops=(23, 1.7160), flicks=13, arcs=26, ear=(1.688, 1.606))),
+          'quiff': dict(comb=True, n=6000, w=.0074, seed=63, L=(.074, .022, .40), H=(.031, .0065), lim=(1.7350, 0, .006), amp=(.0078, .0030), turns=5.2, x=(-.12, .36), ear=(1.676, 1.706), lock=24, seg=10, guides=380, fwd=-1.0, calm=.7, part=(-.030, .040), front=(1.7500, 5.0)),      # swept up and back from a soft middle parting
+          'crop': dict(n=6400, top=.024, side=.0065, nape=.005, lift=.30, mess=.7, sweep=-.10, w=.0060, seed=6, temple=True, front=(1.7470, 5.5), curl=(.0050, .95, .0145)),      # short curly top, faded sides
           'tousled': dict(n=2900, top=.058, side=.020, nape=.013, lift=.72, mess=.75, sweep=-.75, w=.0085, seed=4),
           # combed styles: L (top, side, how much shorter at the back), H height of the pile (top, side), lim fringe edge (height, slope towards his left, raggedness),
           # amp / turns: size and number of the waves, x: sideways flow (over the top, change past the parting), ear: where the sides stop (in front of, over the ear)
@@ -67,15 +70,15 @@ def build(style, tex, color=(.055, .032, .020), part=None):
     S = [t for t in T if min(mk[i] for i in t) > .12 and max(vs[i].z for i in t) > 1.60]
     ar = np.array([((vs[b] - vs[a]).cross(vs[c] - vs[a])).length * (1.0 if vs[a].z > 1.755 else 1.35) for a, b, c in S]); pick = rng.choice(len(S), P['n'], p=ar / ar.sum())
     V, F, UV, CO, NO = [], [], [], [], []; ctr = Vector((0, -.045, 1.70)); SEG = 5
-    def emit(pts, SEG, top, shade, r):
+    def emit(pts, SEG, top, shade, r, rad=None):
         if part and (part == 'low') != (max(q.z - cap_rim(q.y) for q in pts) < .002): return
         wm, col, roll = r; w = P['w'] * wm * (.72 + .28 * top); b0 = len(V)
         for i, q in enumerate(pts):
-            tg = (pts[min(i + 1, SEG)] - pts[max(i - 1, 0)]).normalized(); out = bvh.find_nearest(q)[1]; sd = tg.cross(out).normalized(); sd = (sd + out * roll * .5).normalized(); k = i / SEG; hw = w * .5 * (1 - .35 * k)
+            tg = (pts[min(i + 1, SEG)] - pts[max(i - 1, 0)]).normalized(); out = bvh.find_nearest(q)[1]; up = out; out = rad[i] if rad else out; sd = tg.cross(out).normalized(); sd = (sd + out * roll * .5).normalized(); k = i / SEG; hw = w * .5 * (1 - .35 * k)
             nr = ((q - ctr).normalized() * .65 + out * .35).normalized()
             for s in (-1, 1):
-                V.append(q + sd * hw * s); UV.append(((col + (.5 + .49 * s)) / 8, .004 + .99 * k)); nv = (nr + sd * s * .45).normalized(); NO.append(nv)
-                ao = shade * (.42 + .58 * min(1, k * 1.7)) * (.8 + .2 * top); CO.append((min(1, ao),) * 3 + (1,))
+                V.append(q + sd * hw * s); UV.append(((col + (.5 + .49 * s)) / 8, .004 + (.70 if rad else .99) * k)); nv = (nr + sd * s * .45).normalized(); NO.append(nv)
+                ao = shade * (.42 + .58 * min(1, k * 1.7)) * (.8 + .2 * top) * (.50 + .62 * max(0, .5 + .5 * out.dot(up)) if rad else 1); CO.append((min(1, ao),) * 3 + (1,))
         for i in range(SEG): F.append((b0 + 2 * i, b0 + 2 * i + 1, b0 + 2 * i + 3, b0 + 2 * i + 2))
 
     # locks: guide strands that the strands around them follow, closing in towards the tip
@@ -90,6 +93,74 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             for _ in range(14): gp = [gp[0]] + [(gp[i - 1] + gp[i] * 2 + gp[i + 1]) / 4 for i in range(1, 24)] + [gp[24]]      # no kinks
             guides.append((root, gp, top, layer, rng.uniform(.70, 1.35), rng.uniform(.35, .8)))
         gt_ = KDTree(len(guides)); [gt_.insert(g[0], i) for i, g in enumerate(guides)]; gt_.balance(); print('hair locks', len(guides))
+    if P.get('ring'):      # ringlets: each lock is a loose coil round a centre line that walks over the scalp, its cards follow the same coil
+        R = P['ring']; used = KDTree(R['n']); done = []; cnt = 0
+        fr = np.array([1 + 5 * (vs[a].y < -.085 and vs[a].z > 1.735) for a, b, c in S]) * ar      # denser fringe
+        for t in rng.choice(len(S), R['n'], p=fr / fr.sum()):
+            root = sum((vs[i] for i in S[t]), Vector()) / 3; n = bvh.find_nearest(root)[1].normalized(); n = -n if n.dot(root - ctr) < 0 else n
+            fg = sm(-.080, -.098, root.y) * sm(1.732, 1.742, root.z)
+            if any((root - g).length < R['gap'] * (1 - .30 * fg) for g in done): continue
+            done.append(root); top = sm(1.712, 1.762, root.z); back = sm(.02, .07, root.y) * (1 - top); layer = rng.random(); c = noise.noise_vector(root * 24); sg = 1 if root.x > 0 else -1
+            fl = root - CROWN; fl = fl.normalized() if fl.length > 1e-4 else Vector((0, -1, 0)); fl = (fl + Vector((root.x * 4, -.25 - .9 * fg, 0)) + c * 1.1) * top + (Vector((sg * (.12 + .45 * back), .10 + .10 * back, -1)) + c * .7) * (1 - top)
+            L = ((R['L'][0] * top + R['L'][1] * (1 - top)) * (1 - back) + R['L'][2] * back) * rng.uniform(.75, 1.2); H = (R['H'][0] * top + R['H'][1] * (1 - top)) * (1 + .5 * back) * (1 - .70 * sm(.016, .046, abs(root.x)) * sm(1.764, 1.784, root.z)); r = rng.uniform(*R['r']) * (.78 + .22 * top); pitch = rng.uniform(*R['pitch']) * (1 - .34 * fg); hand = 1 if rng.random() < .5 else -1; lim = R['lim'][0] + R['lim'][1] * rng.normal() * .7 + .25 * max(0, abs(root.x) - .035)
+            p = root.copy(); C = []; s = 0; st = .003
+            while s < L:
+                q, nn, _, _ = bvh.find_nearest(p); f = fl - nn * fl.dot(nn); f = f.normalized() if f.length > 1e-5 else Vector((0, -1, 0)); C.append((q, nn, f, s)); p = q + f * st; s += st
+                if q.y < -.075 and q.z < lim and abs(q.x) < .062: break      # fringe edge
+                if abs(q.x) > .064 and -.074 < q.y < -.008 and q.z < R['ear'][0]: break      # over the ear tops
+                if q.z < R['ear'][1] or (q.y < -.063 and top < .5 and q.z < 1.693): break      # nothing hangs on the cheek
+            if len(C) < 8: continue
+            S1 = C[-1][3]; ph = rng.uniform(0, 6.283); SG = max(7, min(15, round(S1 / pitch * 8))); sh = rng.uniform(.45, 1.0) * (.45 + .60 * layer); cnt += 1
+            for _ in range(R['cards']):
+                dp, dr, end = rng.normal(0, .42 - .16 * fg), rng.uniform(.62 + .16 * fg, 1.15), rng.uniform(.80, 1.0); jx, jy = rng.normal(0, .0011, 2); pts, rad = [], []
+                for i in range(SG + 1):
+                    x_ = i / SG * end * (len(C) - 1); j = min(len(C) - 2, int(x_)); a_ = x_ - j; q = C[j][0].lerp(C[j + 1][0], a_); nn = C[j][1].lerp(C[j + 1][1], a_).normalized(); f = C[j][2].lerp(C[j + 1][2], a_).normalized(); s = C[j][3] + a_ * st; w = nn.cross(f).normalized()
+                    rr = r * dr * sm(0, .014, s); h = .0015 + max(H * (.25 + .75 * layer) * sm(0, .020, s) * (1 - .40 * sm(.55, 1, s / L)), rr * (.85 + .20 * fg)); th = ph + dp + hand * s / pitch * 6.283; e = nn * math.cos(th) + w * math.sin(th)
+                    pt = q + nn * h + e * rr + w * jx + nn * jy; l, n2, _, _ = bvh.find_nearest(pt); hh = (pt - l).dot(n2); pts.append(pt + n2 * max(0, .0015 - hh)); rad.append((e * .85 + nn * .25).normalized())
+                pts[0] = root + w * jx - n * .001; emit(pts, SG, top, sh * rng.uniform(.78, 1.22) * (1.35 if rng.random() < .08 else 1), (rng.uniform(.55, 1.0) * (1 - .34 * fg), int(rng.integers(0, 8)), rng.normal(0, .15)), rad)
+        def lock(path, nrm, cards, wd, top, jit, sh):      # flat lock: cards side by side along one drawn line
+            for _ in range(cards):
+                o1, o2, end = rng.normal(0, jit), rng.normal(0, jit * .6), rng.uniform(.82, 1.0); SG = min(18, len(path) - 1); pts = []
+                for i in range(SG + 1):
+                    x_ = i / SG * end * (len(path) - 1); j = min(len(path) - 2, int(x_)); q = path[j].lerp(path[j + 1], x_ - j); nn = nrm[j].lerp(nrm[j + 1], x_ - j).normalized(); tg = (path[j + 1] - path[j]).normalized(); g_ = min(1, 4 * i / SG); pts.append(q + nn.cross(tg).normalized() * o1 * g_ + nn * o2 * g_)
+                emit(pts, SG, top, sh * rng.uniform(.75, 1.25), (wd * rng.uniform(.7, 1.1), int(rng.integers(0, 8)), rng.normal(0, .2)), [nrm[min(len(nrm) - 1, int(i / SG * end * (len(nrm) - 1)))] for i in range(SG + 1)])
+        done = []      # open loops lying over the whole head: the curls one sees
+        for t in rng.choice(len(S), R['n'], p=ar / ar.sum()):
+            root = sum((vs[i] for i in S[t]), Vector()) / 3; q, nn, _, _ = bvh.find_nearest(root); nn = -nn if nn.dot(q - ctr) < 0 else nn
+            if root.z < 1.690 or any((root - g).length < R['over'] for g in done): continue
+            done.append(root); top = sm(1.712, 1.762, root.z); sg = 1 if root.x > 0 else -1; c = noise.noise_vector(root * 30); fl = root - CROWN; fl = fl.normalized() if fl.length > 1e-4 else Vector((0, -1, 0)); fl = (fl + Vector((root.x * 4, -.3, 0)) + c * 1.3) * top + (Vector((sg * .1, .1, -1)) + c * 1.1) * (1 - top)
+            H = (R['H'][0] * top + R['H'][1] * (1 - top)) * (1 - .70 * sm(.016, .046, abs(root.x)) * sm(1.764, 1.784, root.z)) * rng.uniform(.80, 1.12) + .0055; r0 = rng.uniform(.0062, .0118); hand = 1 if rng.random() < .5 else -1; l0 = rng.uniform(.006, .020); tot = l0 + r0 * 6.283 * rng.uniform(.55, 1.0); hd = rng.normal(0, .5); s = 0; st = .0020; path, nrm = [], []; tilt = rng.normal(0, .55) * top + rng.choice([-1, 1]) * rng.uniform(.8, 1.5) * (1 - top)
+            while s < tot:
+                f = fl - nn * fl.dot(nn); f = f.normalized() if f.length > 1e-5 else Vector((0, -1, 0)); w = nn.cross(f); d = f * math.cos(hd) + w * math.sin(hd); path.append(q + nn * (.002 + H * sm(0, .012, s) + tilt * r0 * math.sin(max(0, s - l0) / r0) * .75)); nrm.append((nn + w * tilt * .5).normalized()); hd += hand * st / (r0 * (1 - .30 * max(0, s - l0) / (tot - l0))) if s > l0 else -hand * .03; q, n2, _, _ = bvh.find_nearest(q + d * st); nn = -n2 if n2.dot(q - ctr) < 0 else n2; s += st
+                if (q.y < -.085 and q.z < 1.726) or (abs(q.x) > .064 and -.074 < q.y < -.008 and q.z < R['ear'][0]) or (q.y < -.060 and q.z < 1.700): break
+            if len(path) < 9: continue
+            lock(path, nrm, 6, .62, 1, .0010, rng.uniform(.60, 1.75))
+        for i in range(28):      # sideburns: small flat curls in front of the ears
+            sg = 1 if i % 2 else -1; q, nn, _, _ = bvh.ray_cast(Vector((sg * .2, rng.uniform(-.077, -.068), 1.670 + .032 * (i // 2 / 13))), Vector((-sg, 0, 0)))
+            if q is None: continue
+            nn = -nn if nn.dot(q - ctr) < 0 else nn; r0 = rng.uniform(.0035, .0060); hand = rng.choice([-1, 1]); hd = rng.normal(0, .5); s = 0; st = .0012; tot = .004 + r0 * rng.uniform(2.6, 4.6); path, nrm = [], []; hh0 = rng.uniform(.002, .006)
+            while s < tot:
+                f = Vector((0, .15, -1)); f = (f - nn * f.dot(nn)).normalized(); w = nn.cross(f); d = f * math.cos(hd) + w * math.sin(hd); path.append(q + nn * (.0012 + hh0 * sm(0, .006, s))); nrm.append(nn.copy()); hd += hand * st / r0 if s > .004 else 0; q, n2, _, _ = bvh.find_nearest(q + d * st); nn = -n2 if n2.dot(q - ctr) < 0 else n2; s += st
+            if any(p_.y > -.060 for p_ in path): continue      # not onto the ear
+            lock(path, nrm, 6, .55, .4, .0009, rng.uniform(.5, 1.1))
+        nl, zb = R['loops']      # fringe: every lock comes down over the forehead and ends in an open loop lying on the skin
+        for i in range(nl):
+            x0 = (-1 + 2 * ((i * .618) % 1)) * .054 + rng.normal(0, .003); r0 = rng.uniform(.0052, .0108); hand = 1 if rng.random() < .5 else -1; b_ = zb + float(np.clip(rng.normal(0, .0042), -.0045, .008)) + .22 * max(0, abs(x0) - .036); z0 = 1.750 + rng.uniform(0, .010) - 3.0 * x0 * x0; q, nn, _, _ = bvh.ray_cast(Vector((x0, -.30, z0)), Vector((0, 1, 0)))
+            if nn.dot(q - ctr) < 0: nn = -nn
+            l0 = max(.004, z0 - b_ - r0); hd = rng.normal(0, .40); s = 0; st = .0018; tot = l0 + r0 * 6.283 * rng.uniform(.42, .88); path, nrm = [], []; hh0 = rng.uniform(.0030, .0095)
+            while s < tot and (q.z > b_ - .003 or s < .004):
+                dn = Vector((0, 0, -1)) - nn * -nn.z; dn.normalize(); w = nn.cross(dn); d = dn * math.cos(hd) + w * math.sin(hd); path.append(q + nn * (.002 + hh0 * sm(0, .012, s) * (1 - .55 * sm(.5, 1, s / tot)))); nrm.append(nn.copy()); hd += hand * st / (r0 * (1 - .30 * max(0, s - l0) / (tot - l0))) if s > l0 else -hand * .035; q, nn, _, _ = bvh.find_nearest(q + d * st); s += st
+            lock(path, nrm, 7, .50, 1, .0009, rng.uniform(.65, 1.15))
+        for i in range(R['flicks'] * 2):      # behind and below the ears: ends turn outwards
+            sg = 1 if i % 2 else -1; k = (i // 2 + rng.random()) / R['flicks']; q, nn, _, _ = bvh.find_nearest(Vector((sg * .075, -.004 + .050 * k, 1.650 + rng.uniform(-.014, .012)))); nn = -nn if nn.dot(q - ctr) < 0 else nn; o_ = Vector((sg, .10, 0)).normalized(); hd = rng.uniform(.30, .80); r0 = rng.uniform(.012, .022); L = rng.uniform(.030, .046); st = .002; s = 0; path, nrm = [], []
+            while s < L:
+                d = Vector((0, 0, -1)) * math.cos(hd) + o_ * math.sin(hd); path.append(q.copy()); nrm.append((Vector((0, 0, -1)).cross(o_) * .3 + o_ * math.cos(hd) + Vector((0, 0, 1)) * math.sin(hd) + Vector((0, -.5, 0))).normalized()); q = q + d * st; hd += st / r0 if s > .012 else -.02; s += st
+            lock(path, nrm, 9, .75, .3, .0022, rng.uniform(.6, 1.1))
+        for i, t in enumerate(rng.choice(len(S), R['arcs'], p=ar / ar.sum())):      # single thin curls standing off the outline
+            root = vs[S[t][0]]; n = bvh.find_nearest(root)[1].normalized(); n = -n if n.dot(root - ctr) < 0 else n; top = sm(1.712, 1.762, root.z)
+            if root.z < 1.700 or root.y < -.095: continue
+            a = rng.uniform(0, 6.283); w = n.orthogonal(); u = (w * math.cos(a) + n.cross(w) * math.sin(a)).normalized(); A, B, h0 = rng.uniform(.006, .011), rng.uniform(.018, .030), .010 + .002 * top; path = [root + n * (h0 + A * math.sin(math.pi * k / 14 * 1.15)) + u * B * (k / 14 - .5) for k in range(15)]; nv = n.cross(u); lock(path, [(n + nv * .8).normalized()] * 15, 2, .26, 1, .0007, rng.uniform(.6, 1.0))
+        print('hair ringlets', cnt)
     for t in pick:
         a, b, c = S[t]; u, v = rng.random(2)
         if u + v > 1: u, v = 1 - u, 1 - v
@@ -117,7 +188,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             for i in range(9):
                 k = i / 8; th = ph + k * turns * 6.283; q = root + n * (.001 + H * sm(0, .7, k)) + flow * (.014 + .004 * front) * k + (ax * (math.cos(th) - math.cos(ph)) + n * (math.sin(th) - math.sin(ph)) * .55) * r * min(1, 2.5 * k)
                 l, nn, _, _ = bvh.find_nearest(q); hh = (q - l).dot(nn); pts.append(q + nn * max(0, .0016 * min(1, 3 * k) - hh))
-            pts[0] = root - n * .001; emit(pts, 8, top, rng.uniform(.55, 1.35), (rng.uniform(.7, 1.2), int(rng.integers(0, 8)), rng.normal(0, .3))); continue
+            pts[0] = root - n * .001; emit(pts, 8, top, rng.uniform(.25, .60) if P.get('ring') else rng.uniform(.55, 1.35), (rng.uniform(.7, 1.2), int(rng.integers(0, 8)), rng.normal(0, .3))); continue
         L = (P['side'] + (P['top'] - P['side']) * top) * (1 - back) + P['nape'] * back; L *= rng.uniform(.72, 1.12) * (1 - .35 * math.exp(-((root - CROWN).length / .035) ** 2)) * (1 + .22 * cl.y * top)
         if top < .5: L *= .38 + .62 * sm(1.64, 1.735, root.z)                                             # fade above the ears and neck
         lift = P['lift'] * (.28 + .72 * top) + .12 * cl2.x; d = (n * lift + flow * (1 - lift * .55)).normalized(); p = root - n * .0015; pts = [p]; st = L / SEG

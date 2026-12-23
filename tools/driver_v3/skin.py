@@ -4,7 +4,9 @@ import bpy, os, numpy as np
 MPFB = os.path.expanduser("~/Library/Application Support/Blender/4.5/extensions/user_default/mpfb/data/textures/")
 SKINS = os.path.expanduser("~/Library/Application Support/Blender/4.5/extensions/.user/user_default/mpfb/data/skins/")
 CACHE = None
-SKIN = {'HAD': dict(skin='young_caucasian_male', face=(0.79, 0.560, 0.435), sat=1.05, hair=(0.016, 0.011, 0.009), beard=0.16, temple=True, front=(1.7470, 5.5), scalp=1.15, lip=(0.68, 0.38, 0.33), seed=6, moles=[]),
+SKIN = {'ANT': dict(skin='young_caucasian_male', face=(0.815, 0.555, 0.440), sat=1.12, hair=(0.040, 0.025, 0.016), beard=0.03, temple=True, front=(1.7500, 5.0), scalp=1.30, lip=(0.70, 0.27, 0.24), seed=12, moles=[]),
+        'RUS': dict(skin='young_caucasian_male', face=(0.79, 0.555, 0.435), sat=1.10, hair=(0.060, 0.034, 0.020), beard=0.24, scalp=1.34, lip=(0.72, 0.36, 0.34), seed=63, temple=True, front=(1.7570, 5.0), moles=[]),
+        'HAD': dict(skin='young_caucasian_male', face=(0.79, 0.560, 0.435), sat=1.05, hair=(0.016, 0.011, 0.009), beard=0.16, temple=True, front=(1.7470, 5.5), scalp=1.15, lip=(0.68, 0.38, 0.33), seed=6, moles=[]),
         'VER': dict(skin='young_caucasian_male', face=(0.82, 0.600, 0.500), sat=1.0, hair=(0.060, 0.036, 0.022), beard=0.46, stub=(6, .44), grow=(.28, 1.40, 1.0), temple=True, scalp=1.0, lip=(0.66, 0.36, 0.34), seed=33, moles=[(.040, 1.6500, .0008)], shirt=(1.556, .16)),
         'COL': dict(skin='young_caucasian_male', face=(0.82, 0.592, 0.485), sat=1.0, hair=(0.045, 0.024, 0.014), beard=0.20, scalp=1.0, lip=(0.72, 0.36, 0.33), seed=43, moles=[(-.040, 1.6405, .0011)]),
         'GAS': dict(skin='young_caucasian_male', face=(0.80, 0.575, 0.465), sat=1.0, hair=(0.050, 0.028, 0.017), beard=0.8, scalp=1.0, lip=(0.70, 0.36, 0.33), seed=10)}
@@ -120,7 +122,9 @@ def paint(code, out, N=2048):
     gz /= np.linalg.norm(gz, axis=-1, keepdims=True) + 1e-9
 
     def strokes(m, count, length, strength, jit):
-        ys, xs = np.nonzero(m > .06); k = rng.choice(len(ys), count); py, px = ys[k].astype(np.float32), xs[k].astype(np.float32); keep = rng.random(count) < m[ys[k], xs[k]] ** 1.2; py, px = py[keep], px[keep]
+        ys, xs = np.nonzero(m > .06)
+        if not len(ys): return
+        k = rng.choice(len(ys), count); py, px = ys[k].astype(np.float32), xs[k].astype(np.float32); keep = rng.random(count) < m[ys[k], xs[k]] ** 1.2; py, px = py[keep], px[keep]
         dr = gz[py.astype(int), px.astype(int)]; a = rng.normal(0, jit, len(py)); c, s = np.cos(a), np.sin(a); dr = np.stack([dr[:, 0] * c - dr[:, 1] * s, dr[:, 0] * s + dr[:, 1] * c], -1)
         sh = rng.uniform(.6, 1.35, (len(py), 1)).astype(np.float32)
         for i in range(length):
