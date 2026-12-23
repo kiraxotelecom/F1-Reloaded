@@ -11,7 +11,7 @@ const _p=new THREE.Vector3();
 const MPATH='M'+MIRROR_SHAPE.map(([x,y])=>`${(x*1000).toFixed(1)} ${(y*200).toFixed(1)}`).join(' L')+' Z';
 import{flagSVG}from'./ui/flags.js';
 import{RED}from'./raceflags.js';
-import{raceTime}from'./penalties.js';
+import{raceTime,finishTime,classify}from'./penalties.js';
 import{onRadio,radioLevel}from'./voice.js';
 const PADK=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
 
@@ -194,12 +194,12 @@ export function drawHud(ctx,view,R){
   // chequered flag when the player finishes (results follow, main.js)
   // chequered flag (F1 TV style) when the player finishes: waving flag, position, driver, race time, gap, best lap
   const fin=R.state==='end'&&p.done;cls(el.chq,'on',fin);
-  if(fin){const pos=p.finPos||position(p),T=team(p.team),rt=raceTime(p),win=R.cars.filter(c=>c.done&&c.finT!=null).reduce((a,c)=>!a||raceTime(c)<raceTime(a)?c:a,null);
+  if(fin){const pos=p.finPos||position(p),T=team(p.team),rt=raceTime(p),win=classify(R)[0];
     if(el.chq.__tc!==T.color){el.chq.__tc=T.color;el.chq.style.setProperty('--tc',T.color)}
     set(el.chqp,'P'+pos);el.chqp.className='cq-pos'+(pos<=3?' p'+pos:'');
     set(el.chqn,(p.name||p.code).split(' ').slice(-1)[0].toUpperCase());set(el.chqm,`${p.num!=null?'#'+p.num+'  ·  ':''}${T.name}`);
     set(el.chqt,`${R.track.name.toUpperCase()} · ${R.laps} LAP${R.laps>1?'S':''}`);
-    set(el.chqs,fmt(rt));set(el.chqgl,pos===1?'Result':'Gap');set(el.chqg,pos===1?'WINNER':win&&win!==p?'+'+(rt-raceTime(win)).toFixed(3):'—');
+    set(el.chqs,fmt(rt));set(el.chqgl,pos===1?'Result':'Gap');set(el.chqg,pos===1?'WINNER':win&&win!==p?'+'+(rt-finishTime(win,R)).toFixed(3):'—');
     set(el.chqb,fmt(p.best).replace(/^0:/,''));chqFlag(el.chqf,now)}
   // name tags over nearby cars in view: "pos | SURNAME" in team colour (positions from the camera each frame)
   const tags=[];if(live&&!fin){const ord=[...R.cars].sort((a,b)=>b.prog-a.prog);

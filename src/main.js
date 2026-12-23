@@ -77,7 +77,7 @@ function frame(now){
   if(pad.btn.some(Boolean)){document.body.classList.add('pad');unlockMusic()}
   // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls
   if(!inMenu&&!window.bindCapture){readPad();const bA=!!pad.btn[0],bB=!!pad.btn[1],up=!!pad.btn[12],dn=!!pad.btn[13],free=i=>!Object.values(cfg.binds.pad).includes(i);
-    if(endShown){if(up||dn)$('r-list').scrollTop+=dn?6:-6;if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu, d-pad scrolls the order
+    if(endShown){if(up||dn)$('r-list').scrollTop+=dn?6:-6,$('r-stats').scrollTop+=dn?6:-6;if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu, d-pad scrolls the order
     if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
     if(!endShown&&!paused){if(pad.box&&!padBox)toggleBox();
       const p=race.player,k=(dn&&!padDn&&free(13)?1:0)-(up&&!padUp&&free(12)?1:0);if(k&&choosing(p))p.nextComp=DRY[(Math.max(0,DRY.indexOf(p.nextComp||pickCompound(race,p)))+k+3)%3]}

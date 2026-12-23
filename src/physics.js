@@ -173,10 +173,15 @@ export function touching(a,b){
   if(ol<=0||ow<=0)return null;
   return ol/CAR_LEN_C<ow/CAR_WID_C?{nx:fx*Math.sign(lon),ny:fy*Math.sign(lon),o:ol}:{nx:-fy*Math.sign(lat),ny:fx*Math.sign(lat),o:ow};
 }
+// contacts between cars this step, for the stewards (penalties.js empties it): imp = closing speed (m/s), with each car's state
+// from before the hit, as the hit itself can end a race
+export const contacts=[];
+const dmgSum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
 export function collide(a,b){
   const t=touching(a,b);if(!t)return;
   const{nx,ny}=t,o=t.o/2;a.x-=nx*o;a.y-=ny*o;b.x+=nx*o;b.y+=ny*o;
   const rv=(b.vx-a.vx)*nx+(b.vy-a.vy)*ny;if(rv>=0)return;
+  if(rv<-1.5&&contacts.length<200)contacts.push({a,b,imp:-rv,dnfA:!!a.dnf,dnfB:!!b.dnf,dmgA:dmgSum(a),dmgB:dmgSum(b),spinA:Math.abs(a.spin||0),spinB:Math.abs(b.spin||0),vA:Math.hypot(a.vx,a.vy),vB:Math.hypot(b.vx,b.vy),axA:a.ax||0,axB:b.ax||0});
   // equal masses: normal impulse with a little bounce, sliding friction along the contact, and a yaw kick for hits
   // away from the centre of mass (a rear-quarter tap spins the car)
   const e=0.25,j=-(1+e)*rv/2;a.vx-=nx*j;a.vy-=ny*j;b.vx+=nx*j;b.vy+=ny*j;
@@ -186,9 +191,7 @@ export function collide(a,b){
     c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12));
     const fx=Math.cos(c.h),fy=Math.sin(c.h);addDamage(c,j*2,rx*fx+ry*fy,-rx*fy+ry*fx)}
   a.contactT=b.contactT=performance.now();a.contactImp=b.contactImp=j*2;   // closing speed (m/s)
-  // a hard hit into the back of another car: the stewards look at it (penalties.js)
   if(j*2>8){const af=Math.cos(a.h)*nx+Math.sin(a.h)*ny,bf=-(Math.cos(b.h)*nx+Math.sin(b.h)*ny);
-    if(af>0.7){b.hitBy=a;b.hitT=performance.now()}else if(bf>0.7){a.hitBy=b;a.hitT=performance.now()}
     // wheel over wheel: only when the front tyre of the car behind meets a rear tyre of the car ahead (offset by about a
     // wheel's width, not nose to gearbox) at a big closing speed does it ride up and get launched - the real mechanism
     if(j*2>18&&!a.inPit&&!b.inPit&&Math.hypot(a.vx,a.vy)>30&&Math.hypot(b.vx,b.vy)>30&&!a.flagCap&&!b.flagCap){const W=(x,y)=>{const fx=Math.cos(y.h),fy=Math.sin(y.h),lat=Math.abs(-(x.x-y.x)*fy+(x.y-y.y)*fx);
