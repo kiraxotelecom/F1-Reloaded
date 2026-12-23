@@ -45,8 +45,8 @@ export function pitControl(c,R,dt){
   const sp=Math.hypot(c.vx,c.vy),u=unwrap(T,c.idx+(c.t||0),I.path[0][0]);
   if(!c.pit){   // take the car in at the entry if it asked to box
     // anywhere in the pit lane (the player drove in, called or not): the lane takes the car - to its box if it can still
-    // stop there, else straight through and out
-    const last=I.path[I.path.length-1][0],inLane=u>=I.path[0][0]&&u<last&&pitLat(T,u)>=3.5&&Math.abs((c.s||0)-pitLat(T,u))<4;
+    // stop there, else straight through and out. Only where the lane is clear of the race track (7 m out), and not along the exit
+    const inLane=u>=I.path[0][0]&&u<I.box.to&&pitLat(T,u)>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
     if(!c.done&&!c.dnf&&((c.boxReq&&u>=I.path[0][0]-1&&u<I.path[0][0]+2)||(inLane&&(c.boxReq||!c.ai)))){
       const bu=boxOf(T,c);c.pit={phase:u<bu-PARK_IN/T.step-0.5?'in':'out',boxU:bu};c.inPit=true;c.boxReq=false;
       if(!c.nextComp)c.nextComp=pickCompound(R,c)}
@@ -63,8 +63,8 @@ export function pitControl(c,R,dt){
     if(P.t>=P.dur&&!traffic){// the stop: tyres, a new front wing
       const was=c.comp;c.comp=c.nextComp||pickCompound(R,c);
       // pit-stop notice for the timing tower
-      R.pitFeed={code:c.code,team:c.team,from:was,to:c.comp,dur:P.t,t:performance.now()};c.tw=[1,1,1,1];c.flat=[0,0,0,0];if(c.dmg&&c.dmg.fw>=0.25)c.dmg.fw=0;
-      c.stops=(c.stops||0)+1;c.pitDone={t:P.t,comp:c.comp};
+      R.pitFeed={code:c.code,team:c.team,from:was,to:c.comp,dur:P.t,t:performance.now()};c.tw=[1,1,1,1];c.flat=[0,0,0,0];const wing=!!(c.dmg&&c.dmg.fw>=0.25);if(wing)c.dmg.fw=0;
+      c.stops=(c.stops||0)+1;c.pitDone={t:P.t,comp:c.comp,wing};
       const P3=[0,I.box.lat],L=pitLat(T,box+PULL_OUT/T.step);
       P.phase='pull';P.R=curve([P3,[7,P3[1]],[PULL_OUT-7,L],[PULL_OUT,L]]);P.d=0;P.v=0}
     return{script:true}}
