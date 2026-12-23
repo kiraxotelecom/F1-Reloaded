@@ -42,7 +42,14 @@ function hollow12(g,x,y,w,h,col){   // outlined "12" with rounded corners, like 
   const c=document.createElement('canvas');c.width=w;c.height=h;const q=c.getContext('2d'),s=h/270;q.translate((w-330*s)/2,0);q.scale(s,s);q.lineJoin=q.lineCap='round';
   const path=()=>{q.beginPath();q.moveTo(48,84);q.lineTo(98,46);q.lineTo(98,224);q.moveTo(182,92);q.bezierCurveTo(186,28,288,28,288,96);q.bezierCurveTo(288,140,214,176,186,224);q.lineTo(290,224)};
   q.strokeStyle=col;q.lineWidth=82;path();q.stroke();q.globalCompositeOperation='destination-out';q.lineWidth=46;path();q.stroke();g.drawImage(c,x,y)}
+function sixteen(g,x,y,h,col){   // slanted "16" with square corners, like the 44 it replaces
+  g.save();g.transform(h,0,-0.30*h,h,x+0.30*h,y);g.fillStyle=g.strokeStyle=col;g.beginPath();[[0,0.2],[0.3,0],[0.5,0],[0.5,1],[0.25,1],[0.25,0.32],[0,0.44]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.fill();
+  g.lineWidth=0.23;g.lineJoin='miter';g.lineCap='butt';g.beginPath();g.moveTo(1.38,0.115);g.lineTo(0.90,0.115);g.lineTo(0.755,0.26);g.lineTo(0.755,0.885);g.lineTo(1.265,0.885);g.lineTo(1.265,0.5);g.lineTo(0.755,0.5);g.stroke();g.restore()}
 const SHEETS={
+  LEC:{team:'ferrari',lift:1,W:1024,H:1024,draw(g){
+    g.clearRect(0,150,1024,874);g.clearRect(720,0,304,150);g.textBaseline='alphabetic';g.textAlign='right';g.fillStyle='#e1e6e2';g.font='italic 700 50px Arial,sans-serif';
+    for(const x of[452,974]){g.fillText('CHARLES',x-6,224,250);g.fillText('LECLERC',x-14,275,250)}
+    sixteen(g,800,60,72,'#e1e6e2');sixteen(g,196,500,376,'#e1e6e2')}},
   ANT:{team:'mercedes',W:1024,H:512,draw(g){
     g.clearRect(0,0,560,512);g.clearRect(560,130,464,382);g.fillStyle='#0f1213';g.fillRect(690,24,286,78);
     g.textBaseline='middle';g.textAlign='center';g.fillStyle='#eef0f1';g.font='700 92px Arial,sans-serif';g.fillText('Kimi',257,64);
@@ -60,7 +67,7 @@ function numberSheet(map,code){if(sheets.has(code))return sheets.get(code);
   const S=SHEETS[code],c=document.createElement('canvas');c.width=S.W;c.height=S.H;const g=c.getContext('2d');g.drawImage(map.image,0,0,S.W,S.H);S.draw(g);
   const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;sheets.set(code,t);return t}
 function ownNumber(T,m,code){const S=SHEETS[code];if(!S||S.team!==T.id)return;
-  m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);c.needsUpdate=true}})}
+  m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);if(S.lift){c.polygonOffset=true;c.polygonOffsetFactor=-6;c.polygonOffsetUnits=-600}c.needsUpdate=true}})}
 // drop cached detailed (_hi) models except the given teams' (the menu turntable loads one per team browsed)
 export function releaseCars(keepTeams=[]){
   const keep=new Set(keepTeams.map(id=>`assets/cars/${team(id).model}_hi.glb`));

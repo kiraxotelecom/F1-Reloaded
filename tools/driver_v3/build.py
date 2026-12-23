@@ -71,11 +71,24 @@ def hands():
     select([D['Driver'], h]); f = OUT + '/hands.glb'; bpy.ops.export_scene.gltf(filepath=f, export_skins=True, export_animations=False, export_rest_position_armature=True, export_vertex_color='NONE', **GL); os.remove(OUT + '/_hd.png'); print(f, os.path.getsize(f) // 1024, 'KB')
 
 
+def studs(S):      # nose studs and a cluster of stones on each ear lobe, on the driver's own face
+    import bmesh, math; from mathutils import Matrix; from mathutils.bvhtree import BVHTree
+    h = D['DRV_Head'].data; vs = [v.co.copy() for v in h.vertices]; t = BVHTree.FromPolygons(vs, [p.vertices[:] for p in h.polygons]); b = bmesh.new()
+    for x, z in S['nose']: q, n, _, _ = t.ray_cast(Vector((x, -.4, z)), Vector((0, 1, 0))); bmesh.ops.create_uvsphere(b, u_segments=10, v_segments=7, radius=.0011, matrix=Matrix.Translation(q + n * .0004))
+    for s in (1, -1):
+        c = [v for v in vs if v.x * s > .072 and -.075 < v.y < -.02 and 1.610 < v.z < 1.670]; lo = min(c, key=lambda v: v.z); r = S['ear']; o_ = Vector((s, -.25, 0)).normalized(); q = t.ray_cast(Vector((.2 * s, lo.y, lo.z + .0052)), Vector((-s, 0, 0)))[0]; q = q if q else lo; up = Vector((0, 0, 1)); rt = up.cross(o_).normalized(); print('lobe', [round(k, 4) for k in lo])
+        for i in range(7): a = i * 1.0472; c_ = q + o_ * .0012 + ((rt * math.cos(a) + up * math.sin(a)) * r * 1.75 if i < 6 else o_ * .0006); bmesh.ops.create_icosphere(b, subdivisions=1, radius=r, matrix=Matrix.Translation(c_))
+    bmesh.ops.recalc_face_normals(b, faces=b.faces); m = bpy.data.meshes.new('Studs'); b.to_mesh(m); b.free(); mt = bpy.data.materials.new('M_Studs'); mt.use_nodes = True; bs = next(x for x in mt.node_tree.nodes if x.type == 'BSDF_PRINCIPLED'); bs.inputs['Base Color'].default_value = (.95, .95, .97, 1); bs.inputs['Metallic'].default_value = .55; bs.inputs['Roughness'].default_value = .10; next(i for i in bs.inputs if i.name.startswith('Emission') and i.type == 'RGBA').default_value = (.16, .17, .18, 1); bs.inputs['Emission Strength'].default_value = 1
+    m.materials.append(mt); o = bpy.data.objects.new('Hair_studs', m); bpy.data.collections['EXPORT_driver'].objects.link(o); return o
+
+
 def hairs():
     t = hair.strand_texture(OUT + '/_h.png'); objs = []
     for p in ('low', 'top'):
         o = hair.build(arg, t, part=p); o.parent = None; o.modifiers.clear(); o.vertex_groups.clear(); o.name = 'Hair_' + p; objs.append(o)
         nt = o.data.materials[0].node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); im = next(x for x in nt.nodes if x.type == 'TEX_IMAGE'); nt.links.new(im.outputs[0], b.inputs['Base Color']); o.data.materials[0] = objs[0].data.materials[0]
+    sd = hair.STYLES[arg].get('studs')
+    if sd: objs.append(studs(sd))
     select(objs); f = f'{OUT}/hair_{arg}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE', **GL); os.remove(OUT + '/_h.png'); print(f, os.path.getsize(f) // 1024, 'KB')
 
 
