@@ -1,6 +1,7 @@
 // Settings panel: steering mode, tilt sensitivity/invert/centre, camera, quality, assists, credits. Team and track are picked in the menus.
 import{cfg,saveCfg,BIND_DEFAULTS}from'../state.js';
 import{tilt,askMotion,readPad,pad}from'../input.js';
+import{musicList,onMusic,addSongs,removeSong,nextSong}from'../music.js';
 import{TEAMS}from'../data/teams.js';
 
 const $=id=>document.getElementById(id);
@@ -15,6 +16,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     document.body.classList.toggle('tilt',cfg.steer==='tilt');
     el.querySelectorAll('[data-steer]').forEach(b=>b.classList.toggle('sel',b.dataset.steer===cfg.steer));
     el.querySelectorAll('[data-voice]').forEach(b=>b.classList.toggle('sel',(b.dataset.voice==='1')===(cfg.voiceOn!==false)));$('vEng').value=Math.round((cfg.vEng??0.9)*100);$('vCom').value=Math.round((cfg.vCom??0.75)*100);$('vSfx').value=Math.round((cfg.vSfx??0.8)*100);for(const k of['vEngine','vTrack','vCrowd'])$(k).value=Math.round((cfg[k]??0.8)*100);
+    el.querySelectorAll('[data-music]').forEach(b=>b.classList.toggle('sel',b.dataset.music===(cfg.musicOn===false?'off':cfg.musicRace?'all':'menu')));$('vMusic').value=Math.round((cfg.vMusic??0.7)*100);
     el.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
@@ -27,7 +29,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   // section tabs: click, Tab / Shift+Tab, or LB / RB (menu.js gamepad poll calls settingsTab)
   const TABS=['aids','controls','camera','graphics','audio','about'];
   function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0}
-  function step(k){const i=TABS.indexOf(el.querySelector('[data-tab].on').dataset.tab);tab(TABS[(i+k+TABS.length)%TABS.length])}
+  function step(k){const i=TABS.indexOf(el.querySelector('[data-tab].on').dataset.tab);const id=TABS[(i+k+TABS.length)%TABS.length];tab(id);el.querySelector(`[data-tab="${id}"]`).focus({preventScroll:true})}
   window.settingsTab=step;
   addEventListener('keydown',e=>{if(!open||window.bindCapture)return;if(e.key==='Tab'){e.preventDefault();step(e.shiftKey?-1:1)}
     else if(e.key==='Escape'&&!window.bindCapture&&!document.getElementById('menu').classList.contains('on')){e.preventDefault();$('close').click()}});
@@ -46,12 +48,20 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     if(b.dataset.line)cfg.line=b.dataset.line;
     if(b.dataset.voice)cfg.voiceOn=b.dataset.voice==='1';
+    if(b.dataset.music){cfg.musicOn=b.dataset.music!=='off';cfg.musicRace=b.dataset.music==='all'}
+    if(b.id==='musAdd')$('musFile').click();if(b.id==='musNext')nextSong();if(b.dataset.rmsong)removeSong(+b.dataset.rmsong);
     if(b.id==='cal'&&tilt.raw!=null)cfg.centre=tilt.raw;
     if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
   $('vEng').addEventListener('input',e=>{cfg.vEng=+e.target.value/100;sync()});$('vCom').addEventListener('input',e=>{cfg.vCom=+e.target.value/100;sync()});$('vSfx').addEventListener('input',e=>{cfg.vSfx=+e.target.value/100;sync()});
   for(const k of['vEngine','vTrack','vCrowd'])$(k).addEventListener('input',e=>{cfg[k]=+e.target.value/100;sync()});
+  $('vMusic').addEventListener('input',e=>{cfg.vMusic=+e.target.value/100;sync()});
+  // the player's own songs (music.js): stored in this browser only
+  const songs=()=>{const L=musicList(),x=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');$('musNext').style.display=L.length>1?'':'none';
+    $('musList').innerHTML=L.map((t,i)=>`<p class="${t.on?'on':''}"><span>${t.on?'♪ ':''}${x(t.name)}</span>${t.own?`<button data-rmsong="${i}">Remove</button>`:''}</p>`).join('')||'<p><span>No songs yet.</span></p>'};
+  onMusic(songs);songs();
+  $('musFile').addEventListener('change',async e=>{const f=[...e.target.files];e.target.value='';$('musMsg').textContent='Adding…';const bad=await addSongs(f);$('musMsg').textContent=bad?`${bad} file${bad>1?'s':''} could not be read as audio.`:''});
   $('padDz').addEventListener('input',e=>{cfg.padDz=+e.target.value/100;sync()});
   $('padCurve').addEventListener('input',e=>{cfg.padCurve=+e.target.value/10;sync()});
   // ---- key / button rebinding (Phase 5b). Two keys + one pad button per action; a key already used elsewhere is swapped.
@@ -82,7 +92,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   $('bindReset').addEventListener('click',()=>{cfg.binds=structuredClone(BIND_DEFAULTS);cfg.padDz=0.12;cfg.padCurve=1.4;sync();paintBinds()});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
-  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt()}
+  function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

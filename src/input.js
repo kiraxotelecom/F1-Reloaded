@@ -27,18 +27,25 @@ addEventListener('devicemotion',e=>{const g=e.accelerationIncludingGravity;if(!g
 
 // gamepad (PC): standard mapping (XInput) and generic USB pads (DirectInput: L2/R2 = buttons 6/7, often digital).
 // Buttons come from cfg.binds.pad (remappable in Settings); the left stick always steers; triggers are analog where the pad reports it.
-export const pad={connected:false,id:'',std:false,steer:0,gas:0,brake:0,cam:false,start:false,restart:false,raw:null};
+export const pad={connected:false,id:'',std:false,steer:0,gas:0,brake:0,cam:false,start:false,restart:false,box:false,raw:null,btn:[]};
 // is this key bound to an action? (KeyboardEvent.key)
 export const isBound=(action,key)=>cfg.binds.key[action].includes(key.toLowerCase());
+// pressed state of every button; pads without the standard layout often send the d-pad as a hat on axis 9 (8 steps from -1 = up,
+// clockwise; outside -1..1 or 0 at rest), which is mapped to buttons 12-15 here
+export function padButtons(gp){const a=gp.buttons.map(x=>x.pressed||x.value>0.5);
+  if(gp.mapping!=='standard'&&gp.axes.length>9){const h=(gp.axes[9]+1)*3.5,k=Math.round(h);
+    if(k>=0&&k<=7&&Math.abs(h-k)<0.1){a[12]=a[12]||k===7||k<=1;a[15]=a[15]||(k>=1&&k<=3);a[13]=a[13]||(k>=3&&k<=5);a[14]=a[14]||(k>=5&&k<=7)}}
+  return a}
 export function readPad(){const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);
-  if(!gp){pad.connected=false;pad.steer=pad.gas=pad.brake=0;pad.cam=pad.start=false;return}
-  const b=i=>{const x=gp.buttons[i];return x?(x.value||(x.pressed?1:0)):0};
+  if(!gp){pad.connected=false;pad.steer=pad.gas=pad.brake=0;pad.cam=pad.start=pad.restart=pad.box=pad.boost=pad.overtake=false;pad.raw=null;pad.btn=[];return}
+  const B=padButtons(gp);pad.btn=B;
+  const b=i=>{const x=gp.buttons[i];return(x&&x.value)||(B[i]?1:0)};
   pad.connected=true;pad.id=gp.id;pad.std=gp.mapping==='standard';pad.raw=gp;
   const P=cfg.binds.pad,v=i=>i>=0?b(i):0;
   let x=gp.axes[0]||0;const dz=cfg.padDz;x=Math.abs(x)<dz?0:Math.sign(x)*(Math.abs(x)-dz)/(1-dz);x=Math.sign(x)*Math.pow(Math.abs(x),cfg.padCurve);   // dead zone + response curve
   if(v(P.left)>0.5)x=-1;if(v(P.right)>0.5)x=1;
   pad.steer=Math.max(-1,Math.min(1,x));pad.gas=v(P.gas);pad.brake=v(P.brake);
-  pad.cam=v(P.cam)>0.5;pad.start=v(P.pause)>0.5;pad.restart=v(P.restart)>0.5;pad.boost=v(P.boost??-1)>0.5;pad.overtake=v(P.overtake??-1)>0.5}
+  pad.cam=v(P.cam)>0.5;pad.start=v(P.pause)>0.5;pad.restart=v(P.restart)>0.5;pad.box=v(P.box??-1)>0.5;pad.boost=v(P.boost??-1)>0.5;pad.overtake=v(P.overtake??-1)>0.5}
 export function readControls(){
   readPad();
   const K=cfg.binds.key,on=a=>K[a].some(k=>k&&keys[k]);

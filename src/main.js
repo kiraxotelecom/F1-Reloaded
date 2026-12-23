@@ -14,6 +14,7 @@ import{initDebug}from'./debug.js';
 import{updateVoice}from'./voice.js';
 import{updateSfx}from'./sfx.js';
 import{pickCompound}from'./pit.js';
+import{updateMusic,unlockMusic}from'./music.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
 let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
@@ -24,13 +25,17 @@ const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3;
 const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu,onRestart:()=>newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
+// call / cancel a pit stop, and choose its tyres (until the car stops in its box); keyboard and controller
+function toggleBox(){const p=race.player;if(race.state!=='race'||!p||p.pit||p.done||p.dnf)return;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq?pickCompound(race,p):null}
+const DRY=['soft','mid','hard'],choosing=p=>p&&(p.boxReq||(p.pit&&p.pit.phase==='in'));
+addEventListener('keydown',()=>document.body.classList.remove('pad'));
 addEventListener('keydown',e=>{if(inMenu||e.target.tagName==='INPUT'||window.bindCapture)return;
   if(endShown){if(e.key==='Enter')newRace();else if(e.key==='Escape')toMenu();return}   // results: Enter = race again, Esc = main menu
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key))newRace();
   // tyre choice for the stop: 1 soft, 2 medium, 3 hard (until the car stops in its box)
-  {const p=race.player,n=['1','2','3'].indexOf(e.key);if(p&&n>=0&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=['soft','mid','hard'][n]}
-  if(isBound('box',e.key)&&race.state==='race'&&race.player&&!race.player.pit&&!race.player.done&&!race.player.dnf){const p=race.player;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq?pickCompound(race,p):null}   // call / cancel a pit stop
+  {const p=race.player,n=['1','2','3'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=DRY[n]}
+  if(isBound('box',e.key))toggleBox();
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 $('again').addEventListener('click',newRace);$('tomenu').addEventListener('click',toMenu);
 // Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
@@ -63,15 +68,22 @@ function toMenu(){
   $('end').classList.remove('on');endShown=false;menu.open('main');
 }
 
-let endAt=0,padCam=false,padStart=false,padRestart=false,padA=true,padB=true;
+let endAt=0,padCam=false,padStart=false,padRestart=false,padBox=false,padA=true,padB=true,padUp=false,padDn=false,musicT=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
-  // gamepad in race: Y = camera, Start = pause (settings); steering / throttle / brake come through readControls
-  if(!inMenu&&!window.bindCapture){readPad();const gp=pad.raw,bA=!!(gp&&gp.buttons[0]&&gp.buttons[0].pressed),bB=!!(gp&&gp.buttons[1]&&gp.buttons[1].pressed);
+  // music: menus and results; quieter under the race when switched on in Settings
+  updateMusic(inMenu||endShown||!!cfg.musicRace,inMenu||endShown?1:0.45,Math.min(0.1,(now-musicT)/1000));musicT=now;
+  if(inMenu)readPad();   // keeps the held state, so a button held through START doesn't act in the race
+  if(pad.btn.some(Boolean)){document.body.classList.add('pad');unlockMusic()}
+  // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls
+  if(!inMenu&&!window.bindCapture){readPad();const bA=!!pad.btn[0],bB=!!pad.btn[1],up=!!pad.btn[12],dn=!!pad.btn[13],free=i=>!Object.values(cfg.binds.pad).includes(i);
     if(endShown){if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu
     if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
+    if(!endShown&&!paused){if(pad.box&&!padBox)toggleBox();
+      const p=race.player,k=(dn&&!padDn&&free(13)?1:0)-(up&&!padUp&&free(12)?1:0);if(k&&choosing(p))p.nextComp=DRY[(Math.max(0,DRY.indexOf(p.nextComp||pickCompound(race,p)))+k+3)%3]}
+    padUp=up;padDn=dn;
     if(pad.start&&!padStart){if($('set').style.display==='block')$('close').click();else settings.open(true)}}
-  padCam=pad.cam;padStart=pad.start;padRestart=pad.restart;
+  padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}

@@ -136,7 +136,7 @@ body.tilt #L,body.tilt #R{display:none}
 .mhint span{display:inline-flex;align-items:center;gap:7px}.mhint .r{margin-left:auto;letter-spacing:1px;text-transform:none;opacity:.6}
 kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;border:1px solid rgba(255,255,255,.35);border-bottom-width:2px;border-radius:3px;font:700 11px/1 var(--ff);color:#fff;background:rgba(255,255,255,.06)}
 kbd.pad{display:none;border-radius:11px;min-width:22px;padding:0 5px}kbd.a{border-color:#4cd964;color:#4cd964}kbd.b{border-color:#ff453a;color:#ff453a}
-body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
+body:not(.pad) .ponly{display:none!important}body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 .toast{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:#000d;padding:12px 20px;border-left:3px solid var(--red);border-radius:4px;opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600;z-index:3}
 .toast.on{opacity:1}
 /* full-screen screens (driver selection, Phase 4b): garage scene behind, glass info panel left, card strip + continue bottom */
@@ -603,7 +603,10 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 #menu .scr.on{animation:scr-in .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes scr-in{from{opacity:0}to{opacity:1}}
 #menu button:focus{outline:0}
-#menu .scr:not(#m-main) button:focus-visible,#set button:focus-visible{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--red),0 0 20px rgba(225,6,0,.5)!important}
+#menu .scr:not(#m-main) button:focus-visible,#set button:focus-visible,body.pad #menu .scr:not(#m-main) button:focus,#m-main button:not(.mi):not(.mcont):focus-visible,body.pad #m-main button:not(.mi):not(.mcont):focus,body.pad #set button:focus,body.pad #set .tgl input:focus+i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--red),0 0 20px rgba(225,6,0,.5)!important}
+#set .srng:focus-visible,body.pad #set .srng:focus,body.pad #menu input[type=range]:focus{outline:2px solid #fff;outline-offset:3px;border-radius:4px}
+#musList p{display:flex;align-items:center;gap:12px;margin:calc(8*var(--u)) 0 0;font:600 calc(13*var(--u))/1.3 var(--ff)}#musList p.on span{color:#fff}
+#set #musList span{margin:0}#musList button{border:1px solid var(--line);border-radius:4px;background:none;color:#c4c8d0;padding:4px 10px;font:700 calc(11*var(--u))/1 var(--ff);cursor:pointer}
 .hero{position:relative;min-height:0;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:radial-gradient(ellipse at 50% 40%,#1c1f26,#0a0b0e 75%)}
 .hero canvas.pv{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.mi,.mcont,.mcap,#menu .scr.on{animation:none}}
@@ -729,6 +732,9 @@ body.pad kbd.key{display:none}body.pad kbd.pad{display:inline-grid}
 <div class="srow"><div class="sl"><b>Engines</b><span>Your car and the cars around you.</span></div><input id="vEngine" class="srng" type="range" min="0" max="100" step="5"></div>
 <div class="srow"><div class="sl"><b>Tyres &amp; track</b><span>Squeal, lock-ups, kerbs, grass, gravel, wind, impacts.</span></div><input id="vTrack" class="srng" type="range" min="0" max="100" step="5"></div>
 <div class="srow"><div class="sl"><b>Crowd</b><span>Grandstands and cheers.</span></div><input id="vCrowd" class="srng" type="range" min="0" max="100" step="5"></div>
+<div class="srow"><div class="sl"><b>Music</b><span>Your own songs, in the menus and results or in races too.</span></div><div class="seg"><button data-music="off">Off</button><button data-music="menu">Menus</button><button data-music="all">Menus + races</button></div></div>
+<div class="srow"><div class="sl"><b>Music volume</b><span>Quieter during a race, under the engines and radio.</span></div><input id="vMusic" class="srng" type="range" min="0" max="100" step="5"></div>
+<div class="srow"><div class="sl"><b>Your songs</b><span>Audio files from this computer. They stay in this browser and are not uploaded. <em id="musMsg"></em></span><div id="musList"></div></div><div class="seg"><button id="musNext">Next song</button><button id="musAdd">Add songs</button><input id="musFile" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple style="display:none"></div></div>
 </section>
 <section class="st-pg" data-pg="about"><h3>About &amp; credits</h3>
 <p><b>F1 Reloaded</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>

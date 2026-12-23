@@ -1,5 +1,6 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
+import{padButtons}from'../input.js';
 import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../state.js';
 import{profile,levelOf}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
@@ -68,7 +69,7 @@ const ICON={
   fp:'<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4M12 3v3"/>',
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
-const HINT=sw=>`<div class="mhint"><span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span><span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
+const HINT=sw=>`<div class="mhint"><span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span><span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="ponly"><kbd class="pad">Start</kbd>Continue</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
@@ -423,11 +424,11 @@ export function initMenu({onStart,onSettings}){
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
   function pollPad(now){padRaf=requestAnimationFrame(pollPad);const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);if(!gp)return;
-    const b=i=>!!(gp.buttons[i]&&gp.buttons[i].pressed),ax=gp.axes[0]||0,ay=gp.axes[1]||0;
-    if(window.bindCapture||(!root.classList.contains('on')&&!setOpen())){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7)];return}   // racing: the race reads the pad
+    const B_=padButtons(gp),b=i=>!!B_[i],ax=gp.axes[0]||0,ay=gp.axes[1]||0;
+    if(window.bindCapture||(!root.classList.contains('on')&&!setOpen())){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7),b(9)];return}   // racing: the race reads the pad
     const dir=b(12)||ay<-0.55?'u':b(13)||ay>0.55?'d':b(14)||ax<-0.55?'l':b(15)||ax>0.55?'r':'';
     if(dir){document.body.classList.add('pad');
-      if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;s.value=+s.value+(dir==='r'?1:-1);s.dispatchEvent(new Event('input',{bubbles:true}))}
+      if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){const s=document.activeElement;dir==='r'?s.stepUp():s.stepDown();s.dispatchEvent(new Event('input',{bubbles:true}))}
         else move(...{u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[dir]);padNext=now+(dir===padHeld?110:380)}}
     padHeld=dir;
     const A=b(0),B=b(1),LB=b(4),RB=b(5),LT=b(6),RT=b(7);
@@ -436,8 +437,10 @@ export function initMenu({onStart,onSettings}){
     if(setOpen()&&window.settingsTab){if(LB&&!padBtn[2])window.settingsTab(-1);if(RB&&!padBtn[3])window.settingsTab(1)}
     if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:cycleTyre})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(A&&!padBtn[0]&&!$('m-busy').classList.contains('on')){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f))f.click();else move(0,1)}
+    // Start = the screen's Continue / Start race button
+    if(b(9)&&!padBtn[6]&&!setOpen()&&cur!=='main'&&!$('m-busy').classList.contains('on')){const c=root.querySelector('.scr.on [data-cont]');c&&c.click()}
     if(B&&!padBtn[1]){document.body.classList.add('pad');back()}
-    padBtn=[A,B,LB,RB,LT,RT]}
+    padBtn=[A,B,LB,RB,LT,RT,b(9)]}
   // team showroom: drag the garage to turn the car, wheel to zoom
   {const el=$('pv-car');let lx=null;
     el.addEventListener('pointerdown',e=>{if(!pv)return;lx=e.clientX;el.setPointerCapture(e.pointerId);el.classList.add('drag');pv.grab(true)});

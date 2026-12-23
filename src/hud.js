@@ -13,6 +13,7 @@ import{flagSVG}from'./ui/flags.js';
 import{RED}from'./raceflags.js';
 import{raceTime}from'./penalties.js';
 import{onRadio,radioLevel}from'./voice.js';
+const PADK=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
 const fs=t=>t==null?'--.---':t.toFixed(3);
@@ -51,7 +52,7 @@ function build(){
   <div class="h-batt" id="h-batt"><div class="bt-cell"><i class="bt-cap"></i><div class="bt-segs">${Array.from({length:10},()=>'<i></i>').join('')}</div><b class="bt-bolt"></b></div>
    <div class="bt-txt"><span class="bt-h">BATTERY</span><b class="bt-pct" id="h-btp">100%</b><em class="bt-mode" id="h-btm">READY</em><small class="bt-keys" id="h-btk"></small></div></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
-  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small>Press 1 · 2 · 3 or click · until the car stops in the box</small></div>
+  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small><kbd class="key">1</kbd> <kbd class="key">2</kbd> <kbd class="key">3</kbd><kbd class="pad">D-pad ↑ ↓</kbd> choose, or click · until the car stops in the box</small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
    <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
@@ -138,7 +139,7 @@ export function drawHud(ctx,view,R){
     set(el.btp,Math.round(er*100)+'%');
     const m=p.erEmpty?['EMPTY','empty']:p.boostMode==='ot'?['OVERTAKE','ot']:p.boostMode==='boost'?['BOOST','boost']:R.flag?['NO DEPLOY · '+(R.flag==='red'?'RED FLAG':R.flag==='sc'?'SC':'VSC'),'']:p.otTry?['NOT IN RANGE','warn']:p.otAvail&&er>0.05?['OVERTAKE READY','ready']:(p.erRate||0)>0.02&&er<1?['CHARGING','chg']:er<0.15?['LOW','low']:['READY',''];
     set(el.btm,m[0]);const bc='h-batt'+(m[1]?' m-'+m[1]:'');if(b.className!==bc)b.className=bc;
-    if(!el.btk.__v){const K=cfg.binds.key,kn=k=>k?k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1):'';el.btk.__v=1;el.btk.innerHTML=`<i>${kn(K.boost.find(Boolean))||'—'}</i> boost <i>${kn(K.overtake.find(Boolean))||'—'}</i> overtake`}}
+    {const pd=document.body.classList.contains('pad')?2:1;if(el.btk.__v!==pd){el.btk.__v=pd;const K=pd===2?{boost:[PADK[cfg.binds.pad.boost]],overtake:[PADK[cfg.binds.pad.overtake]]}:cfg.binds.key,kn=k=>k?k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1):'';el.btk.innerHTML=`<i>${kn(K.boost.find(Boolean))||'—'}</i> boost <i>${kn(K.overtake.find(Boolean))||'—'}</i> overtake`}}}
   // the compound on the car (changes at a stop)
   const ty=TYRE[p.comp||(cfg.setup&&cfg.setup.tyre)]||TYRE.mid;if(el.dash.__ty!==ty){el.dash.__ty=ty;el.dash.style.setProperty('--tc',ty[0]);set(el.tyre,ty[1]+' tyres')}
   // tyre wear (live %, amber under 60 %, red under 30 %) and damage on the mini car; a banner when a part breaks

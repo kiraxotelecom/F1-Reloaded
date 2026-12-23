@@ -8,17 +8,19 @@ import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
 
 // control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
-// standard layout: 0 A, 2 X, 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
+// standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
-  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:-1,boost:5,overtake:4}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,quality:'auto',
+  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
+const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
   try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.cam===4)c.cam=0;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});
   // saves from before Overtake had its own button: E (and nothing else) moves from Boost to Overtake
-  if(b.key&&b.key.boost&&!b.key.overtake){c.binds.key.boost=c.binds.key.boost.map(k=>k==='e'?'':k);if(!c.binds.key.boost.some(Boolean))c.binds.key.boost=['shift','']}c.v=2;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
+  if(b.key&&b.key.boost&&!b.key.overtake){c.binds.key.boost=c.binds.key.boost.map(k=>k==='e'?'':k);if(!c.binds.key.boost.some(Boolean))c.binds.key.boost=['shift','']}
+  // saves from before the pit stop had a controller button: X, unless it is already used
+  if(c.v<3&&c.binds.pad.box===-1&&!Object.values(c.binds.pad).includes(2))c.binds.pad.box=2;c.v=3;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();
 // race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
