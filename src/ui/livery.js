@@ -160,11 +160,21 @@ function hairMaterial(mt,col){mt.color.set(col).multiplyScalar(1.9);mt.side=THRE
     {vec2 du=dFdx(vMapUv)*vec2(textureSize(map,0)),dv=dFdy(vMapUv)*vec2(textureSize(map,0));diffuseColor.a*=1.0+max(0.0,0.5*log2(max(dot(du,du),dot(dv,dv))))*0.22;}`)
     .replace('#include <alphatest_fragment>','diffuseColor.a=smoothstep(0.2,0.62,diffuseColor.a);if(diffuseColor.a<0.02)discard;')
     .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=0.45;material.specularF90=0.08;')};mt.customProgramCacheKey=()=>'hair4'}
+// put another file's skinned mesh in the place of one of the body's (same skeleton, joints matched by name)
+function swapSkinned(m,name,from,mat){let a=null,b=null;m.traverse(o=>{if(o.isSkinnedMesh&&(o.name===name||o.parent.name===name))a=o});from.traverse(o=>{if(o.isSkinnedMesh)b=o});
+  const ix=b.skeleton.bones.map(q=>Math.max(0,a.skeleton.bones.findIndex(p=>p.name===q.name))),J=b.geometry.attributes.skinIndex;for(let i=0;i<J.array.length;i++)J.array[i]=ix[J.array[i]];a.geometry.dispose();a.geometry=b.geometry;if(mat)a.material=b.material}
+// slimmer hips and thighs: suit and logos drawn in between waist and knee (rest pose, y = height in m)
+const HIP=[[0.50,1],[0.60,0.96],[0.70,0.91],[0.80,0.875],[0.88,0.875],[0.95,0.91],[1.02,0.955],[1.12,1]];
+function slimHips(m,a){m.traverse(o=>{if(!o.isSkinnedMesh||!/^M_(Suit|Decals)$/.test(o.material.name))return;const P=o.geometry.attributes.position,A=P.array;
+  for(let i=0;i<A.length;i+=3){const y=A[i+1];if(y<=0.5||y>=1.12||Math.abs(A[i])>0.27)continue;let k=1;while(HIP[k][0]<y)k++;const[y0,s0]=HIP[k-1],[y1,s1]=HIP[k],t=ease01((y-y0)/(y1-y0)),s=1-(1-s0-(s1-s0)*t)*a;A[i]*=s;A[i+2]=0.02+(A[i+2]-0.02)*(1-(1-s)*0.6)}
+  P.needsUpdate=true})}
+const ease01=t=>t*t*(3-2*t);
 async function loadDriverV3(code,own=[],{helmet='hand'}={}){
-  const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);const[d,h,hr]=await Promise.all([parse(V3+'driver_v3.glb'),helmet==='none'?null:parse(V3+'helmet_v3.glb'),parse(`${V3}hair_${L.hair}.glb`)]),m=d.scene;
+  const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);const bare=L.hands&&helmet!=='head',[d,h,hr,dc,hd]=await Promise.all([parse(V3+'driver_v3.glb'),helmet==='none'?null:parse(V3+'helmet_v3.glb'),parse(`${V3}hair_${L.hair}.glb`),K.slots?parse(`${V3}decals_${K.slots}.glb`):null,bare?parse(V3+'hands.glb'):null]),m=d.scene;
+  if(dc)swapSkinned(m,'DRV_Decals',dc.scene);if(hd)swapSkinned(m,'DRV_Gloves',hd.scene,true);
   if(helmet!=='hand'){const mx=new THREE.AnimationMixer(m),st=d.animations.find(a=>a.name==='Stand');if(st){mx.clipAction(st).play();mx.update(0)}}
   const cap=helmet==='none',by=n=>m.getObjectByName(n);['DRV_Cap','DRV_Decal_CapLogo'].forEach(n=>{const o=by(n);if(o)o.visible=cap});
-  await applyFace(m,L.face);m.updateMatrixWorld(true);
+  if(L.hips)slimHips(m,L.hips);await applyFace(m,L.face);m.updateMatrixWorld(true);
   const box=new THREE.Box3().setFromObject(m),c=box.getCenter(new THREE.Vector3()),k=1.75/(box.max.y-box.min.y)*L.h/1.75;
   m.scale.set(k*L.w,k,k*L.w);m.position.set(-c.x*k*L.w,-box.min.y*k,-c.z*k*L.w);
   // helmet held low on the hip, clear of the chest lettering: move the hand, keep its grip
@@ -174,18 +184,19 @@ async function loadDriverV3(code,own=[],{helmet='hand'}={}){
   if(helmet!=='head'){let sk=null;m.traverse(o=>{if(o.isSkinnedMesh&&!sk)sk=o.skeleton});const i=sk.bones.findIndex(b=>b.name==='head'),g=hr.scene;g.matrixAutoUpdate=false;g.matrix.copy(sk.boneInverses[i]);sk.bones[i].add(g);
     g.traverse(o=>{if(o.isMesh)o.renderOrder=1});const top=g.getObjectByName('Hair_top');if(top)top.visible=!cap}
   if(h){const s=by(helmet==='head'?'Socket_HelmetHead':'Socket_HelmetHand');(s||m).add(h.scene)}
-  const root=new THREE.Group();root.add(m);const mats={},morphs=[],atlas=await suitAtlas(L);own.push(atlas);
+  const root=new THREE.Group();root.add(m);const mats={},morphs=[],[atlas,badge]=await Promise.all([suitAtlas(L),capBadge(L)]);own.push(atlas);
   root.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;if(o.morphTargetDictionary)morphs.push(o);const mt=o.material=o.material.clone(),n=mt.name;own.push(mt,o.geometry);(mats[n]||(mats[n]=[])).push(mt);
     if(n==='M_Suit')panels(mt,tex3(`${V3}suit_${K.suit}.png`),K.c);
     else if(n==='M_Gloves')panels(mt,tex3(V2+'v2_livery/gloves_mask.png'),K.gloves);
     else if(n==='M_Boots')panels(mt,tex3(`${V3}boots_${K.bootMask}.png`),K.boots);
+    else if(n==='M_Hands'){mt.color.set(L.hands).multiplyScalar(1.35);mt.envMapIntensity=0.8}
     else if(n==='M_Decals')decalMaterial(mt,atlas);
     else if(n==='M_Skin'){mt.map=tex3(`${V3}${L.face}_skin.webp`,true);mt.roughnessMap=tex3(`${V3}${L.face}_orm.webp`);mt.roughness=1;mt.metalness=0;mt.envMapIntensity=0.8}
     else if(n==='M_Eyes'){mt.map=tex3(`${V3}eye_${L.eyes}.webp`,true);mt.color.set(L.eyeTint||'#fff')}
     else if(n==='M_Eyebrows'){mt.color.set(L.brow);if(L.matteBrow){mt.roughness=1;mt.envMapIntensity=0.15;if('specularIntensity'in mt)mt.specularIntensity=0}}
     else if(n==='M_Hair')hairMaterial(mt,L.hairColor);
     else if(n==='M_Cap')mt.color.set(K.cap[0]);else if(n==='M_CapUnder')mt.color.set(K.cap[1]);
-    else if(n==='M_Decal_CapLogo'){own.push(mt.map=capBadge(L));mt.color.set('#fff');mt.transparent=false;mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
+    else if(n==='M_Decal_CapLogo'){own.push(mt.map=badge);mt.color.set('#fff');mt.transparent=false;mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
   if(h)await dressHelmet(h.scene,L,own);
   const setExpression=e=>morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const x in e)if(D[x]!==undefined)o.morphTargetInfluences[D[x]]=e[x]});
   return{root,setColours(){},setExpression,mats}}

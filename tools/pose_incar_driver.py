@@ -6,12 +6,14 @@
 #  - materials renamed for the game's tinting (Suit / Gloves / Helmet / Visor); face, hair, cap, boots removed (unseen)
 # Game space (three.js): +x = car nose, +y = up, +z = driver's right.  Blender scene: +x nose, +z up, -y = right.
 # blender -b -P tools/pose_incar_driver.py -- <driver_v2.glb> <helmet_v2.glb> <out.glb> [preview_car.glb preview.png]
+#   4th argument 'decals': write only the posed logo mesh (driver v3 teams with their own logo positions)
 import bpy, sys, math
 from mathutils import Vector, Matrix
 
 a = sys.argv[sys.argv.index('--') + 1:]
 SRC, HELMET, OUT = a[0], a[1], a[2]
-PREV_CAR = a[3] if len(a) > 3 else None
+ONLY_DECALS = len(a) > 3 and a[3] == 'decals'
+PREV_CAR = a[3] if len(a) > 3 and not ONLY_DECALS else None
 PREV_PNG = a[4] if len(a) > 4 else None
 # gloves: the fists of 'Race Car Driver' by tomkart (CC-BY 4.0, Sketchfab), which have a hole through the grip for the wheel handle
 import os
@@ -245,6 +247,7 @@ hb = [o.matrix_world @ Vector(c) for o in bpy.data.objects if o.name.startswith(
 print('[out] objects', [o.name for o in bpy.data.objects], 'faces', tris)
 print('[hands] x %.3f..%.3f  y %.3f..%.3f  z %.3f..%.3f' % (min(v.x for v in hb), max(v.x for v in hb), min(v.y for v in hb), max(v.y for v in hb), min(v.z for v in hb), max(v.z for v in hb)))
 bpy.ops.object.select_all(action='SELECT')
+if ONLY_DECALS: [o.select_set(o is decals) for o in bpy.data.objects]
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_image_format='JPEG', export_jpeg_quality=88)
 
 if PREV_PNG:

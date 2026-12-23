@@ -221,7 +221,8 @@ function liveryTint(mt,mask,cols,decals){
 }
 // drivers with their own look (data/looks.js): v3 suit, logos and helmet artwork on the same pose
 async function inCarLook(car,L){
-  const d=(await loadGLB(DIR+'incar_v3.glb')).clone(true),K=L.kit,atlas=await suitAtlas(L,1024);
+  const K=L.kit,[b,atlas,dc]=await Promise.all([loadGLB(DIR+'incar_v3.glb'),suitAtlas(L,1024),K.slots?loadGLB(`${DIR}incar_decals_${K.slots}.glb`):null]),d=b.clone(true);
+  if(dc){let q=null;dc.traverse(o=>{if(o.isMesh)q=o.geometry});d.traverse(o=>{if(o.isMesh&&o.material.name==='M_Decals')o.geometry=q})}   // this team's logo positions
   d.traverse(o=>{if(!o.isMesh)return;const mt=o.material=o.material.clone(),n=mt.name;
     if(n==='Suit'){panels(mt,tex(`${DIR}suit_${K.suit}.png`),K.c);mt.side=THREE.DoubleSide}
     if(n==='Fist'){mt.color.set(K.gloves[0]);mt.side=THREE.DoubleSide}

@@ -6,11 +6,13 @@ from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 CROWN = Vector((0.012, 0.035, 1.80))
 # n cards, top/side/nape length (m), lift 0..1, mess, sweep (+ = towards his left), front: extra forward throw of the fringe
-STYLES = {'tousled': dict(n=2900, top=.058, side=.020, nape=.013, lift=.72, mess=.75, sweep=-.75, w=.0085, seed=4),
+STYLES = {'crop': dict(n=6400, top=.024, side=.0065, nape=.005, lift=.30, mess=.7, sweep=-.10, w=.0060, seed=6, temple=True, front=(1.7470, 5.5), curl=(.0050, .95, .0145)),      # short curly top, faded sides
+          'tousled': dict(n=2900, top=.058, side=.020, nape=.013, lift=.72, mess=.75, sweep=-.75, w=.0085, seed=4),
           # combed styles: L (top, side, how much shorter at the back), H height of the pile (top, side), lim fringe edge (height, slope towards his left, raggedness),
           # amp / turns: size and number of the waves, x: sideways flow (over the top, change past the parting), ear: where the sides stop (in front of, over the ear)
           'fringe': dict(comb=True, n=3300, w=.0092, seed=9, L=(.118, .030, .55), H=(.033, .0065), lim=(1.7415, 0, .013), amp=(.0056, .0010), turns=6.0, x=(-.62, 1.45), ear=(1.668, 1.700)),
-          'wavy': dict(comb=True, n=3300, w=.0088, seed=43, L=(.128, .046, .45), H=(.043, .013), lim=(1.7470, .26, .022), amp=(.0086, .0046), turns=6.4, x=(-.70, 1.55), ear=(1.664, 1.688), lock=17, seg=9, guides=230)}
+          'wavy': dict(comb=True, n=3300, w=.0088, seed=43, L=(.128, .046, .45), H=(.043, .013), lim=(1.7470, .26, .022), amp=(.0086, .0046), turns=6.4, x=(-.70, 1.55), ear=(1.664, 1.688), lock=17, seg=9, guides=230),
+          'sidepart': dict(comb=True, n=4300, w=.0084, seed=33, L=(.112, .016, .45), H=(.027, .0050), lim=(1.7290, .16, .010), amp=(.0018, .0006), turns=3.0, x=(-1.05, 1.60), ear=(1.676, 1.712), lock=15, seg=8, guides=230, fwd=.60, calm=.35, part=(.050, .078), temple=True)}
 
 
 def strand_texture(path, N=1024, cols=8):
@@ -37,8 +39,8 @@ def cap_rim(y): return 1.738 - .066 * min(1, max(0, (y + .165) / .225))      # t
 def comb(root, n0, bvh, rng, cl, cl2, S):
     """longer hair combed over the head: walks along the scalp at a chosen height, so it lies in waves instead of standing up.
     Parted high on his left; the top falls forward and to his right as a wavy fringe, the sides lie flat."""
-    top = sm(1.728, 1.768, root.z); back = sm(.03, .075, root.y); layer = rng.random(); side = sm(.030, .066, root.x + .012 * cl.x)
-    fl = Vector((S['x'][0] + S['x'][1] * side + .38 * cl.x, -1.0 + .3 * cl.y, 0)) * top + Vector(((.1 if root.x > 0 else -.1) + .12 * cl.x, .30 + .1 * cl.y, -1)) * (1 - top)
+    top = sm(1.728, 1.768, root.z); back = sm(.03, .075, root.y); layer = rng.random(); side = sm(*S.get('part', (.030, .066)), root.x + .012 * cl.x); cl, cl2 = cl * S.get('calm', 1), cl2 * S.get('calm', 1)
+    fl = Vector((S['x'][0] + S['x'][1] * side + .38 * cl.x * S.get('fwd', 1), -S.get('fwd', 1.0) + .3 * cl.y, 0)) * top + Vector(((.1 if root.x > 0 else -.1) + .12 * cl.x, .30 + .1 * cl.y, -1)) * (1 - top)
     if back > 0: fl = fl * (1 - back) + Vector((root.x * 5 + .35 * cl.x, .5, -1)) * back
     L = (S['L'][0] * (1 - S['L'][2] * back) * top + (S['L'][1] + .012 * sm(1.66, 1.73, root.z)) * (1 - top)) * rng.uniform(.75, 1.12); H = (S['H'][0] * top + S['H'][1] * (1 - top)) * (1 - .35 * back)
     lim = S['lim'][0] + S['lim'][1] * root.x + S['lim'][2] * cl2.x + .006 * rng.normal(); ph = 2.2 * cl.z + 1.1 * cl2.z; amp = S['amp'][0] * top + S['amp'][1] * (1 if S['amp'][1] < .002 else 1 - top); step = .004; p = root.copy(); pts = [root - n0 * .001]; s = 0.0
@@ -48,6 +50,8 @@ def comb(root, n0, bvh, rng, cl, cl2, S):
         q, nn, _, _ = bvh.find_nearest(p); rise = math.sin(math.pi * min(1, k * 1.15) ** .62) if k * 1.15 < 1 else 0.0; h = .0022 + layer * H * (.25 + .75 * rise) + .0035 * top * k * (1 + cl2.y); pts.append(q + nn * h); p = q
         if q.z < S['ear'][0] and q.y < .012 or (abs(q.x) > .066 and -.070 < q.y < -.012 and q.z < S['ear'][1]): break      # clear of the ears
         if q.y < -.085 and q.z < lim and top > .3: break
+        if S.get('temple') and q.y < -.055 and q.z < 1.7395 + .13 * q.x + .004 * cl2.x and abs(q.x) < .060 + .012 * sm(1.725, 1.700, q.z): break      # keeps the forehead clear
+        if S.get('temple') and root.x > .030 and q.y < -.070 and q.x < root.x - .010 and q.z < 1.756: break      # no lock from the parting across the forehead
     m = len(pts) - 1; return pts, top, back, layer, m
 
 
@@ -58,6 +62,8 @@ def build(style, tex, color=(.055, .032, .020), part=None):
     me.calc_loop_triangles(); T = [tuple(t.vertices) for t in me.loop_triangles]; bvh = BVHTree.FromPolygons(vs, T)
     if ca.domain != 'POINT': raise Exception('ScalpMask domain ' + ca.domain)
     mk = [max(m, float(skin.hairzone(v.x, v.y, v.z))) for m, v in zip(mk, vs)]
+    if P.get('temple'): mk = [max(m, float(skin.temple(v.x, v.y, v.z))) for m, v in zip(mk, vs)]
+    if P.get('front'): mk = [max(m, float(skin.front(v.x, v.y, v.z, P['front']))) for m, v in zip(mk, vs)]
     S = [t for t in T if min(mk[i] for i in t) > .12 and max(vs[i].z for i in t) > 1.60]
     ar = np.array([((vs[b] - vs[a]).cross(vs[c] - vs[a])).length * (1.0 if vs[a].z > 1.755 else 1.35) for a, b, c in S]); pick = rng.choice(len(S), P['n'], p=ar / ar.sum())
     V, F, UV, CO, NO = [], [], [], [], []; ctr = Vector((0, -.045, 1.70)); SEG = 5
@@ -106,6 +112,12 @@ def build(style, tex, color=(.055, .032, .020), part=None):
         cl = noise.noise_vector(root * 42) ; cl2 = noise.noise_vector(root * 95 + Vector((7, 3, 1)))      # clumps: neighbours bend together
         flow = root - CROWN; flow -= n * flow.dot(n); flow = flow.normalized() if flow.length > 1e-4 else Vector((0, -1, 0))
         flow += Vector((P['sweep'] * top, -.10 * top, 0)) + (cl * 1.0 + cl2 * .6) * P['mess'] * (.35 + .65 * top); flow -= n * flow.dot(n); flow.normalize()
+        if P.get('curl') and top > .12 + .25 * rng.random():      # curls: neighbouring strands coil the same way
+            r, turns, H = P['curl']; ph = cl.x * 7 + rng.normal(0, .28); a = cl2.x * 3; w = n.cross(flow).normalized(); ax = flow * math.cos(a) + w * math.sin(a); H *= rng.uniform(.25, 1.0) * (.25 + .75 * top) * (1 - .35 * front); r *= rng.uniform(.75, 1.2); pts = []
+            for i in range(9):
+                k = i / 8; th = ph + k * turns * 6.283; q = root + n * (.001 + H * sm(0, .7, k)) + flow * (.014 + .004 * front) * k + (ax * (math.cos(th) - math.cos(ph)) + n * (math.sin(th) - math.sin(ph)) * .55) * r * min(1, 2.5 * k)
+                l, nn, _, _ = bvh.find_nearest(q); hh = (q - l).dot(nn); pts.append(q + nn * max(0, .0016 * min(1, 3 * k) - hh))
+            pts[0] = root - n * .001; emit(pts, 8, top, rng.uniform(.55, 1.35), (rng.uniform(.7, 1.2), int(rng.integers(0, 8)), rng.normal(0, .3))); continue
         L = (P['side'] + (P['top'] - P['side']) * top) * (1 - back) + P['nape'] * back; L *= rng.uniform(.72, 1.12) * (1 - .35 * math.exp(-((root - CROWN).length / .035) ** 2)) * (1 + .22 * cl.y * top)
         if top < .5: L *= .38 + .62 * sm(1.64, 1.735, root.z)                                             # fade above the ears and neck
         lift = P['lift'] * (.28 + .72 * top) + .12 * cl2.x; d = (n * lift + flow * (1 - lift * .55)).normalized(); p = root - n * .0015; pts = [p]; st = L / SEG

@@ -7,6 +7,8 @@
 #   eyes:<colour>   eye_<colour>.webp
 #   boots:<layout>  boots_<layout>.png
 #   suit:<layout>   suit_<layout>.png
+#   decals:<layout> decals_<layout>.glb + slots_<layout>.json (logo positions of teams other than the default); full body in <cache>/body_<layout>.glb
+#   hands           hands.glb: bare hands for drivers photographed without gloves
 import bpy, sys, os, json, struct, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import face, skin, hair, suit
@@ -28,11 +30,12 @@ def webp(png, out, q):
     im = bpy.data.images.load(png); im.pixels[0]; im.file_format = 'WEBP'; im.filepath_raw = out; im.save(quality=q); os.remove(png); print(out, os.path.getsize(out) // 1024, 'KB')
 
 
-def body():
+def body(layout=None):
+    OUT = skin.CACHE if layout else globals()['OUT']; name = f'body_{layout}.glb' if layout else 'driver_v3.glb'
     src = os.path.expanduser('~/Desktop/Games/F1-Reloaded/assets/drivers/src')          # the copy sits elsewhere: re-anchor relative image paths
     for i in bpy.data.images:
         if i.filepath.startswith('//') and 'textures/' not in i.filepath: i.filepath = os.path.normpath(os.path.join(src, i.filepath[2:]))
-    skin.uv(); me = D['DRV_Head'].data; me.uv_layers.remove(me.uv_layers['UVOld']); suit.strip(); suit.loosen(); suit.fit(); suit.decals(OUT + '/slots.json'); suit.normal(OUT + '/_n.png')
+    skin.uv(); me = D['DRV_Head'].data; me.uv_layers.remove(me.uv_layers['UVOld']); suit.strip(); suit.loosen(); suit.fit(); suit.decals(globals()['OUT'] + (f'/slots_{layout}.json' if layout else '/slots.json'), layout); suit.normal(OUT + '/_n.png')
     m = bpy.data.materials['M_Suit']; nt = m.node_tree; nm = next(n for n in nt.nodes if n.type == 'NORMAL_MAP'); im = bpy.data.images.load(OUT + '/_n.png'); im.colorspace_settings.name = 'Non-Color'; im.name = 'suit_normal_v3'; nm.inputs['Color'].links[0].from_node.image = im
     for n in ('M_Skin', 'M_Suit', 'M_Gloves', 'M_Boots', 'M_Eyes'):          # these colours come from the look files: don't ship them twice
         nt = bpy.data.materials[n].node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED')
@@ -42,8 +45,30 @@ def body():
         if n == 'M_Skin': b.inputs['Metallic'].default_value = 0; b.inputs['Roughness'].default_value = .5; [nt.nodes.remove(x) for x in list(nt.nodes) if x.type in ('TEX_IMAGE', 'GROUP')]
     D.remove(D['DRV_HairShells']); a = D['Driver']; a.animation_data.action = bpy.data.actions['HelmetUnderArm']; bpy.context.scene.frame_set(1); D['DRV_Suit'].data.color_attributes.active_color_index = -1
     select([a] + list(bpy.data.collections['EXPORT_driver'].objects))
-    bpy.ops.export_scene.gltf(filepath=OUT + '/driver_v3.glb', export_skins=True, export_morph=True, export_morph_normal=False, export_try_sparse_sk=True, export_animations=True, export_animation_mode='ACTIONS', export_rest_position_armature=False, export_force_sampling=True, export_vertex_color='NONE', **GL)
-    os.remove(OUT + '/_n.png'); print('driver_v3.glb', os.path.getsize(OUT + '/driver_v3.glb') // 1024, 'KB')
+    bpy.ops.export_scene.gltf(filepath=OUT + '/' + name, export_skins=True, export_morph=True, export_morph_normal=False, export_try_sparse_sk=True, export_animations=True, export_animation_mode='ACTIONS', export_rest_position_armature=False, export_force_sampling=True, export_vertex_color='NONE', **GL)
+    os.remove(OUT + '/_n.png'); print(name, os.path.getsize(OUT + '/' + name) // 1024, 'KB')
+
+
+def decals():
+    body(arg); select([D['Driver'], D['DRV_Decals']]); f = f'{OUT}/decals_{arg}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_skins=True, export_animations=False, export_rest_position_armature=True, export_vertex_color='NONE', **GL); print(f, os.path.getsize(f) // 1024, 'KB')
+
+
+def hands():
+    F, _ = face.full_body(); o = D['Driver.body']; me = o.data; G = {g.index: g.name for g in o.vertex_groups}; B = D['Driver'].data.bones; keep = np.zeros(len(F), bool); bones = {b.name for b in B}
+    for s, sg in (('l', 1), ('r', -1)): w = np.array(B['hand_' + s].head_local); u = w - np.array(B['lowerarm_' + s].head_local); u /= np.linalg.norm(u); keep |= (F[:, 0] * sg > 0) & ((F - w) @ u > -.045) & (np.linalg.norm(F - w, axis=1) < .30)
+    ok = np.zeros(len(F), bool)
+    for v in me.vertices: ok[v.index] = any(G[g.group] == 'body' for g in v.groups) and sum(g.weight for g in v.groups if G[g.group].startswith(('hand_', 'lowerarm_', 'thumb_', 'index_', 'middle_', 'ring_', 'pinky_'))) > .5
+    keep &= ok; ps = [p for p in me.polygons if all(keep[i] for i in p.vertices)]; ids = sorted({i for p in ps for i in p.vertices}); ix = {v: i for i, v in enumerate(ids)}; uv = me.uv_layers.active.data
+    m = bpy.data.meshes.new('Hands'); m.from_pydata([tuple(F[i]) for i in ids], [], [[ix[i] for i in p.vertices] for p in ps]); UV = np.array([uv[l].uv for p in ps for l in p.loop_indices]); lo, hi = UV.min(0) - .004, UV.max(0) + .004; print('hands', len(ids), 'uv box KB', lo.round(3), hi.round(3))
+    n = m.uv_layers.new(name='UVMap'); n.data.foreach_set('uv', ((UV - lo) / (hi - lo)).astype(np.float32).ravel()); m.polygons.foreach_set('use_smooth', [True] * len(ps)); h = bpy.data.objects.new('DRV_Hands', m); bpy.data.collections['EXPORT_driver'].objects.link(h)
+    for v, i in ((a, b) for a, b in enumerate(ids)):
+        W = [(G[g.group], g.weight) for g in me.vertices[i].groups if G[g.group] in bones and g.weight > 0]; W = sorted(W, key=lambda q: -q[1])[:4]; t = sum(q[1] for q in W) or 1
+        for k, x in W: (h.vertex_groups.get(k) or h.vertex_groups.new(name=k)).add([v], x / t, 'REPLACE')
+    im = bpy.data.images.load(skin.SKINS + 'young_caucasian_male/young_lightskinned_male_diffuse.png'); W, H = im.size; a = np.array(im.pixels[:], np.float32).reshape(H, W, 4)[int(lo[1] * H):int(hi[1] * H), int(lo[0] * W):int(hi[0] * W), :3]; med = np.median(a.reshape(-1, 3), 0); print('hands colour', med, a.shape)
+    t = skin.save(np.clip(a / med * .72, 0, 1), OUT + '/_hd.png'); t.name = 'hands'; k = min(1, 1024 / max(a.shape[:2])); t.scale(int(a.shape[1] * k), int(a.shape[0] * k))      # grey-balanced: tinted per driver
+    mt = bpy.data.materials.new('M_Hands'); mt.use_nodes = True; nt = mt.node_tree; bs = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); bs.inputs['Roughness'].default_value = .55; ti = nt.nodes.new('ShaderNodeTexImage'); ti.image = t; nt.links.new(ti.outputs[0], bs.inputs['Base Color']); m.materials.append(mt)
+    h.parent = D['Driver']; md = h.modifiers.new('Armature', 'ARMATURE'); md.object = D['Driver']; md2 = h.modifiers.new('S', 'SUBSURF'); md2.levels = 1; select([h]); bpy.ops.object.modifier_move_to_index(modifier='S', index=0); bpy.ops.object.modifier_apply(modifier='S')
+    select([D['Driver'], h]); f = OUT + '/hands.glb'; bpy.ops.export_scene.gltf(filepath=f, export_skins=True, export_animations=False, export_rest_position_armature=True, export_vertex_color='NONE', **GL); os.remove(OUT + '/_hd.png'); print(f, os.path.getsize(f) // 1024, 'KB')
 
 
 def hairs():
@@ -94,7 +119,7 @@ def helmet():
     A.matrix_world = __import__('mathutils').Matrix.Identity(4); select([A, V]); bpy.ops.export_scene.gltf(filepath=OUT + '/helmet_v3.glb', export_animations=False, **GL); print('helmet', os.path.getsize(OUT + '/helmet_v3.glb') // 1024, 'KB')
 
 
-EYES = {'greyhazel': ('grey', (.90, .78, .72), .58), 'greyblue': ('grey', (.62, .76, .82), .60)}       # base texture, iris tint (sRGB), iris contrast darkening
+EYES = {'darkbrown': ('brown', (1.0, .84, .74), .85), 'greygreen': ('grey', (.88, .82, .78), .46), 'greyhazel': ('grey', (.90, .78, .72), .58), 'greyblue': ('grey', (.62, .76, .82), .60)}       # base texture, iris tint (sRGB), iris contrast darkening
 
 
 def eyes():
@@ -103,4 +128,4 @@ def eyes():
     a = a * (1 - k) * np.float32([1.13, 1.12, 1.12]) + (a * np.float32(tint)) ** 1.25 * dk * (1 - .45 * ring) * k * 1.15; skin.save(a, f'{OUT}/_e.png'); webp(f'{OUT}/_e.png', f'{OUT}/eye_{arg}.webp', 90)
 
 
-{'body': body, 'eyes': eyes, 'helmet': helmet, 'hair': hairs, 'face': faces, 'boots': lambda: suit.boots(f'{OUT}/boots_{arg}.png'), 'suit': lambda: suit.paint(arg, f'{OUT}/suit_{arg}.png')}[kind]()
+{'body': body, 'decals': decals, 'hands': hands, 'eyes': eyes, 'helmet': helmet, 'hair': hairs, 'face': faces, 'boots': lambda: suit.boots(f'{OUT}/boots_{arg}.png'), 'suit': lambda: suit.paint(arg, f'{OUT}/suit_{arg}.png')}[kind]()

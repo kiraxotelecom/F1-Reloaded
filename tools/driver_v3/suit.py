@@ -175,6 +175,22 @@ def paint(layout, path):
         for (x0, z0), (x1, z1) in zip(q, q[1:] + q[:1]): l = np.hypot(x1 - x0, z1 - z0); d = np.minimum(d, ((z - z0) * (x1 - x0) - (ax - x0) * (z1 - z0)) / l * -1)
         k = (T != 1) * (y < .035); d = np.minimum(d, .035 - y); put(1, k * np.clip(d / .0015 + .5, 0, 1)); put(2, k * band(d, .0085, .0125, .0012))
         side = body * band(az, 64, 116, 2); put(1, side * band(z, .83 + (az - 64) * .0014, 1.20, .004)); tp = 90 - 26 * skin.sm(.36, .50, z) * (1 - skin.sm(.52, .56, z)); put(1, body * (az > tp) * (az < 118) * band(z, .34, .56, .006))
+    if layout == 'redbull':      # navy; red piping on shoulders, inner arms and legs, yellow patch over a dark cuff
+        X = np.zeros(200); zi = np.clip((z * 100).astype(int), 0, 199); m = body & (nx * sd > .2)
+        for i in range(200): v = ax[m & (zi == i)]; X[i] = np.percentile(v, 97) if len(v) > 20 else 0
+        ok = np.nonzero(X)[0]; X = np.interp(np.arange(200), ok, X[ok]); X = np.convolve(np.pad(X, 4, mode='edge'), np.ones(9) / 9, 'valid'); out_ = np.interp(z, np.arange(200) / 100 + .005, X)      # outline of the body at each height
+        d = np.interp(z, [.12, .30, .55, .80, .95, 1.05, 1.25], [.030, .034, .030, .026, .016, .008, .005]); w = .0085 * np.maximum(.22, -ny)
+        put(0, body * (ny < .1) * band(ax, out_ - d - w / 2, out_ - d + w / 2, .0008) * band(z, .128, 1.27, .004))
+        q = [(.118, 1.560), (.160, 1.512), (.170, 1.400)]; e = np.full(x.shape, 9.)
+        for (x0, z0), (x1, z1), w0, w1 in ((*q[:2], .0025, .0055), (*q[1:], .0055, .0015)):
+            t = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - t * (x1 - x0), z - z0 - t * (z1 - z0)) - (w0 + (w1 - w0) * t))
+        put(0, (T != 1) * (y < .02) * np.clip(-e / .001 + .5, 0, 1))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; on = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2
+            t1 = (p - a) @ u1; t2 = (p - b) @ u2; low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1); rr = np.linalg.norm(rp, axis=-1)
+            o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.arctan2(rp @ o_, -rp[..., 1]); hw = .0022 + .0050 * skin.sm(.16, .24, t) * (1 - skin.sm(.50, .58, t))
+            put(0, on * band((ang + .45) * rr, -hw, hw, .0008) * band(t, .10, .955, .004))
+            k = t2 / L2; edge = .60 + .30 * skin.sm(1.25, -.35, ang); put(1, on * np.clip((k - edge) / .006, 0, 1) * (np.abs(ang - 1.1) < 1.6)); put(2, on * np.clip((k - .925) / .004, 0, 1))
     skin.save(C, path); print('suit layout', layout)
 
 
@@ -184,17 +200,26 @@ SLOTS = {'chest': (('F', 0, 1.300), .286, .090), 'chestSub': (('F', 0, 1.235), .
          **{k + s.upper(): ((c, b + s, t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', .50, .046, .150), ('fore', 'L', 'lowerarm_', .50, .165, .050), ('shoulder', 'S', '', 0, .046, .058), ('leg', 'T', '', .700, .30, .060), ('shin', 'T', '', .235, .13, .040))}}
 
 
-def decals(jsonp):
+# other teams' layouts; a 4th value = draws the same artwork as that slot. T: 4th place = how far it faces forward
+LAYOUTS = {'redbull': {'title': (('F', 0, 1.339), .290, .036), 'bulls': (('F', 0, 1.244), .290, .124), 'rb': (('F', 0, 1.136), .272, .068), 'collar': (('F', 0, 1.532), .046, .030),
+    'r1': (('F', -.086, 1.474), .036, .028), 'r2': (('F', -.086, 1.432), .074, .036), 'r3': (('F', -.086, 1.388), .098, .018), 'l1': (('F', .086, 1.474), .036, .028), 'l2': (('F', .086, 1.434), .088, .034), 'l3': (('F', .086, 1.401), .086, .018), 'l4': (('F', .086, 1.376), .092, .015),
+    'beltL': (('F', .072, .995), .110, .024), 'beltR': (('F', -.078, .995), .070, .026), 'backName': (('B', 0, 1.440), .20, .032), 'backBulls': (('B', 0, 1.345), .290, .124, 'bulls'), 'backRb': (('B', 0, 1.238), .272, .068, 'rb'), 'backSp': (('B', 0, 1.170), .19, .030),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.52,), .050, .160), ('fore', 'A', 'lowerarm_', (.79,), .080, .075), ('shoulder', 'S', '', (0,), .046, .058), ('leg', 'T', '', (.690, -.90), .29, .036), ('shin', 'T', '', (.235, -.80), .10, .026))}}}
+
+
+def decals(jsonp, layout=None):
+    SLOTS = LAYOUTS[layout] if layout else globals()['SLOTS']
     suit = bpy.data.objects['DRV_Suit']; arma = bpy.data.objects['Driver']; me = suit.data; bones = arma.data.bones; vs = [v.co.copy() for v in me.vertices]; bvh = BVHTree.FromPolygons(vs, [p.vertices[:] for p in me.polygons]); kd = KDTree(len(vs)); [kd.insert(c, i) for i, c in enumerate(vs)]; kd.balance()
     for o in [o for o in bpy.data.objects if o.name.startswith('DRV_Decal_') and 'Cap' not in o.name]: bpy.data.objects.remove(o)
     R, X, Y, H = {}, 8, 8, 0; K = 3400
-    for n, (_, w, h) in sorted(SLOTS.items(), key=lambda q: -q[1][2]):
+    for n, (_, w, h, *al) in sorted(SLOTS.items(), key=lambda q: -q[1][2]):
+        if al: continue
         pw, ph = round(w * K), round(h * K)
         if X + pw + 8 > ATLAS: X, Y, H = 8, Y + H + 10, 0
         R[n] = [X, Y, pw, ph]; X += pw + 10; H = max(H, ph)
     print('atlas used', Y + H, 'of', ATLAS); assert Y + H < ATLAS
     b = bmesh.new(); uvl = b.loops.layers.uv.new('UVMap')
-    for n, (wh, w, h) in SLOTS.items():
+    for n, (wh, w, h, *al) in SLOTS.items():
         k = wh[0]; reach = .3
         if k in 'FB': fwd = Vector((0, -1 if k == 'F' else 1, 0)); right = Vector((1 if k == 'F' else -1, 0, 0)); up = Vector((0, 0, 1)); st = Vector((wh[1], 0, wh[2])) + fwd * .5; reach = .5
         elif k in 'AL':
@@ -206,10 +231,10 @@ def decals(jsonp):
             if k == 'L' and s < 0: right = -ud; up = fwd.cross(right).normalized()
             st = h0.lerp(t0, wh[2]) + fwd * .3
         elif k == 'S': s = 1 if wh[1] == 'l' else -1; fwd = Vector((.30 * s, -.80, .50)).normalized(); up = (Vector((0, 0, 1)) - fwd * fwd.z).normalized(); right = up.cross(fwd).normalized(); st = Vector((.193 * s, -.045, 1.440)) + fwd * .3
-        else: s = 1 if wh[1] == 'l' else -1; fwd = Vector((s, -.62, 0)).normalized(); right = Vector((0, 0, -1)); up = fwd.cross(right).normalized(); st = Vector((.13 * s if wh[2] > .5 else .19 * s, -.0, wh[2])) + fwd * .4
+        else: s = 1 if wh[1] == 'l' else -1; fwd = Vector((s, wh[3] if len(wh) > 3 else -.62, 0)).normalized(); right = Vector((0, 0, -1)); up = fwd.cross(right).normalized(); st = Vector((.13 * s if wh[2] > .5 else .19 * s, -.0, wh[2])) + fwd * .4
         org = bvh.ray_cast(st, -fwd)[0]
         if org is None: print('MISS', n); continue
-        nx_, ny_ = max(4, round(w / .012)), max(3, round(h / .012)); g = []; x0, y0, pw, ph = R[n]
+        nx_, ny_ = max(4, round(w / .012)), max(3, round(h / .012)); g = []; x0, y0, pw, ph = R[al[0] if al else n]
         for j in range(ny_ + 1):
             for i in range(nx_ + 1):
                 u, v = i / nx_, j / ny_; p = org + right * ((u - .5) * w) + up * ((v - .5) * h); hit = bvh.ray_cast(p + fwd * .10, -fwd, .2)
