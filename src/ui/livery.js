@@ -6,6 +6,8 @@
 import * as THREE from 'three';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{team as teamData}from'../data/teams.js';
+import{LOOKS}from'../data/looks.js';
+import{DIR as V3,lookOf,tex as tex3,panels,suitAtlas,decalMaterial,dressHelmet,capBadge,preload}from'../drivers/kit.js';
 
 const FRAG={
   suit:`float s=vColor.r;   // side panels, collar ring and belt are all encoded in R by the Blender script
@@ -126,3 +128,74 @@ export async function loadDriverV2(own=[],{helmet='hand'}={}){
   function setExpression(e){morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const k in e)if(D[k]!==undefined)o.morphTargetInfluences[D[k]]=e[k]})}
   return{root,setColours,setExpression,mats};
 }
+
+// ---------- arms: two-bone IK on the driver's skeleton (targets in the figure's own space: +x his left, +z forward) ----------
+export function armRig(root){
+  const get=n=>root.getObjectByName(n),A={};
+  for(const s of['l','r']){const u=get('upperarm_'+s),l=get('lowerarm_'+s),h=get('hand_'+s);if(!u||!l||!h)return null;A[s]={u,l,h}}
+  const q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),p1=new THREE.Vector3(),p2=new THREE.Vector3();
+  const aim=(bone,child,to)=>{bone.getWorldPosition(p1);child.getWorldPosition(p2);p2.sub(p1).normalize();const d=to.clone().sub(p1).normalize();
+    q1.setFromUnitVectors(p2,d);bone.getWorldQuaternion(q2);q1.multiply(q2);bone.parent.getWorldQuaternion(q2).invert();bone.quaternion.copy(q2.multiply(q1));bone.updateMatrixWorld(true)};
+  return(side,target,pole)=>{const{u,l,h}=A[side];root.updateWorldMatrix(true,false);
+    const S=u.getWorldPosition(new THREE.Vector3()),E=l.getWorldPosition(new THREE.Vector3()),H=h.getWorldPosition(new THREE.Vector3()),a=S.distanceTo(E),b=E.distanceTo(H);
+    const T=root.localToWorld(target.clone()),P=root.localToWorld(pole.clone()),d=T.clone().sub(S),L=Math.min(d.length(),(a+b)*0.985);d.normalize();
+    const x=(a*a-b*b+L*L)/(2*L),y=Math.sqrt(Math.max(0,a*a-x*x)),n=P.sub(S);n.addScaledVector(d,-n.dot(d)).normalize();
+    aim(u,l,S.clone().addScaledVector(d,x).addScaledVector(n,y));aim(l,h,S.clone().addScaledVector(d,L))}}
+
+
+// ---- Driver v3 (tools/driver_v3, assets/drivers/v3): the individual drivers of data/looks.js on one shared body ----
+// Hair is a rigid mesh hung on the head bone; the face is a list of vertex offsets; suit, logos and helmet are painted by drivers/kit.js.
+const FACE_BINS=new Map();
+const faceBin=code=>{if(!FACE_BINS.has(code)){const q=fetch(`${V3}${code}_face.bin`).then(r=>{if(!r.ok)throw new Error('face '+code);return r.arrayBuffer()});q.catch(()=>FACE_BINS.delete(code));FACE_BINS.set(code,q)}return FACE_BINS.get(code)};
+async function applyFace(m,code){
+  const b=await faceBin(code),n=new DataView(b).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));let at=4+n;
+  for(const[name,prim,count]of head){const o=m.getObjectByName(name),g=(o.isMesh?o:o.children[prim]).geometry,d=new Int16Array(b,at,count*3),q=new Int8Array(b,at+count*6,count*3);at+=count*9;at+=at%2;
+    const P=g.attributes.position,N=g.attributes.normal;for(let i=0;i<count*3;i++){P.array[i]+=d[i]*1e-5;N.array[i]+=q[i]/63}P.needsUpdate=N.needsUpdate=true}}
+function hairMaterial(mt,col){mt.color.set(col).multiplyScalar(1.9);mt.side=THREE.DoubleSide;mt.transparent=false;mt.alphaTest=0.2;mt.alphaToCoverage=true;
+  // soft strand edges must not make the (see-through) menu canvas transparent: keep the alpha already there (hair draws last, see renderOrder)
+  mt.blending=THREE.CustomBlending;mt.blendSrc=THREE.OneFactor;mt.blendDst=THREE.ZeroFactor;mt.blendSrcAlpha=THREE.OneFactor;mt.blendDstAlpha=THREE.OneFactor;
+  mt.envMapIntensity=0.7;mt.roughness=0.5;mt.metalness=0;
+  // mip levels thin the strands out: give the alpha back with distance, or the hair goes bald in the wide shots
+  mt.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    {vec2 du=dFdx(vMapUv)*vec2(textureSize(map,0)),dv=dFdy(vMapUv)*vec2(textureSize(map,0));diffuseColor.a*=1.0+max(0.0,0.5*log2(max(dot(du,du),dot(dv,dv))))*0.22;}`)
+    .replace('#include <alphatest_fragment>','diffuseColor.a=smoothstep(0.2,0.62,diffuseColor.a);if(diffuseColor.a<0.02)discard;')
+    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=0.45;material.specularF90=0.08;')};mt.customProgramCacheKey=()=>'hair4'}
+async function loadDriverV3(code,own=[],{helmet='hand'}={}){
+  const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);const[d,h,hr]=await Promise.all([parse(V3+'driver_v3.glb'),helmet==='none'?null:parse(V3+'helmet_v3.glb'),parse(`${V3}hair_${L.hair}.glb`)]),m=d.scene;
+  if(helmet!=='hand'){const mx=new THREE.AnimationMixer(m),st=d.animations.find(a=>a.name==='Stand');if(st){mx.clipAction(st).play();mx.update(0)}}
+  const cap=helmet==='none',by=n=>m.getObjectByName(n);['DRV_Cap','DRV_Decal_CapLogo'].forEach(n=>{const o=by(n);if(o)o.visible=cap});
+  await applyFace(m,L.face);m.updateMatrixWorld(true);
+  const box=new THREE.Box3().setFromObject(m),c=box.getCenter(new THREE.Vector3()),k=1.75/(box.max.y-box.min.y)*L.h/1.75;
+  m.scale.set(k*L.w,k,k*L.w);m.position.set(-c.x*k*L.w,-box.min.y*k,-c.z*k*L.w);
+  // helmet held low on the hip, clear of the chest lettering: move the hand, keep its grip
+  if(helmet==='hand'){const o=n=>by(n),h0=o('hand_r'),el=o('lowerarm_r'),ik=armRig(m);if(ik){m.updateMatrixWorld(true);const q=h0.getWorldQuaternion(new THREE.Quaternion()),P=m.worldToLocal(h0.getWorldPosition(new THREE.Vector3())),E=m.worldToLocal(el.getWorldPosition(new THREE.Vector3()));
+    P.x-=0.055;P.y-=0.095;P.z-=0.03;E.x-=0.12;E.z-=0.12;ik('r',P,E);h0.quaternion.copy(h0.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(q));m.updateMatrixWorld(true)}}
+  // hair: modelled in the body's rest space, so the head bone's inverse bind matrix puts it in place
+  if(helmet!=='head'){let sk=null;m.traverse(o=>{if(o.isSkinnedMesh&&!sk)sk=o.skeleton});const i=sk.bones.findIndex(b=>b.name==='head'),g=hr.scene;g.matrixAutoUpdate=false;g.matrix.copy(sk.boneInverses[i]);sk.bones[i].add(g);
+    g.traverse(o=>{if(o.isMesh)o.renderOrder=1});const top=g.getObjectByName('Hair_top');if(top)top.visible=!cap}
+  if(h){const s=by(helmet==='head'?'Socket_HelmetHead':'Socket_HelmetHand');(s||m).add(h.scene)}
+  const root=new THREE.Group();root.add(m);const mats={},morphs=[],atlas=await suitAtlas(L);own.push(atlas);
+  root.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;if(o.morphTargetDictionary)morphs.push(o);const mt=o.material=o.material.clone(),n=mt.name;own.push(mt,o.geometry);(mats[n]||(mats[n]=[])).push(mt);
+    if(n==='M_Suit')panels(mt,tex3(`${V3}suit_${K.suit}.png`),K.c);
+    else if(n==='M_Gloves')panels(mt,tex3(V2+'v2_livery/gloves_mask.png'),K.gloves);
+    else if(n==='M_Boots')panels(mt,tex3(`${V3}boots_${K.bootMask}.png`),K.boots);
+    else if(n==='M_Decals')decalMaterial(mt,atlas);
+    else if(n==='M_Skin'){mt.map=tex3(`${V3}${L.face}_skin.webp`,true);mt.roughnessMap=tex3(`${V3}${L.face}_orm.webp`);mt.roughness=1;mt.metalness=0;mt.envMapIntensity=0.8}
+    else if(n==='M_Eyes'){mt.map=tex3(`${V3}eye_${L.eyes}.webp`,true);mt.color.set(L.eyeTint||'#fff')}
+    else if(n==='M_Eyebrows'){mt.color.set(L.brow);if(L.matteBrow){mt.roughness=1;mt.envMapIntensity=0.15;if('specularIntensity'in mt)mt.specularIntensity=0}}
+    else if(n==='M_Hair')hairMaterial(mt,L.hairColor);
+    else if(n==='M_Cap')mt.color.set(K.cap[0]);else if(n==='M_CapUnder')mt.color.set(K.cap[1]);
+    else if(n==='M_Decal_CapLogo'){own.push(mt.map=capBadge(L));mt.color.set('#fff');mt.transparent=false;mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
+  if(h)await dressHelmet(h.scene,L,own);
+  const setExpression=e=>morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const x in e)if(D[x]!==undefined)o.morphTargetInfluences[D[x]]=e[x]});
+  return{root,setColours(){},setExpression,mats}}
+
+// The driver figure for a screen: shows driver c.code (setColours), on the individual model if there is one, else on the shared v2 figure.
+// Resolves once the first driver (opts.code) is ready; later drivers load in the background and swap in.
+export async function loadDriver(own=[],{code=null,...opts}={}){
+  const root=new THREE.Group(),figs=new Map(),key=c=>LOOKS[c]?c:'v2';let cur=null,want=null,ex=null;
+  const get=k=>{if(!figs.has(k))figs.set(k,(k==='v2'?loadDriverV2(own,opts):loadDriverV3(k,own,opts).catch(e=>{console.warn('driver v3, falling back',k,e);return loadDriverV2(own,opts)})).then(f=>{f.root.traverse(o=>{o.frustumCulled=false});return f}));return figs.get(k)};
+  const show=(f,c)=>{if(cur&&cur!==f)root.remove(cur.root);cur=f;root.add(f.root);if(c)f.setColours(c);if(ex)f.setExpression(ex)};
+  want=key(code);show(await get(want),null);
+  return{root,get mats(){return cur.mats},setExpression(e){ex=e;cur.setExpression(e)},
+    setColours(c){const k=want=key(c.code);get(k).then(f=>{if(want===k)show(f,c)}).catch(e=>console.warn('driver',e))}}}

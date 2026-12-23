@@ -156,7 +156,7 @@ export function initMenu({onStart,onSettings}){
       $('h-cont').style.setProperty('--tc',T.color);
       const cap=$('h-cap');cap.style.setProperty('--tc',T.color);cap.innerHTML=`<span>${esc(first)}</span><b><em>${P.num}</em>${esc(rest.join(' '))}</b><small>${esc(T.name)} · ${esc(T.car)}</small>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';
-      preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id});showCar('pv-main','h-load','hero');
+      preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,code:P.code});showCar('pv-main','h-load','hero');
       requestAnimationFrame(()=>focusFirst())}
     else requestAnimationFrame(()=>{const s=root.querySelector('.scr.on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&document.activeElement===document.body)s.focus({preventScroll:true})});
     if(name==='driver'){paintDriver(true)}
@@ -165,8 +165,8 @@ export function initMenu({onStart,onSettings}){
     if(name==='setup'){paintSetup();showCar('pv-setup','s-load','setup')}
   }
   function showCar(host,load,view){const T=team();$(load).style.display='block';
-    if(view==='team'||view==='setup'){const P=drv();preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,num:P.num})}
-    const P=drv();preview().showCar($(host),T.id,{helmet:P.helmet,suit:T.color,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
+    if(view==='team'||view==='setup'){const P=drv();preview().colours({helmet:hex(P.helmet),color:T.color,accent:T.accent,team:T.id,num:P.num,code:P.code})}
+    const P=drv();preview().showCar($(host),T.id,{helmet:P.helmet,suit:T.color,code:P.code,arms:true},ok=>{if(team()===T)$(load).style.display=ok?'none':'block'},view)}
   // driver
   // driver: pick a real 2026 grid driver (custom drivers come with multiplayer); the team follows the driver
   const hex=c=>'#'+(+c).toString(16).padStart(6,'0');
@@ -210,7 +210,7 @@ export function initMenu({onStart,onSettings}){
     root.querySelectorAll('[data-drv]').forEach(b=>b.classList.toggle('sel',b.dataset.drv===d.code));
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(d));
-    const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
+    const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num,code:d.code};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
   function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
     selectDriver(n.code);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}

@@ -155,6 +155,11 @@ def set_origin(o, p):
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
 
 suit = bpy.data.objects['DRV_Suit']
+decals = bpy.data.objects.get('DRV_Decals')   # driver v3: one atlas mesh; the sleeves move in the game, so their logos are dropped here
+if decals:
+    import bmesh as _b
+    sl = {g.index for g in decals.vertex_groups if g.name.startswith(('lowerarm_', 'hand_', 'upperarm_'))}; bm_ = _b.new(); bm_.from_mesh(decals.data); dl_ = bm_.verts.layers.deform.active
+    _b.ops.delete(bm_, geom=[v for v in bm_.verts if sum(w for g, w in v[dl_].items() if g in sl) > 0.5], context='VERTS'); bm_.to_mesh(decals.data); bm_.free()
 
 import bmesh
 # measured on the source model (its forward is -y, its left +x): grip-hole centre and wrist-cut centre of each fist
@@ -210,17 +215,23 @@ for s_, sign in (('l', 1), ('r', -1)):    # driver's left = +y in Blender
         bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = o; o.select_set(True)
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT')
         bpy.ops.mesh.remove_doubles(threshold=0.0015)   # weld the UV-seam splits so each opening is one loop
+        bpy.ops.object.mode_set(mode='OBJECT'); n0 = len(o.data.polygons); bpy.ops.object.mode_set(mode='EDIT')
         bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.fill_holes(sides=0)
         bpy.ops.object.mode_set(mode='OBJECT')
+        for p in o.data.polygons[n0:]:   # each cap takes one flat colour from the suit, not a slice across the whole pattern
+            for uvs in o.data.uv_layers:
+                uv0 = uvs.data[p.loop_start].uv.copy()
+                for li in p.loop_indices: uvs.data[li].uv = uv0
     print('[arm]', s_, 'elbow', tuple(round(x, 3) for x in JOINT['elbow_' + s_]), 'wrist', tuple(round(x, 3) for x in JOINT['wrist_' + s_]), 'shoulder', tuple(round(x, 3) for x in JOINT['shoulder_' + s_]))
 # the rest of the body (suit + decals) is one object
-body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_')]
+body = [o for o in bpy.data.objects if o.type == 'MESH' and o.name.startswith('DRV_') and o is not decals]
 bpy.ops.object.select_all(action='DESELECT')
 for o in body: o.select_set(True)
 bpy.context.view_layer.objects.active = suit; bpy.ops.object.join(); suit.name = 'driver'
 # lighter body (it sits deep in the cockpit)
 dec = suit.modifiers.new('d', 'DECIMATE'); dec.ratio = 0.5
 bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = suit; suit.select_set(True); bpy.ops.object.modifier_apply(modifier='d')
+if decals: decals.name = 'decals'; decals.data.name = 'Decals'
 # material names the game tints / hides
 for m in bpy.data.materials:
     m.name = {'M_Suit': 'Suit', 'M_Gloves': 'Gloves', 'M_Helmet': 'Helmet', 'M_HelmetVisor': 'Visor'}.get(m.name, m.name)

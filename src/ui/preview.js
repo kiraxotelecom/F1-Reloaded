@@ -3,7 +3,7 @@
 // geometry/materials here, only what this file creates.
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
-import{loadFigure,loadDriverV2}from'./livery.js';
+import{loadFigure,loadDriver}from'./livery.js';
 import{loadGarage}from'./garage.js';
 import{makeTeamCar,addDriver}from'../cars.js';
 import{sponsorTexture}from'../track/sponsors.js';
@@ -154,7 +154,7 @@ export function createPreview(){
 
   // driver figure (ui/livery.js): team livery drawn per pixel; the simple bust above stays as the fallback until it loads
   const figure=new THREE.Group();let fig=null,figMats=null;
-  loadDriverV2(own).catch(e=>{console.warn('driver v2, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);f.root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});applyColours();   // skinned bounds are bind-pose: culling dropped the figure from the mirror pass
+  Promise.resolve().then(()=>loadDriver(own,{code:colours.code})).catch(e=>{console.warn('driver figure, falling back',e);return loadFigure('assets/drivers/driver.glb',own)}).then(f=>{fig=f;figMats=f.mats;figure.add(f.root);f.root.traverse(o=>{if(o.isMesh)o.frustumCulled=false});applyColours();   // skinned bounds are bind-pose: culling dropped the figure from the mirror pass
     
     if(mode==='driver'){scene.remove(bust);scene.add(figure);driverView()}else stage()}).catch(e=>console.warn('driver model',e));
   const BUST_VIEW={fov:30,dir:[0.94,0.26,0.27],dist:2.6,look:[0.02,0.62,0],aspect:1},FIG_VIEW={fov:28,dir:[0.34,0.06,0.94],dist:6.3,look:[0,0.8,0],aspect:1.7,shift:0.18};   // full-screen driver screen: figure right of the info panel

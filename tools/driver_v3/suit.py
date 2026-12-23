@@ -1,0 +1,249 @@
+# F1 Reloaded - driver v3: race suit. loosen(): the v2 suit hangs off the body with folds. normal(): matching normal map.
+# paint(layout): team panel mask (R, G, B = the team's 2nd, 3rd, 4th colour; none = main colour). decals(): one mesh for every logo,
+# name and flag, all in one atlas that the game draws per driver; slot rectangles (px, top-left) go to slots.json.
+import bpy, bmesh, json, os, numpy as np
+from mathutils import Vector, noise
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+import skin
+sm = skin.sm; ATLAS = 2048
+
+
+def nz(p, f, o=0): return noise.noise(Vector((p[0] * f[0] + o, p[1] * f[1] + o, p[2] * f[2])))
+
+
+def strip():
+    """the v2 belt, buckle and shoulder pads go: this suit is one clean piece with a flat waist"""
+    me = bpy.data.objects['DRV_Suit'].data; b = bmesh.new(); b.from_mesh(me); l = b.faces.layers.float['PartF']; bmesh.ops.delete(b, geom=[f for f in b.faces if round(f[l] * 10) in (3, 5, 6)], context='FACES'); b.to_mesh(me); b.free(); me.update()
+
+
+def loosen():
+    o = bpy.data.objects['DRV_Suit']; me = o.data; arma = bpy.data.objects['Driver'].data.bones; n = len(me.vertices)
+    co = np.array([v.co for v in me.vertices]); nr = np.array([v.normal for v in me.vertices]); G = {g.index: g.name for g in o.vertex_groups}
+    arm = np.zeros(n); part = np.zeros(n, bool); pf = me.attributes.get('PartF')
+    for v in me.vertices: arm[v.index] = min(1, sum(g.weight for g in v.groups if G[g.group].startswith(('upperarm', 'lowerarm', 'hand'))))
+    for p in me.polygons:
+        if pf and pf.data[p.index].value > .05: part[list(p.vertices)] = True
+    wr = [np.array(arma['hand_' + s].head_local) for s in 'lr']; el = [np.array(arma['lowerarm_' + s].head_local) for s in 'lr']
+    dw = np.minimum(*[np.linalg.norm(co - w, axis=1) for w in wr]); de = np.minimum(*[np.linalg.norm(co - w, axis=1) for w in el])
+    z = co[:, 2]; leg = sm(.98, .86, z) * (1 - arm)
+    amt = leg * (.007 + .004 * sm(.55, .35, z) + .006 * np.exp(-((z - .24) / .09) ** 2)) + (1 - leg) * (1 - arm) * (.006 * np.exp(-((z - 1.12) / .09) ** 2) + .002) * sm(1.46, 1.38, z) + arm * (.004 + .004 * sm(.30, .12, dw)) * sm(.055, .09, dw)
+    fold = leg * (.35 + .6 * np.exp(-((z - .50) / .09) ** 2) + .55 * np.exp(-((z - .20) / .06) ** 2) + .7 * np.exp(-((z - .84) / .07) ** 2)) + (1 - leg) * (1 - arm) * (.2 + .9 * np.exp(-((z - 1.10) / .05) ** 2)) * sm(1.40, 1.30, z) + arm * (.3 + .9 * np.exp(-(de / .07) ** 2) + .5 * np.exp(-((dw - .10) / .04) ** 2)) * sm(.055, .09, dw)
+    hem = sm(.115, .165, z); kd = np.zeros(n)
+    for i in range(n):
+        p = co[i] + .02 * np.array([nz(co[i], (9, 9, 9)), nz(co[i], (9, 9, 9), 5), nz(co[i], (9, 9, 9), 9)])
+        r = 1 - abs(nz(p, (8, 8, 21))) * 2.6; r2 = nz(p, (17, 17, 34), 3); kd[i] = r * .0045 + r2 * .002
+    d = np.nan_to_num((amt + fold * kd) * hem); d[part] *= .0
+    # soften the step between parts and cloth
+    adj = [[] for _ in range(n)]
+    for e in me.edges: a, b = e.vertices; adj[a].append(b); adj[b].append(a)
+    for _ in range(2): d = np.array([d[i] if part[i] or not adj[i] else .5 * d[i] + .5 * np.mean(d[adj[i]]) for i in range(n)])
+    me.vertices.foreach_set('co', (co + nr * d[:, None]).astype(np.float32).ravel()); me.update(); print('suit loosened, max mm', round(d.max() * 1000, 1))
+
+
+LEG = [(.09, .100, .108), (.13, .112, .116), (.17, .118, .124), (.24, .121, .128), (.32, .128, .136), (.42, .139, .148), (.52, .149, .156), (.62, .166, .170), (.70, .186, .186)]      # height, width, depth of a trouser leg (from the reference photo)
+
+
+def fit():
+    """collar close round the neck, trouser legs tapered to the ankle"""
+    o = bpy.data.objects['DRV_Suit']; me = o.data; n = len(me.vertices); co = np.array([v.co for v in me.vertices]); h = bpy.data.objects['DRV_Head'].data; pf = me.attributes['PartF']
+    G = {g.index: g.name for g in o.vertex_groups}; arm = np.array([sum(g.weight for g in v.groups if G[g.group].startswith(('upperarm', 'lowerarm', 'hand'))) for v in me.vertices])
+    # legs: scale each cross-section about its own middle
+    Z = np.arange(.09, .74, .02); T = np.array(LEG)
+    for s in (1, -1):
+        L = (co[:, 0] * s > .004) & (co[:, 2] < .78) & (arm < .1); R = []
+        for z in Z:
+            q = co[L & (np.abs(co[:, 2] - z) < .014)]; a, b = np.percentile(q[:, :2], 1, 0), np.percentile(q[:, :2], 99, 0); k = float(sm(.72, .60, z)); t = [np.interp(z, T[:, 0], T[:, i]) for i in (1, 2)]
+            R.append([*(a + b) / 2, *[1 + (min(1.05, t[i] / (b - a)[i]) - 1) * k for i in (0, 1)]])
+        R = np.array(R)
+        for _ in range(3): R[1:-1] = (R[:-2] + 2 * R[1:-1] + R[2:]) / 4
+        c = np.stack([np.interp(co[L, 2], Z, R[:, i]) for i in range(4)], -1); co[L, :2] = c[:, :2] + (co[L, :2] - c[:, :2]) * c[:, 2:]
+        # tidy hem: a smooth oval with a level edge
+        q = np.nonzero(L & (co[:, 2] < .135))[0]; c = np.stack([np.interp(co[q, 2], Z, R[:, i]) for i in (0, 1)], -1); e = co[q, :2] - c; w2 = np.stack([np.interp(co[q, 2], T[:, 0], T[:, i]) / 2 for i in (1, 2)], -1); u = np.hypot(*(e / w2).T); k = sm(.135, .118, co[q, 2]); co[q, :2] = c + e * (1 + (np.clip(u, .90, .97) / np.maximum(u, .2) - 1) * k)[:, None]; 
+        cnt = {}
+        for p in me.polygons:
+            for e_ in p.edge_keys: cnt[e_] = cnt.get(e_, 0) + 1
+        rim = np.array(sorted({i for e_, k_ in cnt.items() if k_ == 1 for i in e_ if L[i] and co[i, 2] < .16})); mid = co[rim, :2].mean(0); an = lambda i: np.arctan2(co[i, 1] - mid[1], co[i, 0] - mid[0]); q = np.nonzero(L & (co[:, 2] < .19))[0]
+        ar = an(rim); lo = np.array([co[rim, 2][np.argsort(np.abs((ar - t + np.pi) % (2 * np.pi) - np.pi))[:3]].min() for t in an(q)]); t = .112; co[q, 2] = np.maximum(t, t + (co[q, 2] - lo) * (.19 - t) / (.19 - lo)); co[rim, 2] = t
+    # collar: measure neck and collar round an axis through the neck, then move the collar in by the gap (fading out over the shoulders)
+    ring = np.zeros(n, bool)
+    for p in me.polygons:
+        if round(pf.data[p.index].value * 10) == 1: ring[list(p.vertices)] = True
+    neck = BVHTree.FromPolygons([v.co for v in h.vertices], [p.vertices[:] for p in h.polygons]); cy = -.035; A = np.linspace(-np.pi, np.pi, 73); H = np.arange(1.48, 1.60, .01); N = np.zeros((len(H), 73))
+    for i, z in enumerate(H):
+        for j, a in enumerate(A): d = Vector((np.sin(a), -np.cos(a), 0)); hit = neck.ray_cast(Vector((0, cy, z)), d); N[i, j] = hit[3] if hit[0] else .09
+    fr = np.abs(A) < 1.25
+    for i in range(1, len(H)): N[i, fr] = np.where(H[i] > 1.515, N[i - 1, fr], N[i, fr])      # not the chin
+    d = co[:, :2] - (0, cy); r = np.hypot(d[:, 0], d[:, 1]); az = np.arctan2(d[:, 0], -d[:, 1]); z = co[:, 2]
+    fj = (az + np.pi) / (2 * np.pi) * 72; j0 = np.clip(fj.astype(int), 0, 71); f = fj - j0; hi = np.clip(np.round((z - 1.48) / .01).astype(int), 0, len(H) - 1); rn = N[hi, j0] * (1 - f) + N[hi, j0 + 1] * f
+    # the ring itself: laid round the neck, its two layers kept; the cloth under it follows, fading out over the shoulders
+    I = np.nonzero(ring)[0]; da = np.abs((az[I][:, None] - az[I][None] + np.pi) % (2 * np.pi) - np.pi); nb = (da < .16) & (np.abs(z[I][:, None] - z[I][None]) < .014); rin = np.where(nb, r[I][None], 9).min(1)
+    tgt = rn[I] + .003 + np.clip(r[I] - rin, 0, .005); wt = np.exp(-(da / .07) ** 2) * np.exp(-((z[I][:, None] - z[I][None]) / .005) ** 2); dl = r[I] - tgt; sh = (wt * dl[None]).sum(1) / wt.sum(1); new = np.maximum(r[I] - sh, rn[I] + .0025); m = np.zeros(n); m[I] = r[I] - new
+    lowq = z[I] < 1.53 + .03 * (np.abs(az[I]) > 1.2); g = np.zeros(73); re = np.zeros(73)
+    for q, a in enumerate(A): e = np.exp(-(((az[I] - a + np.pi) % (2 * np.pi) - np.pi) / .2) ** 2) * (lowq + .02); g[q] = (e * m[I]).sum() / e.sum(); re[q] = (e * r[I]).sum() / e.sum()
+    print('suit collar moved in, mm: front', round(g[36] * 1000), 'side', round(g[54] * 1000), 'back', round(g[0] * 1000))
+    gv, rv = [q[j0] * (1 - f) + q[j0 + 1] * f for q in (np.maximum(g, 0), re)]; c0 = ~ring; m[c0] = (gv * sm(.085, .0, r - rv) * sm(1.44, 1.50, z) * (arm < .6))[c0]; k = (r - m) / np.maximum(r, 1e-4); k[z < 1.44] = 1; co[:, 0] = d[:, 0] * k; co[:, 1] = cy + d[:, 1] * k
+    # never inside the neck
+    push = 0
+    for i in np.nonzero((z > 1.45) & (r < .20) & (arm < .3))[0]:
+        l, nn, _, ds = neck.find_nearest(Vector(co[i]))
+        if l is None: continue
+        sd = (Vector(co[i]) - l).dot(nn); want = .006 if not ring[i] else .0025
+        if sd < want and ds < .03 and l.z < 1.59: co[i] += np.array(nn) * (want - sd); push += 1
+    # the collar moves with the neck (weights from the skin under it), the hem with the shin and not the foot
+    hg = {g.index: g.name for g in bpy.data.objects['DRV_Head'].vertex_groups}; bones = {b.name for b in bpy.data.objects['Driver'].data.bones}; base = np.array([z[I][np.abs((az[I] - az[i] + np.pi) % (2 * np.pi) - np.pi) < .15].min() for i in I]); ix = {g.name: g.index for g in o.vertex_groups}
+    def bary(i):
+        l, _, fi, _ = neck.find_nearest(Vector(co[i])); vs = list(h.polygons[fi].vertices); w = np.array([1 / ((h.vertices[k].co - l).length + .001) for k in vs]); w /= w.sum(); acc = {}
+        for k, x in zip(vs, w):
+            for ge in h.vertices[k].groups:
+                if hg[ge.group] in bones: acc[hg[ge.group]] = acc.get(hg[ge.group], 0) + ge.weight * x
+        return acc
+    def setw(i, acc):
+        acc = dict(sorted(acc.items(), key=lambda q: -q[1])[:4]); t = sum(acc.values())
+        for g in [g.group for g in me.vertices[i].groups if G[g.group] in bones]: o.vertex_groups[g].remove([i])
+        for k, x in acc.items():
+            if k not in ix: ix[k] = o.vertex_groups.new(name=k).index; G[ix[k]] = k
+            o.vertex_groups[ix[k]].add([i], x / t, 'REPLACE')
+    own = lambda i: {G[g.group]: g.weight for g in me.vertices[i].groups if G[g.group] in bones and g.weight > 0}
+    for i, b0 in zip(I, base):
+        i = int(i); k = float(sm(b0 + .004, b0 + .022, z[i])); A0, B0 = own(i), bary(i); ta, tb = sum(A0.values()) or 1, sum(B0.values()) or 1; setw(i, {q: A0.get(q, 0) / ta * (1 - k) + B0.get(q, 0) / tb * k for q in {*A0, *B0}})
+    for i in np.nonzero((co[:, 2] < .22) & (arm < .1))[0]: setw(int(i), {'calf_l' if co[i, 0] > 0 else 'calf_r': 1.})
+    me.vertices.foreach_set('co', co.astype(np.float32).ravel()); me.update(); print('suit fitted, pushed out of the neck', push)
+
+
+def normal(path, N=2048):
+    o = bpy.data.objects['DRV_Suit']; m = bpy.data.materials.new('TMPN'); m.use_nodes = True; nt = m.node_tree; bs = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); nn = nt.nodes.new; L = nt.links.new
+    pos = nn('ShaderNodeNewGeometry').outputs['Position']; prev = None
+    def tex(scale, detail, dist, sq=(1, 1, 1), ridge=False):
+        v = nn('ShaderNodeVectorMath'); v.operation = 'MULTIPLY'; v.inputs[1].default_value = sq; L(pos, v.inputs[0]); t = nn('ShaderNodeTexNoise'); t.inputs['Scale'].default_value = scale; t.inputs['Detail'].default_value = detail; t.inputs['Distortion'].default_value = dist; L(v.outputs[0], t.inputs['Vector'])
+        if not ridge: return t.outputs['Fac']
+        a = nn('ShaderNodeMath'); a.operation = 'SUBTRACT'; a.inputs[1].default_value = .5; L(t.outputs['Fac'], a.inputs[0]); b = nn('ShaderNodeMath'); b.operation = 'ABSOLUTE'; L(a.outputs[0], b.inputs[0]); return b.outputs[0]
+    def quilt():      # fine diagonal stitching
+        w = nn('ShaderNodeTexWave'); w.bands_direction = 'DIAGONAL'; w.inputs['Scale'].default_value = 26; w.inputs['Distortion'].default_value = .8; w.inputs['Detail Scale'].default_value = .5; L(pos, w.inputs['Vector']); p = nn('ShaderNodeMath'); p.operation = 'POWER'; p.inputs[1].default_value = .2; L(w.outputs['Fac'], p.inputs[0]); return p.outputs[0]
+    for h, st, ds in ((tex(6, 1, .35, (1, 1, 2.8)), .34, .030), (tex(8, 1.5, .8, (1, 1, 2.4), True), .22, .020), (tex(26, 1.5, .4, (1, 1, 1.8)), .30, .006), (quilt(), .24, .0012), (tex(1100, 1, 0), .10, .0003)):
+        b = nn('ShaderNodeBump'); b.inputs['Strength'].default_value = st; b.inputs['Distance'].default_value = ds; L(h, b.inputs['Height'])
+        if prev: L(prev.outputs[0], b.inputs['Normal'])
+        prev = b
+    L(prev.outputs[0], bs.inputs['Normal']); img = _bake(o, m, N, 'NORMAL'); img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+
+
+def _bake(o, m, N, kind, flt=False):
+    img = bpy.data.images.new('TMPB', N, N, float_buffer=flt); img.colorspace_settings.name = 'Non-Color'; t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = img; m.node_tree.nodes.active = t; sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 1; sc.cycles.use_denoising = False
+    skin.show(bpy.context.view_layer.layer_collection); mats = list(o.data.materials); o.data.materials.clear(); o.data.materials.append(m)
+    for x in bpy.context.selected_objects: x.select_set(False)
+    o.hide_viewport = o.hide_render = False; o.hide_set(False); o.select_set(True); bpy.context.view_layer.objects.active = o; sc.render.bake.margin = 16
+    for x in o.modifiers: x.show_render = False
+    bpy.ops.object.bake(type=kind)
+    for x in o.modifiers: x.show_render = True
+    o.data.materials.clear(); [o.data.materials.append(x) for x in mats]; return img
+
+
+def maps(N=2048):
+    f = skin.CACHE and skin.CACHE + '/suitmaps.npz'
+    if f and os.path.exists(f): z = np.load(f); return z['P'], z['Nn'], z['A'], z['T']
+    s = bpy.data.objects['Suit']; out = []
+    for k in ('Position', 'Normal', 'Region', 'PartF'):
+        m = bpy.data.materials.new('T'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); o = nt.nodes.new('ShaderNodeOutputMaterial'); e = nt.nodes.new('ShaderNodeEmission'); nt.links.new(e.outputs[0], o.inputs[0])
+        if k in ('Position', 'Normal'):
+            g = nt.nodes.new('ShaderNodeNewGeometry'); a = nt.nodes.new('ShaderNodeVectorMath'); a.operation = 'MULTIPLY_ADD'; a.inputs[1].default_value = (.25,) * 3; a.inputs[2].default_value = (.5,) * 3; nt.links.new(g.outputs[k], a.inputs[0]); nt.links.new(a.outputs[0], e.inputs[0])
+        else: a = nt.nodes.new('ShaderNodeAttribute'); a.attribute_name = k; nt.links.new(a.outputs['Color'], e.inputs[0])
+        im = _bake(s, m, N, 'EMIT', True); out.append(np.array(im.pixels[:], np.float32).reshape(N, N, 4)[..., :3]); bpy.data.images.remove(im)
+    R = ((out[0] - .5) * 4, (out[1] - .5) * 4, out[2][..., 0], np.round(out[3][..., 0] * 10))
+    if f: np.savez(f, P=R[0], Nn=R[1], A=R[2], T=R[3])
+    return R
+
+
+def band(v, a, b, s): return np.clip((v - a) / s + .5, 0, 1) * np.clip((b - v) / s + .5, 0, 1)
+
+
+def paint(layout, path):
+    P, N, A, T = maps(); x, y, z = P[..., 0], P[..., 1], P[..., 2]; nx, ny, nzz = N[..., 0], N[..., 1], N[..., 2]; ax = np.abs(x); sd = np.where(x >= 0, 1, -1); arm = A > .5; B = bpy.data.objects['Driver'].data.bones
+    az = np.degrees(np.arctan2(nx * sd, -ny)); C = np.zeros(x.shape + (3,), np.float32); body = ~arm & ((T == 0) | (T == 4))
+    def put(k, m):
+        m = np.clip(m, 0, 1).astype(np.float32)[..., None]; C[...] = C * (1 - m)
+        if k is not None: C[..., k] += m[..., 0]
+    if layout == 'alpine':       # black, pink sleeves + chest band, blue shoulders and side stripes, white keylines
+        put(0, body * band(z, 1.213, 1.353, .0015) * (az < 80) * (y < .02))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; on = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b)
+            t1 = ((p - a) @ (b - a)) / L1; t2 = ((p - b) @ (c - b)) / L2; t = np.where(t2 > 0, L1 + t2, np.minimum(t1, L1)) / (L1 + L2)    # 0 shoulder .. 1 wrist
+            ud = (b - a) / L1; outw = np.array([sg, 0, 0]) - ud * (ud[0] * sg); outw /= np.linalg.norm(outw); q = nx * outw[0] + ny * outw[1] + nzz * outw[2]     # 1 on the outside of the arm
+            edge = .16 + .44 * skin.sm(-.35, .9, q); put(0, on * np.clip((t - edge) / .004, 0, 1)  )
+            fr = -ny * .9 + nx * sg * .43; put(None, on * band(q, .30, .40, .02) * (ny < .2) * np.clip((t - edge) / .004, 0, 1))
+        # shoulder shields: blue with a white line inside, point down; they wrap over the top of the shoulder
+        q = [(.156, 1.60), (.246, 1.60), (.236, 1.468), (.203, 1.378), (.166, 1.412)]; d = np.full(x.shape, 9.)
+        for (x0, z0), (x1, z1) in zip(q, q[1:] + q[:1]): l = np.hypot(x1 - x0, z1 - z0); d = np.minimum(d, ((z - z0) * (x1 - x0) - (ax - x0) * (z1 - z0)) / l * -1)
+        k = (T != 1) * (y < .035); d = np.minimum(d, .035 - y); put(1, k * np.clip(d / .0015 + .5, 0, 1)); put(2, k * band(d, .0085, .0125, .0012))
+        side = body * band(az, 64, 116, 2); put(1, side * band(z, .83 + (az - 64) * .0014, 1.20, .004)); tp = 90 - 26 * skin.sm(.36, .50, z) * (1 - skin.sm(.52, .56, z)); put(1, body * (az > tp) * (az < 118) * band(z, .34, .56, .006))
+    skin.save(C, path); print('suit layout', layout)
+
+
+# slot: where, width, height (m). F/B front / back at (x, z); A outside of an arm bone at t, L = text along the arm; S shoulder top; T outer leg, text running down
+SLOTS = {'chest': (('F', 0, 1.300), .286, .090), 'chestSub': (('F', 0, 1.235), .27, .028), 'under': (('F', 0, 1.166), .246, .056), 'logoL': (('F', .082, 1.420), .092, .045), 'logoL2': (('F', .082, 1.380), .090, .024), 'logoR': (('F', -.082, 1.424), .104, .018), 'logoR2': (('F', -.082, 1.388), .098, .022),
+         'collar': (('F', 0, 1.532), .080, .020), 'belt': (('F', -.012, .995), .215, .028), 'backName': (('B', 0, 1.435), .20, .034), 'backTeam': (('B', 0, 1.352), .29, .070), 'backSp': (('B', 0, 1.235), .25, .062),
+         **{k + s.upper(): ((c, b + s, t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', .50, .046, .150), ('fore', 'L', 'lowerarm_', .50, .165, .050), ('shoulder', 'S', '', 0, .046, .058), ('leg', 'T', '', .700, .30, .060), ('shin', 'T', '', .235, .13, .040))}}
+
+
+def decals(jsonp):
+    suit = bpy.data.objects['DRV_Suit']; arma = bpy.data.objects['Driver']; me = suit.data; bones = arma.data.bones; vs = [v.co.copy() for v in me.vertices]; bvh = BVHTree.FromPolygons(vs, [p.vertices[:] for p in me.polygons]); kd = KDTree(len(vs)); [kd.insert(c, i) for i, c in enumerate(vs)]; kd.balance()
+    for o in [o for o in bpy.data.objects if o.name.startswith('DRV_Decal_') and 'Cap' not in o.name]: bpy.data.objects.remove(o)
+    R, X, Y, H = {}, 8, 8, 0; K = 3400
+    for n, (_, w, h) in sorted(SLOTS.items(), key=lambda q: -q[1][2]):
+        pw, ph = round(w * K), round(h * K)
+        if X + pw + 8 > ATLAS: X, Y, H = 8, Y + H + 10, 0
+        R[n] = [X, Y, pw, ph]; X += pw + 10; H = max(H, ph)
+    print('atlas used', Y + H, 'of', ATLAS); assert Y + H < ATLAS
+    b = bmesh.new(); uvl = b.loops.layers.uv.new('UVMap')
+    for n, (wh, w, h) in SLOTS.items():
+        k = wh[0]; reach = .3
+        if k in 'FB': fwd = Vector((0, -1 if k == 'F' else 1, 0)); right = Vector((1 if k == 'F' else -1, 0, 0)); up = Vector((0, 0, 1)); st = Vector((wh[1], 0, wh[2])) + fwd * .5; reach = .5
+        elif k in 'AL':
+            bb = bones[wh[1]]; h0, t0 = bb.head_local, bb.tail_local
+            if 'lower' in wh[1]: t0 = bones['hand_' + wh[1][-1]].head_local
+            ud = (t0 - h0).normalized(); s = 1 if h0.x > 0 else -1; fwd = Vector((s, -.55 if k == 'L' else -.25, .15 if k == 'L' else 0)); fwd = (fwd - ud * fwd.dot(ud)).normalized()
+            if k == 'A': up = -ud; right = up.cross(fwd).normalized()
+            else: right = ud * s * (1 if s > 0 else 1) if s > 0 else -ud * -1; up = fwd.cross(right).normalized()
+            if k == 'L' and s < 0: right = -ud; up = fwd.cross(right).normalized()
+            st = h0.lerp(t0, wh[2]) + fwd * .3
+        elif k == 'S': s = 1 if wh[1] == 'l' else -1; fwd = Vector((.30 * s, -.80, .50)).normalized(); up = (Vector((0, 0, 1)) - fwd * fwd.z).normalized(); right = up.cross(fwd).normalized(); st = Vector((.193 * s, -.045, 1.440)) + fwd * .3
+        else: s = 1 if wh[1] == 'l' else -1; fwd = Vector((s, -.62, 0)).normalized(); right = Vector((0, 0, -1)); up = fwd.cross(right).normalized(); st = Vector((.13 * s if wh[2] > .5 else .19 * s, -.0, wh[2])) + fwd * .4
+        org = bvh.ray_cast(st, -fwd)[0]
+        if org is None: print('MISS', n); continue
+        nx_, ny_ = max(4, round(w / .012)), max(3, round(h / .012)); g = []; x0, y0, pw, ph = R[n]
+        for j in range(ny_ + 1):
+            for i in range(nx_ + 1):
+                u, v = i / nx_, j / ny_; p = org + right * ((u - .5) * w) + up * ((v - .5) * h); hit = bvh.ray_cast(p + fwd * .10, -fwd, .2)
+                loc, nn = (hit[0], hit[1]) if hit[0] else bvh.find_nearest(p)[:2]; g.append((loc + nn * .0022, ((x0 + u * pw) / ATLAS, 1 - (y0 + (1 - v) * ph) / ATLAS)))
+        if k in 'FB':        # ride over the zip and other raised parts instead of being cut by them
+            dep = np.array([a[0].dot(fwd) for a in g]).reshape(ny_ + 1, nx_ + 1); pd = np.pad(dep, 1, mode='edge'); hi = np.max([pd[1 + dy:pd.shape[0] - 1 + dy, 1 + dx:pd.shape[1] - 1 + dx] for dy in (-1, 0, 1) for dx in (-1, 0, 1)], 0)
+            up_ = np.where(hi - dep > .0025, np.minimum(hi - dep, .012), 0).ravel(); g = [(a[0] + fwd * float(u_), a[1]) for a, u_ in zip(g, up_)]
+        g = [(b.verts.new(a[0]), a[1]) for a in g]
+        for j in range(ny_):
+            for i in range(nx_):
+                q = [g[j * (nx_ + 1) + i], g[j * (nx_ + 1) + i + 1], g[(j + 1) * (nx_ + 1) + i + 1], g[(j + 1) * (nx_ + 1) + i]]; f = b.faces.new([a[0] for a in q]); f.smooth = True
+                for lp, a in zip(f.loops, q): lp[uvl].uv = a[1]
+                f.normal_update()
+                if f.normal.dot(fwd) < 0: f.normal_flip()
+    m = bpy.data.meshes.new('Decals'); b.to_mesh(m); b.free(); o = bpy.data.objects.new('DRV_Decals', m); bpy.data.collections['EXPORT_driver'].objects.link(o); [o.vertex_groups.new(name=g.name) for g in suit.vertex_groups]
+    for v in m.vertices:
+        l, _, fi, _ = bvh.find_nearest(v.co); vs_ = list(me.polygons[fi].vertices); W = [1 / ((vs[k] - l).length + .0005) for k in vs_]; acc = {}      # of the cloth face it lies on
+        for k, w in zip(vs_, W):
+            for ge in me.vertices[k].groups:
+                if suit.vertex_groups[ge.group].name in bones: acc[ge.group] = acc.get(ge.group, 0) + ge.weight * w / sum(W)
+        top = sorted(acc.items(), key=lambda q: -q[1])[:4]; t = sum(q[1] for q in top) or 1
+        for gi, w in top: o.vertex_groups[gi].add([v.index], w / t, 'REPLACE')
+    o.parent = arma; md = o.modifiers.new('Armature', 'ARMATURE'); md.object = arma; mt = bpy.data.materials.new('M_Decals'); mt.use_nodes = True; bs = next(q for q in mt.node_tree.nodes if q.type == 'BSDF_PRINCIPLED'); bs.inputs['Roughness'].default_value = .55; bs.inputs['Base Color'].default_value = (.9, .9, .9, 1); m.materials.append(mt)
+    json.dump({'size': ATLAS, 'slots': R}, open(jsonp, 'w')); print('decals', len(m.polygons)); return o
+
+
+def boots(path, N=2048):
+    """plain boots with one piping line sweeping down each side to the sole (G), and the sole edge (B)"""
+    o = bpy.data.objects['DRV_Boots']; out = []
+    for k in ('Position', 'Normal'):
+        m = bpy.data.materials.new('T'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); u = nt.nodes.new('ShaderNodeOutputMaterial'); e = nt.nodes.new('ShaderNodeEmission'); g = nt.nodes.new('ShaderNodeNewGeometry'); a = nt.nodes.new('ShaderNodeVectorMath'); a.operation = 'MULTIPLY_ADD'; a.inputs[1].default_value = (.25,) * 3; a.inputs[2].default_value = (.5,) * 3
+        nt.links.new(g.outputs[k], a.inputs[0]); nt.links.new(a.outputs[0], e.inputs[0]); nt.links.new(e.outputs[0], u.inputs[0]); im = _bake(o, m, N, 'EMIT', True); out.append((np.array(im.pixels[:], np.float32).reshape(N, N, 4)[..., :3] - .5) * 4)
+    P, Q = out; y, z = P[..., 1], P[..., 2]; C = np.zeros((N, N, 3), np.float32); pt = np.array([(-.040, .082), (-.078, .076), (-.112, .060), (-.128, .034), (-.116, .008), (-.080, -.006)]); t = np.linspace(0, 5, 300); c = np.stack([np.interp(t, range(6), pt[:, i]) for i in (0, 1)], -1)
+    for _ in range(150): c[1:-1] = (c[:-2] + c[1:-1] * 2 + c[2:]) / 4
+    d = np.full((N, N), 9., np.float32)
+    for a, b in c: d = np.minimum(d, np.hypot(y - a, z - b))
+    C[..., 1] = np.clip((.0028 - d) / .0006, 0, 1) * np.clip((np.abs(Q[..., 0]) - .3) / .1, 0, 1); C[..., 2] = np.clip((-.004 - z) / .001, 0, 1); skin.save(C, path); print('boots line px', int((C[..., 1] > .5).sum()))

@@ -46,12 +46,12 @@ function setMeshes(list){meshes.forEach(m=>scene.remove(m));meshes=list;meshes.f
 // one model per car (team model cached per file; your car uses the detailed _hi version)
 async function buildMeshes(){
   const gen=race.gen,cars=race.cars;
-  const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai})
+  const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai,code:c.code})
     .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
   if(race.gen===gen&&race.cars===cars)setMeshes(list);else return;
   // then, in the background, give every AI car its full-detail model for close range (one team file at a time)
   for(let k=0;k<cars.length;k++){if(!cars[k].ai||!list[k].userData.nodes)continue;if(race.gen!==gen)return;
-    await upgradeCar(list[k],cars[k].team,{helmet:cars[k].helmet,suit:team(cars[k].team).color}).catch(e=>console.warn('car upgrade',e))}
+    await upgradeCar(list[k],cars[k].team,{helmet:cars[k].helmet,suit:team(cars[k].team).color,code:cars[k].code}).catch(e=>console.warn('car upgrade',e))}
 }
 function newRace(){resetRace();buildMeshes()}
 

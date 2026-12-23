@@ -26,7 +26,7 @@ export function showResults(R){
   const grid=c=>R.cars.indexOf(c)+1;                                              // cars array is in grid order
   hideResults();shown=true;const gen=R.gen;   // 3D podium with the top three in their liveries behind the panels
   // (retired: no podium, just you and your helmet in a dark garage)
-  const out=!!p.dnf,look=c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id,num:c.num,nat:c.nat}};
+  const out=!!p.dnf,look=c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id,num:c.num,nat:c.nat,code:c.code}};
   $('end').classList.toggle('out',out);$('end').classList.toggle('few',R.cars.length<=8);
   $('r-kick').textContent=p.dnf?'Did not finish':pos===1?'Race winner':pos<=3?'Podium finish':'Race result';
   $('r-title').textContent=p.dnf?'Retired':pos===1?'Victory':pos<=3?`${ord(pos)} place`:`Finished ${ord(pos)}`;

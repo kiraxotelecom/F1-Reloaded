@@ -15,7 +15,7 @@ export const TEAMS=[
     credit:{author:'Abu Saif',authorUrl:'https://sketchfab.com/abuhossain844',title:'2025 McLaren MCL39',url:'https://sketchfab.com/3d-models/2025-mclaren-mcl39-710fc591067848d0b3068ae3fb160ede'}},
   {id:'aston_martin',pw:0.985,gr:0.985,name:'Aston Martin',car:'AMR26',model:'aston_martin',color:'#229971',accent:'#cedc00',
     credit:{...TD,title:'2026 Aston Martin AMR26',url:'https://sketchfab.com/3d-models/2026-aston-martin-amr26-a50d1c7bc086455c9412470d93fc3fc7'}},
-  {id:'alpine',pw:1.0,gr:0.975,name:'Alpine',car:'A526 (repaint)',model:'cadillac',tint:0x2f86f0,tintMat:'paint|mirror|number',hideMat:'_decals$',color:'#0093cc',accent:'#ff87bc',
+  {id:'alpine',pw:1.0,gr:0.975,name:'Alpine',car:'A526 (repaint)',model:'cadillac',tint:0xf06db0,tintMat:'mirror',livery:'alpine',wingColor:'#0a6fd0',hideMat:'_decals$',color:'#0093cc',accent:'#ff87bc',
     credit:{author:'Redgrund',authorUrl:'https://sketchfab.com/redgrund',title:'Alpine A523 2023',url:'https://sketchfab.com/3d-models/alpine-a523-2023-e97c2bb620d8461c92a03d007d63188c'}},
   {id:'williams',pw:1.0,gr:0.98,name:'Williams',car:'FW48 (W17 repaint)',model:'mercedes',tint:0x4f8df5,color:'#1868db',accent:'#ffffff',credit:null},
   {id:'haas',pw:0.995,gr:0.975,name:'Haas',car:'VF-26',model:'haas',color:'#b6babd',accent:'#e6002b',

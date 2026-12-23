@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
-import{loadFigure,loadDriverV2}from'./livery.js';
+import{loadFigure,loadDriver,armRig}from'./livery.js';
 import{loadGarage}from'./garage.js';
 import{flagSVG}from'./flags.js';
 import{sponsorTexture}from'../track/sponsors.js';
@@ -14,19 +14,6 @@ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a)
 const SMILE=[{mouthSmileLeft:0.95,mouthSmileRight:0.95,jawOpen:0.28,cheekSquintLeft:0.5,cheekSquintRight:0.5,eyeSquintLeft:0.3,eyeSquintRight:0.3,browInnerUp:0.2},
   {mouthSmileLeft:0.55,mouthSmileRight:0.55,cheekSquintLeft:0.25,cheekSquintRight:0.25},{mouthSmileLeft:0.5,mouthSmileRight:0.5,cheekSquintLeft:0.2,cheekSquintRight:0.2}];
 const DOWN={mouthFrownLeft:0.5,mouthFrownRight:0.5,browDownLeft:0.35,browDownRight:0.35,browInnerUp:0.25,mouthPressLeft:0.3,mouthPressRight:0.3,eyeLookDownLeft:0.25,eyeLookDownRight:0.25};
-
-// ---------- arms: two-bone IK on the driver's skeleton (targets in the figure's own space: +x his left, +z forward) ----------
-function armRig(root){
-  const get=n=>root.getObjectByName(n),A={};
-  for(const s of['l','r']){const u=get('upperarm_'+s),l=get('lowerarm_'+s),h=get('hand_'+s);if(!u||!l||!h)return null;A[s]={u,l,h}}
-  const q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),p1=V(),p2=V();
-  const aim=(bone,child,to)=>{bone.getWorldPosition(p1);child.getWorldPosition(p2);p2.sub(p1).normalize();const d=to.clone().sub(p1).normalize();
-    q1.setFromUnitVectors(p2,d);bone.getWorldQuaternion(q2);q1.multiply(q2);bone.parent.getWorldQuaternion(q2).invert();bone.quaternion.copy(q2.multiply(q1));bone.updateMatrixWorld(true)};
-  return(side,target,pole)=>{const{u,l,h}=A[side];root.updateWorldMatrix(true,false);
-    const S=u.getWorldPosition(V()),E=l.getWorldPosition(V()),H=h.getWorldPosition(V()),a=S.distanceTo(E),b=E.distanceTo(H);
-    const T=root.localToWorld(target.clone()),P=root.localToWorld(pole.clone()),d=T.clone().sub(S),L=Math.min(d.length(),(a+b)*0.985);d.normalize();
-    const x=(a*a-b*b+L*L)/(2*L),y=Math.sqrt(Math.max(0,a*a-x*x)),n=P.sub(S);n.addScaledVector(d,-n.dot(d)).normalize();
-    aim(u,l,S.clone().addScaledVector(d,x).addScaledVector(n,y));aim(l,h,S.clone().addScaledVector(d,L))}}
 
 // ---------- crowd: instanced fans, animated in the shader (jump, arms up, wave) ----------
 function fanGeometry(){
@@ -82,7 +69,7 @@ export function createPodium(host,entries,{out=false,title=''}={}){
     loadGarage(renderer,{dim:0.2,envDim:0.8,wall:[0.42,0.46,0.56],floor:[0.55,0.55,0.6]}).then(g=>{if(dead){g.dispose();return}own.push(g);scene.add(g.group);scene.environment=g.env}).catch(e=>console.warn('garage',e));
     const sh=add(new THREE.PlaneGeometry(12,12),keep(new THREE.ShadowMaterial({opacity:0.5})),0,0.02,0);sh.rotation.x=-Math.PI/2;sh.receiveShadow=true;
     const e=entries[0];
-    makeTeamCar(e.team,{hi:true,helmet:e.helmet,suit:e.color}).then(car=>{if(dead)return;car.position.set(0.1,0.03,-2.7);car.rotation.y=-0.2;const d=car.userData.driver;if(d)d.visible=false;
+    makeTeamCar(e.team,{hi:true,helmet:e.helmet,suit:e.color,code:e.code}).then(car=>{if(dead)return;car.position.set(0.1,0.03,-2.7);car.rotation.y=-0.2;const d=car.userData.driver;if(d)d.visible=false;
       car.traverse(o=>{if(o.name==='hands')o.visible=false;if(o.isMesh){o.castShadow=true;own.push(o.geometry);(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{own.push(m);for(const k in m)if(m[k]&&m[k].isTexture)own.push(m[k])})}});scene.add(car)}).catch(e=>console.warn('car',e))}
 
   // ---------- finished: the podium ----------
@@ -184,7 +171,7 @@ export function createPodium(host,entries,{out=false,title=''}={}){
     layoutFans=(cy,D,low)=>{seat.forEach((s,i)=>{const y=cy-(cy-low)*(D-s.z)/D;o.position.set(s.x*(D-s.z)/D*1.35,y-1.8+s.j,s.z);o.rotation.y=Math.PI+s.r;o.scale.setScalar(1);o.updateMatrix();near.setMatrixAt(i,o.matrix)});near.instanceMatrix.needsUpdate=true}}
 
   // ---------- drivers ----------
-  entries.slice(0,3).forEach((c,i)=>loadDriverV2(own,{helmet:out?'hand':'none'}).catch(e=>{console.warn('podium v2, falling back',e);return loadFigure('assets/drivers/podium.glb',own)}).then(f=>{if(dead)return;f.setColours(c);f.setExpression&&f.setExpression(out?DOWN:SMILE[i]);
+  entries.slice(0,3).forEach((c,i)=>loadDriver(own,{helmet:out?'hand':'none',code:c.code}).catch(e=>{console.warn('podium driver, falling back',e);return loadFigure('assets/drivers/podium.glb',own)}).then(f=>{if(dead)return;f.setColours(c);f.setExpression&&f.setExpression(out?DOWN:SMILE[i]);
     if(out)f.root.rotation.y=0.18;else{f.root.position.set(STEP[i].x,STEP[i].h+0.005,0.05);f.root.rotation.y=[0,0.16,-0.16][i];
       const arm=armRig(f.root);if(arm){const cup=trophy(i,i?0.82:1.05);f.root.add(cup);f.arm=arm;f.cup=cup}}
     f.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});scene.add(f.root);figs[i]=f}).catch(e=>console.warn('podium driver',e)));
