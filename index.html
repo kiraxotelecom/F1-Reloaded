@@ -426,6 +426,21 @@ body:not(.pad) .ponly{display:none!important}body.pad kbd.key{display:none}body.
 .rlaps div span{position:absolute;left:0;right:0;bottom:calc(-18*var(--u));text-align:center;font:700 calc(10*var(--u))/1 var(--ff);color:var(--dim)}
 .rlaps div em{position:absolute;left:0;right:0;top:calc(-16*var(--u));text-align:center;font:700 calc(10*var(--u))/1 var(--ff);font-style:normal;color:#e6e8ec;white-space:nowrap}
 @keyframes rgrow{from{transform:scaleY(0)}}
+#end:not(.out) .rvig{background:linear-gradient(90deg,rgba(5,6,9,.78) 0,rgba(5,6,9,.3) 30%,transparent 42%,transparent 62%,rgba(5,6,9,.3) 74%,rgba(5,6,9,.78) 100%),linear-gradient(0deg,rgba(5,6,9,.9) 0,transparent 20%),linear-gradient(180deg,rgba(5,6,9,.92) 0,rgba(5,6,9,.7) 14%,transparent 26%)}
+/* results: panels as tall as their content, readable small text, and a report instead of a podium when you retire */
+#end .rpan{bottom:auto;background:linear-gradient(160deg,rgba(26,29,36,.93),rgba(11,12,16,.95));backdrop-filter:none;-webkit-backdrop-filter:none;max-height:calc(100% - 2*var(--my) - 234*var(--u))}#end .rr{overflow-y:auto;scrollbar-width:thin}#end .rlaps{flex:none;height:calc(118*var(--u))}#end .rlv small{white-space:nowrap}#end .rtot{gap:calc(14*var(--u))}
+#end.few .rrow{height:calc(54*var(--u));font-size:max(13px,calc(16*var(--u)))}
+#end .rcols,#end .rph span,#end .rsub,#end .rbig span,#end .rk,#end .rrow .p small,#end .rlaps em,#end .rlaps span,#end .rlv small,#end .rtot span,#end .rft{font-size:max(10px,calc(12*var(--u)))}
+#end .rhd p,#end .rrow b.g,#end .rrow b.bl,#end .rrow span,#end .rbig .pos p,#end .rrew p{font-size:max(12px,calc(14*var(--u)))}#end .rrow span small,#end .rbig small{font-size:max(11px,calc(12*var(--u)))}
+#end .rsub{margin-top:calc(18*var(--u))}#end .rcols span:nth-child(n+4){text-align:right}
+#end .rlist,#end .rr{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+#end:not(.few) .rlist{display:flex;flex-direction:column}#end:not(.few) .rrow{flex:0 1 calc(40*var(--u));height:auto;min-height:19px}
+#end.out .rhd h2{color:#f4f5f7}#end.out .rvig{background:linear-gradient(90deg,rgba(5,6,9,.8) 0,transparent 42%,transparent 62%,rgba(5,6,9,.8) 100%),linear-gradient(0deg,rgba(5,6,9,.85) 0,transparent 22%),linear-gradient(180deg,rgba(60,4,2,.55) 0,transparent 30%)}
+.rdist i,.rdam i{display:block;height:6px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}.rdist u,.rdam u{display:block;height:100%;background:#fff;border-radius:3px}
+.rdist p{display:flex;align-items:baseline;gap:8px;margin:calc(8*var(--u)) 0 0;font:600 max(12px,calc(14*var(--u)))/1 var(--ff);color:#aeb3bc}.rdist b{color:#fff;font-weight:800}
+.rdam p{display:grid;grid-template-columns:minmax(0,1.1fr) 1.3fr max(46px,calc(58*var(--u)));align-items:center;gap:12px;margin:0;padding:calc(7*var(--u)) 0;font:600 max(12px,calc(14*var(--u)))/1 var(--ff);color:#c9ccd3}
+.rdam b{grid-column:3;text-align:right;font-weight:800;white-space:nowrap;color:#8d939d}.rdam .mid b{color:#ff9f0a}.rdam .mid u{background:#ff9f0a}.rdam .bad b{color:#ff5a4d}.rdam .bad u{background:#ff453a}
+.rnote{margin:calc(14*var(--u)) 0 0;padding-top:calc(12*var(--u));border-top:1px solid rgba(255,255,255,.08);font:600 max(12px,calc(13*var(--u)))/1.4 var(--ff);color:#aeb3bc}
 .rrew{display:flex;flex-direction:column;gap:calc(4*var(--u))}.rrew p{display:flex;align-items:center;gap:calc(10*var(--u));margin:0;font:600 calc(12*var(--u))/1.5 var(--ff);color:#c9ccd3}
 .rrew p span{flex:1}.rrew p b{min-width:calc(64*var(--u));text-align:right;color:#8fd3ff}.rrew .cn{color:#ffd23f!important}
 .rtot{display:flex;align-items:center;gap:calc(18*var(--u));margin-bottom:calc(6*var(--u))}.rtot>div>b{display:block;font:900 italic calc(26*var(--u))/1 var(--ff);color:#8fd3ff}.rtot>div>span{font:700 calc(10*var(--u))/1 var(--ff);letter-spacing:1.5px;color:var(--dim);text-transform:uppercase}
@@ -689,7 +704,7 @@ body:not(.pad) .ponly{display:none!important}body.pad kbd.key{display:none}body.
 <div class="btn top" id="K">CAM</div><div class="btn top" id="S">⚙</div><div class="pedal" id="B" aria-label="Brake"></div><div class="pedal" id="G" aria-label="Throttle"></div>
 <div id="end"><div class="rvig"></div>
  <header class="rhd"><span class="rk" id="r-kick"></span><h2 id="r-title"></h2><p id="r-sub"></p></header>
- <section class="rpan rl"><div class="rph"><h3>Classification</h3><span id="r-count"></span></div>
+ <section class="rpan rl"><div class="rph"><h3 id="r-list-h">Classification</h3><span id="r-count"></span></div>
   <div class="rcols"><span>Pos</span><span></span><span>Driver</span><span>Gap</span><span>Best</span></div><div class="rlist" id="r-list"></div></section>
  <section class="rpan rr" id="r-stats"></section>
  <footer class="rft"><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd> Main menu</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd> Race again</span>

@@ -134,6 +134,7 @@ export function updateRace(dt,ctl){
     p.erRate=(p.er-er0)/dt}
   if(!p.done&&p.flagCap!=null)({gas,brake}=applyCap(p,{steer,gas,brake}));   // VSC / SC speed limit
   const ppc=pitControl(p,R,dt);if(ppc&&!ppc.script){steer=ppc.steer;gas=ppc.gas;brake=ppc.brake}   // the pit lane drives the car
+  if(R.state==='race'&&!p.done)p.vmax=Math.max(p.vmax||0,Math.hypot(p.vx,p.vy));   // top speed, for the results
   p.gasIn=gas===true?1:+gas||0;p.brakeIn=brake===true?1:+brake||0;   // for the HUD pedal bars
   if(!(ppc&&ppc.script))stepCar(p,dt,steer,gas,brake,R);   // parking / reversing in the box: placed by the pit
   for(const c of R.cars){if(!c.ai)continue;

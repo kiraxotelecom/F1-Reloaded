@@ -77,7 +77,7 @@ function frame(now){
   if(pad.btn.some(Boolean)){document.body.classList.add('pad');unlockMusic()}
   // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls
   if(!inMenu&&!window.bindCapture){readPad();const bA=!!pad.btn[0],bB=!!pad.btn[1],up=!!pad.btn[12],dn=!!pad.btn[13],free=i=>!Object.values(cfg.binds.pad).includes(i);
-    if(endShown){if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu
+    if(endShown){if(up||dn)$('r-list').scrollTop+=dn?6:-6;if(bA&&!padA)newRace();else if(bB&&!padB)toMenu()}padA=bA;padB=bB;   // results: A = race again, B = main menu, d-pad scrolls the order
     if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused)newRace();
     if(!endShown&&!paused){if(pad.box&&!padBox)toggleBox();
       const p=race.player,k=(dn&&!padDn&&free(13)?1:0)-(up&&!padUp&&free(12)?1:0);if(k&&choosing(p))p.nextComp=DRY[(Math.max(0,DRY.indexOf(p.nextComp||pickCompound(race,p)))+k+3)%3]}
@@ -86,7 +86,8 @@ function frame(now){
   padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
-  if(!paused){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
+  const covered=endShown&&now-endAt>3600;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
+  if(!paused&&!covered){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
   // racing line: only once the race is on (no line on the grid)
   if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race)}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
@@ -95,8 +96,7 @@ function frame(now){
   const wantEnd=race.state==='end'&&now-endAt>2600;
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
   updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);
-  renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);
-  drawHud(hudCtx,view,race);
+  if(!covered){renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);drawHud(hudCtx,view,race)}
   debugTick();
 }
 
