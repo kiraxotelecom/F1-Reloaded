@@ -32,7 +32,10 @@ function word(g,t,x,y,w,h,o={}){
 function fit(g,im,x,y,w,h){if(!im)return;const k=Math.min(w/im.naturalWidth,h/im.naturalHeight),a=im.naturalWidth*k,b=im.naturalHeight*k;g.drawImage(im,x+(w-a)/2,y+(h-b)/2,a,b)}
 function kira(g,I,x,y,w,h,B){const s=h*0.92;fit(g,I.icon,x,y+(h-s)/2,s,s);word(g,'KIRA VAULT',x+s+h*0.18,y+h*0.1,w-s-h*0.22,h*0.8,{i:1,c:B.ink,e:B.edge,ew:0.2})}   // block colour version for light panels
 function jack(g,x,y,w,h){g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#012169';g.fillRect(x,y,w,h);const L=(c,lw,p)=>{g.strokeStyle=c;g.lineWidth=lw*h;g.beginPath();for(const[a,b,d,e]of p){g.moveTo(x+a*w,y+b*h);g.lineTo(x+d*w,y+e*h)}g.stroke()},D=[[0,0,1,1],[1,0,0,1]],P=[[.5,0,.5,1],[0,.5,1,.5]];L('#fff',0.2,D);L('#c8102e',0.08,D);L('#fff',0.34,P);L('#c8102e',0.2,P);g.restore()}
-function flag(g,F,x,y,w,h,sk=0){if(F==='GB')return jack(g,x,y,w,h);if(F.bands){const n=F.bands.length;F.bands.forEach((c,i)=>{const s0=sk*(1-i/n),s1=sk*(1-(i+1)/n);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/n);g.lineTo(x+w+s0,y+h*i/n);g.lineTo(x+w+s1,y+h*(i+1)/n+0.5);g.lineTo(x+s1,y+h*(i+1)/n+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
+function aussie(g,x,y,w,h){   // Australia: small Union Jack, big star under it, the Southern Cross on the right
+  g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#0b1f6b';g.fillRect(x,y,w,h);jack(g,x,y,w/2,h/2);g.fillStyle='#fff';
+  for(const[u,v,r]of[[0.25,0.75,0.15],[0.75,0.83,0.075],[0.62,0.44,0.075],[0.75,0.18,0.075],[0.87,0.38,0.075],[0.80,0.56,0.04]]){g.beginPath();for(let i=0;i<14;i++){const q=(i%2?0.45:1)*r*h,a=i*Math.PI/7-Math.PI/2;g.lineTo(x+w*u+q*Math.cos(a),y+h*v+q*Math.sin(a))}g.closePath();g.fill()}g.restore()}
+function flag(g,F,x,y,w,h,sk=0){if(F==='GB')return jack(g,x,y,w,h);if(F==='AU')return aussie(g,x,y,w,h);if(F.bands){const n=F.bands.length;F.bands.forEach((c,i)=>{const s0=sk*(1-i/n),s1=sk*(1-(i+1)/n);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/n);g.lineTo(x+w+s0,y+h*i/n);g.lineTo(x+w+s1,y+h*(i+1)/n+0.5);g.lineTo(x+s1,y+h*(i+1)/n+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
   F.forEach((c,i)=>{const a=x+w*i/3,b=x+w*(i+1)/3;g.fillStyle=c;g.beginPath();g.moveTo(a+sk,y);g.lineTo(b+sk+0.6,y);g.lineTo(b+0.6,y+h);g.lineTo(a,y+h);g.fill()})}
 
 const tint=(im,c)=>{const q=canvas(im.naturalWidth,im.naturalHeight),g=q.getContext('2d');g.drawImage(im,0,0);g.globalCompositeOperation='source-in';g.fillStyle=c;g.fillRect(0,0,q.width,q.height);q.naturalWidth=q.width;q.naturalHeight=q.height;return q};   // white lettering in another colour
@@ -72,6 +75,24 @@ function ferrariSuit({on,T},L,I,last,num){
   T('backName',last,{...ar,ls:0.1});T('backTeam','FERRARI',{...ar,ls:0.24});T('backSp','KIRA VAULT',{c:w});
   for(const s of'LR'){T('top'+s,'MINDSTRIKE',{i:1,c:w,ls:0.04},0.02,0.12);T('fore'+s,'KIRA VAULT',{...ar,w:900,ls:0.08},0.03,0.14);T('shoulder'+s,'KV',{i:1,c:w});
     on('arm'+s,(x,y,a,b)=>{const q=b/5.4,r=(i,n,f)=>f(x+4,y+i*q+q*0.13,a-8,q*(n-0.26));r(0,1.5,(...p)=>fit(g,I.icon,...p));r(1.6,0.8,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(2.5,0.9,(...p)=>word(g,"La' Mara",...p,ar));r(3.5,0.8,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}));r(4.4,0.9,(...p)=>word(g,'KIRA VAULT',...p,ar))})}}
+// square race numbers; the 4 is open at the top
+const SEG={4:[[[0,0],[0,.62],[1,.62]],[[1,.20],[1,1]]],8:[[[0,0],[1,0],[1,1],[0,1],[0,0]],[[0,.5],[1,.5]]],1:[[[.35,0],[.7,0],[.7,1]]]};
+export function digits(g,t,x,y,w,h,c,k=0.22){const n=t.length,lw=h*k,dw=(w-lw*0.6*(n-1))/n;g.save();g.strokeStyle=c;g.lineWidth=lw;g.lineJoin='miter';g.lineCap='butt';[...t].forEach((d,i)=>{const X=u=>x+i*(dw+lw*0.6)+lw/2+u*(dw-lw),Y=v=>y+lw/2+v*(h-lw);for(const p of SEG[d]){g.beginPath();p.forEach(([u,v],k)=>{const e=v===0&&k===0||v===1&&k===p.length-1&&p.length<4?(v?lw/2:-lw/2):0;g[k?'lineTo':'moveTo'](X(u),Y(v)+(d==='8'?0:e))});if(p.length>4)g.closePath();g.stroke()}});g.restore()}
+// papaya McLaren suit: McLaren, Android and OKX in their real places, every other sponsor is one of the game's own
+function mclarenSuit({on,T},L,I,last,num){
+  const g=on.g,w='#f4f5f6',ink='#0d0f13',org='#f0680c',navy='#152444',ar={f:'Arial',w:700,c:w},black=I.mcl&&tint(I.mcl,ink),B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.02,a*0.96,b*0.96)),box=(c,f)=>(x,y,a,b)=>{g.fillStyle=c;g.fillRect(x,y,a,b);f(x,y,a,b)};
+  const shanix=(x,y,a,b,c=w)=>{word(g,'SHANIX',x+a*0.1,y+b*0.16,a*0.8,b*0.40,{f:'Georgia',c,ls:0.05});word(g,'BOUTIQUE & COLLECTION',x+a*0.1,y+b*0.68,a*0.8,b*0.14,{...ar,c})},lamara=(x,y,a,b,c=w)=>{word(g,"La' Mara",x+a*0.1,y+b*0.16,a*0.8,b*0.44,{...ar,c});word(g,'IMAGE | MOTION',x+a*0.2,y+b*0.70,a*0.6,b*0.14,{...ar,c})};
+  const kvault=(x,y,a,b)=>{const s=b*0.70;fit(g,I.icon,x+a*0.05,y+(b-s)/2,s,s);word(g,'KIRA',x+a*0.42,y+b*0.20,a*0.52,b*0.27,{i:1,c:w,a:'l'});word(g,'VAULT',x+a*0.42,y+b*0.54,a*0.52,b*0.27,{i:1,c:w,a:'l'})};
+  B('r1',(...p)=>fit(g,tint(I.android,ink),...p));B('l1',(...p)=>fit(g,black,...p));on('r2',box(ink,kvault));on('r3',box(navy,lamara));on('l2',box('#14233f',shanix));
+  on('band',box('#1583c6',(x,y,a,b)=>word(g,'MINDSTRIKE',x+a*0.04,y+b*0.22,a*0.92,b*0.56,{i:1,c:w,sx:1.35})));B('okx',(...p)=>fit(g,I.okx,...p));
+  on('flag',(x,y,a,b)=>{const h=b*0.80,t=y+(b-h)/2;flag(g,L.flag,x+2,t,a*0.36,h);word(g,last,x+a*0.42,t+h*0.12,a*0.57,h*0.76,{f:'Arial',w:700,c:ink,a:'l'})});B('mark',(x,y,a,b)=>word(g,'KIRA VAULT',x,y+b*0.2,a,b*0.6,{i:1,c:ink}));
+  on('num',(x,y,a,b)=>digits(g,num,x+a*0.04,y+b*0.03,a*0.92,b*0.94,org));
+  B('collar',(...p)=>fit(g,I.icon,...p));T('collarL','MINDSTRIKE',{i:1,c:w});T('backName',last,{...ar,c:ink,ls:0.1});B('backTeam',(...p)=>fit(g,black,...p));T('backSp','KIRA VAULT',{i:1,c:ink});
+  on('shin',(x,y,a,b)=>word(g,'KV',x,y+b*0.06,a,b*0.88,{i:1,c:ink}));
+  for(const s of'LR'){on('bot'+s,(...p)=>fit(g,I.bot,...p));T('fore'+s,'KIRA VAULT',{...ar,w:900,c:org,ls:0.12},0.02,0.12);
+    on('top'+s,(x,y,a,b)=>{g.strokeStyle=ink;g.lineWidth=b*0.05;g.strokeRect(x+4,y+4,a-8,b*0.66);word(g,'SHANIX',x+a*0.08,y+b*0.17,a*0.84,b*0.42,{f:'Georgia',c:ink});word(g,'BOUTIQUE',x+a*0.2,y+b*0.80,a*0.6,b*0.16,{...ar,c:ink})});
+    on('shoulder'+s,(x,y,a,b)=>{const m=s==='L'?1:-1,X=u=>x+a*(0.5+m*u);g.strokeStyle=ink;g.lineWidth=a*0.035;g.lineJoin='round';g.beginPath();[[-0.42,0.06],[0.30,0.12],[0.44,0.50],[0.18,0.92],[-0.10,0.86],[-0.40,0.52]].forEach(([u,v],i)=>g[i?'lineTo':'moveTo'](X(u),y+b*v));g.closePath();g.stroke();word(g,'KV',x+a*0.18,y+b*0.30,a*0.62,b*0.36,{i:1,c:ink})});
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>{const t=y+i*q+q*0.10,h=q*0.80;g.fillStyle=ink;g.fillRect(x+3,t,a-6,h);f(x+a*0.10,t+h*0.16,a*0.80,h*0.68)};r(0,(...p)=>word(g,'KIRA VAULT',...p,{...ar,w:900}));r(1,(...p)=>fit(g,I.icon,...p));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}));r(4,(...p)=>word(g,"La' Mara",...p,ar))})}}
 export async function suitAtlas(L,size=2048){
   const[S,I]=await Promise.all([slots(L.kit),logos(L.kit)]),c=canvas(size,size),g=c.getContext('2d'),K=L.kit,last=L.d.name.split(' ').pop().toUpperCase(),num=String(L.d.num);
   g.scale(size/S.size,size/S.size);const on=(n,f)=>{const[x,y,w,h]=S.slots[n];g.save();g.beginPath();g.rect(x,y,w,h);g.clip();f(x,y,w,h);g.restore()};
@@ -79,6 +100,7 @@ export async function suitAtlas(L,size=2048){
   if(K.slots==='redbull'){on.g=g;redbullSuit({on,T},L,I,last,num);return toTex(c)}
   if(K.slots==='mercedes'){on.g=g;mercedesSuit({on,T},L,I,last,num);return toTex(c)}
   if(K.suit==='ferrari'){on.g=g;ferrariSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='mclaren'){on.g=g;mclarenSuit({on,T},L,I,last,num);return toTex(c)}
   // chest: one big block-letter sponsor with its second line, like a title sponsor
   on('chest',(x,y,w,h)=>word(g,'KIRA',x+26,y+16,w-52,h-32,{sx:1.32,c:K.band.ink,e:K.band.edge,ew:0.17}));on('chestSub',(x,y,w,h)=>word(g,'VAULT',x+10,y+h*0.12,w-20,h*0.76,{f:'Arial',ls:1.05}));
   on('under',(x,y,w,h)=>word(g,'MINDSTRIKE',x+16,y+22,w-32,h-44,{i:1,f:'Impact,"Arial Black"',ls:0.03,c:'#d3202c',e:'#ffffff',ew:0.2}));
@@ -90,7 +112,7 @@ export async function suitAtlas(L,size=2048){
     T('fore'+s,'KIRA VAULT',{f:'Impact,"Arial Black"',c:K.band.ink,e:K.band.edge,ew:0.2},0.05,0.2);T('shoulder'+s,num,{i:1,e:'#0a0c12',ew:0.2},0.16,0.2);on('shin'+s,(x,y,w,h)=>mark(g,K.logo,x+4,y+6,w-8,h-12))}
   team('legR');T('legL','MINDSTRIKE',{i:1,c:K.accent},0.03,0.16);
   return toTex(c)}
-export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}if(L.kit.slots==='mercedes'){fit(g,tint((await logos(L.kit)).star,'#f4f6f9'),48,48,160,160);return toTex(c)}if(L.kit.suit==='ferrari'){fit(g,(await logos(L.kit)).shield,48,28,160,200);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
+export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}if(L.kit.slots==='mercedes'){fit(g,tint((await logos(L.kit)).star,'#f4f6f9'),48,48,160,160);return toTex(c)}if(L.kit.suit==='ferrari'){fit(g,(await logos(L.kit)).shield,48,28,160,200);return toTex(c)}if(L.kit.suit==='mclaren'){fit(g,(await logos(L.kit)).mcl,14,88,228,80);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
 export const preload=L=>{slots(L.kit);logos(L.kit);[`suit_${L.kit.suit}.png`,`boots_${L.kit.bootMask}.png`].forEach(f=>tex(DIR+f));tex(`${DIR}${L.face}_skin.webp`,true);tex(`${DIR}${L.face}_orm.webp`);tex(`${DIR}eye_${L.eyes}.webp`,true)};   // start every download at once
 export function decalMaterial(mt,t){mt.map=t;mt.color.set('#fff');mt.transparent=true;mt.depthWrite=false;mt.alphaTest=0.02;
   // creases in the posed cloth can cover the lettering: draw it 1 cm nearer the camera (same place on screen)
@@ -115,7 +137,59 @@ function marble({g,W,X,Y}){let r=7;const rn=()=>(r=(r*16807)%2147483647)/2147483
 function shaper({g,W,X,Y}){return (pts,fill,line,lw=1)=>{for(const s of[1,-1]){g.beginPath();pts.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(line){g.strokeStyle=line;g.lineWidth=lw*W/360;g.lineJoin='round';g.stroke()}}};}
 // line round the visor opening, p degrees outside it
 function visorRim({g,W,X,Y}){return (p,col,lw)=>{g.strokeStyle=col;g.lineWidth=lw*W/360;g.beginPath();g.moveTo(X(-74-p),Y(12+p*.6));g.lineTo(X(-56),Y(15+p));g.lineTo(X(56),Y(15+p));g.lineTo(X(74+p),Y(12+p*.6));g.lineTo(X(74+p),Y(-5-p*.6));g.lineTo(X(56),Y(-9-p));g.lineTo(X(-56),Y(-9-p));g.lineTo(X(-74-p),Y(-5-p*.6));g.closePath();g.stroke()};}
+// flowing black line work: the level lines of a smooth noise over the sphere, so the loops keep their shape at every height. They swing
+// round the kept-free places ([az from, az to, el from, el to], same on both sides). lv = level, wd = line width in degrees, fq = density
+function flowLines({g,W,H},keep,ink,{seed=7,fq=4.9,lv=0.07,wd=2.7}={}){
+  let q=seed;const rn=()=>(q=(q*16807)%2147483647)/2147483647,P=[...Array(256).keys()];for(let i=255;i>0;i--){const j=rn()*(i+1)|0;[P[i],P[j]]=[P[j],P[i]]}
+  const G=Array.from({length:256},()=>{const z=rn()*2-1,a=rn()*6.2832,r=Math.sqrt(1-z*z);return[r*Math.cos(a),r*Math.sin(a),z]}),f=t=>t*t*t*(t*(t*6-15)+10);
+  const noise=(x,y,z)=>{const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z);x-=X;y-=Y;z-=Z;let s=0;for(let i=0;i<8;i++){const a=i&1,b=i>>1&1,c=i>>2,v=G[P[(P[(P[X+a&255]+Y+b)&255]+Z+c)&255]];s+=(a?f(x):1-f(x))*(b?f(y):1-f(y))*(c?f(z):1-f(z))*(v[0]*(x-a)+v[1]*(y-b)+v[2]*(z-c))}return s};
+  const gw=720,gh=360,F=new Float32Array((gw+1)*(gh+1)),D=Math.PI/180;
+  for(let j=0;j<=gh;j++){const el=((1-j/gh)-0.04)/0.92*152-62,e=Math.min(89.9,el)*D,ce=Math.cos(e);for(let i=0;i<=gw;i++){const az=i/gw*360-180,a=az*D;let v=noise(ce*Math.sin(a)*fq+9.1,ce*Math.cos(a)*fq+4.7,Math.sin(e)*fq+2.3)-lv;
+    for(const[a0,a1,e0,e1]of keep){const m=Math.abs(az),dx=Math.max(a0?a0-m:-1,m-a1,0)*ce,dy=Math.max(e0-el,el-e1,0),d=Math.hypot(dx,dy);if(d<5){const t=1-d/5;v+=0.8*t*t}}F[j*(gw+1)+i]=v}}
+  const im=g.getImageData(0,0,W,H),px=im.data,c=[1,3,5].map(i=>parseInt(ink.slice(i,i+2),16)),deg=360/gw;
+  for(let y=0;y<H;y++){const v=Math.min(gh-0.001,y/H*gh),j=v|0,fy=v-j,ce=Math.max(0.05,Math.cos((((1-(y+0.5)/H)-0.04)/0.92*152-62)*D));for(let x=0;x<W;x++){const u=x/W*gw,i=u|0,fx=u-i,o=j*(gw+1)+i,A=F[o],B=F[o+1],C=F[o+gw+1],E=F[o+gw+2],n=(A*(1-fx)+B*fx)*(1-fy)+(C*(1-fx)+E*fx)*fy;if(n>0.4||n<-0.4)continue;
+    const gx=((B-A)*(1-fy)+(E-C)*fy)/(deg*ce),gy=((C-A)*(1-fx)+(E-B)*fx)/(165/gh),s=Math.hypot(gx,gy),dist=Math.abs(n)/(0.6*s+0.011),k=Math.min(1,Math.max(0,(wd/2-dist)/0.14+0.5));if(k>0){const z=(y*W+x)*4;for(let b=0;b<3;b++)px[z+b]=px[z+b]*(1-k)+c[b]*k}}}
+  g.putImageData(im,0,0)}
+// ribbons with round ends through points on the sphere
+function ribbons({g,X,Y}){const D=Math.PI/180;
+  const fill=(p,col)=>{for(const o of[-360,0,360]){g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(a+o),Y(e)));g.closePath();g.fillStyle=col;g.fill()}},on=(az,el,u,v)=>[az+u/Math.cos(el*D),el+v];
+  // smooth ribbon through points (az, el), half width in degrees
+  const ribbon=(P,w,ink)=>{const s=[];for(let i=0;i<P.length-1;i++){const a=P[Math.max(0,i-1)],b=P[i],c=P[i+1],d=P[Math.min(P.length-1,i+2)];for(let k=0;k<14;k++){const t=k/14,t2=t*t,t3=t2*t;s.push([0,1].map(j=>0.5*(2*b[j]+(c[j]-a[j])*t+(2*a[j]-5*b[j]+4*c[j]-d[j])*t2+(3*b[j]-a[j]-3*c[j]+d[j])*t3)))}}s.push(P[P.length-1]);
+    const l=[],r=[];s.forEach((p,i)=>{const a=s[Math.max(0,i-1)],b=s[Math.min(s.length-1,i+1)],k=Math.cos(p[1]*D),dx=(b[0]-a[0])*k,dy=b[1]-a[1],n=Math.hypot(dx,dy)||1,h=w*(0.85+0.25*Math.sin(i*0.21));l.push([p[0]-dy/n*h/k,p[1]+dx/n*h]);r.push([p[0]+dy/n*h/k,p[1]-dx/n*h])});fill([...l,...r.reverse()],ink);
+    for(const e of[s[0],s[s.length-1]]){const c=[];for(let i=0;i<24;i++)c.push(on(e[0],e[1],Math.cos(i*0.2618)*w*0.9,Math.sin(i*0.2618)*w*0.9));fill(c,ink)}};
+  return ribbon}
 const ART={
+  // fluorescent yellow shell covered in loose black loops, black sponsor panels beside the brow, winding ribbons on the chin
+  lumen(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),ribbon=ribbons(S),ink='#0b0d10',yel='#c6dc12',w='#f4f5f6',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase();
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#cfe21a');q.addColorStop(0.5,yel);q.addColorStop(1,'#b4cb0c');g.fillStyle=q;g.fillRect(0,0,W,H);
+    flowLines(S,[[0,80,-15,22],[0,23,24,33],[24,66,17,53],[0,66,-62,-9],[164,180,4,26],[152,180,-30,-21],[110,140,0,8]],ink);
+    // black panels beside the brow, running down to the visor
+    shape([[27,17],[26.5,34],[28,44],[34,50],[46,53],[62,52],[72,47],[73,40],[66,37.5],[56,36.5],[50,33],[46.5,27],[45,17]],ink);
+    // chin: vents and winding ribbons, different on each side
+    shape([[17,-14.6],[36,-12.6],[36,-16.6],[18,-17.4]],ink);
+    ribbon([[56,-21],[44,-24.5],[34,-23],[24,-20],[13,-20.5],[6,-26],[9,-33],[20,-36],[31,-37],[36,-44],[35,-54],[33,-62]],2.1,ink);ribbon([[-24,-62],[-25,-50],[-18,-42],[-15,-34],[-24,-27],[-38,-26],[-47,-31],[-48,-44],[-46,-62]],2.2,ink);
+    shape([[0,-57.5],[180,-57.5],[180,-62],[0,-62]],ink);vis(1.6,'#0a0b0d',5);
+    // logos
+    art(0,28.5,40,9.5,(x,y,a,b)=>fit(g,I.okx,x,y,a,b));art(7,-43.5,34,6,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{i:1,c:ink}));art(21,-28.5,14,9,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(-36,-38,11,13,(x,y,a,b)=>digits(g,num,x,y,a,b,ink));
+    for(const s of[-1,1]){art(s*50,44.5,30,7,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:w}));art(s*35,27,11,13,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(s*125,4,34,8,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:ink}))}
+    art(180,15,24,22,(x,y,a,b)=>digits(g,num,x,y,a,b,ink));art(180,-25.5,48,8,(x,y,a,b)=>fit(g,tint(I.mcl,ink),x,y,a,b))},
+  // marbled blue shell in coral red bands, a yellow sponsor shield on the brow, black side panels and a yellow chin over a red one
+  oscar(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),ink='#0c0d11',red='#f2452b',yel='#cfe01e',edge='#8f9fd0',w='#f4f5f6',gold='#f2b632',num=String(L.d.num);
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#1a3a92');q.addColorStop(0.5,'#142b6c');q.addColorStop(1,'#0e1b48');g.fillStyle=q;g.fillRect(0,0,W,H);marble(S);
+    // red band from the brow round the black panel, and along the edge of the crown
+    shape([[0,14],[0,57],[14,54],[30,57],[62,55],[96,49],[118,38],[128,22],[118,20],[104,29],[84,22],[74,15],[56,14]],red,edge,0.7);
+    shape([[30,21],[28,49],[62,48],[94,42.5],[108,33],[84,25.5],[62,22]],ink,edge,0.6);
+    shape([[0,50],[14,48],[27,54],[25,24],[20,17],[0,17]],yel);g.strokeStyle=edge;g.lineWidth=0.7*W/360;g.lineJoin='round';g.beginPath();[[-27,54],[-14,48],[14,48],[27,54],[25,24],[20,17],[-20,17],[-25,24],[-27,54]].forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(a),Y(e)));g.stroke();
+    // chin: red at the sides and below, yellow in the middle, yellow line along the jaw
+    shape([[58,-15],[92,-13],[112,-6],[106,-14],[92,-19.5],[60,-22]],yel);
+    shape([[0,-10],[40,-10],[52,-11],[60,-31],[86,-41],[124,-49],[86,-56],[0,-56]],red,edge,0.7);
+    g.fillStyle=red;for(const[a,b]of[[56,50],[-37,-55.5]])g.fillRect(X(-2),Y(a),X(2)-X(-2),Y(b)-Y(a));
+    shape([[0,-10],[37,-10],[33,-27],[17,-33],[0,-37]],yel);g.beginPath();[[-37,-11],[-33,-27],[-17,-33],[0,-37],[17,-33],[33,-27],[37,-11]].forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(a),Y(e)));g.stroke();
+    shape([[13,-16.6],[32,-14.8],[33,-18.6],[14,-20]],ink);vis(1.6,'#0a0b0d',5);
+    // logos and number
+    art(0,31,40,10,(x,y,a,b)=>fit(g,I.okx,x,y,a,b));art(0,-24.5,16,5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{i:1,c:ink}));art(0,-43.5,36,6,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:w}));
+    for(const s of[-1,1]){art(s*41,35,13,16,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(s*71,36.5,30,8,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:w}));art(s*46,-19,12,6,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{f:'Arial',w:700,c:w}));art(s*88,9,17,9,(x,y,a,b)=>flag(g,L.flag,x,y,a,b));art(s*132,-2,30,9,(x,y,a,b)=>word(g,'PIASTRI',x,y,a,b,{f:'Arial',w:900,c:w}))}
+    art(0,69,28,17,(x,y,a,b)=>digits(g,num,x,y,a,b,gold,0.2));art(180,30,34,24,(x,y,a,b)=>digits(g,num,x,y,a,b,gold,0.2));art(180,-28,46,8,(x,y,a,b)=>fit(g,I.mclW,x,y,a,b))},
   // navy with marbled blue, a short blue / white / red panel on the crown, a pink sponsor shield on the brow, white side blocks edged in
   // pink round a navy window, and a white chin bar over a navy chin
   hexagone(S,L,I){const{g,W,H,X,Y,crown,art}=S,navy='#0f1c4a',pink='#f3a3cb',edge='#e0528f',white='#f4f5f8',ink='#12419a',last=L.d.name.split(' ').pop().toUpperCase();
@@ -276,9 +350,9 @@ const ART={
 };
 export async function helmetArt(L,W=3072){const I=await logos(L.kit),S=sheet(W);ART[L.helmet](S,L,I);return toTex(S.c)}
 // visor: tinted mirror with a dark sun strip carrying the team name (visor UVs: u across, v = 1 at the top)
-export function visorArt(L){const c=canvas(1024,256),g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,256);q.addColorStop(0.34,L.visor);q.addColorStop(1,L.visor2||'#0c1c44');g.fillStyle=q;g.fillRect(0,0,1024,256);
-  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle=L.strip.ends||'#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}word(g,L.strip.t,260,18,504,56,{f:'Eurostile,"Arial Black"',c:L.strip.ink})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
+export function visorArt(L,I){const c=canvas(1024,256),g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,256);q.addColorStop(0.34,L.visor);q.addColorStop(1,L.visor2||'#0c1c44');g.fillStyle=q;g.fillRect(0,0,1024,256);
+  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle=L.strip.ends||'#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}if(L.strip.logo&&I)fit(g,I[L.strip.logo],270,14,484,64);else word(g,L.strip.t,260,18,504,56,{f:'Eurostile,"Arial Black"',c:L.strip.ink})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
 export async function dressHelmet(root,L,own,size){   // root: helmet_v2.glb scene or the seated driver; materials must already be this figure's own
-  const art=await helmetArt(L,size),v=visorArt(L);own&&own.push(art,v);
+  const art=await helmetArt(L,size),v=visorArt(L,L.strip&&L.strip.logo?await logos(L.kit):null);own&&own.push(art,v);
   root.traverse(o=>{if(!o.isMesh)return;const m=o.material,n=m.name;if(n==='M_Helmet'||n==='Helmet'){m.map=art;m.color.set('#fff');m.roughness=0.22;m.needsUpdate=true}
     if(n==='M_HelmetVisor'||n==='Visor'){m.map=v;m.color.set('#fff');m.metalness=0.75;m.roughness=0.09;if(L.strip){const c=canvas(4,256),q=c.getContext('2d');q.fillStyle='#ff0';q.fillRect(0,0,4,92);q.fillStyle='#fff';q.fillRect(0,92,4,164);const t=toTex(c);t.colorSpace=THREE.NoColorSpace;own&&own.push(t);m.metalnessMap=t}m.needsUpdate=true}})}

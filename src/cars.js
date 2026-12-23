@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 
-import{DIR,lookOf,tex,panels,suitAtlas,decalMaterial,dressHelmet}from'./drivers/kit.js';
+import{DIR,lookOf,tex,digits,panels,suitAtlas,decalMaterial,dressHelmet}from'./drivers/kit.js';
 import{team}from'./data/teams.js';
 import{DRIVERS}from'./data/drivers.js';
 import{GLOVES2}from'./data/looks.js';
@@ -45,7 +45,11 @@ function hollow12(g,x,y,w,h,col){   // outlined "12" with rounded corners, like 
 function sixteen(g,x,y,h,col){   // slanted "16" with square corners, like the 44 it replaces
   g.save();g.transform(h,0,-0.30*h,h,x+0.30*h,y);g.fillStyle=g.strokeStyle=col;g.beginPath();[[0,0.2],[0.3,0],[0.5,0],[0.5,1],[0.25,1],[0.25,0.32],[0,0.44]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.fill();
   g.lineWidth=0.23;g.lineJoin='miter';g.lineCap='butt';g.beginPath();g.moveTo(1.38,0.115);g.lineTo(0.90,0.115);g.lineTo(0.755,0.26);g.lineTo(0.755,0.885);g.lineTo(1.265,0.885);g.lineTo(1.265,0.5);g.lineTo(0.755,0.5);g.stroke();g.restore()}
+const mclPlate=(name,num,w,k)=>({team:'mclaren',lift:1,W:512,H:512,draw(g){   // square open digits, as on the race suit
+  g.fillStyle='#191b1d';g.fillRect(0,0,512,512);g.fillStyle='#ff800a';g.fillRect(0,128,512,384);g.fillStyle='#f4f5f6';g.textBaseline='middle';g.textAlign='center';g.font='700 66px Arial,sans-serif';g.fillText(name,256,52,300);
+  digits(g,num,243-w/2,141,w,230,'#141517',k)}});
 const SHEETS={
+  NOR:mclPlate('L.NORRIS','4',178),PIA:mclPlate('O.PIASTRI','81',290,0.17),
   LEC:{team:'ferrari',lift:1,W:1024,H:1024,draw(g){
     g.clearRect(0,150,1024,874);g.clearRect(720,0,304,150);g.textBaseline='alphabetic';g.textAlign='right';g.fillStyle='#e1e6e2';g.font='italic 700 50px Arial,sans-serif';
     for(const x of[452,974]){g.fillText('CHARLES',x-6,224,250);g.fillText('LECLERC',x-14,275,250)}
@@ -68,6 +72,18 @@ function numberSheet(map,code){if(sheets.has(code))return sheets.get(code);
   const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;sheets.set(code,t);return t}
 function ownNumber(T,m,code){const S=SHEETS[code];if(!S||S.team!==T.id)return;
   m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);if(S.lift){c.polygonOffset=true;c.polygonOffsetFactor=-6;c.polygonOffsetUnits=-600}c.needsUpdate=true}})}
+// liveries with their own parts (T.parts: assets/cars/livery/<livery>_parts.glb + .webp): the rear wing takes the place of the
+// base car's, the engine cover fin and barge boards lie on its bare carbon; and coloured wheel rings (T.rims: stops round the ring)
+const rims=new Map();
+function rimTex(T,map){if(!rims.has(T.id)){const i=map.image,c=document.createElement('canvas');c.width=c.height=1024;const g=c.getContext('2d');g.drawImage(i,0,0,1024,1024);
+    const q=g.createConicGradient(0,283.5,280.5);T.rims.forEach(([p,k])=>q.addColorStop(p,k));g.fillStyle=q;g.beginPath();g.arc(283.5,280.5,208,0,7);g.arc(283.5,280.5,62,0,7,true);g.fill();
+    const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;rims.set(T.id,t)}return rims.get(T.id)}
+async function ownParts(T,m){if(!T.parts)return;const src=await loadGLB(`assets/cars/livery/${T.livery}_parts.glb`),geo={};src.traverse(o=>{if(o.isMesh)geo[o.name.replace('parts_','')]=o.geometry});
+  const at=(o,n)=>{for(let p=o;p&&p!==m;p=p.parent)if(p.name===n)return true;return false},host={};let hub=null;
+  m.traverse(o=>{if(!o.isMesh)return;const n=o.material.name||'';if(/paint/i.test(n))for(const k in geo)if(at(o,k))(host[k]=host[k]||[]).push(o);
+    if(T.rims&&/wheel_hub/i.test(n)&&o.material.map){if(!hub){hub=o.material.clone();hub.map=rimTex(T,hub.map)}o.material=hub}});
+  for(const k in host){const o=host[k][0],mt=o.material.clone(),t=tex(`assets/cars/livery/${T.livery}_parts.webp`,true);mt.map=t;mt.side=THREE.DoubleSide;const q=new THREE.Mesh(geo[k],mt);q.name='livery_'+k;q.position.copy(o.position);q.quaternion.copy(o.quaternion);q.scale.copy(o.scale);q.castShadow=o.castShadow;q.receiveShadow=o.receiveShadow;
+    if(k!=='body')for(const h of host[k])h.visible=false;o.parent.add(q)}}
 // drop cached detailed (_hi) models except the given teams' (the menu turntable loads one per team browsed)
 export function releaseCars(keepTeams=[]){
   const keep=new Set(keepTeams.map(id=>`assets/cars/${team(id).model}_hi.glb`));
@@ -80,7 +96,7 @@ export function releaseCars(keepTeams=[]){
 export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4,arms=false,code=null}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
   const m=base.clone(true);
-  if(T.livery)paintCar(T,m,hi,code);if(hi)ownNumber(T,m,code);
+  if(T.livery)paintCar(T,m,hi,code);if(hi){ownNumber(T,m,code);await ownParts(T,m)}
   if(T.tint!=null&&!(T.livery&&!hi)){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,hi))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   if(hi)hideBase(T,m);
@@ -197,7 +213,7 @@ export function setLod(car,lod){
 export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=null}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;
   const m=base.clone(true);
-  if(T.livery)paintCar(T,m,true,code);ownNumber(T,m,code);
+  if(T.livery)paintCar(T,m,true,code);ownNumber(T,m,code);await ownParts(T,m);
   if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,true))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   hideBase(T,m);

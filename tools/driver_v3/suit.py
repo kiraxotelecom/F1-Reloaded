@@ -191,14 +191,14 @@ def paint(layout, path):
             o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.arctan2(rp @ o_, -rp[..., 1]); hw = .0022 + .0050 * skin.sm(.16, .24, t) * (1 - skin.sm(.50, .58, t))
             put(0, on * band((ang + .45) * rr, -hw, hw, .0008) * band(t, .10, .955, .004))
             k = t2 / L2; edge = .60 + .30 * skin.sm(1.25, -.35, ang); put(1, on * np.clip((k - edge) / .006, 0, 1) * (np.abs(ang - 1.1) < 1.6)); put(2, on * np.clip((k - .925) / .004, 0, 1))
-    if layout in ('mercedes', 'mercedes_sh', 'ferrari'):     # black; three straight stripes down the outer sides, from under the arm to the ankle
+    if layout in ('mercedes', 'mercedes_sh', 'ferrari', 'mclaren'):     # black; three straight stripes down the outer sides, from under the arm to the ankle
         Yc, Hd, Xo = np.zeros(200), np.zeros(200), np.zeros(200); zi = np.clip((z * 100).astype(int), 0, 199); m = body & (nx * sd > .3)
         for i in range(200):
             v = y[m & (zi == i)]
             if len(v) > 40: a, b = np.percentile(v, [3, 97]); Yc[i], Hd[i], Xo[i] = (a + b) / 2, (b - a) / 2, np.percentile(ax[m & (zi == i)], 97)
         ok = np.nonzero(Hd)[0]; g = np.arange(200); K_ = np.ones(9) / 9; Yc, Hd, Xo = (np.convolve(np.pad(np.interp(g, ok, q[ok]), 4, mode='edge'), K_, 'valid') for q in (Yc, Hd, Xo)); zz = g / 100 + .005; yc, hd = np.interp(z, zz, Yc), np.interp(z, zz, Hd)
         wd = np.interp(z, [.12, .45, .85, 1.02, 1.25], [1.0, 1.1, 1.15, .85, .80]); s_ = (np.radians(36) - np.arctan2(yc - y, ax - np.interp(z, zz, Xo) + hd)) * hd / wd; on = body * (nx * sd > .10)      # metres round the leg / torso from the stripes' centre line, which sits forward of the side seam
-        for k, a0, b0, top in ((0, -.027, -.009, 1.235), (1, -.002, .009, 1.205), (0, .016, .025, 1.175)) if layout != 'ferrari' else (): put(k, on * band(s_, a0, b0, .0008) * band(z + s_ * .9, .10, top, .002))      # broad teal, silver, slim teal; tops cut at an angle
+        for k, a0, b0, top in ((0, -.027, -.009, 1.235), (1, -.002, .009, 1.205), (0, .016, .025, 1.175)) if layout not in ('ferrari', 'mclaren') else (): put(k, on * band(s_, a0, b0, .0008) * band(z + s_ * .9, .10, top, .002))      # broad teal, silver, slim teal; tops cut at an angle
     if layout == 'ferrari':     # red; one white stripe down each trouser leg, a white keyline level across the chest that turns down the sleeves, a stitched front
         put(0, on * band(s_, -.010, .009, .0008) * band(z, .170, .715, .002)); front = body & (y < .02) & (ny < .2)
         put(1, front * band(x, -.0135, -.0119, .0006) * band(z, 1.02, 1.505, .002)); put(1, front * band(z, 1.0175, 1.0190, .0006) * (ax < .17)); put(1, front * band(z, .9775, .9790, .0006) * (ax < .17))
@@ -209,6 +209,19 @@ def paint(layout, path):
             o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.arctan2(rp @ o_, -rp[..., 1])
             i = oa & (np.abs(z - 1.42) < .003) & (rp[..., 1] < 0) & (t < .30); t0, g0 = (np.median(t[i & (t < np.percentile(t[i], 15))]), np.median(ang[i & (t < np.percentile(t[i], 15))])) if i.any() else (.1, 0); print('sleeve line starts', s, round(float(t0), 3), round(float(g0), 2))
             put(0, oa * (rp[..., 1] < 0) * band((ang - g0 - (.30 - g0) * skin.sm(t0, .50, t)) * rr, -.0035, .0035, .0008) * band(t, t0 - .02, .47, .003))
+    if layout == 'mclaren':     # orange top, black below a line falling to his left hip; black collar, side panels and undersides of the sleeves, orange panel on his right shin
+        cut = MCL_CUT[0] - MCL_CUT[1] * x; put(0, body * np.clip((cut - z) / .0012 + .5, 0, 1)); an = np.degrees(np.arctan2(yc - y, ax - np.interp(z, zz, Xo) + hd)); fr = np.interp(z, [.95, 1.10, 1.25, 1.33, 1.38], [12, 12, 14, 20, 30]); put(0, body * (nx * sd > -.2) * band(an, -30, fr, 1.2) * (z < 1.40) * (z > .7)); put(0, (T == 1) | (T == 2))
+        put(0, body * (y < .02) * (ny < .2) * band(x, -.0052, -.0036, .0006) * band(z, .93, 1.505, .002))      # zip line
+        ed = np.interp(z, [.105, .285, .300, .385], [60, 56, 54, 2]); put(None, body * (sd < 0) * (z < .385) * (nx * sd > -.5) * band(an, -62, ed, 1.5))
+        q = [(.150, 1.476), (.204, 1.414), (.196, 1.376), (.146, 1.386)]; d = np.full(x.shape, 9.)      # black corner under each shoulder
+        for (x0, z0), (x1, z1) in zip(q, q[1:] + q[:1]): l = np.hypot(x1 - x0, z1 - z0); d = np.minimum(d, ((z - z0) * (x1 - x0) - (ax - x0) * (z1 - z0)) / l * -1)
+        put(0, (T != 1) * (y < .02) * np.clip(d / .0012 + .5, 0, 1)); q = [(.231, 1.470), (.214, 1.390), (.196, 1.318)]; e = np.full(x.shape, 9.)      # seam round the armhole
+        for (x0, z0), (x1, z1) in zip(q, q[1:]): t = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - t * (x1 - x0), z - z0 - t * (z1 - z0)) - .0026)
+        put(0, (T != 1) * (y < .0) * np.clip(-e / .001 + .5, 0, 1))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2
+            t1 = (p - a) @ u1; t2 = (p - b) @ u2; low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1)
+            o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.degrees(np.arctan2(rp @ o_, -rp[..., 1])); hw = np.interp(t, [.10, .22, .35, .55, .80, .88, .95], [14, 32, 52, 68, 74, 100, 182]); put(0, oa * np.clip((hw - np.abs((ang + 85 + 180) % 360 - 180)) / 1.5 + .5, 0, 1))
     if layout in ('mercedes_sh', 'ferrari'):     # plus three silver-white stripes along the top of each shoulder, broad to slim
         Yr, Zr = np.zeros(60), np.zeros(60); xi = (ax * 200).astype(int); m = (T != 1) & (T != 2) & (z > 1.30)
         for i in range(12, 48):
@@ -246,6 +259,15 @@ for s_ in 'lr': LAYOUTS['ferrari']['shoulder' + s_.upper()] = (('F', .163 if s_ 
 LAYOUTS['ferrari16'] = {**LAYOUTS['ferrari'], 'mid': (('F', .002, 1.166), .124, .124)}      # the lead driver's suit has a second big badge on the stomach
 
 
+MCL_CUT = (.938, .805)      # orange / black split: height at the zip, fall per metre towards his left
+LAYOUTS['mclaren'] = {'r1': (('F', -.084, 1.432), .094, .024), 'r2': (('F', -.084, 1.378), .107, .054), 'r3': (('F', -.084, 1.308), .107, .050), 'l1': (('F', .084, 1.432), .102, .020), 'l2': (('F', .084, 1.374), .112, .056), 'band': (('F', .002, 1.236), .272, .046), 'okx': (('F', .002, 1.122), .238, .070),
+    'flag': (('F', .096, 1.014), .116, .026), 'mark': (('F', .100, .956), .100, .026), 'num': (('F', -.130, .910), .076, .084), 'collar': (('F', 0, 1.532), .028, .030), 'collarL': (('F', .050, 1.536), .042, .014), 'collarR': (('F', -.050, 1.536), .042, .014, 'collarL'),
+    'backName': (('B', 0, 1.440), .20, .032), 'backTeam': (('B', 0, 1.362), .26, .044), 'backOkx': (('B', 0, 1.262), .238, .070, 'okx'), 'backSp': (('B', 0, 1.170), .22, .036), 'shin': (('T', 'r', .225, -.35), .085, .046),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.56,), .056, .190), ('fore', 'L', 'lowerarm_', (.48, 'in'), .150, .022), ('top', 'U', '', (.128,), .060, .024))}}
+for s_ in 'lr': k_ = 1 if s_ == 'l' else -1; LAYOUTS['mclaren'].update({'shoulder' + s_.upper(): (('F', .204 * k_, 1.468), .050, .062), 'bot' + s_.upper(): (('F', .171 * k_, 1.400), .034, .020)})
+LAYOUTS['mclaren81'] = {**LAYOUTS['mclaren'], 'num': (('F', -.126, .912), .122, .080)}      # two digits on the hip
+
+
 def decals(jsonp, layout=None):
     SLOTS = LAYOUTS[layout] if layout else globals()['SLOTS']
     suit = bpy.data.objects['DRV_Suit']; arma = bpy.data.objects['Driver']; me = suit.data; bones = arma.data.bones; vs = [v.co.copy() for v in me.vertices]; bvh = BVHTree.FromPolygons(vs, [p.vertices[:] for p in me.polygons]); kd = KDTree(len(vs)); [kd.insert(c, i) for i, c in enumerate(vs)]; kd.balance()
@@ -264,7 +286,7 @@ def decals(jsonp, layout=None):
         elif k in 'AL':
             bb = bones[wh[1]]; h0, t0 = bb.head_local, bb.tail_local
             if 'lower' in wh[1]: t0 = bones['hand_' + wh[1][-1]].head_local
-            ud = (t0 - h0).normalized(); s = 1 if h0.x > 0 else -1; fwd = Vector((s, -.55 if k == 'L' else -.25, .15 if k == 'L' else 0)); fwd = (fwd - ud * fwd.dot(ud)).normalized()
+            ud = (t0 - h0).normalized(); s = 1 if h0.x > 0 else -1; fwd = Vector((s, -.55 if k == 'L' else -.25, .15 if k == 'L' else 0)) if len(wh) < 4 else Vector((-.45 * s, -1, 0)); fwd = (fwd - ud * fwd.dot(ud)).normalized()
             if k == 'A': up = -ud; right = up.cross(fwd).normalized()
             else: right = ud * s * (1 if s > 0 else 1) if s > 0 else -ud * -1; up = fwd.cross(right).normalized()
             if k == 'L' and s < 0: right = -ud; up = fwd.cross(right).normalized()

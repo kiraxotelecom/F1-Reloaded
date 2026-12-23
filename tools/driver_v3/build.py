@@ -132,7 +132,7 @@ def helmet():
     A.matrix_world = __import__('mathutils').Matrix.Identity(4); select([A, V]); bpy.ops.export_scene.gltf(filepath=OUT + '/helmet_v3.glb', export_animations=False, **GL); print('helmet', os.path.getsize(OUT + '/helmet_v3.glb') // 1024, 'KB')
 
 
-EYES = {'darkbrown': ('brown', (1.0, .84, .74), .85), 'greygreen': ('grey', (.88, .82, .78), .46), 'greyhazel': ('grey', (.90, .78, .72), .58), 'greyblue': ('grey', (.62, .76, .82), .60)}       # base texture, iris tint (sRGB), iris contrast darkening
+EYES = {'hazel': ('grey', (.98, .75, .55), .50), 'darkbrown': ('brown', (1.0, .84, .74), .85), 'greygreen': ('grey', (.88, .82, .78), .46), 'greyhazel': ('grey', (.90, .78, .72), .58), 'greyblue': ('grey', (.62, .76, .82), .60)}       # base texture, iris tint (sRGB), iris contrast darkening
 
 
 def eyes():

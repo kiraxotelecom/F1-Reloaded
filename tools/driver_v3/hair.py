@@ -9,6 +9,9 @@ CROWN = Vector((0.012, 0.035, 1.80))
 STYLES = {'braids': dict(n=0, w=.0052, seed=44, face='HAM', braid=dict(pitch=.0165, w=.0050, r=.0043, h=(.0030, .0026), cards=5, tail=.014, ends=9), beard=dict(n=2600, w=.0030), studs=dict(nose=((-.0118, 1.6530), (.0138, 1.6530)), ear=.0017)),      # cornrows from the hairline to the nape, short beard
           'curls': dict(n=1200, top=.022, side=.010, nape=.010, lift=.30, mess=.7, sweep=0, w=.0038, seed=12, temple=True, front=(1.7480, 5.0), curl=(.0050, .95, .0080),      # big loose ringlets over a short dark undercoat
                           ring=dict(n=4200, gap=.0118, cards=7, over=.0112, L=(.066, .046, .052), H=(.0130, .0225), r=(.0062, .0100), pitch=(.026, .040), lim=(1.7270, .005), loops=(23, 1.7160), flicks=13, arcs=26, ear=(1.688, 1.606))),
+          'mop': dict(face='NOR', n=11000, top=.026, side=.0060, nape=.020, pale=1.5, lift=.40, mess=.9, sweep=0, w=.0042, seed=4, temple=True, front=(1.7560, 5.0), thin=(1.738, 1.752), hem=1.644, curl=(.0050, 1.0, .0190),      # loose curls on top and down the back of the neck, skin fade over the ears (painted)
+                      ring=dict(n=6500, gap=.0090, cards=8, over=.0078, L=(.056, .020, .030), H=(.0158, .0040), r=(.0040, .0085), pitch=(.018, .032), lim=(1.7440, .009), loops=(7, 1.7385), fr=(7, .30, 1, .0020), flicks=0, arcs=0, burns=0, ear=(1.724, 1.724), low=1.728, back=1.628, smooth=3, seg=20, jit=.0019, arc=(.32, .80), ovc=(8, .44), tone=(.45, 1.45), rough=.0085)),
+          'curtain': dict(comb=True, n=6000, w=.0072, seed=81, L=(.104, .030, .66), H=(.027, .0070), lim=(1.7500, -.66, .006), limr=(1.7780, 1.05), amp=(.0046, .0022), turns=4.6, x=(-1.30, 2.35), fwd=.86, ear=(1.678, 1.694), lock=17, seg=11, guides=330, part=(-.030, -.014), calm=.40, corner=1.704, nape=1.646),      # parted on his right, a long wavy lock falling to his left temple
           'quiff': dict(comb=True, n=6000, w=.0074, seed=63, L=(.074, .022, .40), H=(.031, .0065), lim=(1.7350, 0, .006), amp=(.0078, .0030), turns=5.2, x=(-.12, .36), ear=(1.676, 1.706), lock=24, seg=10, guides=380, fwd=-1.0, calm=.7, part=(-.030, .040), front=(1.7500, 5.0)),      # swept up and back from a soft middle parting
           'crop': dict(n=6400, top=.024, side=.0065, nape=.005, lift=.30, mess=.7, sweep=-.10, w=.0060, seed=6, temple=True, front=(1.7470, 5.5), curl=(.0050, .95, .0145)),      # short curly top, faded sides
           'tousled': dict(n=2900, top=.058, side=.020, nape=.013, lift=.72, mess=.75, sweep=-.75, w=.0085, seed=4),
@@ -49,7 +52,7 @@ def comb(root, n0, bvh, rng, cl, cl2, S):
     fl = Vector((S['x'][0] + S['x'][1] * side + .38 * cl.x * S.get('fwd', 1), -S.get('fwd', 1.0) + .3 * cl.y, 0)) * top + Vector(((.1 if root.x > 0 else -.1) + .12 * cl.x, .30 + .1 * cl.y, -1)) * (1 - top)
     if back > 0: fl = fl * (1 - back) + Vector((root.x * 5 + .35 * cl.x, .5, -1)) * back
     L = (S['L'][0] * (1 - S['L'][2] * back) * top + (S['L'][1] + .012 * sm(1.66, 1.73, root.z)) * (1 - top)) * rng.uniform(.75, 1.12); H = (S['H'][0] * top + S['H'][1] * (1 - top)) * (1 - .35 * back)
-    lim = S['lim'][0] + S['lim'][1] * root.x + S['lim'][2] * cl2.x + .006 * rng.normal(); ph = 2.2 * cl.z + 1.1 * cl2.z; amp = S['amp'][0] * top + S['amp'][1] * (1 if S['amp'][1] < .002 else 1 - top); step = .004; p = root.copy(); pts = [root - n0 * .001]; s = 0.0
+    lm = S['limr'] if 'limr' in S and side < .5 else S['lim']; lim = lm[0] + lm[1] * root.x + S['lim'][2] * cl2.x + .006 * rng.normal(); ph = 2.2 * cl.z + 1.1 * cl2.z; amp = S['amp'][0] * top + S['amp'][1] * (1 if S['amp'][1] < .002 else 1 - top); step = .004; p = root.copy(); pts = [root - n0 * .001]; s = 0.0
     while s < L:
         q, nn, _, _ = bvh.find_nearest(p); f = fl - nn * fl.dot(nn); f = f.normalized() if f.length > 1e-5 else Vector((0, -1, 0)); k = s / L; w = nn.cross(f)
         f2 = (f + w * (math.cos(S['turns'] * k * 1.25 + ph) * amp * 90 * .9)).normalized(); p = q + f2 * step; s += step
@@ -101,6 +104,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             guides.append((root, gp, top, layer, rng.uniform(.70, 1.35), rng.uniform(.35, .8)))
         gt_ = KDTree(len(guides)); [gt_.insert(g[0], i) for i, g in enumerate(guides)]; gt_.balance(); print('hair locks', len(guides))
     if P.get('ring'):      # ringlets: each lock is a loose coil round a centre line that walks over the scalp, its cards follow the same coil
+        bk_ = lambda lo, q: lo + (R['back'] - lo) * sm(.012, .040, q.y) if 'back' in R else lo      # curls reach lower at the back
         R = P['ring']; used = KDTree(R['n']); done = []; cnt = 0
         fr = np.array([1 + 5 * (vs[a].y < -.085 and vs[a].z > 1.735) for a, b, c in S]) * ar      # denser fringe
         for t in rng.choice(len(S), R['n'], p=fr / fr.sum()):
@@ -115,7 +119,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
                 q, nn, _, _ = bvh.find_nearest(p); f = fl - nn * fl.dot(nn); f = f.normalized() if f.length > 1e-5 else Vector((0, -1, 0)); C.append((q, nn, f, s)); p = q + f * st; s += st
                 if q.y < -.075 and q.z < lim and abs(q.x) < .062: break      # fringe edge
                 if abs(q.x) > .064 and -.074 < q.y < -.008 and q.z < R['ear'][0]: break      # over the ear tops
-                if q.z < R['ear'][1] or (q.y < -.063 and top < .5 and q.z < 1.693): break      # nothing hangs on the cheek
+                if q.z < bk_(R['ear'][1], q) or (q.y < -.063 and top < .5 and q.z < 1.693): break      # nothing hangs on the cheek
             if len(C) < 8: continue
             S1 = C[-1][3]; ph = rng.uniform(0, 6.283); SG = max(7, min(15, round(S1 / pitch * 8))); sh = rng.uniform(.45, 1.0) * (.45 + .60 * layer); cnt += 1
             for _ in range(R['cards']):
@@ -126,23 +130,24 @@ def build(style, tex, color=(.055, .032, .020), part=None):
                     pt = q + nn * h + e * rr + w * jx + nn * jy; l, n2, _, _ = bvh.find_nearest(pt); hh = (pt - l).dot(n2); pts.append(pt + n2 * max(0, .0015 - hh)); rad.append((e * .85 + nn * .25).normalized())
                 pts[0] = root + w * jx - n * .001; emit(pts, SG, top, sh * rng.uniform(.78, 1.22) * (1.35 if rng.random() < .08 else 1), (rng.uniform(.55, 1.0) * (1 - .34 * fg), int(rng.integers(0, 8)), rng.normal(0, .15)), rad)
         def lock(path, nrm, cards, wd, top, jit, sh):      # flat lock: cards side by side along one drawn line
+            for _ in range(R.get('smooth', 0)): path = [path[0]] + [(path[i - 1] + path[i] * 2 + path[i + 1]) / 4 for i in range(1, len(path) - 1)] + [path[-1]]
             for _ in range(cards):
-                o1, o2, end = rng.normal(0, jit), rng.normal(0, jit * .6), rng.uniform(.82, 1.0); SG = min(18, len(path) - 1); pts = []
+                o1, o2, end = rng.normal(0, jit), rng.normal(0, jit * .6), rng.uniform(.82, 1.0); SG = min(R.get('seg', 18), len(path) - 1); pts = []
                 for i in range(SG + 1):
                     x_ = i / SG * end * (len(path) - 1); j = min(len(path) - 2, int(x_)); q = path[j].lerp(path[j + 1], x_ - j); nn = nrm[j].lerp(nrm[j + 1], x_ - j).normalized(); tg = (path[j + 1] - path[j]).normalized(); g_ = min(1, 4 * i / SG); pts.append(q + nn.cross(tg).normalized() * o1 * g_ + nn * o2 * g_)
                 emit(pts, SG, top, sh * rng.uniform(.75, 1.25), (wd * rng.uniform(.7, 1.1), int(rng.integers(0, 8)), rng.normal(0, .2)), [nrm[min(len(nrm) - 1, int(i / SG * end * (len(nrm) - 1)))] for i in range(SG + 1)])
         done = []      # open loops lying over the whole head: the curls one sees
         for t in rng.choice(len(S), R['n'], p=ar / ar.sum()):
             root = sum((vs[i] for i in S[t]), Vector()) / 3; q, nn, _, _ = bvh.find_nearest(root); nn = -nn if nn.dot(q - ctr) < 0 else nn
-            if root.z < 1.690 or any((root - g).length < R['over'] for g in done): continue
+            if root.z < bk_(R.get('low', 1.690), root) or any((root - g).length < R['over'] for g in done): continue
             done.append(root); top = sm(1.712, 1.762, root.z); sg = 1 if root.x > 0 else -1; c = noise.noise_vector(root * 30); fl = root - CROWN; fl = fl.normalized() if fl.length > 1e-4 else Vector((0, -1, 0)); fl = (fl + Vector((root.x * 4, -.3, 0)) + c * 1.3) * top + (Vector((sg * .1, .1, -1)) + c * 1.1) * (1 - top)
-            H = (R['H'][0] * top + R['H'][1] * (1 - top)) * (1 - .70 * sm(.016, .046, abs(root.x)) * sm(1.764, 1.784, root.z)) * rng.uniform(.80, 1.12) + .0055; r0 = rng.uniform(.0062, .0118); hand = 1 if rng.random() < .5 else -1; l0 = rng.uniform(.006, .020); tot = l0 + r0 * 6.283 * rng.uniform(.55, 1.0); hd = rng.normal(0, .5); s = 0; st = .0020; path, nrm = [], []; tilt = rng.normal(0, .55) * top + rng.choice([-1, 1]) * rng.uniform(.8, 1.5) * (1 - top)
+            H = (R['H'][0] * top + R['H'][1] * (1 - top)) * (1 - .70 * sm(.016, .046, abs(root.x)) * sm(1.764, 1.784, root.z)) * rng.uniform(.80, 1.12) + .0055 + R.get('rough', 0) * c.y * 1.6; r0 = rng.uniform(.0062, .0118); hand = 1 if rng.random() < .5 else -1; l0 = rng.uniform(.006, .020); tot = l0 + r0 * 6.283 * rng.uniform(*R.get('arc', (.55, 1.0))); hd = rng.normal(0, .5); s = 0; st = .0020; path, nrm = [], []; tilt = rng.normal(0, .55) * top + rng.choice([-1, 1]) * rng.uniform(.8, 1.5) * (1 - top)
             while s < tot:
                 f = fl - nn * fl.dot(nn); f = f.normalized() if f.length > 1e-5 else Vector((0, -1, 0)); w = nn.cross(f); d = f * math.cos(hd) + w * math.sin(hd); path.append(q + nn * (.002 + H * sm(0, .012, s) + tilt * r0 * math.sin(max(0, s - l0) / r0) * .75)); nrm.append((nn + w * tilt * .5).normalized()); hd += hand * st / (r0 * (1 - .30 * max(0, s - l0) / (tot - l0))) if s > l0 else -hand * .03; q, n2, _, _ = bvh.find_nearest(q + d * st); nn = -n2 if n2.dot(q - ctr) < 0 else n2; s += st
-                if (q.y < -.085 and q.z < 1.726) or (abs(q.x) > .064 and -.074 < q.y < -.008 and q.z < R['ear'][0]) or (q.y < -.060 and q.z < 1.700): break
+                if (q.y < -.085 and q.z < 1.726) or (abs(q.x) > .064 and -.074 < q.y < -.008 and q.z < R['ear'][0]) or (q.y < -.060 and q.z < 1.700) or q.z < bk_(R.get('low', 0), q) - .006: break
             if len(path) < 9: continue
-            lock(path, nrm, 6, .62, 1, .0010, rng.uniform(.60, 1.75))
-        for i in range(28):      # sideburns: small flat curls in front of the ears
+            lock(path, nrm, *R.get('ovc', (6, .62)), 1, R.get('jit', .0010), rng.uniform(*R.get('tone', (.60, 1.75))))
+        for i in range(R.get('burns', 28)):      # sideburns: small flat curls in front of the ears
             sg = 1 if i % 2 else -1; q, nn, _, _ = bvh.ray_cast(Vector((sg * .2, rng.uniform(-.077, -.068), 1.670 + .032 * (i // 2 / 13))), Vector((-sg, 0, 0)))
             if q is None: continue
             nn = -nn if nn.dot(q - ctr) < 0 else nn; r0 = rng.uniform(.0035, .0060); hand = rng.choice([-1, 1]); hd = rng.normal(0, .5); s = 0; st = .0012; tot = .004 + r0 * rng.uniform(2.6, 4.6); path, nrm = [], []; hh0 = rng.uniform(.002, .006)
@@ -157,7 +162,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             l0 = max(.004, z0 - b_ - r0); hd = rng.normal(0, .40); s = 0; st = .0018; tot = l0 + r0 * 6.283 * rng.uniform(.42, .88); path, nrm = [], []; hh0 = rng.uniform(.0030, .0095)
             while s < tot and (q.z > b_ - .003 or s < .004):
                 dn = Vector((0, 0, -1)) - nn * -nn.z; dn.normalize(); w = nn.cross(dn); d = dn * math.cos(hd) + w * math.sin(hd); path.append(q + nn * (.002 + hh0 * sm(0, .012, s) * (1 - .55 * sm(.5, 1, s / tot)))); nrm.append(nn.copy()); hd += hand * st / (r0 * (1 - .30 * max(0, s - l0) / (tot - l0))) if s > l0 else -hand * .035; q, nn, _, _ = bvh.find_nearest(q + d * st); s += st
-            lock(path, nrm, 7, .50, 1, .0009, rng.uniform(.65, 1.15))
+            lock(path, nrm, *R.get('fr', (7, .50, 1, .0009)), rng.uniform(.65, 1.15))
         for i in range(R['flicks'] * 2):      # behind and below the ears: ends turn outwards
             sg = 1 if i % 2 else -1; k = (i // 2 + rng.random()) / R['flicks']; q, nn, _, _ = bvh.find_nearest(Vector((sg * .075, -.004 + .050 * k, 1.650 + rng.uniform(-.014, .012)))); nn = -nn if nn.dot(q - ctr) < 0 else nn; o_ = Vector((sg, .10, 0)).normalized(); hd = rng.uniform(.30, .80); r0 = rng.uniform(.012, .022); L = rng.uniform(.030, .046); st = .002; s = 0; path, nrm = [], []
             while s < L:
@@ -165,7 +170,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             lock(path, nrm, 9, .75, .3, .0022, rng.uniform(.6, 1.1))
         for i, t in enumerate(rng.choice(len(S), R['arcs'], p=ar / ar.sum())):      # single thin curls standing off the outline
             root = vs[S[t][0]]; n = bvh.find_nearest(root)[1].normalized(); n = -n if n.dot(root - ctr) < 0 else n; top = sm(1.712, 1.762, root.z)
-            if root.z < 1.700 or root.y < -.095: continue
+            if root.z < bk_(R.get('low', 1.692), root) + .008 or root.y < -.095: continue
             a = rng.uniform(0, 6.283); w = n.orthogonal(); u = (w * math.cos(a) + n.cross(w) * math.sin(a)).normalized(); A, B, h0 = rng.uniform(.006, .011), rng.uniform(.018, .030), .010 + .002 * top; path = [root + n * (h0 + A * math.sin(math.pi * k / 14 * 1.15)) + u * B * (k / 14 - .5) for k in range(15)]; nv = n.cross(u); lock(path, [(n + nv * .8).normalized()] * 15, 2, .26, 1, .0007, rng.uniform(.6, 1.0))
         print('hair ringlets', cnt)
     if P.get('wisps'):      # loose locks over the forehead, each ends in an open curl
@@ -242,6 +247,8 @@ def build(style, tex, color=(.055, .032, .020), part=None):
         if u + v > 1: u, v = 1 - u, 1 - v
         root = vs[a] + (vs[b] - vs[a]) * u + (vs[c] - vs[a]) * v; n = bvh.find_nearest(root)[1].normalized()
         if n.dot(root - ctr) < 0: n = -n
+        if 'hem' in P and root.z < P['hem'] + .006 * rng.random(): continue      # neck line
+        if P.get('thin') and root.y < (.022 if 'back' in P.get('ring', {}) else .045) and rng.random() > sm(*P['thin'], root.z): continue      # short sides: only painted
         if gt_ and rng.random() < .84:
             _, gi, gd = gt_.find(root)
             if gd < .022:
@@ -273,7 +280,7 @@ def build(style, tex, color=(.055, .032, .020), part=None):
             q, nn, _, dist = bvh.find_nearest(p); s = (p - q).dot(nn); mn = .0022 + .0045 * top * rng.uniform(.4, 1.6)
             if s < mn: p = q + nn * mn; d = (p - pts[-1]).normalized()
             pts.append(p)
-        r4 = (rng.uniform(.75, 1.25), int(rng.integers(0, 8)), rng.uniform(.72, 1.22), rng.normal(0, .35)); emit(pts, SEG, top, r4[2], (r4[0], r4[1], r4[3]))
+        r4 = (rng.uniform(.75, 1.25), int(rng.integers(0, 8)), rng.uniform(.72, 1.22), rng.normal(0, .35)); emit(pts, SEG, top, r4[2] * (1 + (P.get('pale', 1) - 1) * (1 - top)), (r4[0], r4[1], r4[3]))
     m = bpy.data.meshes.new('Hair_' + style); m.from_pydata([tuple(v) for v in V], [], F); uvl = m.uv_layers.new(name='UVMap'); cc = m.color_attributes.new('Col', 'BYTE_COLOR', 'POINT')
     for l in m.loops: uvl.data[l.index].uv = UV[l.vertex_index]
     cc.data.foreach_set('color', np.array(CO, np.float32).ravel()); m.polygons.foreach_set('use_smooth', [True] * len(F)); m.update(); m.normals_split_custom_set_from_vertices([tuple(x) for x in NO])
