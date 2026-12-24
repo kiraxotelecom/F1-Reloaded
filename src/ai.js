@@ -36,8 +36,9 @@ const hash=str=>{let h=2166136261;for(const ch of str)h=Math.imul(h^ch.charCodeA
 export function initBrain(c,T){
   const r=rng(hash(c.code||'AI')+T.N);
   const startLat=c.s-T.line.off[c.idx];
-  c.brain={rnd:r,ph1:r()*6.28,ph2:r()*6.28,latOff:startLat,startLat,hold:260, // keep grid lane for the first metres
+  c.brain={rnd:r,ph1:r()*6.28,ph2:r()*6.28,latOff:startLat,startLat,hold:T.info&&T.info.grid&&T.info.grid.hold||260, // keep grid lane for the first metres, then move onto the line
     noise:1,noiseT:0,mistakeT:0,lastZone:0,pass:null,passT:0,defendT:0};
+  c.brain.h0=c.brain.hold;
   c.aggr??=0.7;c.cons??=0.93;
 }
 
@@ -68,7 +69,7 @@ export function aiControl(c,T,cars,dt){
   // personal line: low-frequency wobble around the racing line, bigger for less consistent drivers
   const amp=0.25+(1-c.cons)*3.2;
   let want=amp*Math.sin(c.prog*0.013+B.ph1)+amp*0.5*Math.sin(c.prog*0.031+B.ph2);
-  if(B.hold>0){B.hold-=sp*dt;const k=Math.max(0,Math.min(1,B.hold/160));want=B.startLat*k+want*(1-k)}
+  if(B.hold>0){B.hold-=sp*dt;const k=Math.max(0,Math.min(1,B.hold/(T.info&&T.info.grid&&T.info.grid.hold?B.h0*.8:160)));want=B.startLat*k+want*(1-k)}
   let capV=Infinity;
 
   // ---- traffic ----

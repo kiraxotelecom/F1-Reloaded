@@ -5,6 +5,7 @@
 // exactly as it stood before (snapshot), so the race starts the same with the lap or without it.
 import{WB,steerMax}from'./physics.js';
 import{pitLat}from'./pit.js';
+import{startU}from'./data/tracks.js';
 
 // one shot: t seconds; at = where the car in shot is when the shot starts (track sample; none: the field carries on from the last shot)
 // who: 'pole', 'player', 'near' (the car ahead of or behind the player), 'mid', 'sc' (the safety car); only: 'dry' / 'wet'
@@ -29,8 +30,8 @@ const SHOTS={monza:[
   {id:'scin',t:4.5,only:'dry',at:-124,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1075.7,2.9,6.8],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
  yas_marina:[
-  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-3,-9,12.5],to:[-11,-7.5,3],look:[[-16,0,0],[-22,.5,.5]],fov:[52,44]},
-  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-7.4,1.1],w:10,name:'Lights out next time round'},
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[21,-9,12.5],to:[13,-7.5,3],look:[[8,0,0],[2,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[37,-7.4,1.1],w:10,name:'Lights out next time round'},
   {id:'t1',t:4.7,at:65,who:'lead',cam:'pan',pos:[88,6,8.5],w:13,name:'Turn 1'},
   {id:'hairpin',t:5.4,at:277,who:'mid',cam:'pan',pos:[300,-9,11],w:14,name:'North hairpin'},
   {id:'chicane',t:5,at:522,who:'near',cam:'pan',pos:[540,6,11.5],w:13,name:'Turns 6 and 7'},
@@ -38,7 +39,7 @@ const SHOTS={monza:[
   {id:'drone',t:8,at:901,who:'mid',again:1,cam:'fly',path:[[945,60,60],[934,75,42],[927,42,20]],look:[[905,0,8],[908,0,6],[914,0,2]],fov:[55,50],name:'Yas Marina and the W Hotel'},
   {id:'hotel',t:4.6,at:901,who:'player',cam:'pan',pos:[922,6.5,4],w:14,name:'Under the W Hotel'},
   {id:'pitin',t:4.2,only:'wet',at:1000,who:'sc',cam:'pan',pos:[1026,-5,7],w:16,name:'Safety car in'},
-  {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'arrive',t:5.5,at:-10,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[18.4,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-54,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1026,-5,7],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
@@ -66,12 +67,12 @@ export function spot(T,u,lat,o={}){const i=Math.floor(u),f=u-i,M=T.M,A=T.pts[M(i
 export function startForm(R,again){const T=R.track;if(!hasForm(T))return null;
   const wet=!!(R.wx&&R.wx.rain>.7&&T.info.pit),n=R.cars.length;
   const F={t:0,k:-1,shot:null,shots:SHOTS[T.info.id].filter(s=>(!s.only||(s.only==='wet')===wet)&&(!again||s.again)),wet,again:!!again,free:false,skip:false,cut:0,camIdx:0,nextIdx:0,home:0,
-    s:new Float64Array(n),v:new Float64Array(n),slot:R.cars.map(c=>c.prog*T.step),lane:R.cars.map(c=>c.s),
+    s:new Float64Array(n),v:new Float64Array(n),slot:R.cars.map(c=>(c.prog+(c.t||0))*T.step),lane:R.cars.map(c=>c.s),
     // each driver's own way of weaving
     w:R.cars.map(()=>({a:.75+Math.random()*.35,l:56+Math.random()*14,p:Math.random()*6.28,q:Math.random()*6.28})),
     was:R.cars.map(c=>{const o={};for(const k of KEEP)o[k]=c[k];return o})};
   F.home=R.player.idx;for(let j=0;j<n;j++)F.s[j]=F.slot[j];
-  if(T.info.pit)R.sc={phase:'form',v:0,s:wet?5*T.step:Math.min(...F.slot)-16,x:null};
+  if(T.info.pit)R.sc={phase:'form',v:0,s:wet?(startU(T)+5)*T.step:Math.min(...F.slot)-16,x:null};
   F.R=R;next(F);return F}
 
 const focusOf=(F,w)=>{const R=F.R,n=R.cars.length,p=R.player,i=R.cars.indexOf(p);
@@ -90,7 +91,7 @@ function next(F){const T=F.R.track,R=F.R,n=R.cars.length;F.k++;const s=F.shot=F.
   if(s.run==='park')R.sc=null;   // in the pits by now
   // off the grid: the lap counts from the line, the way back in from the lap before it (slots lie behind the line)
   if(s.run==='go'||s.run==='hold')for(let q=0;q<n;q++){F.s[q]=F.slot[q];F.v[q]=0}
-  if((s.run==='go'||s.run==='hold')&&R.sc){R.sc.s=F.wet?5*T.step:Math.min(...F.slot)-16;R.sc.v=0}
+  if((s.run==='go'||s.run==='hold')&&R.sc){R.sc.s=F.wet?(startU(T)+5)*T.step:Math.min(...F.slot)-16;R.sc.v=0}
   F.go=s.run==='go'?0:null;for(const c of R.cars){c._rb=c._rp=c._rr=null}
   const nx=F.shots[F.k+1],cu=camU(s);F.camIdx=cu==null?null:T.M(Math.round(cu));F.nextIdx=nx&&camU(nx)!=null?T.M(Math.round(camU(nx))):F.home;
   place(F,0);return true}

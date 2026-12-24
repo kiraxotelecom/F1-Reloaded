@@ -20,10 +20,15 @@ export const TRACKS=[
   {id:'cota',name:'Circuit of the Americas',country:'USA',flag:'🇺🇸',laps:56,sectors:[0.33,0.66],env:{sun:[220,50],sunColor:0xfff2dc,sunI:2.0,sky:0x78b4ee,fog:0xd4e2ee,fogNear:400,fogFar:2600,hemi:[0xfff8ee,0x7a6a48,1.0],exposure:1.05,ground:0x8a7a4a}},
   {id:'sepang',name:'Sepang',country:'Malaysia',flag:'🇲🇾',laps:56,sectors:[0.33,0.66],env:{sun:[200,55],sunColor:0xfff0d8,sunI:1.9,sky:0x8ab8e6,fog:0xd0dde8,fogNear:350,fogFar:2400,hemi:[0xfff6ea,0x5a6a3a,1.0],exposure:1.0,ground:0x56743a}},
   {id:'nurburgring',name:'Nürburgring',country:'Germany',flag:'🇩🇪',laps:60,sectors:[0.33,0.66],env:{sun:[170,30],sunColor:0xf0f2ff,sunI:1.3,sky:0xa8bccd,fog:0xc0cad4,fogNear:250,fogFar:1800,hemi:[0xe4ecf4,0x44583a,1.05],exposure:0.95,ground:0x4a6633}},
-  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],realism:true,line:true,over:1,times:['day','night'],flyIn:.15,grid:{first:11,gap:8,lane:2.85,side:1},
+  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],realism:true,line:true,over:1,times:['day','night'],flyIn:.15,grid:{line:120,hold:100,foot:2.1,portal:24,first:11,gap:8,lane:2.85,side:1},
     pit:{path:[[1008,5],[1016,5.6],[1019,7.9],[1021,11.3],[1024,15],[1028,14.4],[1120,14.4]],box:{from:1063.84,to:1099.91,lat:18.9},limit:[1030,1117],bend:[1018,1029,19.5],exitAt:1116,speed:22.2,take:1009,own:1023,stands:10.9},get env(){return YAS[tod.v]||YAS.night}},
 ];
 // Release 1.0 (PLAN Phase M): Monza is the benchmark, Yas Marina the second open circuit; the others return as updates
 export const OPEN=new Set(['monza','yas_marina']);
 for(const t of TRACKS)if(!OPEN.has(t.id))t.soon=true;
+// start line: metres ahead of the finish line (grid.line), where the two are apart (Yas Marina, as in reality: the whole
+// grid then stands on the straight, and the first lap is that much shorter)
+// grid.hold: metres after which the AI cars are on the racing line (short run to the first corner)
+// grid.foot: metres from the road edge to the light gantry's feet; grid.portal: sample of the model's plain portal it replaces
+export const startU=T=>Math.round((T.info&&T.info.grid&&T.info.grid.line||0)/T.step);
 export const trackInfo=id=>TRACKS.find(t=>t.id===id);

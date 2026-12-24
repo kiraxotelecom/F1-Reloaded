@@ -5,6 +5,7 @@
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
 import * as THREE from 'three';
+import{startU}from'../data/tracks.js';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
 
 const V=(x,y,z)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
@@ -112,8 +113,8 @@ function bahrain(K,own,{L,R,cx}){
 const GANTRY={monza,yas_marina:yas,bahrain};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
-  const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const p=T.pts[0],a=T.ang(0),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[0]))??T.elev[0];
-  const L=T.wl[0]+2.6,R=-(T.wr[0]+2.6),cx=(L+R)/2,[y,z,body,trim]=GANTRY[id](K,own,{L,R,cx}),set=lights(K,own,g,cx,y,z,body,trim);K.build(g);
+  const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];
+  const q=T.info.grid&&T.info.grid.foot||2.6,L=T.wl[s]+q,R=-(T.wr[s]+q),cx=(L+R)/2,[y,z,body,trim]=GANTRY[id](K,own,{L,R,cx}),set=lights(K,own,g,cx,y,z,body,trim);K.build(g);
   g.position.set(p[0],y0,p[1]);g.rotation.y=-a+Math.PI/2;
   return{group:g,update(R){let n=0;if(R.state==='count'&&!(R.intro>0)){n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/.56)));if(R.cdown<=.25)n=0}set(n)},set,
     dispose(){own.forEach(t=>t.dispose())}}}

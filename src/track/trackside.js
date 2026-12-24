@@ -1,6 +1,7 @@
 // Trackside life (PLAN Phase M stage 5): the start-light gantry over the grid and waving flags in the grandstands.
 import * as THREE from 'three';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
+import{startU}from'../data/tracks.js';
 import{hasGantry,buildGantry}from'./gantries.js';
 
 // ---------- start-light gantry ----------
@@ -12,6 +13,22 @@ function banner(text,w,h,red=true){const cv=document.createElement('canvas');cv.
   if(red){c.fillStyle='#e10600';c.fillRect(0,0,cv.width,cv.height*0.07);c.fillRect(0,cv.height*0.93,cv.width,cv.height*0.07)}
   c.font=`italic 900 ${Math.round(cv.height*0.52)}px Arial`;c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cv.width/2,cv.height*0.53);
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+// the start line, the 22 boxes behind it and a chequered finish line, where the circuit's start and finish are apart
+// (info.grid.line); mat: the circuit's white road paint
+export function paintGrid(T,mat){const G=T.info.grid,pos=[],nor=[],uv=[],step=T.step;
+  const pt=(m,o)=>{const u=m/step,i=Math.floor(u),f=u-i,a=T.M(i),b=T.M(i+1),p=T.pts[a],q=T.pts[b],n=T.nrm(a),x=p[0]+(q[0]-p[0])*f+n[0]*o,z=p[1]+(q[1]-p[1])*f+n[1]*o,e=T.elev[a];return[x,((T.__surfY&&T.__surfY(x,z,e))??e)+.018,z]};
+  const quad=(m0,m1,o0,o1)=>{let A=pt(m0,o0),B=pt(m0,o1),C=pt(m1,o1),D=pt(m1,o0);if((B[2]-A[2])*(C[0]-A[0])-(B[0]-A[0])*(C[2]-A[2])<0)[B,D]=[D,B];for(const p of[A,B,C,A,C,D]){pos.push(...p);nor.push(0,1,0);uv.push(0,0)}};
+  const s=startU(T),L=s*step;quad(L,L+.4,-T.wl[s],T.wr[s]);
+  for(let k=0;k<22;k++){const m=G.line-(G.first+k*G.gap)+3,o=(k%2?-1:1)*G.side*G.lane;quad(m,m+.2,o-1.3,o+1.3);for(const w of[-1.45,1.3])quad(m-1.6,m+.2,o+w,o+w+.15)}   // the front of the box 3 m ahead of the car's middle
+  const q=.5,n=Math.floor((T.wl[0]+T.wr[0])/q);for(let r=0;r<3;r++)for(let i=r%2;i<n;i+=2)quad(r*q,(r+1)*q,-T.wl[0]+i*q,-T.wl[0]+(i+1)*q);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  const o=new THREE.Mesh(g,mat);o.name='grid-paint';o.receiveShadow=true;return{group:o,dispose(){g.dispose()}}}
+// takes the portal at track sample u out of the model's merged portals (names starting with 'bridges')
+export function dropPortal(root,T,u){const p=T.pts[u],a=T.ang(u),n=T.nrm(u),c=Math.cos(a),s=Math.sin(a),v=new THREE.Vector3();root.updateMatrixWorld(true);
+  root.traverse(o=>{if(!o.isMesh||!/^bridges/.test(o.name))return;const g=o.geometry,P=g.attributes.position,I=g.index,N=I?I.count:P.count,keep=[];
+    for(let t=0;t<N;t+=3){let x=0,z=0;const q=[0,1,2].map(j=>I?I.getX(t+j):t+j);for(const k of q){v.fromBufferAttribute(P,k).applyMatrix4(o.matrixWorld);x+=v.x/3;z+=v.z/3}
+      if(Math.abs((x-p[0])*c+(z-p[1])*s)>6||Math.abs((x-p[0])*n[0]+(z-p[1])*n[1])>20)keep.push(...q)}
+    if(keep.length<N){o.geometry=g.clone();o.geometry.setIndex(keep)}})}
 export function buildStartGantry(T){
   if(hasGantry(T.info.id))return buildGantry(T);   // the circuit's own design
   const g=new THREE.Group();g.name='start-gantry';const own=[];

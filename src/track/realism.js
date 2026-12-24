@@ -9,7 +9,7 @@
 // Textures: assets/tex/*.jpg (1024 px). Everything is shared per circuit and disposed with the track.
 import * as THREE from 'three';
 import{plantTrees}from'./trees.js';
-import{buildStartGantry,plantFlags,buildPitEntry,buildBrakeBoards}from'./trackside.js';
+import{buildStartGantry,paintGrid,dropPortal,plantFlags,buildPitEntry,buildBrakeBoards}from'./trackside.js';
 import{speedProfile}from'../ai.js';
 import{buildKerbs}from'./kerbs.js';
 import{dressVenue}from'./venue.js';
@@ -178,10 +178,12 @@ export async function applyRealism(T,root,maxAniso=8){
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
   const gantry=buildStartGantry(T);root.parent.add(gantry.group);own.push(gantry);
+  if(T.info.grid&&T.info.grid.portal!=null)dropPortal(root,T,T.info.grid.portal);
+  let paint=null;{const old=T.info.grid&&T.info.grid.line&&root.getObjectByName('start_grid');if(old){old.visible=false;paint=paintGrid(T,old.material);root.parent.add(paint.group);own.push(paint)}}
   const boards=buildBrakeBoards(T);root.parent.add(boards.group);own.push(boards);
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;
-  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,boards.group,gantry.group,flags&&flags.group]));if(flags){root.parent.add(flags.group);own.push(flags)}
+  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,boards.group,gantry.group,paint&&paint.group,flags&&flags.group]));if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{ground(mt){if(UT)patchTurf(mt,UT,true)},update(R){gantry.update(R);for(const u of upd)u.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

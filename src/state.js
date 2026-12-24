@@ -1,5 +1,5 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
-import{mkCar,stepCar,collide,suspStep}from'./physics.js';
+import{mkCar,gridSpot,stepCar,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
@@ -63,7 +63,7 @@ export function resetRace(track=race.track,again=false){
   const cars=entries.map((e,k)=>{
     // grid slots: the circuit's own painted boxes when known (info.grid: centre of slot 1 behind the line, gap between
     // consecutive slots, lane offset, pole side), else 8 m apart, alternating 2.8 m either side
-    const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap:8+k*8;
+    const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap-(G.line||0):8+k*8;
     if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,cons:e.d.cons,
@@ -194,8 +194,8 @@ export function slipstream(R){
 // line, so the lap it is on carries on), then the start lights again; the race clock stays where it stopped
 export function restartGrid(R,order){const T=R.track,G=T.info&&T.info.grid;
   for(const c of R.cars)if(c.dnf||c.ghost){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}
-  order.forEach((c,k)=>{const lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=Math.round((G?G.first+k*G.gap:8+k*8)/T.step),i0=T.M(-back),p=T.pts[i0],n=T.nrm(i0);
-    Object.assign(c,{x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:T.ang(i0),vx:0,vy:0,idx:i0,s:lane,t:0,prog:c.lap*T.N-back,steer:0,spin:0,
+  order.forEach((c,k)=>{const lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),S=gridSpot(T,lane,G?G.first+k*G.gap-(G.line||0):8+k*8);
+    Object.assign(c,{...S,vx:0,vy:0,s:lane,prog:c.lap*T.N+S.prog,steer:0,spin:0,
       sec:0,cur:[],secStart:R.raceT,lapStart:R.raceT,pit:null,inPit:false,boxReq:false,nextComp:null,flagCap:null,stillT:0,flagged:0,off:false,yellow:false,flagPos:null,brain:null,er:1});
     if(c.zVis!=null)c.zVis=c.z});
   const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,form:null,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}

@@ -31,9 +31,12 @@ export const brakeDecel=v=>15+0.004*v*v;         // ~4.8 g from 320 km/h
 export const driveAccel=(v,pw=1,drag=1)=>Math.min(TRACTION,POWER*pw/Math.max(v,1))-DRAG*drag*v*v;
 export const steerMax=v=>0.35/(1+v/30);         // rad of front-wheel lock at full input
 
+// a place on the grid, backM metres behind the finish line (negative: ahead of it), exact between the 5 m track samples
+export function gridSpot(T,lane,backM){const u=-backM/T.step,i=Math.floor(u),f=u-i,a=T.M(i),b=T.M(i+1),p=T.pts[a],q=T.pts[b],n=T.nrm(a);
+  return{x:p[0]+(q[0]-p[0])*f+n[0]*lane,y:p[1]+(q[1]-p[1])*f+n[1]*lane,z:T.elev[a]+(T.elev[b]-T.elev[a])*f,h:T.ang(a),idx:a,t:f,prog:i}}
 export function mkCar(T,name,color,lane,backM,ai){
-  const back=Math.round(backM/T.step),i0=T.M(-back),a=T.ang(i0),p=T.pts[i0],n=T.nrm(i0);
-  return{name,color,ai,x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:a,vx:0,vy:0,idx:i0,lap:0,prog:-back,
+  const S=gridSpot(T,lane,backM);
+  return{name,color,ai,...S,vx:0,vy:0,lap:0,
     laps:[],lapStart:0,best:null,off:false,steer:0,skill:1,done:false,finT:null,pw:1,gr:1,tow:false,s:lane,
     sec:0,secStart:0,cur:[],last:null,bestSec:[null,null,null],
     tw:[1,1,1,1],comp:'mid',dmg:{fw:0,rw:0,fl:0,su:0},spin:0,impact:0,flat:[0,0,0,0],lost:[0,0,0,0]};   // flat / lost wheel per corner   // tyres FL FR RL RR (1 = new); damage 0..1

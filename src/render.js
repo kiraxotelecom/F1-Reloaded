@@ -15,6 +15,7 @@ import{visWet}from'./conditions.js';
 import{updatePitCrew,crewLoading,crewNodes}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
 import{formShot}from'./formation.js';
+import{startU}from'./data/tracks.js';
 import{parkSafetyCar}from'./raceflags.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -207,7 +208,7 @@ export function resetCamera(){ch=null;pitLift=0}
 // normal camera behind the player; a smooth spline for position and for the look-at point
 const _ip=[0,1,2,3,4].map(()=>new THREE.Vector3()),_il=[0,1,2,3,4].map(()=>new THREE.Vector3()),_cp=new THREE.CatmullRomCurve3(_ip),_cl=new THREE.CatmullRomCurve3(_il),_d=new THREE.Vector3();
 function introCam(T,p){
-  const t=Math.min(1,Math.max(0,1-race.intro/INTRO)),e=t*t*(3-2*t),s=T.pts[0],a=T.ang(0),f=[Math.cos(a),Math.sin(a)],n=T.nrm(0),y=T.elev[0];
+  const t=Math.min(1,Math.max(0,1-race.intro/INTRO)),e=t*t*(3-2*t),s0=startU(T),s=T.pts[s0],a=T.ang(s0),f=[Math.cos(a),Math.sin(a)],n=T.nrm(s0),y=T.elev[s0];
   const P=(al,lat,h,v)=>v.set(s[0]+f[0]*al+n[0]*lat,y+h,s[1]+f[1]*al+n[1]*lat);
   camera.getWorldDirection(_d);_il[4].copy(camera.position).addScaledVector(_d,30);_ip[4].copy(camera.position);
   const q=T.info.flyIn??1;   // how far to the sides it swings (less between grandstand roofs)
