@@ -5,6 +5,7 @@ import{MAXV,steerMax}from'./physics.js';
 import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
+import{dressWheels,wheelUniforms,liveryOf}from'./wheels.js';
 import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
 import{updatePitCrew}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
@@ -130,12 +131,21 @@ const ONBOARD=[null,null,{x:-0.4,y:1.3,look:30,lookY:-12.69,fov:74},{x:-0.03,y:0
 // a soft fill light over the cockpit (the tub is otherwise nearly black): always in the scene so the light count never
 // changes (no shader recompiles), zero intensity outside the cockpit view
 const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
-const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0;
+const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0,camSurge=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 const angD=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
 let camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
 const _wv=new THREE.Vector3();
+// T-cam: the airbox reaches further forward on some cars (the Haas hid the driver and the front wheels behind its own top).
+// A long airbox: the camera keeps the usual spot and does not draw what is right under its lens (near), so the helmet stays in
+// the picture. A slightly long one: it moves the few cm to the front edge
+function tcamPos(pm,ob){const u=pm.userData;if(u.tcam)return u.tcam;let f=-1;const v=new THREE.Vector3(),b=u.nodes&&u.nodes.body;
+  if(b){pm.updateMatrixWorld(true);const inv=pm.matrixWorld.clone().invert(),m=new THREE.Matrix4();
+    b.traverse(o=>{if(!o.isMesh||!o.visible)return;const p=o.geometry.attributes.position,I=o.geometry.index,n=I?I.count:p.count;m.multiplyMatrices(inv,o.matrixWorld);
+      for(let i=0;i<n;i++){v.fromBufferAttribute(p,I?I.getX(i):i).applyMatrix4(m);if(v.y>1.12&&Math.abs(v.z)<.14&&v.x<.2&&v.x>f)f=v.x}})}
+  if(f>-.3)return u.tcam={x:ob.x,y:ob.y,near:.32};
+  const x=Math.max(ob.x,f-.03);return u.tcam={x,y:ob.y+(x-ob.x)*.35,near:.05}}
 function wheelCamPos(pm){const u=pm.userData;if(u.wheelCam)return u.wheelCam;const n=u.nodes&&u.nodes.wheel_FL;
   if(!n)return u.wheelCam=new THREE.Vector3(1.75,0.36,-0.8);
   pm.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(n);b.getCenter(_wv);u.wheelCam=pm.worldToLocal(_wv.clone());
@@ -220,7 +230,11 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       for(let j=0;j<4;j++){const a=j<2?1.7:-1.8,b=j%2?.8:-.8;K[j]=0;const q=T.__kerb(c.x+fx*a-fz*b,c.y+fz*a+fx*b);if(q){K[j]=q.h;on|=1<<j;if(q.s)sa=1}}
       c.kerbOn=on;c.kerbSaus=sa;const f=1-Math.exp(-rdt/.022),lim=v=>Math.max(-.05,Math.min(.05,v));
       B[0]+=((K[0]+K[1]+K[2]+K[3])/4-B[0])*f;B[1]+=(lim((K[1]+K[3]-K[0]-K[2])/2/1.6)-B[1])*f;B[2]+=(lim((K[0]+K[1]-K[2]-K[3])/2/3.5)-B[2])*f;
-      zb+=B[0]*.9;c.rv+=B[1]*-1;c.pv+=B[2]}else if(c.kerbOn)c.kerbOn=c.kerbSaus=0;
+      zb+=B[0]*.9;c.rv+=B[1]*-1;c.pv+=B[2]}else if(c.kerbOn){c.kerbOn=c.kerbSaus=0;c._kb=null}
+    // each wheel stays on its own piece of road while the body moves on its springs above it (suspension travel)
+    {const O=c._wo||(c._wo=[0,0,0,0]),still=c.inPit||c.air||c.launch||(c.lost&&c.lost.some(Boolean)),B=c._kb,f=1-Math.exp(-rdt/.014),
+      up=zb-(c._rb??zb),dp=(c.dp||0)+(B?B[2]:0),dr=(c.dr||0)-(B?B[1]:0);
+      for(let j=0;j<4;j++){const t=still?0:Math.max(-.05,Math.min(.05,(c.kerbOn&&c.kerb?c.kerb[j]:0)-(up+(j<2?1.7:-1.8)*dp-(j%2?.8:-.8)*dr)));O[j]+=(t-O[j])*f}}
     // a missing wheel: that corner sits on the ground (nose / tail down, rolled to that side)
     if(c.lost&&c.lost.some(Boolean)){let dp=0,dr=0;for(let k=0;k<4;k++)if(c.lost[k]){dp+=k<2?-0.05:0.05;dr+=k%2?0.06:-0.06}c.pv+=dp;c.rv+=dr;zb-=0.12}
     // airborne (physics.js launch): a ballistic hop with a spin; bounces, then settles upright or upside down
@@ -240,6 +254,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
+    if(c.hitFx&&c.paintOf!==m){c.paintOf=m;c.paint=liveryOf(u.lo||u.nodes)}
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
     {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
     {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
@@ -253,13 +268,19 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
       const vis=!c.lost[k];if(w.visible!==vis){w.visible=vis;if(!vis&&set===u.nodes&&!w.userData.thrown){w.userData.thrown=true;throwWheel(w,c,k)}}
       // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
-      const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0-drop/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
+      const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0+((c._wo?c._wo[k]:0)-drop)/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
     // a front wing broken off in a crash (heavy damage) disappears from the car
     // a broken wing comes off: the car's own wing is thrown (a copy, from whichever model is showing) and the car loses it
     if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
       for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w||w.visible===!gone)continue;
         if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}w.visible=!gone}}
-    if(u.lod<=1)animateWheels(m,u.spin,c.steer*steerMax(Math.abs(vf))*2);
+    // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
+    c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
+    if(u.lod<=1){const U=u.wu||(u.wu=wheelUniforms());dressWheels(u.lo||u.nodes,U,c===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,U,true);
+      const av=Math.abs(vf),t=Math.min(1,Math.max(0,(av-9)/26));U.spin.value=t*t*(3-2*t)*.88;
+      const off=(c.surf==='s'||c.surf==='g')&&!c.inPit&&av>3;U.dustA.value+=((off?1:0)-U.dustA.value)*(1-Math.exp(-rdt*(off?2.5:av*.006)));
+      if(off)U.dust.value.set(...(c.surf==='s'?[.36,.29,.19]:[.13,.115,.06]));
+      animateWheels(m,u.spin,c._sv*steerMax(av)*2)}
     if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
     camera.getWorldDirection(_fw);_fw.y=0;_fw.normalize();const r=quality.shR,tx=2*r/quality.shadow*4;
@@ -280,8 +301,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
         const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
       else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
         // cockpit: the head looks into the turn (up to ~22 degrees at full lock), like a driver eyeing the apex
-        lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*0.1;
-        camera.position.set(ob.x,ob.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));
+        lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*(1-Math.pow(.9,rdt*60));
+        const tc=mode===2?tcamPos(pm,ob):ob;if(mode===2)camera.near=tc.near;camera.position.set(tc.x,tc.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));
         if(mode===3){cockpitFill.position.set(0.55,0.95,0).applyMatrix4(_o.matrix);cockpitFill.intensity=COCKPIT_FILL}}
       else{const fx=Math.cos(p.h),fz=Math.sin(p.h);camera.position.set(p.x+fx*ob.x,pz+ob.y,p.y+fz*ob.x);camera.lookAt(p.x+fx*ob.look,pz+ob.lookY,p.y+fz*ob.look)}
       camera.fov=ob.fov+sp/MAXV*8;
@@ -294,10 +315,11 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       let d=angD(tg,ch);const k=1-Math.exp(-rdt*C.follow*60*0.55);ch+=d*k;
       const yr=d*k/Math.max(rdt,1e-3);camRoll+=(Math.max(-0.045,Math.min(0.045,-yr*0.035))-camRoll)*(1-Math.exp(-rdt*4));
       const fx=Math.cos(ch),fz=Math.sin(ch);
-      camY+=((p.zVis??p.z)-camY)*Math.min(1,C.follow*3);
+      camY+=((p.zVis??p.z)-camY)*(1-Math.pow(1-Math.min(.95,C.follow*3),rdt*60));
+      camSurge+=(Math.max(-.3,Math.min(.22,(p.ax||0)*.011))-camSurge)*(1-Math.exp(-rdt*2.6));   // the car pulls away a little on the throttle and comes closer on the brakes
       // stopped in the pit box: a little higher and further back, to see over the rear jack man
       pitLift+=((p.pit&&p.pit.phase==='box'&&mode===0?1:0)-pitLift)*(1-Math.exp(-rdt*4));
-      camera.position.set(p.x-fx*(C.dist+1.6*pitLift),camY+C.hgt+1.75*pitLift,p.y-fz*(C.dist+1.6*pitLift));
+      const cd=C.dist+1.6*pitLift+(p.inPit?0:camSurge);camera.position.set(p.x-fx*cd,camY+C.hgt+1.75*pitLift,p.y-fz*cd);
       // never behind a barrier: with the car against a wall the camera stayed inside it (a blurred wall filled the screen)
       {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
         if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
@@ -313,7 +335,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   }
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
-  updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4));
+  updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);
   if(usePost())composer.render();else renderer.render(scene,camera);
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];

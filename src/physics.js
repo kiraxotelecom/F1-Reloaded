@@ -16,8 +16,10 @@ export function suspStep(c,dt){
   const lim=SUSP.tilt,tp=Math.max(-lim,Math.min(lim,c.pitch||0)),tr=Math.max(-lim,Math.min(lim,c.roll||0)),a=Math.min(1,dt*SUSP.tiltRate);
   c.ps+=(tp-c.ps)*a;c.rs+=(tr-c.rs)*a;
   // stiff F1 suspension: ~0.5 degree nose dive under braking, a little squat on throttle, roll in corners (smoothed)
-  const k=Math.min(1,dt*5);c.dp=(c.dp||0)+(Math.max(-0.009,Math.min(0.005,(c.ax||0)*0.0002))-(c.dp||0))*k;
-  c.dr=(c.dr||0)+(Math.max(-0.008,Math.min(0.008,(c.ay||0)*0.00016))-(c.dr||0))*k;
+  // on springs and dampers (~2 Hz, just under critical): the body leans in, settles once and comes back, never snaps
+  const kk=170,kd=20;c.dp=c.dp||0;c.dr=c.dr||0;
+  c.dpv=(c.dpv||0)+((Math.max(-0.013,Math.min(0.007,(c.ax||0)*0.00028))-c.dp)*kk-(c.dpv||0)*kd)*dt;c.dp+=c.dpv*dt;
+  c.drv=(c.drv||0)+((Math.max(-0.013,Math.min(0.013,(c.ay||0)*0.00026))-c.dr)*kk-(c.drv||0)*kd)*dt;c.dr+=c.drv*dt;
 }
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
@@ -85,7 +87,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(T.walls&&!c.inPit)hitWalls(c,T.walls);
   if(!c.inPit&&Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
-    const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;
+    const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;c.scrape={lon:0,lat:(n[0]*-Math.sin(c.h)+n[1]*Math.cos(c.h))*Math.sign(pr.s)>0?1:-1};
       const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
     c.vx*=0.97;c.vy*=0.97}
   // sectors and laps
@@ -125,7 +127,7 @@ export function tyreGrip(c){
 export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.fl-0.08*d.su:1}
 // impact speed (m/s) at a point on the car: lon > 0 front, < 0 rear; lat side. Small knocks do nothing.
 export function addDamage(c,imp,lon,lat){
-  if(!c.dmg)return;if(imp>2.5&&(!c.hitFx||imp>c.hitFx.imp))c.hitFx={imp,lon,lat};   // debris / sparks (fx.js)
+  if(!c.dmg)return;if(imp>1.2&&(!c.hitFx||imp>c.hitFx.imp))c.hitFx={imp,lon,lat};   // debris / sparks (fx.js)
   if(imp<3.5)return;c.impSeq=(c.impSeq||0)+1;c.impLast=imp;   // for the impact sound (sfx.js)
   const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
   const was={...d};
@@ -154,10 +156,12 @@ export function wheelPenalty(c){
 
 export function hitWalls(c,W){
   const fx=Math.cos(c.h),fy=Math.sin(c.h);c.impact=0;
+  const v0=Math.hypot(c.vx,c.vy);
   for(const off of[1.7,-1.6]){
     const hit=W.contact(c.x+fx*off,c.y+fy*off,1.05,c.z);if(!hit)continue;
     c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
     const vn=c.vx*hit.nx+c.vy*hit.nz;
+    if(v0>6)c.scrape={lon:off,lat:-hit.nx*fy+hit.nz*fx>0?-1:1};   // rubbing along it: sparks and paint (fx.js)
     if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);if(imp>3.5)c.lastWallImp=imp;addDamage(c,imp,off*1.2,0);
       c.vx-=1.06*vn*hit.nx;c.vy-=1.06*vn*hit.nz;                   // stop the motion into the wall, very small bounce
       const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed

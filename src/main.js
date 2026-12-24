@@ -5,6 +5,7 @@ import{trackInfo}from'./data/tracks.js';
 import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
 import{team}from'./data/teams.js';
 import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
+import{keepPose,blendPose}from'./pose.js';
 import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
@@ -89,7 +90,7 @@ function frame(now){
   if(inMenu)return;
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
   const covered=endShown&&now-endAt>3600;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
-  if(!paused&&!covered){acc+=dt;const ctl=readControls();while(acc>=STEP){updateRace(STEP,ctl);acc-=STEP}}
+  if(!paused&&!covered){acc+=dt;const ctl=readControls();while(acc>=STEP){if(acc<2*STEP)keepPose(race.cars,race.sc);updateRace(STEP,ctl);acc-=STEP}}
   // racing line: only once the race is on (no line on the grid)
   if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race)}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
@@ -98,7 +99,7 @@ function frame(now){
   const wantEnd=race.state==='end'&&now-endAt>2600;
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
   updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);updateFeel(race,now,paused||endShown);
-  if(!covered){renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);drawHud(hudCtx,view,race)}
+  if(!covered){const back=blendPose(race.cars,acc/STEP,race.sc);renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);back();drawHud(hudCtx,view,race)}
   debugTick();
 }
 

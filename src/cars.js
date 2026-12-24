@@ -263,7 +263,7 @@ export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=nu
 // spin: wheel angle (rad), steer: front-wheel angle (rad, + = right)
 export function animateWheels(car,spin,steer){
   const n=car.userData.nodes;if(!n)return;
-  for(const k of['wheel_FL','wheel_FR'])if(n[k]){n[k].rotation.y=-steer;n[k].rotation.x=spin}
+  for(const k of['wheel_FL','wheel_FR'])if(n[k]){n[k].rotation.y=-steer*(steer>0===(k==='wheel_FR')?1.07:.95);n[k].rotation.x=spin}
   for(const k of['wheel_RL','wheel_RR'])if(n[k])n[k].rotation.x=spin;
 }
 
