@@ -9,9 +9,9 @@ import * as THREE from 'three';
 // c colour, gain / add on the picture, glow light given off (0 when not listed), r roughness, a opacity, flat: no picture
 const DAY={boards:{gain:[1.5,1.5,1.5]},seats:{gain:[.6,.6,.62]},runoff_blue:{c:[0,.4,.42]},runoff_dark:{c:[.128,.124,.12]},paving:{gain:[1.1,1.08,1.05],add:[.07,.069,.067]},sand:{gain:[.7,.7,.75],add:[.4,.32,.215]},grass:{gain:[1.6,1.1,1.2],add:[.03,.06,.006]},concrete:{c:[.5,.49,.47]},line:{c:[.85,.85,.84]},
   water:{c:[.004,.085,.1],r:.12},canopy:{c:[.86,.82,.74]},roof:{c:[.4,.39,.37]},city:{gain:[1.7,1.7,1.65],add:[.05,.075,.085]},hotel_rooms:{gain:[1.2,1.2,1.2],add:[.02,.085,.1],r:.15},pit_glass:{gain:[1.6,1.6,1.6],add:[.03,.06,.07]},garages:{glow:.25},
-  led_panes:{c:[.5,.72,.68],flat:1,a:.42,r:.15},led_nodes:{c:[.7,.74,.74],flat:1},white_shell:{c:[.82,.82,.81]},pod_window:{c:[.03,.06,.07]},violet_mast:{c:[.42,.43,.45]},tower_crown:{c:[.5,.42,.33]},street:{c:[.2,.19,.18]},pier:{c:[.36,.29,.21]},frond:{gain:[3.4,3.5,2.8],add:[.012,.02,.004]},trunk:{c:[.28,.2,.13]}};
+  led_panes:{c:[.5,.72,.68],flat:1,a:.9,r:.15},led_nodes:{c:[.7,.74,.74],flat:1},white_shell:{c:[.82,.82,.81]},pod_window:{c:[.03,.06,.07]},violet_mast:{c:[.42,.43,.45]},tower_crown:{c:[.5,.42,.33]},street:{c:[.2,.19,.18]},pier:{c:[.36,.29,.21]},frond:{gain:[3.4,3.5,2.8],add:[.012,.02,.004]},trunk:{c:[.28,.2,.13]}};
 // night: only what looks different under the game's lights from the model's own picture
-const NIGHT={violet_mast:{glow:.3},canopy:{c:[.56,.51,.62]},seats:{gain:[.55,.55,.6]}};
+const NIGHT={led_panes:{a:.9},violet_mast:{glow:.3},canopy:{c:[.56,.51,.62]},seats:{gain:[.55,.55,.6]}};
 // flat layers a few cm apart, seen from far away: which one wins (higher = on top)
 const LAYER={sand:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1};
 const FL=1.6;   // brightest value the light map can hold
@@ -31,9 +31,9 @@ function floodMap(T){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.miny-pad,
 function patch(mt,o,U,night){
   const own=Object.prototype.hasOwnProperty.call(mt,'customProgramCacheKey'),was=own?mt.customProgramCacheKey:null,prev=own||Object.prototype.hasOwnProperty.call(mt,'onBeforeCompile')?mt.onBeforeCompile:null,grain=GRAIN[mt.name]&&U.aCol;
   const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;if(!night&&!G&&!grain)return;
-  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{});
+  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{});
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFW;').replace('#include <project_vertex>','#include <project_vertex>\n{vec4 fw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfw=instanceMatrix*fw;\n#endif\nvFW=(modelMatrix*fw).xyz;}');
-    let f=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vFW;${night?'uniform sampler2D fMap;uniform vec3 fBox,fAmb;':''}${grain?'uniform sampler2D gA,gN;uniform float gV,gW;':''}${G?'uniform vec3 vGain,vAdd;':''}`);
+    let f=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vFW;${night?'uniform sampler2D fMap;uniform vec3 fBox,fAmb;uniform float fWet;':''}${grain?'uniform sampler2D gA,gN;uniform float gV,gW;':''}${G?'uniform vec3 vGain,vAdd;':''}`);
     if(G)f=f.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=diffuseColor.rgb*vGain+vAdd;');
     if(grain)f=f.replace('#include <color_fragment>',`#include <color_fragment>
   {float n=dot(texture2D(gA,vFW.xz/1.6).rgb+texture2D(gA,vFW.xz/4.3+.53).rgb,vec3(.15,.295,.055))/gV,b=texture2D(gA,vFW.xz/37.+.2).g/gV;diffuseColor.rgb*=mix(1.,n,.5)*(.82+.18*b)*(1.-.4*gW);}`)
@@ -42,9 +42,10 @@ function patch(mt,o,U,night){
     if(night)f=f.replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
   vec2 fq=(vFW.xz-fBox.xy)*fBox.z;float floodK=texture2D(fMap,fq).r*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(16.,44.,vFW.y)*.9)*smoothstep(-6.,-1.,vFW.y);`)
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color*=floodK;'))
-      .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\nirradiance+=fAmb*floodK;\n#endif');
+      // wet ground at night: it mirrors the dark sky and a trace of the lamps; the reflection map's own lamps (for the cars) made white patches
+      .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\nirradiance+=fAmb*floodK;\n#endif\n#if defined( RE_IndirectSpecular )\n{float up=smoothstep(.85,.98,inverseTransformDirection(normal,viewMatrix).y)*smoothstep(.02,.3,fWet);radiance=mix(radiance,radiance*.07+vec3(.012,.017,.034),up);}\n#endif');
     sh.fragmentShader=f};
-  const key=(night?'N':'D')+(G?'g':'')+(grain?'a':'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue1'+key;mt.needsUpdate=true}
+  const key=(night?'N':'D')+(G?'g':'')+(grain?'a':'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
 
 // copies of one thing, in blocks of ground so far ones are skipped
 function copies(root,T){const g=new THREE.Group();g.name='copies';const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4(),B=280;root.updateMatrixWorld(true);

@@ -1,6 +1,7 @@
 // Trackside life (PLAN Phase M stage 5): the start-light gantry over the grid and waving flags in the grandstands.
 import * as THREE from 'three';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
+import{hasGantry,buildGantry}from'./gantries.js';
 
 // ---------- start-light gantry ----------
 // F1-style gantry over the painted start line: tapered steel columns on concrete plinths with red LED strips, a lattice
@@ -12,6 +13,7 @@ function banner(text,w,h,red=true){const cv=document.createElement('canvas');cv.
   c.font=`italic 900 ${Math.round(cv.height*0.52)}px Arial`;c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cv.width/2,cv.height*0.53);
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 export function buildStartGantry(T){
+  if(hasGantry(T.info.id))return buildGantry(T);   // the circuit's own design
   const g=new THREE.Group();g.name='start-gantry';const own=[];
   const p=T.pts[0],a=T.ang(0),wl=T.wl[0]+2.6,wr=T.wr[0]+2.6,y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[0]))??T.elev[0];
   const steel=new THREE.MeshStandardMaterial({color:0x30343c,roughness:0.35,metalness:0.85}),dark=new THREE.MeshStandardMaterial({color:0x0b0c0f,roughness:0.45,metalness:0.3});

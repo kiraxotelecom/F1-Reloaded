@@ -12,6 +12,7 @@ import{pitLat}from'./pit.js';
 // cam: pan  = a fixed long lens at [track sample, lateral m, height] that follows the car, w = metres of road across the picture
 //      move = from one spot to another, looking from one point to another, each [sample, lateral, height], fov
 //      box  = in front of the player's grid box, off: [samples ahead, metres outwards, height]
+//      fly  = a drone: smoothly through the points of path, looking along the points of look, each [sample, lateral, height], fov
 //      onboard = the T-cam of the player's car
 // every camera has a clear view of the cars from its first to its last moment (measured: car pixels seen / car pixels without
 // anything in the way), mostly from above the road, looking along the line of cars. Check a new one the same way.
@@ -26,6 +27,19 @@ const SHOTS={monza:[
   {id:'pitin',t:4,only:'wet',at:1046,who:'sc',cam:'pan',pos:[1075.7,2.9,6.8],w:16,name:'Safety car in'},
   {id:'arrive',t:5.5,at:-30,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-124,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1075.7,2.9,6.8],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ yas_marina:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-3,-9,12.5],to:[-11,-7.5,3],look:[[-16,0,0],[-22,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-7.4,1.1],w:10,name:'Lights out next time round'},
+  {id:'t1',t:4.7,at:65,who:'lead',cam:'pan',pos:[88,6,8.5],w:13,name:'Turn 1'},
+  {id:'hairpin',t:5.4,at:277,who:'mid',cam:'pan',pos:[300,-9,11],w:14,name:'North hairpin'},
+  {id:'chicane',t:5,at:522,who:'near',cam:'pan',pos:[540,6,11.5],w:13,name:'Turns 6 and 7'},
+  {id:'tail',t:4.8,at:722,who:'sc',cam:'pan',pos:[744,6,6],w:14,name:'Marina corner'},
+  {id:'drone',t:8,at:901,who:'mid',again:1,cam:'fly',path:[[945,60,60],[934,75,42],[927,42,20]],look:[[905,0,8],[908,0,6],[914,0,2]],fov:[55,50],name:'Yas Marina and the W Hotel'},
+  {id:'hotel',t:4.6,at:901,who:'player',cam:'pan',pos:[922,6.5,4],w:14,name:'Under the W Hotel'},
+  {id:'pitin',t:4.2,only:'wet',at:1000,who:'sc',cam:'pan',pos:[1026,-5,7],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-54,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1026,-5,7],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
@@ -132,6 +146,8 @@ export function formShot(R,cam,dt){const F=R.form,T=R.track,s=F.shot,t=clamp(F.t
   const S=F.sc&&R.sc?R.sc:null,c=F.focus||R.cars[0],near=.6;let P,L,fov;
   if(s.cam==='move'){const e=ease(t),a=point(T,s.from,{}),b=point(T,s.to,{}),la=point(T,s.look[0],{}),lb=point(T,s.look[1],{}),m=(p,q,k)=>p[k]+(q[k]-p[k])*e;
     P={x:m(a,b,'x'),y:m(a,b,'y'),z:m(a,b,'z')};L={x:m(la,lb,'x'),y:m(la,lb,'y'),z:m(la,lb,'z')};fov=s.fov[0]+(s.fov[1]-s.fov[0])*e}
+  else if(s.cam==='fly'){const e=t*t*(3-2*t)*.6+t*.4,run=p=>{const q=p.map(v=>point(T,v,{})),n=q.length-1,x=e*n,i=Math.min(n-1,Math.floor(x)),f=x-i,g=j=>q[clamp(j,0,n)],o={};
+      for(const k of['x','y','z'])o[k]=cr(g(i-1)[k],g(i)[k],g(i+1)[k],g(i+2)[k],f);return o};P=run(s.path);L=run(s.look);fov=s.fov[0]+(s.fov[1]-s.fov[0])*e}
   else{const o=S||c,z=S?hgt(T,S.idx,S.x,S.y):(c.zVis??c.z);
     if(s.cam==='box'){const q=R.cars.indexOf(c),u=F.slot[q]/T.step,sd=Math.sign(F.lane[q])||1,[du,out,h]=s.off;P=point(T,[u+du,F.lane[q]+sd*out,h],{});L={x:o.x,y:o.y,z:z+.55}}
     else{P=point(T,s.pos,{});L={x:o.x,y:o.y,z:z+.6}}

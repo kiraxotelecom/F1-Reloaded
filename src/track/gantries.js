@@ -1,0 +1,119 @@
+// Start-light gantries, one design per circuit (GANTRY below); a circuit without its own gets the plain truss in trackside.js.
+//  - monza: bowed white lattice arch on tapered pylons, tricolour ribbon
+//  - yas_marina: swept white portal under a diamond grid shell with light points, like the W Hotel
+//  - bahrain: two sandstone wind towers carrying a red beam with the flag's white serrated edge (five points, five lights)
+// All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
+// Local axes: +x = left of travel, y up, -z faces the grid.
+import * as THREE from 'three';
+import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
+
+const V=(x,y,z)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
+const std=(c,r=.5,m=0,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o});
+const lit=(c,k)=>std(new THREE.Color(c).multiplyScalar(.45),.4,0,{emissive:c,emissiveIntensity:k});
+
+// collects geometry by material, one mesh each at the end
+class Kit{
+  constructor(){this.by=new Map()}
+  add(mat,geo,x=0,y=0,z=0){if(x||y||z)geo.translate(x,y,z);geo=geo.index?geo.toNonIndexed():geo;(this.by.get(mat)||this.by.set(mat,[]).get(mat)).push(geo);return this}
+  box(mat,w,h,d,x,y,z){return this.add(mat,new THREE.BoxGeometry(w,h,d),x,y,z)}
+  rod(mat,a,b,r=.05,n=6){const d=b.clone().sub(a),L=d.length();const g=new THREE.CylinderGeometry(r,r,L,n);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP,d.divideScalar(L)));return this.add(mat,g,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2)}
+  tube(mat,pts,r=.1,seg=40){return this.add(mat,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),seg,r,8,false))}
+  // strip between two lines of points, text runs from the grid's left (+x) to right
+  ribbon(mat,top,bot){const p=[],u=[],n=top.length-1;for(let i=0;i<n;i++){const A=top[i],B=top[i+1],C=bot[i],D=bot[i+1],a=i/n,b=(i+1)/n;for(const[q,s,t]of[[A,a,1],[C,a,0],[B,b,1],[B,b,1],[C,a,0],[D,b,0]]){p.push(q.x,q.y,q.z);u.push(s,t)}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));g.computeVertexNormals();return this.add(mat,g)}
+  // a smooth body along a line in the x-y plane; size(t) = [half thickness, half depth]
+  sweep(mat,pts,size,seg=72,n=18){const c=new THREE.CatmullRomCurve3(pts,false,'centripetal'),P=c.getSpacedPoints(seg),pos=[],uv=[],ix=[];
+    P.forEach((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(seg,i+1)],t=b.clone().sub(a).normalize(),nx=-t.y,ny=t.x,[h,d]=size(i/seg);
+      for(let k=0;k<=n;k++){const q=k/n*Math.PI*2,s=Math.sign(Math.cos(q))*Math.abs(Math.cos(q))**.6*h,z=Math.sign(Math.sin(q))*Math.abs(Math.sin(q))**.6*d;pos.push(p.x+nx*s,p.y+ny*s,p.z+z);uv.push(i/seg,k/n)}});
+    for(let i=0;i<seg;i++)for(let k=0;k<n;k++){const a=i*(n+1)+k,b=a+n+1;ix.push(a,b,a+1,b,b+1,a+1)}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(ix);g.computeVertexNormals();return this.add(mat,g)}
+  build(g){for(const[m,L]of this.by){const q=new THREE.Mesh(mergeGeometries(L.map(x=>{for(const k of Object.keys(x.attributes))if(!/^(position|normal|uv)$/.test(k))x.deleteAttribute(k);return x})),m);q.castShadow=!m.transparent;q.receiveShadow=true;g.add(q)}}
+}
+
+function art(own,w,h,paint,o={}){const cv=document.createElement('canvas');cv.width=2048;cv.height=Math.max(64,Math.round(2048*h/w));paint(cv.getContext('2d'),cv.width,cv.height);
+  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);return new THREE.MeshStandardMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35,roughness:.45,side:THREE.DoubleSide,...o})}
+const words=(g,s,x,y,px,c,o='900',w=1e4)=>{g.font=`${o} ${Math.round(px)}px Arial,sans-serif`;g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y,w)};
+
+// ---------- the light panel ----------
+const DX=1.02,ROW=.56;
+function lights(K,own,g,cx,y,z,body,trim){
+  const black=std(0x050506,.7),hood=std(0x0a0b0d,.5,.3,{side:THREE.DoubleSide});
+  const cv=document.createElement('canvas');cv.width=cv.height=128;const c=cv.getContext('2d');c.fillStyle='#3a3a3a';c.fillRect(0,0,128,128);   // a lens made of small light points
+  for(let r=0;r<8;r++)for(let k=0;k<Math.max(1,r*6);k++){const a=k/Math.max(1,r*6)*6.2832;c.fillStyle='#fff';c.beginPath();c.arc(64+Math.cos(a)*r*8,64+Math.sin(a)*r*8,3.1,0,7);c.fill()}
+  const lt=new THREE.CanvasTexture(cv);lt.anisotropy=4;own.push(lt);
+  const gc=document.createElement('canvas');gc.width=gc.height=64;const q=gc.getContext('2d'),gr=q.createRadialGradient(32,32,0,32,32,32);gr.addColorStop(0,'rgba(255,45,25,.9)');gr.addColorStop(1,'rgba(255,0,0,0)');q.fillStyle=gr;q.fillRect(0,0,64,64);const gt=new THREE.CanvasTexture(gc);own.push(gt);
+  const H=ROW*4+.24;K.box(trim,DX*5+.34,.1,.5,cx,y+H/2+.1,z+.12);K.box(trim,DX*5+.34,.1,.5,cx,y-H/2-.1,z+.12);K.box(body,DX*5+.2,H*.62,.2,cx,y,z+.3);
+  const off=std(0x17181a,.25,0,{map:lt}),lamps=[],glows=[],disc=()=>new THREE.CircleGeometry(.215,24).rotateY(Math.PI);
+  for(let k=0;k<5;k++){const x=cx+(2-k)*DX;K.box(black,.8,H,.34,x,y,z+.1);K.box(body,.88,H+.04,.24,x,y,z+.2);
+    const red=std(0x240404,.25,0,{map:lt,emissive:0xff0a04,emissiveMap:lt,emissiveIntensity:0}),two=[];
+    for(let r=0;r<4;r++){const yy=y+(1.5-r)*ROW,ds=disc().translate(x,yy,z-.085);if(r<2)K.add(off,ds);else two.push(ds.toNonIndexed());
+      K.add(hood,new THREE.CylinderGeometry(.245,.245,.3,20,1,true,Math.PI*.42,Math.PI*1.16).rotateX(-Math.PI/2).rotateZ(Math.PI/2),x,yy,z-.2);K.add(hood,new THREE.RingGeometry(.215,.255,24).rotateY(Math.PI),x,yy,z-.08)}
+    g.add(new THREE.Mesh(mergeGeometries(two),red));lamps.push(red);
+    const gm=new THREE.MeshBasicMaterial({map:gt,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:0}),gl=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.9).rotateY(Math.PI),gm);gl.position.set(x,y-ROW,z-.4);g.add(gl);glows.push(gm)}
+  return n=>{for(let i=0;i<5;i++){const on=i<n;lamps[i].emissiveIntensity=on?2.2:0;glows[i].opacity=on?.6:0}}}
+
+// ---------- the designs: (kit, own, {L, R: x of the left and right foot, cx}) -> panel [y, z, body, trim] ----------
+function monza(K,own,{L,R,cx}){
+  const white=std(0xe9ebec,.38,.35),conc=std(0x8d8e8b,.9),green=std(0x0b7a3e,.45,.1),red=std(0xc4161c,.45,.1),W=L-R,H=8.1,rise=1.7,D=.75,hh=1.0;
+  const y=u=>H+rise*(1-(2*u-1)**2),at=(u,dy,z)=>V(R+u*W,y(u)+dy,z),line=(dy,z,n=24)=>Array.from({length:n+1},(_,i)=>at(i/n,dy,z));
+  for(const z of[-D,D])for(const dy of[0,hh*1.5])K.tube(white,line(dy,z),.1);
+  const n=20;for(let i=0;i<=n;i++){const a=i/n,b=(i+1)/n;for(const z of[-D,D]){K.rod(white,at(a,0,z),at(a,hh*1.5,z),.045);if(i<n)K.rod(white,at(a,i%2?hh*1.5:0,z),at(b,i%2?0:hh*1.5,z),.045)}
+    for(const dy of[0,hh*1.5]){K.rod(white,at(a,dy,-D),at(a,dy,D),.04);if(i<n)K.rod(white,at(a,dy,-D),at(b,dy,D),.035)}}
+  // pylons: four legs drawn together at the foot
+  for(const x of[R,L]){const s=x===L?-1:1,top=H+1.5,P=(q,t)=>V(x+(q[0]*(.16+.4*t)),.5+t*(top-.5),q[1]*(.2+.55*t)),Q=[[-1,-1],[1,-1],[1,1],[-1,1]];
+    K.add(conc,new THREE.CylinderGeometry(.75,1,.7,8),x,.35,0);for(const q of Q)K.rod(white,P(q,0),P(q,1),.085,8);
+    for(let i=0;i<8;i++)for(let k=0;k<4;k++)K.rod(white,P(Q[k],i/8),P(Q[(k+1)%4],(i+1)/8),.035);
+    [green,white,red].forEach((m,i)=>K.box(m,.5,.42,1.0,x,1.3+i*.42,0));K.add(red,new THREE.SphereGeometry(.2,12,8),x,top+.25,0);K.rod(white,V(x,top-.2,0),V(x,top+.2,0),.06)}
+  // the ribbon that follows the arch: name on dark blue-black, tricolour below
+  const face=(name,c2)=>art(own,W-1.4,1.5,(g,w,h)=>{g.fillStyle='#0b1016';g.fillRect(0,0,w,h);const s=w/3;['#0b8a45','#f2f3f2','#d01a20'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(i*s,h*.84,s+1,h*.16)});words(g,name,w/2,h*.43,h*.52,'#fff','italic 900');words(g,c2,w*.13,h*.43,h*.26,'#c9d0d6');words(g,c2,w*.87,h*.43,h*.26,'#c9d0d6')});
+  const seg=(z,flip)=>{const T=[],B=[];for(let i=0;i<=30;i++){const u=.045+.91*(flip?i/30:1-i/30);T.push(at(u,hh*1.5-.02,z));B.push(at(u,.02,z))}return[T,B]};
+  K.ribbon(face('KIRAVAULT','MONZA'),...seg(-D-.14,false));K.ribbon(face("LA' MARA",'MONZA'),...seg(D+.14,true));
+  for(const s of[-1,1])K.rod(white,V(cx+s*1.9,H+1.5,0),V(cx+s*1.9,7.5,0),.07);
+  return[6.25,-.15,std(0x1a1d21,.4,.5),white]}
+
+function yas(K,own,{L,R,cx}){
+  const white=std(0xe6e7ea,.28,.05),steel=std(0xaab0b8,.35,.6),glass=std(0x9fb4c0,.12,.2,{transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false}),dot=lit(0xe9d8ff,5),vio=lit(0x8a2cff,3.2),tq=lit(0x12d6d0,2.6);
+  const W=L-R,top=9.5,pts=[V(R-.15,0,0),V(R-.45,3,0),V(R+.1,6.6,0),V(R+2.6,8.9,0),V(cx,top,0),V(L-2.6,8.9,0),V(L-.1,6.6,0),V(L+.45,3,0),V(L+.15,0,0)];
+  const size=t=>{const m=Math.sin(Math.PI*t);return[.34+.24*(1-m),.55+.75*m]};K.sweep(white,pts,size,90);
+  for(const x of[R-.15,L+.15])K.add(steel,new THREE.CylinderGeometry(.95,1.05,.22,20).scale(1,1,1.15),x,.11,0);
+  // light line along the inside of the portal, front and back
+  const crv=new THREE.CatmullRomCurve3(pts,false,'centripetal');for(const[z,m]of[[-1,vio],[1,tq]]){const Q=[];for(let i=2;i<=58;i++){const t=i/60,p=crv.getPointAt(t),d=crv.getTangentAt(t),[h,dd]=size(t);Q.push(V(p.x+d.y*(h*.93),p.y-d.x*(h*.93),z*dd*.62))}K.tube(m,Q,.045,110)}
+  // grid shell above the beam
+  const nx=16,nz=6,S=(i,k)=>{const u=i/nx,v=k/nz*2-1,b=Math.sin(Math.PI*u);return V(R-1.0+(W+2)*u,top-1.2+2.3*b**.7+.25*Math.sin(u*9)-v*1.15*b-.6*v*v*(.4+.6*b),v*(1.5+1.7*b))};
+  for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){if((i+k)%2===0){const c=[S(i,k),S(i+1,k+1)],e=[S(i+1,k),S(i,k+1)];K.rod(steel,...c,.04,5);if(i+1<nx||k)K.add(dot,new THREE.OctahedronGeometry(.11),c[0].x,c[0].y,c[0].z)}else{K.rod(steel,S(i+1,k),S(i,k+1),.04,5)}
+    K.ribbon(glass,[S(i,k),S(i+1,k)],[S(i,k+1),S(i+1,k+1)])}
+  for(const k of[0,nz]){const e=Array.from({length:nx+1},(_,i)=>S(i,k));K.tube(white,e,.08,60)}
+  for(const u of[.22,.38,.62,.78]){const i=Math.round(u*nx),p=crv.getPointAt(u);for(const k of[1,5])K.rod(white,V(S(i,3).x,top-.35-(Math.abs(u-.5)>.2?.35:0),0),S(i,k),.055)}
+  // screen under the beam
+  const face=(a,b)=>art(own,W*.5,1.15,(g,w,h)=>{const q=g.createLinearGradient(0,0,w,0);q.addColorStop(0,b[0]);q.addColorStop(1,b[1]);g.fillStyle=q;g.fillRect(0,0,w,h);words(g,a,w/2,h*.54,h*.62,'#fff')},{emissiveIntensity:.55}),sw=W*.5;
+  const f=face('KIRAVAULT',['#0b8f92','#0a9a5e']),bk=face('MINDSTRIKE',['#0b1f6e','#5a18b0']);K.box(white,sw+.24,1.38,.34,cx,8.22,0);K.add(f,new THREE.PlaneGeometry(sw,1.15).rotateY(Math.PI),cx,8.22,-.19);K.add(bk,new THREE.PlaneGeometry(sw,1.15),cx,8.22,.19);
+  return[6.1,-.1,white,vio]}
+
+function bahrain(K,own,{L,R,cx}){
+  const W=L-R,sand=std(0xc9a878,.92),pale=std(0xe2cfa8,.85),deep=std(0x5a4128,.95),red=std(0xb0101f,.5,.05),white=std(0xeeeae2,.55),gold=lit(0xffb052,2.4),TH=11.6;
+  for(const x of[R,L]){K.box(pale,2.0,.7,2.4,x,.35,0);const w=t=>1.35-.35*t;
+    K.add(sand,new THREE.CylinderGeometry(.62*1.4142,.86*1.4142,TH-3.1,4,1).rotateY(Math.PI/4).toNonIndexed(),x,.7+(TH-3.1)/2,0);
+    // the wind catcher: tall slots on every side between corner piers, flared cap
+    const y0=TH-2.4;K.box(pale,1.62,.22,1.62,x,y0,0);K.box(deep,1.02,2.0,1.02,x,y0+1.1,0);
+    for(const s of[-1,1])for(const t of[-1,1])K.box(sand,.26,2.0,.26,x+s*.56,y0+1.1,t*.56);
+    for(const q of[-.19,.19])for(const s of[-1,1]){K.box(sand,.1,2.0,.12,x+q,y0+1.1,s*.58);K.box(sand,.12,2.0,.1,x+s*.58,y0+1.1,q)}
+    K.box(gold,.9,.06,.9,x,y0+.16,0);K.box(pale,1.7,.24,1.7,x,y0+2.2,0);K.box(sand,1.4,.2,1.4,x,y0+2.42,0);for(const s of[-1,1])for(const t of[-1,1])K.add(pale,new THREE.ConeGeometry(.17,.5,4).rotateY(Math.PI/4),x+s*.68,y0+2.56,t*.68);
+    for(const y of[2.6,4.6,6.6])K.box(pale,1.72-(y-2.6)*.055,.12,1.72-(y-2.6)*.055,x,y,0);
+    for(const s of[-1,1])K.box(gold,.07,5.2,.07,x+(x===L?-1:1)*.86,3.9,s*.5)}
+  // beam: red, with the flag's five white points along the top, and a carved screen below
+  const H=8.35,BH=1.7,D=.55,x0=R+.75,w=W-1.5;K.box(red,w,BH,D*2-.1,cx,H,0);K.box(white,w,.14,D*2+.12,cx,H-BH/2-.05,0);K.box(gold,w,.05,.1,cx,H-BH/2-.15,-D);
+  const face=(a,c)=>art(own,w,BH,(g,W2,h)=>{g.fillStyle='#b3122a';g.fillRect(0,0,W2,h);g.fillStyle='#f4f1ea';g.beginPath();for(const s of[0,1]){const m=q=>s?W2-q:q,d=W2*.13,e=W2*.045;g.moveTo(m(0),0);g.lineTo(m(d),0);for(let i=0;i<5;i++){g.lineTo(m(d+e),h*(i+.5)/5);g.lineTo(m(d),h*(i+1)/5)}g.lineTo(m(0),h);g.closePath()}g.fill();words(g,a,W2/2,h*.53,h*.5,'#fff','900',W2*.6);words(g,c,W2*.068,h*.53,h*.2,'#a30f25','900',W2*.11);words(g,c,W2*.932,h*.53,h*.2,'#a30f25','900',W2*.11)});
+  K.add(face('KIRAVAULT','BAHRAIN'),new THREE.PlaneGeometry(w,BH).rotateY(Math.PI),cx,H,-D);K.add(face('MINDSTRIKE','BAHRAIN'),new THREE.PlaneGeometry(w,BH),cx,H,D);
+  // parapet of stepped merlons
+  const n=Math.floor(w/1.25);for(let i=0;i<n;i++){const x=x0+w*(i+.5)/n;K.box(white,.8,.22,.5,x,H+BH/2+.11,0);K.box(white,.46,.22,.42,x,H+BH/2+.33,0);K.box(white,.2,.2,.34,x,H+BH/2+.53,0)}
+  for(const s of[-1,1])K.box(red,.14,.7,.14,cx+s*2,7.3,.05);
+  return[5.95,-.15,std(0x2a2320,.5,.3),white]}
+
+const GANTRY={monza,yas_marina:yas,bahrain};
+export const hasGantry=id=>!!GANTRY[id];
+export function buildGantry(T,id=T.info.id){
+  const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const p=T.pts[0],a=T.ang(0),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[0]))??T.elev[0];
+  const L=T.wl[0]+2.6,R=-(T.wr[0]+2.6),cx=(L+R)/2,[y,z,body,trim]=GANTRY[id](K,own,{L,R,cx}),set=lights(K,own,g,cx,y,z,body,trim);K.build(g);
+  g.position.set(p[0],y0,p[1]);g.rotation.y=-a+Math.PI/2;
+  return{group:g,update(R){let n=0;if(R.state==='count'&&!(R.intro>0)){n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/.56)));if(R.cdown<=.25)n=0}set(n)},set,
+    dispose(){own.forEach(t=>t.dispose())}}}
