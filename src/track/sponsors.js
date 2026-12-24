@@ -94,6 +94,7 @@ export function repaintBillboards(trackId,root,T){
     const t=sponsorTexture(d,asp,false,m.name,region);
     if(old){t.wrapS=old.wrapS;t.wrapT=old.wrapT;t.offset.copy(old.offset);t.repeat.copy(old.repeat);t.rotation=old.rotation;t.center.copy(old.center);t.channel=old.channel}
     m.map=t;m.color.set(0xffffff);
+    readable(m);
     m.side=THREE.DoubleSide;m.needsUpdate=true;n++}});
   return n;
 }
@@ -124,12 +125,15 @@ function orientSigns(mesh,map,T){
   uv.needsUpdate=true;
 }
 
+// a board seen from behind (the pit wall from the pit lane): turn the picture round so it still reads from left to right
+function readable(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','vec2 rUv=vMapUv;if(dFdx(vMapUv.x)<0.)rUv.x=1.-rUv.x;\n'+THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )','textureGrad(map,rUv,dFdx(vMapUv),dFdy(vMapUv))'))};m.customProgramCacheKey=()=>'readable1';m.userData.sign=true;return m}
+
 // our own boards along the straights; KiraVault appears most
 const ROTATION=['kiravault_dark','lamara','kiravault_light','shanix','kiravault_dark','mindstrike','kiravault_light'];
 export function sponsorBoards(T,{model,RUNOFF=12}){
   const{N,curv,wl,wr,elev,pts,nrm,ang}=T,group=new THREE.Group(),dm=new THREE.Object3D();
   const geo=new THREE.PlaneGeometry(10,1.25),meshes={};
-  for(const d of new Set(ROTATION)){const m=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({map:sponsorTexture(d,8),side:THREE.DoubleSide}),300);m.count=0;meshes[d]=m;group.add(m)}
+  for(const d of new Set(ROTATION)){const m=new THREE.InstancedMesh(geo,readable(new THREE.MeshLambertMaterial({map:sponsorTexture(d,8),side:THREE.DoubleSide})),300);m.count=0;meshes[d]=m;group.add(m)}
   let n=0;
   for(let i=6;i<N;i+=18){
     if(Math.abs(curv[i])>1/500||elev[i]>1&&!model)continue;           // straights only

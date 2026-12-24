@@ -90,8 +90,9 @@ function makeWalls(flat){
 export async function loadTrack(id){
   const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
   if(!res.ok)throw new Error('track '+id+': '+res.status);
-  const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]};
-  return buildTrack(rotateStart(await res.json(),info.startAt),info);
+  const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]},d=await res.json();
+  if(info.line)d.line=await fetch(new URL(`./data/${id}_line.json`,import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);   // optimised racing line (tools/race_line.mjs)
+  return buildTrack(rotateStart(d,info.startAt),info);
 }
 // the lap starts at the circuit's own painted start line (info.startAt metres along the data's index 0): every
 // per-sample array is rotated so index 0 sits on that line (timing, grid, start gantry all follow)
@@ -165,7 +166,7 @@ export function buildTrack(d,info){
   for(const c of info.caps||[])for(let i=c.from;i<=c.to;i++){const k=M(i);if(c.l!=null)wl[k]=Math.min(wl[k],c.l);if(c.r!=null)wr[k]=Math.min(wr[k],c.r)}
   // pit entry (info.pitEntry.path: [sample, lateral] points, + = right): the track ends at that line, the pit approach is beyond it
   const PE=info.pitEntry&&info.pitEntry.path;if(PE)for(let q=0;q<PE.length-1;q++){const[a0,l0]=PE[q],[a1,l1]=PE[q+1];for(let i=a0;i<=a1;i++){const k=M(i),lat=l0+(l1-l0)*(i-a0)/(a1-a0);wr[k]=Math.min(wr[k],Math.max(0.6,lat-0.4))}}
-  T.line=computeLine(T);
+  T.line=computeLine(T,d.line);
   return T;
 }
 
@@ -413,36 +414,44 @@ export async function buildTrackMesh(T,scene){
   scene.add(group);return group;
 }
 
-// racing line on the road, F1-game style: green = full throttle, yellow = lift/corner, red = brake.
-// Dashed (10 m on, 5 m off). Two meshes: full line, and corners only.
-// Racing line (PLAN Phase M stage 4, F1 25 style): rounded bars on the asphalt along the racing line, 2 m x 1 m every
-// 3.6 m. Dynamic colour: each bar compares the car's current speed with the safe speed there (green = fine, yellow =
-// near the limit, red = too fast: brake). Bars fade under the car and in the distance. Corners mode: braking/corner bars only.
+// Racing line guide: one smooth, soft-edged ribbon on the asphalt along the racing line, with faint arrows pointing the way.
+// Live colour: every point compares the car's speed now with the safe speed there (which already includes the braking
+// distance), blended green -> yellow -> red, so the red starts where you have to brake and turns green again as you slow
+// down. Fades out under the car and in the distance. Corners mode: only braking zones and corners, fading in and out.
 function buildLineMeshes(T){
   const{N,M,elev}=T,{pts}=T.line,{v,zone}=speedProfile(T);
   const U={uSp:{value:0},uCar:{value:new THREE.Vector2(1e9,1e9)},uFwd:{value:new THREE.Vector2(1,0)}};
-  const make=onlyCorners=>{const pos=[],uv=[],vs=[],idx=[];let carry=0;
-    for(let i=0;i<N;i++){const j=M(i+1),p=pts[i],q=pts[j],dx=q[0]-p[0],dy=q[1]-p[1],L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,nx=-uy*0.5,ny=ux*0.5;
-      let d=carry;for(;d<L;d+=3.6){if(onlyCorners&&zone[i]===0&&zone[j]===0)continue;
-        const t=d/L,cx=p[0]+dx*t,cz=p[1]+dy*t,ry=T.__roadY&&T.__roadY(cx,cz),y=Math.max(ry??-1e9,elev[i]+(elev[j]-elev[i])*t)+0.06,sv=v[i]+(v[j]-v[i])*t,b=pos.length/3;
-        for(const[a,w]of[[-1,-1],[1,-1],[1,1],[-1,1]]){pos.push(cx+ux*a+nx*w,y,cz+uy*a+ny*w);uv.push(a,w);vs.push(sv)}
-        idx.push(b,b+2,b+1,b,b+3,b+2)}
-      carry=d-L}   // keep the 3.2 m spacing across segment joins
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-    g.setAttribute('sv',new THREE.Float32BufferAttribute(vs,1));g.setIndex(idx);
+  // centre points every ~1.25 m on a Catmull-Rom curve through the line's 5 m samples (no corners in the ribbon)
+  const SUB=4,R=N*SUB,cx=new Float32Array(R),cz=new Float32Array(R),cy=new Float32Array(R),sv=new Float32Array(R),al=new Float32Array(R),Q=i=>(i+R)%R;
+  const cr=(a,b,c,d,t)=>0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+  for(let i=0;i<N;i++)for(let k=0;k<SUB;k++){const t=k/SUB,q=i*SUB+k,A=pts[M(i-1)],B=pts[i],C=pts[M(i+1)],D=pts[M(i+2)],j=M(i+1);
+    cx[q]=cr(A[0],B[0],C[0],D[0],t);cz[q]=cr(A[1],B[1],C[1],D[1],t);sv[q]=v[i]+(v[j]-v[i])*t;al[q]=q&&(al[q-1]+Math.hypot(cx[q]-cx[q-1],cz[q]-cz[q-1]));
+    const e=elev[i]+(elev[j]-elev[i])*t;cy[q]=(T.__surfY&&T.__surfY(cx[q],cz[q],e))??(T.__roadY&&T.__roadY(cx[q],cz[q]))??e}
+  // corners mode: 1 in braking zones and corners, eased over ~25 m either side
+  const near=new Float32Array(R);{const on=Float32Array.from({length:R},(_,q)=>zone[Math.floor(q/SUB)]?1:0),w=20;let s=0;for(let k=-w;k<=w;k++)s+=on[Q(k)];for(let q=0;q<R;q++){near[q]=s/(2*w+1);s+=on[Q(q+w+1)]-on[Q(q-w)]}}
+  const make=onlyCorners=>{const pos=[],side=[],uv=[],vs=[],idx=[];
+    for(let q=0;q<=R;q++){const i=Q(q),a=Q(i-1),b=Q(i+1),dx=cx[b]-cx[a],dz=cz[b]-cz[a],L=Math.hypot(dx,dz)||1,y=Math.max(cy[a],cy[i],cy[b])+0.035,f=onlyCorners?Math.min(1,near[i]*2):1,d=q===R?al[R-1]+1.25:al[i];
+      for(const w of[-1,1]){pos.push(cx[i],y,cz[i]);side.push(-dz/L*w,dx/L*w);uv.push(w,d,f);vs.push(sv[i])}
+      if(q<R&&(f>0||onlyCorners&&near[b]>0)){const o=q*2;idx.push(o,o+2,o+1,o+1,o+2,o+3)}}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('side',new THREE.Float32BufferAttribute(side,2));
+    g.setAttribute('luv',new THREE.Float32BufferAttribute(uv,3));g.setAttribute('sv',new THREE.Float32BufferAttribute(vs,1));g.setIndex(idx);
     const mt=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{}]),transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,
-      vertexShader:`attribute float sv;varying vec2 vUv;varying float vSv;varying vec2 vXZ;
+      vertexShader:`attribute vec2 side;attribute vec3 luv;attribute float sv;uniform vec2 uCar;varying vec3 vL;varying float vSv;varying vec2 vXZ;
         #include <fog_pars_vertex>
-        void main(){vUv=uv;vSv=sv;vXZ=position.xz;vec4 mvPosition=modelViewMatrix*vec4(position,1.0);gl_Position=projectionMatrix*mvPosition;
+        void main(){vL=luv;vSv=sv;vXZ=position.xz;float w=0.48+0.0030*distance(position.xz,uCar)*step(distance(position.xz,uCar),400.0);   // a touch wider far away: stays readable
+        vec3 p=position;p.xz+=side*w;vec4 mvPosition=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mvPosition;
         #include <fog_vertex>
         }`,
-      fragmentShader:`uniform float uSp;uniform vec2 uCar,uFwd;varying vec2 vUv;varying float vSv;varying vec2 vXZ;
+      fragmentShader:`uniform float uSp;uniform vec2 uCar,uFwd;varying vec3 vL;varying float vSv;varying vec2 vXZ;
         #include <fog_pars_fragment>
-        void main(){vec2 q=abs(vUv)-vec2(0.62,0.35);float sd=length(max(q,0.0))-0.38;float a=1.0-smoothstep(-0.06,0.02,sd);   // rounded bar
-          float over=uSp-vSv;vec3 c=over>2.0?vec3(0.92,0.12,0.12):over>-7.0?vec3(0.98,0.8,0.1):vec3(0.16,0.85,0.3);
+        void main(){float x=abs(vL.x),e=fwidth(vL.x);
+          float over=uSp-vSv;vec3 c=mix(vec3(0.02,0.80,0.22),vec3(1.0,0.66,0.02),smoothstep(-9.0,-2.5,over));c=mix(c,vec3(0.95,0.03,0.02),smoothstep(-1.0,3.5,over));
+          float body=1.0-smoothstep(0.72-e,1.0,x);                                       // soft edges
+          float ph=fract((vL.y+x*0.55)/2.5),pw=fwidth(vL.y)/2.5;                          // arrows every 2.5 m, pointing forward
+          float arrow=smoothstep(0.0,0.10+pw,ph)*(1.0-smoothstep(0.52,0.62+pw,ph));arrow=mix(arrow,0.55,smoothstep(0.12,0.45,pw));
           vec2 d=vXZ-uCar;float ahead=dot(d,uFwd),dist=length(d);
-          a*=smoothstep(2.0,9.0,ahead)*(1.0-smoothstep(170.0,240.0,dist))*0.9;    // gone under/behind the car, fades far ahead
-          if(a<0.01)discard;gl_FragColor=vec4(c,a);
+          float a=body*mix(0.42,0.86,arrow)*vL.z*smoothstep(2.0,10.0,ahead)*(1.0-smoothstep(150.0,260.0,dist));   // gone under and behind the car, fades far ahead
+          if(a<0.01)discard;gl_FragColor=vec4(c*mix(0.92,1.18,arrow),a);
           #include <fog_fragment>
         }`});
     Object.assign(mt.uniforms,U);

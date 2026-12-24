@@ -134,7 +134,8 @@ export function updateFx(dt,cars,race,camera,lit=1){
       for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('sm'+f+l,Math.abs(vl)*2.2,()=>{const[x,z]=wheel(f,l);
         puff(x,y,z,c.vx*0.2+(R()-0.5)*1.5,0.3+R()*0.7,c.vy*0.2+(R()-0.5)*1.5,1.6+R()*1.2,0.6,3.4,0.42,0.9,0.9,0.92,0.45)})}
     // kerbs: a little grit at speed
-    if(c.surf==='k'&&sp>25)emit('kb',10,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
+    if(kerbs(c)&&sp>25)emit('kb',12,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
+    if(c.kerbSaus&&sp>12)emit('ks',30,()=>{const[x,z]=wheel(-0.4+R()*0.8,(R()-0.5)*1.2);for(let k=0;k<3;k++)spark(x,(c.zSurf??c.z)+0.05,z,c.vx*(0.3+R()*0.3)+(R()-0.5)*5,0.6+R()*2,c.vy*(0.3+R()*0.3)+(R()-0.5)*5,0.12+R()*0.18)});
     // sparks from the plank: at top speed, more where the car compresses over bumps and crests
     if(sp>72){const comp=Math.max(0,(c.z-(c.zs??c.z))*120);emit('sp',(sp-72)*0.35+comp*40,()=>{const[x,z]=wheel(-1.0+R()*0.6,(R()-0.5)*0.9);
       for(let k=0;k<4;k++)spark(x,(c.zSurf??c.z)+0.04,z,c.vx*(0.3+R()*0.25)+(R()-0.5)*7,0.8+R()*2.8,c.vy*(0.3+R()*0.25)+(R()-0.5)*7,0.12+R()*0.2)})}
@@ -155,11 +156,13 @@ export function updateFx(dt,cars,race,camera,lit=1){
   K.g.instanceCount=Q.n;for(const k in K.A)K.A[k].needsUpdate=true;
 }
 
+// on a kerb: any tyre on the built kerb where there is one, else the ground under the car
+const kerbs=c=>c.kerbOn!==undefined?c.kerbOn>0:c.surf==='k';
 // camera vibration: a fine buzz growing with speed, a rumble on kerbs, a heavier shake off the track
 let tt=0;
 export function cameraShake(camera,p,dt,mode){
   if(!p)return;tt+=dt;const sp=Math.hypot(p.vx,p.vy);
-  let amp=0.0035*Math.min(1,sp/90)+(p.surf==='k'&&sp>10?0.018:0)+((p.off||p.surf==='g'||p.surf==='s')&&sp>8?0.03:0);
+  let amp=0.0035*Math.min(1,sp/90)+(kerbs(p)&&sp>6?(p.kerbSaus?0.05:0.012+0.012*Math.min(1,sp/60)):0)+((p.off||p.surf==='g'||p.surf==='s')&&sp>8?0.03:0);
   if(mode===3)amp*=0.6;   // cockpit: the head is braced
   if(mode===4)amp*=1.5;   // wheel cam: bolted to the chassis next to the tyre
   if(amp<=0)return;

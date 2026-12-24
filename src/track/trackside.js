@@ -125,3 +125,17 @@ export function plantFlags(root,names,T){
   mesh.computeBoundingSphere();mesh.onBeforeRender=()=>{U.uT.value=performance.now()/1000};mesh.name='crowd-flags';
   return{group:mesh,count:spots.length,dispose(){tex.dispose()}};
 }
+
+// ---------- braking boards ----------
+// 150 / 100 / 50 m boards before every corner that ends a straight, on the outside, facing the cars.
+export function buildBrakeBoards(T){
+  const g=new THREE.Group(),own=[];g.name='brake-boards';const at=[];let calm=0;
+  for(let k=-40;k<T.N;k++){const c=T.curv[T.M(k)];if(Math.abs(c)<.006)calm++;else if(Math.abs(c)>.0105){if(calm>=30&&k>=0)at.push([k,Math.sign(c)]);calm=0}}
+  const mats=[150,100,50].map((n,q)=>{const c=document.createElement('canvas');c.width=512;c.height=384;const x=c.getContext('2d');x.fillStyle='#f4f4f0';x.fillRect(0,0,512,384);x.fillStyle='#101114';x.font='900 236px "Arial Black",Arial';x.textAlign='center';x.textBaseline='middle';x.fillText(String(n),256,176,470);
+    x.fillStyle='#d3121a';for(let i=0;i<3-q;i++)x.fillRect(40+i*150,318,132,38);x.strokeStyle='#101114';x.lineWidth=12;x.strokeRect(6,6,500,372);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;const m=new THREE.MeshStandardMaterial({map:t,roughness:.6});own.push(t,m);return m});
+  const dark=new THREE.MeshStandardMaterial({color:0x1b1d21,roughness:.6}),panel=new THREE.PlaneGeometry(1.5,1.12),back=new THREE.BoxGeometry(1.54,1.16,.05),leg=new THREE.BoxGeometry(.06,.8,.06);own.push(dark,panel,back,leg);
+  for(const[k,s]of at)[30,20,10].forEach((d,q)=>{const i=T.M(k-d),sd=-s,w=sd<0?T.wl[i]:T.wr[i],wall=T.ground?Math.abs(sd<0?T.ground.wallL[i]:T.ground.wallR[i]):99,off=sd*Math.max(w+1.6,Math.min(w+3.6,wall-1.1)),n=T.nrm(i),p=T.pts[i],a=T.ang(i),y=T.ground?T.ground.at(i,0,off,T.step).z:T.elev[i];
+    const b=new THREE.Group();b.position.set(p[0]+n[0]*off,y,p[1]+n[1]*off);b.rotation.y=Math.atan2(-Math.cos(a),-Math.sin(a))+sd*.16;
+    const f=new THREE.Mesh(panel,mats[q]),h=new THREE.Mesh(back,dark);f.position.set(0,1.25,.028);h.position.set(0,1.25,0);b.add(f,h);for(const x of[-.55,.55]){const l=new THREE.Mesh(leg,dark);l.position.set(x,.3,-.01);b.add(l)}
+    b.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;o.userData.shadowSet=true});g.add(b)});
+  return{group:g,at,dispose(){own.forEach(o=>o.dispose())}}}

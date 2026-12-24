@@ -105,7 +105,7 @@ export function drawHud(ctx,view,R){
   const lt=live?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
   const lastT=p.laps&&p.laps.length?p.laps[p.laps.length-1]:null;set(el.last,fmt(lastT));set(el.best,fmt(p.best));
   // mirror frame follows the render rect (render.js)
-  const mr=mirror.rect,mon=!!mr&&mirror.on&&quality.level!=='low';if(mr&&el.mirror.__r!==mr){el.mirror.__r=mr;Object.assign(el.mirror.style,{left:mr.x+'px',top:mr.y+'px',width:mr.w+'px',height:mr.h+'px'})}cls(el.mirror,'on',mon);
+  const mr=mirror.rect,mon=!!mr&&mirror.on&&!mirror.tv&&quality.level!=='low';if(mr&&el.mirror.__r!==mr){el.mirror.__r=mr;Object.assign(el.mirror.style,{left:mr.x+'px',top:mr.y+'px',width:mr.w+'px',height:mr.h+'px'})}cls(el.mirror,'on',mon);
   set(el.mapn,R.track.name.toUpperCase());
   // live delta vs best lap at the same point of the lap (sector-based estimate)
   if(p.best!=null&&p.bestSec&&p.bestSec.every(x=>x!=null)){let ref=0;for(let k=0;k<p.sec;k++)ref+=p.bestSec[k];const doneT=p.cur.slice(0,p.sec).reduce((a,b)=>a+(b||0),0);

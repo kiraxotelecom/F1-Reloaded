@@ -9,10 +9,12 @@ import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
+import{pitCam}from'./pitcam.js';
 import{showResults,hideResults}from'./ui/results.js';
 import{initDebug}from'./debug.js';
 import{updateVoice}from'./voice.js';
 import{updateSfx}from'./sfx.js';
+import{updateFeel}from'./feel.js';
 import{pickCompound}from'./pit.js';
 import{updateMusic,unlockMusic}from'./music.js';
 
@@ -21,7 +23,7 @@ let paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now
 
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
-const cycleCam=()=>{cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
+const cycleCam=()=>{if(pitCam.next(race.player))return;cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
 const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:toMenu,onRestart:()=>newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false)});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
@@ -95,7 +97,7 @@ function frame(now){
   if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
   const wantEnd=race.state==='end'&&now-endAt>2600;
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
-  updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);
+  updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);updateFeel(race,now,paused||endShown);
   if(!covered){renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);drawHud(hudCtx,view,race)}
   debugTick();
 }

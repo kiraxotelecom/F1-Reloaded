@@ -3,20 +3,24 @@
 // Personality comes from data/drivers.js (skill, aggr, cons); car performance from data/teams.js (pw, gr).
 import{MAXV,WB,GRIP_A,GRIP_B,brakeDecel,driveAccel,steerMax,tyreGrip,dmgGrip,wheelPenalty}from'./physics.js';
 
-const GRIP_USE=0.92,CAR_W=2.0,SIDE_GAP=3.0,EDGE=1.6;
+const GRIP_USE=0.96,CAR_W=2.0,SIDE_GAP=3.0,EDGE=1.6;
 
 // ---------- speed profile along the racing line (per track, per car grip level) ----------
 // v = target speed, zone = 0 full throttle, 1 lift/corner, 2 braking (used for the drawn line too)
 const profiles=new WeakMap();
+// fastest cornering speed at a curvature, and the braking a driver can use while turning that hard (friction circle: full
+// brakes in a straight line, trailing off towards the apex)
+export function cornerSpeed(k,gr=1){const r=1/Math.max(Math.abs(k),1e-6),b=GRIP_B*gr*GRIP_USE*r;return b>=1?MAXV:Math.min(MAXV,Math.sqrt(GRIP_A*gr*GRIP_USE*r/(1-b)))}
+export function brakeAt(v,k,gr=1){const u=Math.min(1,v*v*Math.abs(k)/((GRIP_A+GRIP_B*v*v)*gr*GRIP_USE));return brakeDecel(v)*gr*0.97*Math.max(0.4,Math.sqrt(1-u*u))}
 // the grip a car really has now (worn tyres, damage, a flat), in steps of 0.02 so the profiles stay cached
 export const effGrip=c=>Math.round(c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip*50)/50;
 export function speedProfile(T,gr=1){
   let byGrip=profiles.get(T);if(!byGrip)profiles.set(T,byGrip=new Map());
   const key=gr.toFixed(3);if(byGrip.has(key))return byGrip.get(key);
-  const{N,M}=T,{curv,seg}=T.line,v=new Float32Array(N),zone=new Uint8Array(N),A=GRIP_A*gr*GRIP_USE,B=GRIP_B*gr*GRIP_USE;
-  for(let i=0;i<N;i++){const r=1/Math.max(Math.abs(curv[i]),1e-6),b=B*r;v[i]=b>=1?MAXV:Math.min(MAXV,Math.sqrt(A*r/(1-b)))}
+  const{N,M}=T,{curv,seg}=T.line,v=new Float32Array(N),zone=new Uint8Array(N);
+  for(let i=0;i<N;i++)v[i]=cornerSpeed(curv[i],gr);
   const corner=Float32Array.from(v);
-  for(let pass=0;pass<2;pass++)for(let k=N-1;k>=0;k--){const j=M(k+1);v[k]=Math.min(v[k],Math.sqrt(v[j]*v[j]+2*brakeDecel(v[j])*gr*0.85*seg[k]))}
+  for(let pass=0;pass<2;pass++)for(let k=N-1;k>=0;k--){const j=M(k+1);v[k]=Math.min(v[k],Math.sqrt(v[j]*v[j]+2*brakeAt(v[j],curv[j],gr)*seg[k]))}
   const reach=Float32Array.from(corner);
   for(let pass=0;pass<2;pass++)for(let k=0;k<N;k++){const j=M(k+1);reach[j]=Math.min(reach[j],Math.sqrt(reach[k]*reach[k]+2*Math.max(0.5,driveAccel(reach[k]))*seg[k]))}
   for(let i=0;i<N;i++)zone[i]=v[i]<reach[i]-2?2:corner[i]<MAXV*0.97&&corner[i]<=reach[i]+2?1:0;
@@ -38,6 +42,11 @@ export function initBrain(c,T){
 }
 
 const lineLat=(T,i)=>T.line.off[i];
+// curvature to drive (+ = right) so the car is `lat` metres off the racing line Ld metres from here
+function lineCurv(T,c,lat,Ld,sp){
+  const{off,curv,h}=T.line,i=c.idx,j=T.M(i+1),t=c.t||0,here=c.s-(off[i]+(off[j]-off[i])*t),u=t+sp*0.11/T.step,k=T.M(i+Math.floor(u)),f=u%1;
+  let dh=h[j]-h[i];if(dh>Math.PI)dh-=2*Math.PI;else if(dh<-Math.PI)dh+=2*Math.PI;let th=c.h-h[i]-dh*t;while(th>Math.PI)th-=2*Math.PI;while(th<-Math.PI)th+=2*Math.PI;
+  return curv[k]+(curv[T.M(k+1)]-curv[k])*f+2*(lat-here-Math.sin(th)*Ld)/(Ld*Ld)}
 // signed track distance from a to b (+ = b ahead), handles laps
 export function gapTo(a,b,T){let d=(((b.prog+(b.t||0))-(a.prog+(a.t||0)))%T.N+T.N)%T.N;if(d>T.N/2)d-=T.N;return d*T.step}
 // is there room for a car at absolute lateral position lat near index i (track edges + other cars)
@@ -66,7 +75,7 @@ export function aiControl(c,T,cars,dt){
   let blocker=null,bGap=Infinity;const side=[];
   for(const o of cars){if(o===c)continue;
     const g=gapTo(c,o,T),dl=o.s-c.s;
-    if(g>0&&g<bGap&&Math.abs(dl)<CAR_W+0.4){blocker=o;bGap=g}
+    if(g>0&&g<bGap&&Math.abs(dl)<(zone[i]&&g>5.2?SIDE_GAP+0.4:CAR_W+0.4)){blocker=o;bGap=g}
     if(Math.abs(g)<6.5&&Math.abs(dl)<SIDE_GAP+0.3)side.push(o);                  // alongside
   }
   // a wrecked / crawling car ahead (crash, spin, stopped): steer around it with room to spare, and brake if there is none
@@ -116,7 +125,11 @@ export function aiControl(c,T,cars,dt){
   // speed (also mid-pass, until actually alongside)
   if(blocker){const ov=Math.hypot(blocker.vx,blocker.vy),closing=sp-ov;
     if(closing>0&&bGap/closing<1.1+0.5*aw+0.4*(1-c.aggr))capV=Math.min(capV,ov-1.5);
-    if(bGap<8)capV=Math.min(capV,ov-3)}
+    if(bGap<8)capV=Math.min(capV,ov-3);
+    // through corners and into braking zones everyone is on the same line at the limit: keep a car's length of air
+    if(zone[i]||zone[T.M(i+Math.round(sp*0.5/T.step))])capV=Math.min(capV,ov+(bGap-8-0.06*sp)*0.5)
+    // he may brake as hard as I can: only as fast as would still stop behind him
+    {const b=brakeDecel(sp)*gr*0.85;capV=Math.min(capV,Math.sqrt(Math.max(4,ov*ov+2*b*(bGap-6.2-0.12*sp))))}}
   // defend: one move toward the inside when attacked on a straight (not once they're alongside)
   B.defendT-=dt;
   if(!flagOn&&!B.pass&&B.defendT<=0&&zone[i]===0&&!side.length)for(const o of cars){if(o===c)continue;const g=gapTo(c,o,T);
@@ -136,7 +149,7 @@ export function aiControl(c,T,cars,dt){
     if(B.pass&&B.pass.car!==o&&Math.sign(o.s-c.s)===B.pass.side&&Math.abs(o.s-c.s)<SIDE_GAP+0.3)B.pass=null}
   // ---- steering toward the (offset) line ----
   const rate=(1.6+1.4*c.aggr)*dt;B.latOff+=Math.max(-rate,Math.min(rate,want-B.latOff));
-  const Ld=10+0.4*sp,j=T.M(i+Math.round(Ld/T.step)),lp=T.line.pts[j],n=T.nrm(j);
+  const Ld=10+0.4*sp,j=T.M(i+Math.round(Ld/T.step));
   let absLat=Math.max(-(T.wl[j]-EDGE),Math.min(T.wr[j]-EDGE,lineLat(T,j)+B.latOff));
   // leave room at the point we steer toward, not just here: into a corner the racing line swings across, and following
   // it would chop a car that is overlapping us (it keeps its own lane)
@@ -144,10 +157,9 @@ export function aiControl(c,T,cars,dt){
   // rejoining from off the track: stay out until the cars coming along the edge have gone by
   if(c.s>T.wr[i]-0.5||c.s<-(T.wl[i]-0.5)){const edge=c.s>0?T.wr[i]:-T.wl[i];
     for(const o of cars){if(o===c||o.gone)continue;const g=gapTo(c,o,T);if(g>-30&&g<10&&Math.abs(o.s-edge)<4.5){absLat=c.s>0?Math.max(absLat,c.s):Math.min(absLat,c.s);break}}}
-  const lat=absLat-lineLat(T,j);
-  const tx=lp[0]+n[0]*lat,ty=lp[1]+n[1]*lat;
-  let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;
-  const steer=Math.max(-1,Math.min(1,Math.atan(2*Math.sin(al)/Ld*WB)/steerMax(sp)));
+  // steer along the line's own bend (a little ahead, for the steering lag) plus a correction towards the wanted lane: the car
+  // stays on the line through a corner instead of cutting across it to a far-away point
+  const steer=Math.max(-1,Math.min(1,Math.atan(lineCurv(T,c,absLat-lineLat(T,j),Ld,sp)*WB)/steerMax(sp)));
 
   // ---- pace: skill, corner-to-corner variation, mistakes, off-line penalty ----
   B.noiseT-=dt;if(B.noiseT<=0){B.noiseT=2+B.rnd()*3;B.noise=1+(B.rnd()-0.5)*(1-c.cons)*0.09}

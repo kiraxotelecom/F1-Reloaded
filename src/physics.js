@@ -76,6 +76,8 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(T.ground){ // model circuits: real ground height, surface and barriers
     const g=T.ground.at(pr.i,pr.t,pr.s,T.step);c.z=g.z;c.surf=g.kind;c.pitch=Math.atan(g.slope);c.roll=-Math.atan(g.bank);c.off=g.kind==='g'||g.kind==='s'}
   if(c.inPit){c.off=false;c.surf='p'}   // pit lane: its own asphalt, beyond the track's barrier line
+  // sausage kerbs behind the chicane apexes: riding one costs a little speed
+  if(T.__kerb&&!c.inPit&&(c.surf==='g'||c.surf==='k')&&sp>8){const n=T.nrm(pr.i),o=pr.s>0?.8:-.8,q=T.__kerb(c.x+n[0]*o,c.y+n[1]*o);if(q&&q.s){const k=Math.exp(-dt*.35);c.vx*=k;c.vy*=k}}
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
   if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
   const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;

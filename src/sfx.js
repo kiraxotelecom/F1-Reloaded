@@ -240,10 +240,12 @@ export function updateSfx(R,dt,camera,paused){
   // kerbs: which side's wheels are on one (the ground under each side's tyres, ~0.85 m either side of the centre line;
   // track s grows to the right), a pulse at speed / ~1.1 m stripe, louder and tighter with speed
   const G=R.track&&R.track.ground,kOn=[0,0];
-  if(G&&!p.inPit&&sp>3){for(const k of[0,1]){const g=G.at(p.idx,p.t||0,(p.s||0)+(k?0.85:-0.85),R.track.step);kOn[k]=g&&g.kind==='k'?1:0}}
+  const ribs=!!(R.track&&R.track.__kerb)&&p.kerbOn!==undefined;   // built kerbs: the tyres' own kerb contact, one beat per rib (42 cm)
+  if(ribs){if(!p.inPit&&sp>3){kOn[0]=p.kerbOn&5?1:0;kOn[1]=p.kerbOn&10?1:0}}
+  else if(G&&!p.inPit&&sp>3){for(const k of[0,1]){const g=G.at(p.idx,p.t||0,(p.s||0)+(k?0.85:-0.85),R.track.step);kOn[k]=g&&g.kind==='k'?1:0}}
   else if(p.surf==='k'&&sp>3)kOn[0]=kOn[1]=1;
   B.lastK=kOn;
-  B.kerb.forEach((K,k)=>{K.g.gain.setTargetAtTime(kOn[k]?0.34*Math.min(1,0.3+sp/40):0,T,0.015);K.o.frequency.setTargetAtTime(Math.max(8,sp/1.1),T,0.03);K.lp.frequency.setTargetAtTime(140+sp*2.5,T,0.05)});
+  B.kerb.forEach((K,k)=>{K.g.gain.setTargetAtTime(kOn[k]?(p.kerbSaus?0.5:0.34)*Math.min(1,0.3+sp/40):0,T,0.015);K.o.frequency.setTargetAtTime(Math.max(8,sp/(ribs?0.42*(p.kerbSaus?3:1):1.1)),T,0.03);K.lp.frequency.setTargetAtTime(140+sp*2.5,T,0.05)});
   // grass: a soft swish and the odd thump; gravel: a crunching band, a low rumble and grains of stone flicked up
   const grassOn=(p.surf==='g'||(p.off&&p.surf!=='s'))&&!p.inPit&&sp>2,gravOn=p.surf==='s'&&sp>1;
   const gv=Math.min(1,sp/45);

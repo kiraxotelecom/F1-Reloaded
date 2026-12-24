@@ -7,6 +7,7 @@ import{updateDash}from'./dash.js';
 import{race,INTRO}from'./state.js';
 import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
 import{updatePitCrew}from'./pitcrew.js';
+import{pitShot,pitCam}from'./pitcam.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
 import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
@@ -142,7 +143,8 @@ function wheelCamPos(pm){const u=pm.userData;if(u.wheelCam)return u.wheelCam;con
   return u.wheelCam}
 const COCKPIT_TILT=0.3;   // the cockpit view follows 30% of the body's pitch/roll: the car leans, the view stays planted
 const _o=new THREE.Object3D();_o.rotation.order='YZX';
-export function resetCamera(){ch=null}
+let pitLift=0;
+export function resetCamera(){ch=null;pitLift=0}
 // grid fly-over (PLAN Phase M stage 5): from high in front of the start line, back over the grid, down into the
 // normal camera behind the player; a smooth spline for position and for the look-at point
 const _ip=[0,1,2,3,4].map(()=>new THREE.Vector3()),_il=[0,1,2,3,4].map(()=>new THREE.Vector3()),_cp=new THREE.CatmullRomCurve3(_ip),_cl=new THREE.CatmullRomCurve3(_il),_d=new THREE.Vector3();
@@ -213,6 +215,12 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
      const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
     // plus the stiff suspension's dive / squat / roll (physics.js suspStep)
     c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
+    // kerbs: each tyre rides up its kerb and its ribs, the body follows stiffly (c.kerb: tyre heights, c.kerbSaus: on a sausage)
+    if(T&&T.__kerb&&!c.inPit&&!c.air){const fx=Math.cos(c.h),fz=Math.sin(c.h),K=c.kerb||(c.kerb=[0,0,0,0]),B=c._kb||(c._kb=[0,0,0]);let on=0,sa=0;
+      for(let j=0;j<4;j++){const a=j<2?1.7:-1.8,b=j%2?.8:-.8;K[j]=0;const q=T.__kerb(c.x+fx*a-fz*b,c.y+fz*a+fx*b);if(q){K[j]=q.h;on|=1<<j;if(q.s)sa=1}}
+      c.kerbOn=on;c.kerbSaus=sa;const f=1-Math.exp(-rdt/.022),lim=v=>Math.max(-.05,Math.min(.05,v));
+      B[0]+=((K[0]+K[1]+K[2]+K[3])/4-B[0])*f;B[1]+=(lim((K[1]+K[3]-K[0]-K[2])/2/1.6)-B[1])*f;B[2]+=(lim((K[0]+K[1]-K[2]-K[3])/2/3.5)-B[2])*f;
+      zb+=B[0]*.9;c.rv+=B[1]*-1;c.pv+=B[2]}else if(c.kerbOn)c.kerbOn=c.kerbSaus=0;
     // a missing wheel: that corner sits on the ground (nose / tail down, rolled to that side)
     if(c.lost&&c.lost.some(Boolean)){let dp=0,dr=0;for(let k=0;k<4;k++)if(c.lost[k]){dp+=k<2?-0.05:0.05;dr+=k%2?0.06:-0.06}c.pv+=dp;c.rv+=dr;zb-=0.12}
     // airborne (physics.js launch): a ballistic hop with a spin; bounces, then settles upright or upside down
@@ -226,6 +234,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
             if(A.r)Object.assign(c,{dnf:c.dnf||true,dnfWhy:c.dnfWhy||'impact'})}   // on its back: out of the race
           else{A.vy=-A.vy*0.35;A.wr*=0.6;A.wp*=0.6}}}
       zb+=A.y+Math.abs(Math.sin(A.r))*0.55+(A.rest&&A.r?0.95:0);c.pv+=A.p;c.rv+=A.r}
+    if(c.jackF||c.jackR){zb+=(c.jackF+c.jackR)/2;c.pv=(c.pv||0)+(c.jackF-c.jackR)/5}   // on the jacks in the pits (pitcrew.js)
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
     if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
@@ -258,6 +267,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     sun.target.position.set(Math.round(gx/tx)*tx,p.zVis??p.z??0,Math.round(gz/tx)*tx);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
   for(const m of meshes)if(m&&!m.userData.shadowSet){m.userData.shadowSet=true;m.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   if(p){
+    const tv=pitShot(p,race,camera);if(tv)mode=0;   // TV cameras while the pit has the car
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
@@ -285,7 +295,9 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       const yr=d*k/Math.max(rdt,1e-3);camRoll+=(Math.max(-0.045,Math.min(0.045,-yr*0.035))-camRoll)*(1-Math.exp(-rdt*4));
       const fx=Math.cos(ch),fz=Math.sin(ch);
       camY+=((p.zVis??p.z)-camY)*Math.min(1,C.follow*3);
-      camera.position.set(p.x-fx*C.dist,camY+C.hgt,p.y-fz*C.dist);
+      // stopped in the pit box: a little higher and further back, to see over the rear jack man
+      pitLift+=((p.pit&&p.pit.phase==='box'&&mode===0?1:0)-pitLift)*(1-Math.exp(-rdt*4));
+      camera.position.set(p.x-fx*(C.dist+1.6*pitLift),camY+C.hgt+1.75*pitLift,p.y-fz*(C.dist+1.6*pitLift));
       // never behind a barrier: with the car against a wall the camera stayed inside it (a blurred wall filled the screen)
       {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
         if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
@@ -293,7 +305,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);camera.rotateZ(camRoll);
       camera.fov=C.fov+sp/MAXV*12;
     }
-    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else cameraShake(camera,p,rdt,mode);
+    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else if(!tv)cameraShake(camera,p,rdt,mode);
+    if(tv){pitShot(p,race,camera);pitLift=0}   // after the chase camera, which keeps following underneath
     // capture tools (circuit card, camera thumbnails) can take the camera for a still: photo.cam(camera)
     if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
@@ -304,7 +317,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   if(usePost())composer.render();else renderer.render(scene,camera);
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];
-  if(pm&&mirror.on&&mirror.rect&&quality.level!=='low'){const fresh=quality.level!=='medium'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
+  mirror.tv=!!pitCam.shot;if(pm&&mirror.on&&!mirror.tv&&mirror.rect&&quality.level!=='low'){const fresh=quality.level!=='medium'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
     _o.position.copy(pm.position);_o.rotation.set(0,-p.h,0);_o.updateMatrix();
     mirrorCam.position.set(-0.55,1.3,0).applyMatrix4(_o.matrix);mirrorCam.lookAt(_t.set(-40,0.95,0).applyMatrix4(_o.matrix));
     if(fresh){renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null)}
