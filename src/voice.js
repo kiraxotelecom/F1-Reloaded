@@ -2,6 +2,7 @@
 // (assets/audio/voice/script/manifest.json says which script, and so which voice folder, each id belongs to).
 // The engineer goes through a radio filter with a squelch click; the commentator dips while the engineer talks.
 // updateVoice() watches the race each frame and turns what happens into lines.
+import{weatherCall}from'./conditions.js';
 import{cfg,position}from'./state.js';
 import{gapTo,targetSpeed}from'./ai.js';
 
@@ -60,12 +61,14 @@ export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.le
   busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
 async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=busyUntil=performance.now()+8000;
   const bs=(await Promise.all(ids.map(load))).filter(Boolean);
-  voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();if(!bs.length){C.busy=busyUntil=0;next();return}
+  voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();const words=ch==='eng'?ids.map(i=>i[0]==='#'?i.slice(1):lineText[i]).filter(Boolean).join(' '):'';
+  if(!bs.length&&!ids.some(i=>i[0]==='#')){C.busy=busyUntil=0;next();return}
   if(c.state==='suspended')c.resume().catch(()=>{});   // don't wait: if the browser hasn't unlocked audio yet, the queue must still move on
   const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
-  if(ch==='eng'){const txt=ids.map(i=>lineText[i]).filter(Boolean).join(' ');for(const f of radioListeners)f({text:txt,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
+  if(!bs.length)t+=1.6+words.length*0.045;   // not recorded: time to read it
+  if(ch==='eng'){for(const f of radioListeners)f({text:words,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
 function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);
   if(!Q.length)return;busyUntil=now+8000;   // must-say lines (prio 3) never go stale
@@ -85,6 +88,26 @@ const slowCorner=(R,c)=>targetSpeed(R.track,c.idx,c.gr||1)<34;   // chicanes / s
 const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
 function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
   fast:null,tyre:0,boxReq:false,inPit:false,boxSug:false,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
+
+// weather on the radio: what the radar has coming (3, 2, 1 laps ahead), when it changes, and when to box for it
+function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.wx||(S.wx={n:0,at:null,said:9,call:null}),nx=W.plan[0],lapsLeft=R.laps-p.prog/R.track.N,inter=p.comp==='inter',wet=p.comp==='wet',rainT=inter||wet;
+  if(W.ev&&W.ev.n!==st.n){st.n=W.ev.n;const{from,to}=W.ev;
+    if(!from&&to){say('eng',to>0.7?['#Heavy rain now. Careful, it is very wet out there.']:['eng_rain_02'],3);say('com',['com_rain_01'],2)}
+    else if(!to)say('eng',['eng_rain_04'],3);
+    else say('eng',[to>from?'#Rain is getting heavier. Full wets are the tyre for this.':weatherCall(R,p,0.015,1)==='inter'?'#Rain is easing off. Intermediates soon.':'#Rain is easing off. Stay out, we wait for slicks.'],3)}
+  if(nx&&nx.at!==st.at){st.at=nx.at;st.said=9}
+  if(nx&&R.raceT>12){const d=nx.at-(W.lead||0),n=Math.ceil(d),late=lapsLeft-d<3,L=n===1?'within a lap':`in ${n} laps`;
+    if(n===4&&d>3.2&&!W.target&&st.said>4){st.said=4;say('eng',['eng_rain_01'],2)}
+    else if(n>=1&&n<=3&&n<st.said){st.said=n;let t;
+      const go=weatherCall(R,p,0.015,d+(nx.rain<W.target?1:0.2)),NM={mid:'slicks',inter:'inters',wet:'full wets'},nl=W.plan[1]&&!W.plan[1].rain;   // what we would do then
+      if(!nx.rain)t=`Rain ending ${L}. `+(!rainT?'Stay out, these tyres will come back to you.':late?'Too late to stop, stay on these tyres.':n===3?'Look after these tyres.':n===2?'Plan to box for slicks once the line dries.':'Be ready to box when the line dries.');
+      else if(nx.rain<W.target)t=`Rain easing ${L}. `+(late?'We stay out.':go?`Plan to box for ${NM[go]}.`:inter?'These tyres will come to you.':'Stay on these tyres for now.');
+      else t=`${nx.rain>0.7?'Heavy rain':'Rain'} expected ${L}. `+(late?'We may stay out, bring it home.':go?`${n===1?'Be ready':'Plan'} to box for ${NM[go]}.`:rainT?'You are on the right tyre.':nl?'It will not last, we plan to stay out.':'We plan to stay out.');
+      say('eng',['#'+t],2)}}
+  // box now (again after a while if the driver stays out)
+  const k=W.call;if(k!==st.call){st.call=k;st.t=0}
+  if(k&&!p.boxReq&&!p.inPit&&!R.flag&&R.raceT>20&&performance.now()>(st.t||0)){st.t=performance.now()+75000;
+    say('eng',[k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'#Too much water for these tyres. Box, box for full wets.':'#Heavy rain is about to hit. Box, box for full wets.'):rainT?'#The track is drying. Box, box for inters.':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'#Rain is about to hit. Box, box for inters.':'#Still too wet for slicks. Box, box for inters.'],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 export function updateVoice(R,dt,paused){
   if(!R||!R.player||R.state==='idle'){S=null;return}
@@ -130,6 +153,7 @@ export function updateVoice(R,dt,paused){
   if(!p.inPit&&S.inPit&&p.stops)say('eng',['eng_box_07'],2);S.inPit=!!p.inPit;
   if(R.pits&&!p.boxReq&&!p.inPit&&!S.boxSug&&p.tw&&Math.min(...p.tw)<0.3&&R.laps-p.lap>=1&&!p.done&&!p.dnf){S.boxSug=true;say('eng',[pick('eng_box_04','eng_tyre_03')],2)}
   if(p.stops&&p.tw&&Math.min(...p.tw)>0.9){S.boxSug=false;S.tyre=0}   // fresh tyres: the tyre calls can come again
+  weatherRadio(R,p);
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if(p.flat)for(let i=0;i<4;i++){

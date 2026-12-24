@@ -3,6 +3,7 @@
 // The pit lane is described by the circuit (info.pit): a path of [track sample (unwrapped past the line), lateral m]
 // points, the box row, and where the speed limit starts / ends.
 import{COMPOUND}from'./physics.js';
+import{tyreFor,weatherCall}from'./conditions.js';
 import{TEAMS}from'./data/teams.js';
 
 const unwrap=(T,i,from)=>{let u=i;while(u<from-T.N/2)u+=T.N;return u};
@@ -11,8 +12,9 @@ export function pitLat(T,u){const P=T.info.pit.path;if(u<=P[0][0])return P[0][1]
   for(let k=0;k<P.length-1;k++){const[a,la]=P[k],[b,lb]=P[k+1];if(u<=b)return la+(lb-la)*(u-a)/(b-a)}return P[P.length-1][1]}
 
 // tyres for the rest of the race: the softest compound that lasts (to the cliff) the laps that are left
-export function pickCompound(R,c){const left=Math.max(1,R.laps-c.lap-(c.prog%R.track.N)/R.track.N);
-  for(const k of['soft','mid','hard'])if(COMPOUND[k].life*(R.tyreScale||1)*0.95>=left)return k;return 'hard'}
+export function pickCompound(R,c){const wx=(R.wx&&weatherCall(R,c))||tyreFor(R,c);if(wx!=='mid')return wx;const left=Math.max(1,R.laps-c.lap-(c.prog%R.track.N)/R.track.N),k0=R.wx&&R.wx.mode!=='dry'?0.65:0.95;   // a race with rain has stops enough: fit slicks that go to the end
+  
+  for(const k of['soft','mid','hard'])if(COMPOUND[k].life*(R.tyreScale||1)*k0>=left)return k;return 'hard'}
 
 export function boxOf(T,c){const B=T.info.pit.box,i=Math.max(0,TEAMS.findIndex(t=>t.id===c.team));return B.from+(B.to-B.from)*(i+0.5)/TEAMS.length}
 
@@ -44,11 +46,16 @@ export function pitControl(c,R,dt){
   const T=R.track,I=T.info.pit;if(!I)return null;
   const sp=Math.hypot(c.vx,c.vy),u=unwrap(T,c.idx+(c.t||0),I.path[0][0]);
   if(!c.pit){   // take the car in at the entry if it asked to box
-    // anywhere in the pit lane (the player drove in, called or not): the lane takes the car - to its box if it can still
-    // stop there, else straight through and out. Only where the lane is clear of the race track (7 m out), and not along the exit
-    const inLane=u>=I.path[0][0]&&u<I.box.to&&pitLat(T,u)>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
-    if(!c.done&&!c.dnf&&((c.boxReq&&u>=I.path[0][0]-1&&u<I.path[0][0]+2)||(inLane&&(c.boxReq||!c.ai)))){
-      const bu=boxOf(T,c);c.pit={phase:u<bu-PARK_IN/T.step-0.5?'in':'out',boxU:bu};c.inPit=true;c.boxReq=false;
+    // the player, stop called: taken at info.pit.take, once the last corner is finished (AI cars: at the start of the path).
+    // the player in the pit lane: taken where the lane is clear of the race track (7 m out) if called; not called, only from
+    // info.pit.own, deep in the lane, so running wide out of the last corner is not a pit stop. To its box if the car can
+    // still stop there, else straight through and out. Not along the exit
+    const at=c.ai?I.path[0][0]:I.take??I.path[0][0];
+    const inLane=u>=(c.boxReq||c.ai?at:I.own??at)&&u<I.box.to&&pitLat(T,u)>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
+    if(!c.done&&!c.dnf&&((c.boxReq&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
+      const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN;c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
+      if(!c.ai)c.pit.from={u,ds:(c.s||0)-pitLat(T,u),L:Math.max(6,I.limit[0]-3-u)};   // ease across from where the car is
+c.inPit=true;c.boxReq=false;
       if(!c.nextComp)c.nextComp=pickCompound(R,c)}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
@@ -73,7 +80,7 @@ export function pitControl(c,R,dt){
     if(P.d>=P.R.len-0.02)P.phase='out'   // back in the fast lane, moving: the lane drives it to the exit
     return{script:true}}
   // ---- driven: down the fast lane to the box (or out to the exit) ----
-  const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,lat=pitLat(T,ua);
+  const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,F=P.from,ft=F?Math.min(1,(ua-F.u)/F.L):1,lat=pitLat(T,ua)+(F?F.ds*(1-ft*ft*(3-2*ft)):0);
   const k=T.M(Math.round(ua)),q=T.pts[k],n=T.nrm(k),tx=q[0]+n[0]*lat,ty=q[1]+n[1]*lat;
   let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;
   const steer=Math.max(-1,Math.min(1,al*2.2));

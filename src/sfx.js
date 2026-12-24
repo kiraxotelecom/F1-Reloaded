@@ -205,22 +205,25 @@ export function updateSfx(R,dt,camera,paused){
   else{if(a.lights>0&&R.state==='race')goCheer(a);a.lights=0}
   a.duck+=((cd&&R.cdown>0?0.3:1)-a.duck)*Math.min(1,dt*(cd?3:2.2));
   // ---- player engine ----
-  const sp=Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
+  const tv=!!R.form,sp=tv?0:Math.hypot(p.vx,p.vy),kmh=sp*3.6,thr=p.done||p.dnf?0:(p.gasIn||0);
   let gi=gearInfo(kmh),rpm=gi.rpm;
   if(R.state==='count'||kmh<2)rpm=4200+thr*6500;   // on the grid: idle and revs
-  if(p.dnf&&sp<2)rpm=0;
+  if((p.dnf&&sp<2)||tv)rpm=0;   // formation lap on TV: your car is one of the cars around the camera
   if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear){a.eng.cut();if(a.seng)a.seng.cut()}a.lastGear=gi.gear}   // upshift: a short cut
   const ev=rpm?0.55*a.duck:0;a.eng.set(Math.max(rpm,1),thr,a.seng?ev*SYNTH_UNDER:ev);if(a.seng)a.seng.set(Math.max(rpm,1),thr,ev);
   // lift at high rpm: crackles
   if(thr<0.1&&rpm>9000&&sp>30){a.pop+=dt*14;while(a.pop>1){a.pop--;if(Math.random()<0.5)pop(0.5)}}else a.pop=0;
   // ---- nearest AI cars: 3D engines with Doppler ----
-  const near=R.cars.filter(c=>c!==p&&!c.gone).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
+  const near=R.cars.filter(c=>(c!==p||tv)&&!c.gone).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
   a.ai.forEach((v,i)=>{const sv=a.sai&&a.sai[i],o=near[i];if(!o){v.out.gain.setTargetAtTime(0,T,0.1);if(sv)sv.out.gain.setTargetAtTime(0,T,0.1);return}const c=o.c,s=Math.hypot(c.vx,c.vy);
     const dx=camera.position.x-c.x,dz=camera.position.z-c.y,dd=Math.max(1,Math.hypot(dx,dz)),toward=(c.vx*dx+c.vy*dz)/dd-((p.vx*dx+p.vy*dz)/dd)*0.0;
     const dop=Math.max(0.7,Math.min(1.4,343/(343-Math.max(-120,Math.min(120,toward)))));
     const ga=gearInfo(s*3.6),ct=c.done||c.dnf?0.15:(c.brakeIn>0.3?0.1:0.85);
     for(const P of sv?[v.pan,sv.pan]:[v.pan]){if(P.positionX){P.positionX.value=c.x;P.positionY.value=(c.zVis??c.z)+0.6;P.positionZ.value=c.y}else P.setPosition(c.x,(c.zVis??c.z)+0.6,c.y)}
     const av=(s<0.5&&c.dnf?0:0.9)*a.duck,ar=s<1?4200:ga.rpm;v.set(ar,ct,sv?av*SYNTH_UNDER:av,dop);if(sv)sv.set(ar,ct,av,dop)});
+  // ---- rain on the car and the road, and the hiss of water off the tyres ----
+  {const W=R.wx,rn=W?W.rain:0,wt=W?p.wetHere||0:0;if(!a.rainS&&(rn||wt)){const mk=(ty,f,Q)=>{const s=a.noise(),b=ctx.createBiquadFilter(),g=ctx.createGain();b.type=ty;b.frequency.value=f;b.Q.value=Q;g.gain.value=0;s.connect(b);b.connect(g);g.connect(a.trkBus);return{b,g}};a.rainS={hi:mk('highpass',3800,.5),lo:mk('bandpass',750,.5),sp:mk('bandpass',1700,.6)}}
+   if(a.rainS){const q=a.rainS,v=Math.min(1,sp/70),off=p.inPit?.5:1;q.hi.g.gain.setTargetAtTime(rn*.05,T,.4);q.lo.g.gain.setTargetAtTime(rn*rn*.07,T,.4);q.sp.g.gain.setTargetAtTime(wt*v*v*.16*off,T,.12);q.sp.b.frequency.setTargetAtTime(1100+v*1500,T,.15)}}
   // ---- tyres, kerbs, gravel, wind (player) ----
   const B=a.bed,vl=Math.abs(-p.vx*Math.sin(p.h)+p.vy*Math.cos(p.h)),onTar=!p.off&&p.surf!=='s'&&p.surf!=='g';
   // slide (oversteer, spins): lateral speed; at the limit (c.load ~1) the tyres start to sing; past it (understeer) they scrub

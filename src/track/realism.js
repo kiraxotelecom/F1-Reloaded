@@ -12,10 +12,11 @@ import{plantTrees}from'./trees.js';
 import{buildStartGantry,plantFlags,buildPitEntry,buildBrakeBoards}from'./trackside.js';
 import{speedProfile}from'../ai.js';
 import{buildKerbs}from'./kerbs.js';
+import{TURF,turfUniforms,patchTurf,buildBlades}from'./grass.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
-const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
+const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 function patchGravel(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -65,6 +66,7 @@ function patchRoad(mt,U){
       .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vRub=rub;vTrk=trk;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 uniform sampler2D aCol,aNrm,aRgh;uniform float aAvg,aWet,aDry;varying float vRub;varying vec4 vTrk;varying vec3 vWP;
+${U.tEdge?TURF:''}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
   float lb=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
@@ -86,14 +88,24 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   float dust=(1.0-smoothstep(0.2,1.8,vTrk.w))*(0.55+0.45*texture2D(aCol,vWP.xz/4.0+0.2).r/aAvg);
   asp=mix(asp,asp*vec3(1.22,1.17,1.08),clamp(dust,0.0,1.0)*0.7);
   diffuseColor.rgb=mix(asp,diffuseColor.rgb*0.82*mix(vec3(1.0),det,0.3),clamp(paint,0.0,1.0));   // paint is never pure white
-  float wet=aWet*(1.0-aDry*vRub);diffuseColor.rgb*=1.0-0.45*wet;                    // weather: wet asphalt is darker; the line dries first`)
+  ${U.tEdge?`{float out0=edgeD(vWP.xz),olive=smoothstep(.02,.06,diffuseColor.r-diffuseColor.b)*step(-.4,out0);   // past the road edge: tarmac crumbles into soil, then grass
+   float cr=max(olive,smoothstep(.75,1.05,out0+(gLum(vWP.xz/2.9)-1.)*.5)*(1.-clamp(paint,0.,1.)));
+   vec3 gd=mix(turf(vWP.xz,out0),soil(vWP.xz),worn(vWP.xz,out0));diffuseColor.rgb=mix(diffuseColor.rgb,gd,cr*(1.-smoothstep(1.6,2.,out0)));}`:''}
+  // weather: wet asphalt is darker, the line dries first; water stands in the low spots and towards the edges
+  float wet=aWet*(1.0-aDry*vRub),pool=0.0;
+  if(aWet>0.0){vec2 w=vWP.xz;float lo=0.5+0.25*(sin(w.x*0.31+sin(w.y*0.23)*1.7)+sin(w.y*0.37+sin(w.x*0.19+1.3)*1.9))+0.12*sin(w.x*0.9+w.y*0.7+sin(w.y*1.3));   // smooth hollows, metres across
+    pool=smoothstep(0.60,0.20,lo+0.12*vRub-0.25*(1.0-smoothstep(0.3,2.6,vTrk.w)))*smoothstep(0.2,0.8,wet);}
+  diffuseColor.rgb*=1.0-0.45*wet-0.25*pool;`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
   roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02+0.12-0.12*vRub*(0.5+0.5*vTrk.z),0.6,1.0);   // matte: no bright sun sheen on dry tarmac
-  roughnessFactor=mix(roughnessFactor,0.08,wet*0.9);                              // wet = glossy, reflects the sky`)
+  roughnessFactor=mix(mix(roughnessFactor,0.30,wet),0.05,pool);                    // wet = glossy, standing water mirrors the sky`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=1.0-0.45*vRub;vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
+  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=(1.0-0.45*vRub)*(1.0-0.55*wet)*(1.0-0.95*pool);vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
    normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.85));}`)};
-  mt.customProgramCacheKey=()=>'road-real2';mt.needsUpdate=true;
+  // a film of water reflects like glass, whatever the dry material does
+  const wetSpec=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n  material.specularF90=mix(material.specularF90,1.0,wet);material.specularColor=mix(material.specularColor,vec3(0.04),wet);')};
+  const base=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{base(sh);wetSpec(sh)};
+  mt.customProgramCacheKey=()=>'road-real4'+(U.tEdge?'n':'');mt.needsUpdate=true;
 }
 function patchGrass(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -120,14 +132,14 @@ const avgOf=t=>new Promise(r=>{const go=()=>{const c=document.createElement('can
 
 // exact visible road height: the road meshes' triangles bucketed in a 6 m grid; T.__surfY(x,z,near) = height of the
 // road triangle under the point (the one closest to `near` where roads overlap, e.g. bridges); null when off the road
-function surfaceSampler(T,meshes){
+function surfaceSampler(meshes,keep=null){
   const G=new Map(),C=6,v=[new THREE.Vector3(),new THREE.Vector3(),new THREE.Vector3()];
   for(const m of meshes){m.updateMatrixWorld(true);const pos=m.geometry.attributes.position,ix=m.geometry.index,nt=(ix?ix.count:pos.count)/3;
     for(let t=0;t<nt;t++){for(let k=0;k<3;k++)v[k].fromBufferAttribute(pos,ix?ix.getX(t*3+k):t*3+k).applyMatrix4(m.matrixWorld);
       const tri=[v[0].x,v[0].y,v[0].z,v[1].x,v[1].y,v[1].z,v[2].x,v[2].y,v[2].z];
       const x0=Math.floor(Math.min(tri[0],tri[3],tri[6])/C),x1=Math.floor(Math.max(tri[0],tri[3],tri[6])/C),z0=Math.floor(Math.min(tri[2],tri[5],tri[8])/C),z1=Math.floor(Math.max(tri[2],tri[5],tri[8])/C);
-      for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){const k=gx+','+gz;(G.get(k)||G.set(k,[]).get(k)).push(tri)}}}
-  T.__surfY=(x,z,near)=>{const L=G.get(Math.floor(x/C)+','+Math.floor(z/C));if(!L)return null;let best=null,bd=1e9;
+      for(let gx=x0;gx<=x1;gx++)for(let gz=z0;gz<=z1;gz++){if(keep&&!keep(gx*C+C/2,gz*C+C/2))continue;const k=gx+','+gz;(G.get(k)||G.set(k,[]).get(k)).push(tri)}}}
+  return(x,z,near)=>{const L=G.get(Math.floor(x/C)+','+Math.floor(z/C));if(!L)return null;let best=null,bd=1e9;
     for(const t of L){const ax=t[0],az=t[2],bx=t[3]-ax,bz=t[5]-az,cx=t[6]-ax,cz=t[8]-az,px=x-ax,pz=z-az,den=bx*cz-bz*cx;if(Math.abs(den)<1e-9)continue;
       const u=(px*cz-pz*cx)/den,w=(bx*pz-bz*px)/den;if(u<-1e-4||w<-1e-4||u+w>1+1e-4)continue;
       const y=t[1]+(t[4]-t[1])*u+(t[7]-t[1])*w,d=near==null?-y:Math.abs(y-near);if(d<bd){bd=d;best=y}}
@@ -144,15 +156,21 @@ export async function applyRealism(T,root,maxAniso=8){
   const UK={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet},US={sCol:{value:sCol},sNrm:{value:sNrm},sAvg:{value:await avgOf(sCol)},aWet:UA.aWet};
   const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]),roadM=new Set(cf.road||[]);   // road: extra road meshes by material (Monza: the grid-section overlay)
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
-  const kerbSrc=[],roadMeshes=[];
+  const kerbSrc=[],roadMeshes=[],turfN=new Set(cf.turf||[]),turfMeshes=[],hardMeshes=[],upd=[];
+  const UT=turfN.size?turfUniforms(T,UG,UA.aWet):null;
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;
+    if(UT&&turfN.has(o.material.name)){turfMeshes.push(o);o.receiveShadow=true;if(!o.material.userData.real){o.material.userData.real=1;patchTurf(o.material,UT)}return}
+    if(UT&&/_(7[79]|8[0-68]|9[345])$/.test(o.material.name))hardMeshes.push(o);
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name))||roadM.has(o.material.name);o.receiveShadow=true;
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
     if(kerbN.has(o.material.name)){kerbSrc.push(o)}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
-    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
+    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UT?{...UA,gCol:UT.gCol,gNrm:UT.gNrm,gAvg:UT.gAvg,tEdge:UT.tEdge,uEdge:UT.uEdge}:UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
     else if(!o.material.transparent&&o.material.map&&!o.material.userData.sign){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
-  surfaceSampler(T,roadMeshes);
+  T.__surfY=surfaceSampler(roadMeshes);
+  if(UT){const by=E=>(x,z)=>E.at(x,z)<22,turfY=surfaceSampler(turfMeshes,by(UT.E)),topY=surfaceSampler(hardMeshes.concat(roadMeshes),by(UT.E));
+    // grass height at a point, null where asphalt, gravel or a kerb lies on top
+    const blades=buildBlades(T,UT,(x,z,near)=>{const y=turfY(x,z,near);if(y==null)return null;const h=topY(x,z,y);return h!=null&&h>y-0.03&&h<y+0.6?null:y});root.parent.add(blades.group);own.push(blades);upd.push(blades)}
   if(kerbSrc.length){const K=buildKerbs(T,kerbSrc,trackAttrs,UK);root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false}
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
@@ -161,5 +179,5 @@ export async function applyRealism(T,root,maxAniso=8){
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T):null;if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
-  return{update(R){gantry.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
+  return{ground(mt){if(UT)patchTurf(mt,UT,true)},update(R){gantry.update(R);for(const u of upd)u.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

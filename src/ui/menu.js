@@ -1,5 +1,6 @@
 // Front-end menus (Phase 4): main menu -> driver -> team -> track -> setup -> race.
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
+import{WEATHER,LONG}from'../conditions.js';
 import{padButtons}from'../input.js';
 import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../state.js';
 import{profile,levelOf}from'../rewards.js';
@@ -11,11 +12,12 @@ import{createPreview}from'./preview.js';
 import{rotateStart}from'../track/track.js';
 
 const $=id=>document.getElementById(id);
-const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast. Best for short races.'},
+const TYRES=[{id:'soft',n:'Soft',k:'S',c:'#ff2d2d',sets:2,grip:95,dur:40,d:'Maximum grip, wears fast.'},
   {id:'mid',n:'Medium',k:'M',c:'#ffd21f',sets:3,grip:82,dur:65,d:'Balanced grip and life. The safe choice.'},
   {id:'hard',n:'Hard',k:'H',c:'#f4f4f4',sets:2,grip:70,dur:90,d:'Lasts the longest, slow to warm up.'},
   {id:'inter',n:'Inter',k:'I',c:'#2bd14a',sets:4,grip:60,dur:70,d:'For a damp track or light rain.'},
   {id:'wet',n:'Wet',k:'W',c:'#2a8bff',sets:3,grip:45,dur:80,d:'Heavy rain only. Slow on a dry track.'}];
+const cool=()=>cfg.weather==='heavy'?10:cfg.weather==='light'?7:0;   // rain cools the air (and the road, to near the air)
 const SLIDERS=[{k:'wing',n:'Wings',min:1,max:11,lo:'Speed',hi:'Grip',f:v=>v},
   {k:'bb',n:'Brake bias',min:50,max:70,lo:'Rear',hi:'Front',f:v=>v+'%'},
   {k:'aero',n:'Aero balance',min:40,max:60,lo:'Rear',hi:'Front',f:v=>v+'%'}];
@@ -314,7 +316,7 @@ export function initMenu({onStart,onSettings}){
     if(K.Y&&K.d.elev){const ex=K.X(i),ey=K.Y(K.d.elev[i]);y.strokeStyle='rgba(255,255,255,.5)';y.lineWidth=1;y.beginPath();y.moveTo(ex,0);y.lineTo(ex,K.eh);y.stroke();
       y.fillStyle='#fff';y.shadowColor='#ff3b2a';y.shadowBlur=10;y.beginPath();y.arc(ex,ey,4,0,7);y.fill();y.shadowBlur=0}}
   async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
-    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=AIR[T.id]??24,tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon',trk=air+(e.sun[1]>20?12:4);
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=(AIR[T.id]??24)-cool(),tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon',trk=air+(cool()?2:e.sun[1]>20?12:4);
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
     $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
@@ -329,7 +331,7 @@ export function initMenu({onStart,onSettings}){
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather','Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather',WEATHER[cfg.weather]||'Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
       .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
     cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
@@ -361,20 +363,25 @@ export function initMenu({onStart,onSettings}){
       +seg('Cars',Math.max(2,cfg.grid||2),GRIDS.map(n=>[n,n,n===2?'you + 1':n===22?'full grid':'']))
       +seg('AI difficulty',cfg.aiLevel||'medium',Object.entries(AI_LEVELS).map(([k,v])=>[k,v.n]))
       +seg('AI aggression',cfg.aiAggr||'medium',Object.entries(AI_AGGR).map(([k,v])=>[k,v.n]))
-      +seg('Weather','dry',[['dry','Dry'],['rain','Rain','soon',1],['storm','Heavy rain','soon',1]])}
+      +seg('Weather',cfg.weather||'dry',[['dry','Dry'],['light','Light rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['heavy','Heavy rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['mixed','Changeable',(cfg.raceLen||5)>=LONG?'changes in the race':'luck of the day']])}
   function paintSetup(){paintRace();for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
     root.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
     const pr=PRESETS.find(p=>SLIDERS.every(s=>p.v[s.k]===S[s.k]));root.querySelectorAll('[data-preset]').forEach(b=>b.classList.toggle('sel',b.dataset.preset===(pr?pr.id:'custom')));
-    const ty=TYRES.find(t=>t.id===S.tyre)||TYRES[1],t=trackInfo(cfg.track),air=AIR[cfg.track]??24,trk=t?air+(t.env.sun[1]>20?12:4):air;
+    const ty=TYRES.find(t=>t.id===S.tyre)||TYRES[1],t=trackInfo(cfg.track),air=(AIR[cfg.track]??24)-cool(),trk=t?air+(cool()?2:t.env.sun[1]>20?12:4):air;
     $('s-tdesc').innerHTML=`<div class="tyd1"><b style="color:${ty.c}">${ty.n}</b><p>${ty.d}</p></div>
       <div class="tyd2">${[['Grip',ty.grip],['Durability',ty.dur]].map(([n,v])=>`<div class="gbar"><span>${n}</span><b>${v}</b><i><u style="width:${v}%;--bc:${ty.c}"></u></i></div>`).join('')}</div>
       <div class="tyd3"><span>Sets</span><b>×${ty.sets}</b><span>Track</span><b>${trk}°C</b></div>`;
     $('s-where').textContent=t?`// ${t.name}`:'';const top=$('s-top');top.src=`assets/ui/cars_top/${team().id}.png`;
-    $('s-cond').innerHTML=t?`<div><i>${t.env.night?'☾':'☀'}</i><span>Weather</span><b>Dry</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
+    $('s-cond').innerHTML=t?`<div><i>${cool()?'☂':cfg.weather==='mixed'?'☁':t.env.night?'☾':'☀'}</i><span>Weather</span><b>${WEATHER[cfg.weather]||'Dry'}</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
       <div class="scm"><canvas id="s-map"></canvas><span>${t.flag} ${esc(t.country)}</span><b>${esc(t.name)}</b></div>`:'';
-    $('s-tip').textContent=ty.id==='soft'?'Soft tyres: fastest over a short race, but they fade quickly.':ty.id==='hard'?'Hard tyres: slow to warm up, built to last.':ty.id==='mid'?'Medium tyres: the safe all-rounder.':'Wet-weather tyre: slow on a dry track.';
+    $('s-tip').textContent=tyreTip(ty.id);
     if(t)mapData(t.id).then(d=>{const c=$('s-map');if(c&&d)drawMap(c,d,{pad:3,lw:2})})}
+  function tyreTip(k){const w=cfg.weather||'dry',best={light:'inter',heavy:'wet'}[w];
+    if(w==='mixed')return'Changeable weather: if this tyre is wrong for the start, the team fits the right one.';
+    if(best&&k!==best)return`${best==='inter'?'Intermediates':'Full wets'} are clearly quicker in ${best==='inter'?'light':'heavy'} rain. This choice costs seconds a lap.`;
+    if(best)return best==='inter'?'Intermediates: the tyre for light rain.':'Full wets: the tyre for heavy rain.';
+    return{soft:'Soft tyres: quickest for a lap, but they fade fast. Plan a stop.',hard:'Hard tyres: slower for a lap, built to last. Best for a short race without a stop.',mid:'Medium tyres: the safe all-rounder.'}[k]||'Rain tyre: slow on a dry track, and it overheats.'}
   function cycleTyre(k){const i=TYRES.findIndex(t=>t.id===S.tyre);S.tyre=TYRES[(i+k+TYRES.length)%TYRES.length].id;saveCfg();paintSetup();const b=root.querySelector(`[data-tyre="${S.tyre}"]`);b&&b.focus({preventScroll:true})}
   for(const s of SLIDERS)$('s-'+s.k).addEventListener('input',e=>{S[s.k]=+e.target.value;saveCfg();paintSetup()});
 
@@ -395,7 +402,8 @@ export function initMenu({onStart,onSettings}){
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cam!=null&&cur==='setup'){cfg.cam=+ds.cam;saveCfg();paintSetup()}
-    if(ds.rs&&cur==='setup'){const v=ds.v;({'Race length':()=>cfg.raceLen=+v,'Cars':()=>cfg.grid=+v,'AI difficulty':()=>cfg.aiLevel=v,'AI aggression':()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintRace()}
+    if(ds.rs&&cur==='setup'){const v=ds.v;({'Race length':()=>cfg.raceLen=+v,'Cars':()=>cfg.grid=+v,'AI difficulty':()=>cfg.aiLevel=v,'AI aggression':()=>cfg.aiAggr=v,
+      'Weather':()=>{cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid'}})[ds.rs]?.();saveCfg();paintSetup()}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
@@ -447,7 +455,7 @@ export function initMenu({onStart,onSettings}){
     el.addEventListener('pointermove',e=>{if(lx==null||!pv)return;pv.drag(e.clientX-lx);lx=e.clientX});
     const up=()=>{if(lx==null)return;lx=null;el.classList.remove('drag');pv&&pv.grab(false)};el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
     el.addEventListener('wheel',e=>{if(!pv)return;e.preventDefault();pv.zoomBy(e.deltaY)},{passive:false})}
-  function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t)}
+  function busy(t){const el=$('m-busy');el.textContent=t;el.classList.toggle('on',!!t);pv&&pv.hold(!!t)}
 
   return{
     open(name='main'){root.classList.add('on');show(name);if(!padRaf)padRaf=requestAnimationFrame(pollPad)},

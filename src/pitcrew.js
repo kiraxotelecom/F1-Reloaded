@@ -11,6 +11,7 @@ import{KITS}from'./data/looks.js';
 import{boxOf,boxPose}from'./pit.js';
 import{loadCrew,Person,pose,stepPerson,solve,drawCrew,MAX_PEOPLE}from'./crew.js';
 import{garageKit,buildGarage,buildStand,clearWall,gearMaterial,clearBays,STYLE}from'./garage.js';
+import{wheelUniforms,ownTyre,setTyre}from'./wheels.js';
 
 const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
 // gloves, boots, helmet, helmet stripe, cap, spare
@@ -58,13 +59,13 @@ function build(T,scene){
 
 // the tools and wheels of one team's stop, made when it first needs them
 function gearOf(t){if(t.gear)return t.gear;const m=gearMaterial(t.id),g=new THREE.Group(),add=(geo)=>{const o=new THREE.Mesh(geo,m);o.castShadow=o.receiveShadow=true;o.userData.shadowSet=true;g.add(o);return o};root.add(g);
-  t.gear={g,guns:WHEELS.map(()=>add(S.kit.geo.gun)),jf:add(S.kit.geo.jack),jr:add(S.kit.geo.jack),hoses:WHEELS.map((w,i)=>{const h=tubeHose(i%2?0x1a4fc0:0xb01818);g.add(h);return h}),old:[],fresh:[],mesh:null};return t.gear}
+  t.gear={g,guns:WHEELS.map(()=>add(S.kit.geo.gun)),jf:add(S.kit.geo.jack),jr:add(S.kit.geo.jack),hoses:WHEELS.map((w,i)=>{const h=tubeHose(i%2?0x1a4fc0:0xb01818);g.add(h);return h}),old:[],fresh:[],mesh:null,uOld:wheelUniforms(),uNew:wheelUniforms()};return t.gear}
 function wheelCopies(t,mesh){const R=t.gear;if(R.mesh===mesh)return;for(const o of[...R.old,...R.fresh])R.g.remove(o);for(const w of[R.oldWing,R.newWing])if(w)R.g.remove(w);R.old=[];R.fresh=[];R.mesh=mesh;R.oldWing=R.newWing=null;const u=mesh.userData,N=u.hiNodes||u.lo||u.nodes;mesh.updateMatrixWorld(true);
   const p=new THREE.Vector3(),q=new THREE.Quaternion(),s=new THREE.Vector3(),mq=new THREE.Quaternion();mesh.getWorldQuaternion(mq).invert();
   const copy=n=>{const c=n.clone(true);c.visible=true;c.traverse(o=>{o.visible=true;if(o.isMesh){o.castShadow=true;o.userData.shadowSet=true}});n.parent.matrixWorld.decompose(p,q,s);
       const h=new THREE.Group();c.position.set(0,0,0);c.rotation.set(0,0,0);c.quaternion.premultiply(q.premultiply(mq));c.scale.multiply(s);h.add(c);h.rotation.order='YXZ';R.g.add(h);h.visible=false;return h};
   R.hub=WHEELS.map(([name,x,sd])=>{const n=N&&N[name];if(!n)return[x,RW,sd*.8];n.getWorldPosition(p);mesh.worldToLocal(p);return[p.x,p.y,p.z]});
-  WHEELS.forEach(([name],i)=>{const n=N&&N[name];if(n){R.old[i]=copy(n);R.fresh[i]=copy(n)}});
+  WHEELS.forEach(([name],i)=>{const n=N&&N[name];if(n){R.old[i]=copy(n);R.fresh[i]=copy(n);ownTyre(R.old[i],R.uOld);ownTyre(R.fresh[i],R.uNew)}});
   // the wheel's middle (its node may sit off centre)
   const bx=new THREE.Box3();R.old.forEach((o,i)=>{if(!o)return;o.updateMatrixWorld(true);bx.setFromObject(o).getCenter(p);const inv=o.worldToLocal(p.clone());for(const h of[o,R.fresh[i]])h.children[0].position.sub(inv);const a=R.hub[i];a[0]+=inv.x;a[1]+=inv.y;a[2]+=inv.z});
   const w=N&&N.wing_front;if(w){R.oldWing=copy(w);R.newWing=copy(w);w.getWorldPosition(p);mesh.worldToLocal(p);R.wingAt=[p.x,p.y,p.z]}}
@@ -75,11 +76,12 @@ const _a=[0,0,0],_b=[0,0,0];
 function runStop(t,now,dt,camd){
   const c=t.car,P=c&&c.pit,ph=P?P.phase:'gone',C=t.crew,R=gearOf(t);wheelCopies(t,t.mesh);R.g.visible=true;
   // stopped: work where the car really is
-  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.F=t.F0;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;for(const r of ROLES)C[r].stepped=false}
+  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.oldC=c.comp;t.F=t.F0;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;for(const r of ROLES)C[r].stepped=false}
   if(ph==='in'){t.F=t.F0;t.wing=c.dmg&&c.dmg.fw>=.25;t.done=false}
   if(ph==='box'&&P.t<.1)t.F={x:c.x,y:t.F0.y,z:c.y,h:c.h,slope:t.F0.slope};
   const F=t.F,rem=ph==='park'?P.C.len-P.d:99,D=ph==='box'?P.dur:2.3,st=ph==='box'?Math.min(P.t,D):ph==='pull'||ph==='out'||ph==='gone'?99:-1,q=Math.min(1.12,(t.wing?2.3:D)/2.3),out=st>=99;
   if(out&&!t.done){t.done=true;t.doneAt=now}
+  if(t.oldC)setTyre(R.uOld,t.oldC);if(c&&!out)setTyre(R.uNew,c.nextComp||c.comp);   // old set away in its colour, new set in its own
   const go=(r,x,z,yaw,max)=>{const m=C[r];m.goal(wx(F,x,z),wz(F,x,z),F.h+yaw,max);m.y+=((wy(F,x))-m.y)*Math.min(1,dt*8);return m},W=(x,y,z)=>[wx(F,x,z),wy(F,x)+y,wz(F,x,z)],placed=(o,x,y,z,yaw=0,roll=0)=>{o.position.set(wx(F,x,z),wy(F,x)+y,wz(F,x,z));o.rotation.set(roll,-(F.h+yaw),0)};
   const there=m=>(m.tx-m.x)**2+(m.tz-m.z)**2<.12;
   // jacks: front first, rear a moment later; both drop just before the release
@@ -144,6 +146,9 @@ function carry(t){const R=t.gear;if(!R)return;const b=t.G.g;
 function goHome(t,first){for(const r of ROLES){const m=t.crew[r],h=m.home;m.side=0;m.goal(wx(t.F0,h[0],h[1]),wz(t.F0,h[0],h[1]),t.F0.h+h[2],1.5+(m.seed%1)*.35);m.k=7}}
 function atHome(t,dt,now){let all=true;for(const r of ROLES){const m=t.crew[r],d=(m.tx-m.x)**2+(m.tz-m.z)**2,near=d<.3;m.y+=(wy(t.F0,m.home[0])+.072-m.y)*Math.min(1,dt*4);m.set(pose(near?m.home[3]:'stand'));if(!near)all=false}return all}
 
+// for the loading screen: the crew files, and everything that is switched on by distance
+export const crewLoading=()=>loading;
+export const crewNodes=()=>S?[root,S.root,...teams.flatMap(t=>[t.G.g,t.G.inside,t.W&&t.W.g])].filter(Boolean):[];
 export function updatePitCrew(race,cars,meshes,camera,scene,now){
   const T=race.track;if(!T||!T.info||!T.info.pit||!race.pits){if(root)root.visible=false;return}
   if(!S){if(!loading&&failed<3)loading=Promise.all([loadCrew(TEAMS.map(t=>KIT[t.id]),TEAMS.map(t=>palette(t.id))),garageKit()]).then(([s,k])=>{s.kit=k;S=s}).catch(e=>{console.warn('pit crew',e);failed++;loading=null});return}

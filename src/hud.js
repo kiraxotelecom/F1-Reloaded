@@ -13,6 +13,7 @@ import{flagSVG}from'./ui/flags.js';
 import{RED}from'./raceflags.js';
 import{raceTime,finishTime,classify}from'./penalties.js';
 import{onRadio,radioLevel}from'./voice.js';
+import{trackWord}from'./conditions.js';
 const PADK=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
@@ -36,10 +37,11 @@ const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on
 function build(){
   const h=document.createElement('div');h.id='hud';
   h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div><div class="h-pitf" id="h-pitf"></div></aside>
-  <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><path class="mf1" d="${MPATH}"/><path class="mf2" d="${MPATH}"/></svg></div>
+  <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><defs><linearGradient id="mgRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab2bd"/><stop offset=".35" stop-color="#4a5059"/><stop offset="1" stop-color="#23262b"/></linearGradient><linearGradient id="mgBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f35"/><stop offset=".5" stop-color="#131518"/><stop offset="1" stop-color="#090a0c"/></linearGradient><linearGradient id="mgGlass" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="330" y2="220"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".10"/><stop offset=".48" stop-color="#fff" stop-opacity=".04"/><stop offset=".49" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path class="n0" d="${MPATH}"/><path class="n1" d="${MPATH}"/><path class="n2" d="${MPATH}"/></svg></div>
   <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
-   <div class="h-lr"><span>Current:</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best:</span><b id="h-best">--:--.---</b><i id="h-delta"></i></div><b id="h-last" hidden></b><b id="h-pos" hidden></b><b id="h-of" hidden></b><b id="h-lap" hidden></b></div>
+   <div class="h-lr"><span>Current:</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best:</span><b id="h-best">--:--.---</b><i id="h-delta"></i></div><b id="h-last" hidden></b><b id="h-pos" hidden></b><b id="h-of" hidden></b><b id="h-lap" hidden></b>
+   <div class="h-wx" id="h-wx"><b></b><span></span><i></i></div></div>
   <div class="h-map"><canvas id="h-mapc"></canvas><span id="h-mapn"></span></div>
   <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
     <path d="${ARC}" class="a0"/><path d="${ARC}" class="a1" mask="url(#h-am)"/><rect id="h-red" width="5" height="22" rx="1"/></svg>
@@ -51,8 +53,11 @@ function build(){
      <small id="h-tyre">MEDIUM</small></div></div></div>
   <div class="h-batt" id="h-batt"><div class="bt-cell"><i class="bt-cap"></i><div class="bt-segs">${Array.from({length:10},()=>'<i></i>').join('')}</div><b class="bt-bolt"></b></div>
    <div class="bt-txt"><span class="bt-h">BATTERY</span><b class="bt-pct" id="h-btp">100%</b><em class="bt-mode" id="h-btm">READY</em><small class="bt-keys" id="h-btk"></small></div></div>
+  <div class="h-tv" id="h-tv"><div class="tv-bug"><b>Formation lap</b><span id="h-tvc"></span></div>
+   <div class="tv-low" id="h-tvl"><em></em><img alt=""><div><small></small><b></b></div></div>
+   <button id="h-skip"><kbd class="key">Enter</kbd><kbd class="pad">A</kbd><span>Skip to the start</span></button></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
-  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small><kbd class="key">1</kbd> <kbd class="key">2</kbd> <kbd class="key">3</kbd><kbd class="pad">D-pad ↑ ↓</kbd> choose, or click · until the car stops in the box</small></div>
+  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small><kbd class="key">1</kbd> <kbd class="key">2</kbd> <kbd class="key">3</kbd> <kbd class="key">4</kbd> <kbd class="key">5</kbd><kbd class="pad">D-pad ↑ ↓</kbd> choose, or click · until the car stops in the box</small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
    <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>
@@ -93,7 +98,7 @@ function minimap(R){
 }
 
 export function drawHud(ctx,view,R){
-  radioFrame(R);pitSelFrame(R);
+  radioFrame(R);pitSelFrame(R);if(el)tvFrame(R);
   ctx.setTransform(1,0,0,1,0,0);if(!ctx.__cleared){ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);ctx.__cleared=true}
   if(!el)build();
   const p=R.player,live=R.state==='race'||R.state==='end';
@@ -116,6 +121,10 @@ export function drawHud(ctx,view,R){
     if(t==null&&k===p.sec&&live){t=R.raceT-p.secStart;st='run'}else if(t==null&&p.last){t=p.last[k];st='old'}
     if(t!=null&&st!=='run'){st=p.bestSec[k]!=null&&t<=p.bestSec[k]+1e-6?(t<=allBest[k]+1e-6?'pur':'grn'):'yel'}
     set(box.querySelector('b'),fs(t));if(box.__st!==st){box.__st=st;box.className=st}}
+  // weather: rain now, the state of the road, and what the radar has coming (only in races that see rain)
+  {const W=R.wx,n=document.getElementById('h-wx'),on=!!W&&W.mode!=='dry';cls(n,'on',on);if(on){const nx=W.plan[0],d=nx?Math.ceil(nx.at-(W.lead||0)):99,[a,b,c]=n.children;
+    set(a,W.rain>0.7?'Heavy rain':W.rain>0.05?'Light rain':W.cloud>0.4?'Cloudy':'Dry');set(b,'Track '+trackWord(W.line).toLowerCase());
+    set(c,d<=3?(nx.rain===0?'Rain ends':nx.rain<W.target?'Rain eases':nx.rain>0.7?'Heavy rain':'Rain')+(d<=1?' within a lap':` in ${d} laps`):'')}}
   minimap(R);
   // cluster
   const kmh=Math.round(Math.hypot(p.vx,p.vy)*3.6),gi=gearInfo(kmh);set(el.kmh,String(kmh));set(el.gear,String(gi.gear));set(el.rpm,gi.rpm+' RPM');
@@ -167,7 +176,7 @@ export function drawHud(ctx,view,R){
     const cl='h-tower'+(fk?' '+fk:'')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres${p.pitDone.wing?' + new front wing':''} fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
-  const NM={soft:'Softs',mid:'Mediums',hard:'Hards'};
+  const NM={soft:'Softs',mid:'Mediums',hard:'Hards',inter:'Inters',wet:'Wets'};
   const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
@@ -214,10 +223,21 @@ export function drawHud(ctx,view,R){
   for(const t of tags){const n=el.tags.querySelector(`[data-c="${t.c.code}"]`);if(n){n.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;n.style.opacity=Math.max(0.45,Math.min(1,1.5-t.d/45)).toFixed(2)}}
 }
 
+// formation lap: the broadcast graphics (formation.js picks the shots); the driving display waits until the lights
+let tvCut=null,tvWas=false;
+function tvFrame(R){const F=R.player&&R.state==='count'?R.form:null;cls(el.hud||document.getElementById('hud'),'tv',!!F);
+  if(!F){if(tvWas){tvWas=false;tvCut=null;if(R.player&&R.state==='count'&&!R.restart)banner(`Starting P${R.slot}`,`${R.track.name} · ${R.laps} lap${R.laps>1?'s':''}`,'')}return}
+  tvWas=true;const k=R.gen+':'+F.cut;if(tvCut===k)return;tvCut=k;const s=F.shot,c=F.focus,p=R.player;
+  set(el.tvc,s.name||R.track.info.name+' · '+R.laps+' laps');
+  const L=el.tvl,[pos,img,box]=L.children,[a,b]=box.children;L.classList.remove('on','me');
+  if(F.sc||c){const t=c?team(c.team):null,me=c===p;L.style.setProperty('--tc',t?t.color:'#f2a900');set(pos,c?'P'+(R.cars.indexOf(c)+1):'SC');img.style.display=t?'':'none';if(t)img.src=`assets/ui/teams/round/${c.team}.webp`;
+    set(a,F.sc?(s.id==='pitin'||s.id==='scin'?'Into the pits, cars to the grid':F.wet?'Leads the field in the rain':'Follows the field'):me?'You start here':t.name);set(b,F.sc?'Safety car':(c.name||c.code).split(' ').slice(-1)[0]);
+    cls(L,'me',me);void L.offsetWidth;L.classList.add('on')}}
+
 // pit stop tyre choice: shown from the box call until the car stops in its box
 import{COMPOUND}from'./physics.js';
 import{pickCompound}from'./pit.js';
-const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4']];
+const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4'],['inter','Inter','#2bd14a'],['wet','Wet','#2a8bff']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
   // a strict boolean: toggle(cls, undefined) flips the class every frame
   const on=!!(!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;

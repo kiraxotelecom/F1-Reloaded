@@ -5,7 +5,8 @@
 //    pace for at least a lap, then "safety car in this lap" and a green-flag restart
 // Each car gets c.flagCap (m/s, or null); state.js turns it into throttle cut + braking for the AI and the player.
 import{targetSpeed,gapTo}from'./ai.js';
-import{pitLat}from'./pit.js';
+import{pitLat,pickCompound}from'./pit.js';
+import{wrongTyre}from'./conditions.js';
 import{restartGrid}from'./state.js';
 
 export const FLAG={vsc:{t:22,pace:0.6},sc:{tMin:55,pace:0.52,gap:14},cooldown:40};
@@ -40,7 +41,7 @@ export function updateFlags(R,dt){
   const B=blockage(R);if(B.n>=2&&B.fresh>=2&&B.on>=1&&R.flag==null&&R.flagCool<=0){const s=B.g.some(c=>!c.dnf&&!c.off)?2:1;if(s>inc){inc=s;who=B.at;for(const c of B.g)c.flagged=2}}
   if(B.n>=3&&!R.redDone&&R.flag!=='red'&&R.flag!=='sc'&&lead.lap<R.laps-2&&T.info.pit){redFlag(R,B.at);return}
   if(inc&&R.flag==null&&R.flagCool<=0){who.flagged=Math.max(who.flagged||0,inc);
-    if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc=T.info.pit?{phase:'wait',u:T.info.pit.box.to+1,v:0,out:false}:{phase:'track',prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
+    if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc=T.info.pit?{phase:'wait',u:scPark(T).u,v:0,out:false}:{phase:'track',prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
     else{R.flag='vsc';R.flagT=0;R.flagEnding=false;say(R,'Virtual safety car',who?`Incident: ${who.code||who.name}`:'Slow down','sc')}}
   // ---- active flag ----
   if(!R.flag){for(const c of C)c.flagCap=null;return}
@@ -83,17 +84,22 @@ function endFlag(R){const was=R.flag;R.flag=null;if(!(R.sc&&R.sc.phase==='pitin'
 // round, drives down the exit lane at the limiter and joins ahead of the leader; at 'in this lap' it turns into the pit
 // entry, drives down the pit lane at the limiter and parks at the end of the box row. Track positions are 'u': track
 // samples unwrapped past the line (as in info.pit.path).
+// where it stands when it isn't out: past the last box, beside the fast lane (no box and no exiting car needs that spot)
+export const scPark=T=>{const I=T.info.pit;return{u:I.box.to+5,lat:I.box.lat-1.6}};
+const _e=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+const outLat=T=>{const P=scPark(T);return u=>P.lat+(pitLat(T,u)-P.lat)*_e((u-P.u)/11)},inLat=T=>{const P=scPark(T);return u=>pitLat(T,u)+(P.lat-pitLat(T,u))*_e((u-P.u+5.5)/5.2)};
+export function parkSafetyCar(T,S){const P=scPark(T);S.v=0;place(S,T,P.u,P.lat);return S}
 function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;const I=T.info.pit;
   if(R.flagEnding)S.out=true;
   if(S.phase==='wait'){const lead=R.cars.filter(c=>!c.done&&!c.dnf&&!c.inPit).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0]);
     const merge=I.limit[1]+8,lu=lead.idx+(lead.t||0),d=((merge-lu)%T.N+T.N)%T.N;   // samples until the leader reaches the merge
     // released so it joins just ahead of the leader
-    if(d*T.step<Math.max(480,Math.hypot(lead.vx,lead.vy)*12))S.phase='exit';place(S,T,S.u,pitLat(T,S.u));return}
+    if(d*T.step<Math.max(480,Math.hypot(lead.vx,lead.vy)*12))S.phase='exit';place(S,T,S.u,scPark(T).lat);return}
   if(S.phase==='exit'){const want=S.u<I.limit[1]?I.speed:55;S.v+=Math.max(-14*dt,Math.min(8*dt,want-S.v));S.u+=S.v*dt/T.step;
-    place(S,T,S.u,pitLat(T,S.u));S.inPit=S.u<I.limit[1];if(S.u>I.path[I.path.length-1][0]){S.phase='track';S.prog=S.u;S.inPit=false;S.trackT=0}return}
+    place(S,T,S.u,outLat(T));S.inPit=S.u<I.limit[1];if(S.u>I.path[I.path.length-1][0]){S.phase='track';S.prog=S.u;S.inPit=false;S.trackT=0}return}
   if(S.phase==='pitin'){const want=S.u>=I.limit[0]?I.speed:Math.max(I.speed,Math.sqrt(I.speed*I.speed+2*12*Math.max(0,(I.limit[0]-S.u)*T.step)));
-    S.v+=Math.max(-14*dt,Math.min(8*dt,want-S.v));S.u+=S.v*dt/T.step;place(S,T,S.u,pitLat(T,S.u));S.inPit=true;
-    if(S.u>I.box.to+1)S.gone=true;return}   // parked at the end of the box row
+    const left=(scPark(T).u-S.u)*T.step;S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(want,Math.sqrt(Math.max(0,2*5*left))+.3)-S.v));S.u+=S.v*dt/T.step;place(S,T,S.u,inLat(T));S.inPit=true;
+    if(left<.1)S.gone=true;return}   // parked past the end of the box row
   // on the track: safety-car pace; leaving, a little quicker, then into the pit entry
   // in-lap ('in this lap'): only a little quicker than safety-car pace, so the leader is still close when it peels off
   const i=T.M(Math.floor(S.prog)),want=S.out?Math.max(18,targetSpeed(T,i,1)*0.66):Math.max(16,targetSpeed(T,i,1)*0.56);S.trackT=(S.trackT||0)+dt;
@@ -106,8 +112,9 @@ function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;const I=T.info.
     if(k<=span+12){let lat=pe[pe.length-1][1];for(let j=0;j<pe.length-1;j++){const a0=pe[j][0]-pe[0][0],a1=pe[j+1][0]-pe[0][0];if(k<=a1){lat=pe[j][1]+(pe[j+1][1]-pe[j][1])*Math.max(0,(k-a0)/(a1-a0));break}}
       S.x+=n[0]*lat;S.y+=n[1]*lat;S.inPit=true;if(k>span+10)S.gone=true}}
 }
-function place(S,T,u,lat){const i=T.M(Math.floor(u)),f=u-Math.floor(u),a=T.pts[i],b=T.pts[T.M(i+1)],n=T.nrm(i);
-  S.x=a[0]+(b[0]-a[0])*f+n[0]*lat;S.y=a[1]+(b[1]-a[1])*f+n[1]*lat;S.h=T.ang(i);S.idx=i}
+function place(S,T,u,lat){let turn=0;if(typeof lat==='function'){turn=Math.atan((lat(u+.4)-lat(u-.4))/(.8*T.step));lat=lat(u)}
+  const i=T.M(Math.floor(u)),f=u-Math.floor(u),a=T.pts[i],b=T.pts[T.M(i+1)],n=T.nrm(i);
+  S.x=a[0]+(b[0]-a[0])*f+n[0]*lat;S.y=a[1]+(b[1]-a[1])*f+n[1]*lat;S.h=T.ang(i)+turn;S.idx=i}
 // under a flag: cut the throttle and brake down to the car's cap
 export function applyCap(c,ctl){
   if(c.flagCap==null)return ctl;const sp=Math.hypot(c.vx,c.vy),over=sp-c.flagCap;
@@ -160,6 +167,7 @@ function stepRed(R,dt){const T=R.track,C=R.cars;
   // new tyres (a planned stop that was coming up is taken now, its compound fitted) and a fixed front wing
   for(const c of order){
     if(c.plan&&c.plan.stops.length){const done=(c.lap+(c.prog%T.N)/T.N)/R.laps,nx=c.plan.stops[0];if(done>=nx[0]-0.25){c.comp=nx[1];c.plan.stops.shift()}}
+    if(wrongTyre(R,c))c.comp=pickCompound(R,c);   // tyres for the weather
     c.tw=[1,1,1,1];c.flat=[0,0,0,0];if(c.dmg&&c.dmg.fw>=0.25)c.dmg.fw=0}
   R.red=null;R.flag=null;R.flagT=0;R.flagCool=FLAG.cooldown;R.restartLap=Math.min(R.laps,Math.max(...order.map(c=>c.lap))+1);
   for(const c of C)c.flagCap=null;

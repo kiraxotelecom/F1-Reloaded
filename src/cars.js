@@ -126,10 +126,27 @@ export function releaseCars(keepTeams=[]){
   tinted.clear();
 }
 
+// the merged distant model of some cars has stray points far above the rear wing (a black spike): bring every point back
+// under the outline of the baked model at that place along the car
+function trimFar(base){if(base.userData.trim)return;base.userData.trim=true;base.updateMatrixWorld(true);const B=0.2,top=new Map(),v=new THREE.Vector3(),far=[];
+  const isFar=o=>{for(let p=o;p&&p!==base;p=p.parent)if(p.name==='lod2')return true;return false};
+  base.traverse(o=>{if(!o.isMesh)return;if(isFar(o)){far.push(o);return}const P=o.geometry.attributes.position;
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const k=Math.round(v.z/B);for(const q of[k-1,k,k+1])if(!(top.get(q)>v.y))top.set(q,v.y)}});
+  for(const o of far){const P=o.geometry.attributes.position,inv=o.matrixWorld.clone().invert();let n=0;
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);const h=top.get(Math.round(v.z/B));if(h!==undefined&&v.y>h+0.03){v.y=h;v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z);n++}}
+    if(n){P.needsUpdate=true;o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere()}}}
+
+// the Haas model's wind deflector has a saw-tooth top edge: level it into one gentle curve
+function smoothScreen(T,base){if(T.model!=='haas'||base.userData.screen)return;base.userData.screen=true;base.updateMatrixWorld(true);const v=new THREE.Vector3();
+  base.traverse(o=>{if(!o.isMesh||o.material.name!=='glass')return;const P=o.geometry.attributes.position,inv=o.matrixWorld.clone().invert();
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);if(v.y<0.71)continue;v.y=0.718+0.027*Math.max(0,1-(v.x/0.165)**2);v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}
+    P.needsUpdate=true;o.geometry.computeVertexNormals()})}
+
 // Team car: assets/cars/<model>.glb (AI: baked LOD1 + lod2 node) or <model>_hi.glb (player: full detail).
 // Returned group: nose +x, wheels on y=0. userData: nodes (wheel_FL.., wing_front, wing_rear, lod2), lod.
 export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4,arms=false,code=null}={}){
   const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
+  if(hi)smoothScreen(T,base);else trimFar(base);
   const m=base.clone(true);
   if(T.livery)paintCar(T,m,hi,code);if(hi){ownNumber(T,m,code);await ownParts(T,m)}
   if(T.tint!=null&&!(T.livery&&!hi)){const map=tinted.get(T.id)||new Map();tinted.set(T.id,map);
@@ -233,6 +250,13 @@ function steeringRig(w,driver){
 }
 // 0 = full-detail model (AI cars once upgradeCar has added it; same model as the player's), 1 = baked model,
 // 2 = merged distant node (no driver, no wheel animation)
+// shadows of the full-detail AI cars are cast by copies of the baked parts (a tenth of the triangles, same outline on the
+// ground); the copies draw nothing themselves. ghostStep keeps them in step: steering, lost or removed parts.
+const ghostMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
+function makeGhost(u){const G={};for(const[k,n]of[...Object.entries(u.lo),['driver',u.driver]]){if(!n||k==='lod2'||!n.parent)continue;
+    const c=n.clone(true);c.traverse(o=>{o.visible=true;if(o.isMesh){o.material=ghostMat;o.castShadow=true}});c.name='';c.visible=false;n.parent.add(c);G[k]=c}
+  return G}
+export function ghostStep(u){const G=u.ghost;if(!G||u.lod!==0)return;for(const k in G){const h=u.hiNodes[k];if(!h)continue;G[k].visible=h.visible;if(k[2]==='e'&&k[1]==='h')G[k].rotation.y=h.rotation.y}}
 export function setLod(car,lod){
   const u=car.userData;if(!u.lo)u.lo=u.nodes;if(!u.lo||u.lod===lod)return;
   if(lod===0&&!u.hi)lod=1;if(u.lod===lod)return;u.lod=lod;
@@ -240,23 +264,26 @@ export function setLod(car,lod){
   for(const[k,o]of Object.entries(u.lo))o.visible=near?false:k==='lod2'?far:!far;
   if(u.driver)u.driver.visible=!far&&!near;
   if(u.hi){u.hiRoot.visible=near;if(u.hiDriver)u.hiDriver.visible=near}
+  if(u.ghost)for(const k in u.ghost)u.ghost[k].visible=near;
   u.nodes=near?u.hiNodes:u.lo;   // wheels animate on the visible model
 }
 
 // AI cars: add the team's full-detail model (and a seated driver) next to the baked one; setLod shows it up close.
 // Loaded after the race has started, so the grid appears as fast as before.
 export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=null}={}){
-  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;
+  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;smoothScreen(T,base);
   const m=base.clone(true);
   if(T.livery)paintCar(T,m,true,code);ownNumber(T,m,code);await ownParts(T,m);
   if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
     m.traverse(o=>{if(!o.isMesh||!tintable(T,o.material,true))return;if(!map.has(o.material)){const c=o.material.clone();c.color.multiply(new THREE.Color(T.tint));map.set(o.material,c)}o.material=map.get(o.material)})}
   hideBase(T,m);
-  const nodes={};m.traverse(o=>{if(o.isMesh)o.castShadow=true;if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
+  const nodes={};m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2;inner.visible=false;w.add(inner);
-  const d=await inCarDriver(w,helmet,suit,T.accent,code).catch(()=>null);if(d){d.visible=false;d.traverse(o=>{if(o.isMesh)o.castShadow=true})}
+  const d=await inCarDriver(w,helmet,suit,T.accent,code).catch(()=>null);if(d)d.visible=false;
   const u=w.userData;if(!u.lo)u.lo=u.nodes;Object.assign(u,{hi:true,hiRoot:inner,hiNodes:nodes,hiDriver:d});
+  if(!u.shadowSet){u.shadowSet=true;for(const n of[...Object.values(u.lo),u.driver])n&&n.traverse(o=>{if(o.isMesh)o.castShadow=true})}
+  u.ghost=makeGhost(u);
   const cur=u.lod;u.lod=-1;setLod(w,cur);
 }
 

@@ -2,22 +2,28 @@
 import * as THREE from 'three';
 import{RoomEnvironment}from'../lib/addons/environments/RoomEnvironment.js';
 import{MAXV,steerMax}from'./physics.js';
-import{setLod,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
+import{setLod,ghostStep,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js';
 import{updateDash}from'./dash.js';
-import{race,INTRO}from'./state.js';
-import{dressWheels,wheelUniforms,liveryOf}from'./wheels.js';
+import{race,INTRO,cfg}from'./state.js';
+import{dressWheels,dressFar,setTyre,wheelUniforms,liveryOf}from'./wheels.js';
 import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
-import{updatePitCrew}from'./pitcrew.js';
+import{createWeather}from'./weather.js';
+import{createLens}from'./lens.js';
+import{visWet}from'./conditions.js';
+import{updatePitCrew,crewLoading,crewNodes}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
+import{formShot}from'./formation.js';
+import{parkSafetyCar}from'./raceflags.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
-import{RenderPass}from'../lib/addons/postprocessing/RenderPass.js';
 import{UnrealBloomPass}from'../lib/addons/postprocessing/UnrealBloomPass.js';
-import{OutputPass}from'../lib/addons/postprocessing/OutputPass.js';
 import{ShaderPass}from'../lib/addons/postprocessing/ShaderPass.js';
 import{RGBELoader}from'../lib/addons/loaders/RGBELoader.js';
 
 export const view={W:0,H:0,DPR:1};
-export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:true});
+// the canvas' own edge smoothing is only needed when the scene is drawn straight to it (Low / Medium); High smooths its own
+// target. The choice is fixed when the page loads, so after High -> Medium the picture still goes through that target (raw: no grade)
+const AA=/^(low|medium)$/.test(cfg.quality)||((cfg.quality==='auto'||!cfg.quality)&&matchMedia('(pointer:coarse)').matches);
+export const renderer=new THREE.WebGLRenderer({canvas:document.getElementById('gl'),antialias:AA,powerPreference:'high-performance'});   // laptops with two graphics chips: the fast one
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 export const scene=new THREE.Scene();
 const roomEnv=(()=>{const pm=new THREE.PMREMGenerator(renderer),t=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();return t})();scene.environment=roomEnv;
@@ -32,8 +38,9 @@ sun.shadow.camera.left=sun.shadow.camera.bottom=-24;sun.shadow.camera.right=sun.
 sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
 const _fw=new THREE.Vector3();const sunDir=new THREE.Vector3(0.4,0.8,0.3).normalize();let skyTex=null,skyEnv=null,hasSky=false,mirrorFrame=0;
 // per-venue light, white balance, sky and haze (data/tracks.js env)
+let wxLook=null,lens=null;
 export function applyEnv(e){
-  if(!e)return;
+  if(!e)return;if(wxLook){wxLook.dispose();wxLook=null}if(lens){lens.dispose();lens=null}
   const az=e.sun[0]*Math.PI/180,el=e.sun[1]*Math.PI/180;
   sun.position.set(Math.sin(az)*Math.cos(el)*1000,Math.sin(el)*1000,Math.cos(az)*Math.cos(el)*1000);
   // sky picture (Phase 4e): background + reflections from a real sky panorama; the sun is placed where it is in the picture
@@ -58,20 +65,30 @@ export function applyEnv(e){
 
 // Post (High/Ultra on sky-lit circuits, PLAN Phase M): HDR render -> soft bloom on bright highlights -> tone map ->
 // colour grade (saturation, contrast, white balance, light vignette): the "broadcast" look of the references
-const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4}));
-const renderPass=new RenderPass(scene,camera);
+const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,depthBuffer:false}));
+// the 3D picture gets its own target: only it needs edge smoothing (4x), the full-screen steps after it do not
+const sceneRT=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
 const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.14,0.35,1.6);   // only true highlights (sun glints, chrome), no haze on white paint
-export const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},sat:{value:1.12},con:{value:1.06},warm:{value:0.02},vig:{value:0.18}},
+// tone map, sRGB (both as in OutputPass) and grade in one step, straight to the screen
+export const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},exposure:{value:1},raw:{value:0},sat:{value:1.12},con:{value:1.06},warm:{value:0.02},vig:{value:0.18}},
   vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-  fragmentShader:`uniform sampler2D tDiffuse;uniform float sat,con,warm,vig;varying vec2 vUv;
-  void main(){vec4 c=texture2D(tDiffuse,vUv);float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
+  fragmentShader:`uniform sampler2D tDiffuse;uniform float sat,con,warm,vig,exposure,raw;varying vec2 vUv;
+  vec3 fit(vec3 v){return (v*(v+.0245786)-.000090537)/(v*(.983729*v+.4329510)+.238081);}
+  void main(){vec4 c=texture2D(tDiffuse,vUv);
+    c.rgb=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*(c.rgb*exposure/.6);
+    c.rgb=clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*fit(c.rgb),0.,1.);
+    c.rgb=mix(pow(c.rgb,vec3(.41666))*1.055-vec3(.055),c.rgb*12.92,vec3(lessThanEqual(c.rgb,vec3(.0031308))));
+    if(raw>.5){gl_FragColor=vec4(c.rgb,1.);return;}
+    float l=dot(c.rgb,vec3(0.2126,0.7152,0.0722));
     c.rgb=mix(vec3(l),c.rgb,sat);c.rgb=(c.rgb-0.5)*con+0.5;c.rgb*=vec3(1.0+warm,1.0,1.0-warm);
     vec2 d=vUv-0.5;c.rgb*=1.0-vig*dot(d,d)*1.6;gl_FragColor=vec4(clamp(c.rgb,0.0,1.0),c.a);}`});
 // guard before bloom: a single invalid (NaN/Inf) or extreme pixel would be smeared over the screen by the blur
 const sane=new ShaderPass({uniforms:{tDiffuse:{value:null}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
   fragmentShader:'uniform sampler2D tDiffuse;varying vec2 vUv;void main(){vec4 c=texture2D(tDiffuse,vUv);bvec3 bad=bvec3(!(c.r==c.r)||c.r>6e4,!(c.g==c.g)||c.g>6e4,!(c.b==c.b)||c.b>6e4);if(any(bad))c.rgb=vec3(0.0);gl_FragColor=vec4(min(c.rgb,vec3(48.0)),1.0);}'});
-composer.addPass(renderPass);composer.addPass(sane);composer.addPass(bloom);composer.addPass(new OutputPass());composer.addPass(grade);
-const usePost=()=>hasSky&&(quality.level==='high'||quality.level==='ultra');
+{const quad=sane.render.bind(sane);sane.render=(r,w)=>{r.setRenderTarget(sceneRT);r.clear();r.render(scene,camera);quad(r,w,sceneRT)}}
+{const quad=grade.render.bind(grade);grade.render=(r,w,b)=>{grade.uniforms.exposure.value=r.toneMappingExposure;grade.uniforms.raw.value=bloom.enabled?0:1;quad(r,w,b)}}
+composer.addPass(sane);composer.addPass(bloom);composer.addPass(grade);
+const fine=()=>hasSky&&(quality.level==='high'||quality.level==='ultra'),usePost=()=>fine()||(!AA&&quality.level!=='low');
 
 const hud=document.getElementById('c');
 export const hudCtx=hud.getContext('2d');
@@ -80,7 +97,7 @@ export const hudCtx=hud.getContext('2d');
 // shadow: map size and half-width (m) of the sun-shadow area that follows the camera (0 = off)
 // cost is mostly pixels (measured on an Intel UHD 630): High renders at 1x with post + shadows, Ultra at 1.5x
 // lodHi: AI cars use the full-detail model inside this distance (m); lod2: merged distant model beyond this
-export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:2,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:2,lod2:140,lodHi:110,shadow:4096,shR:95}};
+export const QUALITY={low:{dpr:0.75,lod2:18,lodHi:0,shadow:0,shR:0},medium:{dpr:1,lod2:30,lodHi:30,shadow:1024,shR:30},high:{dpr:1.5,lod2:60,lodHi:55,shadow:2048,shR:60},ultra:{dpr:2,lod2:140,lodHi:110,shadow:4096,shR:95}};
 export const quality={level:'high',...QUALITY.high};
 export function setQuality(q){
   const lv=q==='auto'||!QUALITY[q]?(matchMedia('(pointer:coarse)').matches?'medium':'high'):q;
@@ -97,7 +114,7 @@ export function resize(){
   const rot=matchMedia('(orientation:portrait) and (pointer:coarse)').matches; // #game is rotated 90° on portrait touch screens (index.html)
   view.W=rot?innerHeight:innerWidth;view.H=rot?innerWidth:innerHeight;
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
-  renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);composer.setPixelRatio(view.DPR);composer.setSize(view.W,view.H);
+  renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);composer.setPixelRatio(view.DPR);composer.setSize(view.W,view.H);sceneRT.setSize(composer._width*view.DPR,composer._height*view.DPR);
   camera.aspect=view.W/view.H;camera.updateProjectionMatrix();
   // mirror strip (CSS px): top centre, about 30% of the width; the HUD frames the same rect
   const u=Math.max(0.62,Math.min(view.H*0.00093,view.W*0.00052,1.4)),mw=Math.round(Math.min(560*u,view.W*0.34)),mh=Math.round(mw*0.2);
@@ -110,13 +127,30 @@ export const mirror={on:true,rect:null};
 export const photo={cam:null};
 const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
 const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
+const mirrorRain={value:0};
 const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-// mirror shape: chamfered hexagon (same points as the HUD frame, MIRROR_SHAPE), as an alpha mask so the corners show the race view
-export const MIRROR_SHAPE=[[0.045,0],[0.955,0],[1,0.42],[0.962,1],[0.038,1],[0,0.42]];
+// mirror shape: a real mirror's outline, arched top, rounded corners, sides leaning in towards the bottom; the HUD frame
+// uses the same points, and an alpha mask lets the corners show the race view
+const roundShape=()=>{const C=[[4,24,44],[996,24,44],[958,197,62],[42,197,62]],bow=[-13,0,203,0],P=[];   // corners (x, y, radius) in 1000 x 200, mid-point pull of each edge
+  const at=(k,t)=>{const a=C[k],b=C[(k+1)%4],q=bow[k]?[(a[0]+b[0])/2,bow[k]]:[(a[0]+b[0])/2,(a[1]+b[1])/2],u=1-t;return[u*u*a[0]+2*u*t*q[0]+t*t*b[0],u*u*a[1]+2*u*t*q[1]+t*t*b[1]]};
+  for(let k=0;k<4;k++){const L=Math.hypot(C[(k+1)%4][0]-C[k][0],C[(k+1)%4][1]-C[k][1]),t0=C[k][2]/L,t1=1-C[(k+1)%4][2]/L;for(let i=0;i<=16;i++)P.push(at(k,t0+(t1-t0)*i/16));
+    const a=at(k,t1),c=C[(k+1)%4],b=at((k+1)%4,c[2]/Math.hypot(C[(k+2)%4][0]-c[0],C[(k+2)%4][1]-c[1]));for(let i=1;i<10;i++){const t=i/10,u=1-t;P.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}}
+  return P.map(([x,y])=>[x/1000,y/200])};
+export const MIRROR_SHAPE=roundShape();
 const mirrorMask=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=205;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
   g.fillStyle='#fff';g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=18;g.beginPath();MIRROR_SHAPE.forEach(([x,y],i)=>{const X=9+x*(c.width-18),Y=9+y*(c.height-18);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill();g.stroke();
   return new THREE.CanvasTexture(c)})();
-{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,alphaMap:mirrorMask,transparent:true,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q)}
+{const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,alphaMap:mirrorMask,transparent:true,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q);
+  // slightly domed, cool-tinted glass, shaded at the rim; beads of water on it in the rain
+  q.material.onBeforeCompile=sh=>{sh.uniforms.uRain=mirrorRain;sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+uniform float uRain;vec2 h22(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.xx+a.yz)*a.zy);}
+vec3 bead(vec2 uv,float n,float k){vec2 g=uv*vec2(5.,1.)*n,c=floor(g),h=h22(c+k*17.),o=fract(g)-.25-.5*h;float r=.10+.16*h22(c+k*31.).x,d=length(o)/r;return step(1.-.55*uRain,h22(c+k*7.).y)*vec3(o/r,1.)*step(d,1.)*(1.-d*d*.3);}`)
+    .replace('#include <map_fragment>',`vec2 mq=vMapUv-.5;vec2 mu=.5+mq*(.955+.18*dot(mq,mq));vec3 bd=vec3(0.);
+  if(uRain>.01){bd=bead(vMapUv,5.,1.);if(bd.z<.01)bd=bead(vMapUv,9.,2.);mu-=bd.xy*vec2(.03,.13);}
+  vec4 mc=texture2D(map,clamp(mu,.004,.996));float rim=smoothstep(.5,.30,abs(mq.x))*smoothstep(.5,.24,abs(mq.y));
+  mc.rgb=mix(mc.rgb,vec3(dot(mc.rgb,vec3(.33))),.06*uRain)*vec3(.90,.97,1.)*mix(.72,1.,rim);
+  mc.rgb*=1.-.28*bd.z*smoothstep(.5,1.,length(bd.xy));mc.rgb+=.22*bd.z*smoothstep(.35,.0,length(bd.xy-vec2(-.35,.4)));
+  diffuseColor*=mc;`)};}
 addEventListener('resize',resize);resize();
 
 
@@ -134,7 +168,7 @@ const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
 const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0,camSurge=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 const angD=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
-let camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+let tvAt=null,camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
 const _wv=new THREE.Vector3();
 // T-cam: the airbox reaches further forward on some cars (the Haas hid the driver and the front wheels behind its own top).
@@ -181,13 +215,16 @@ let scCar=null,scLoad=null;const scMats=[];
 function loadSafetyCar(){if(scLoad)return;scLoad=loadGLB('assets/cars/safety_car.glb').then(g=>{scCar=g.clone(true);scCar.visible=false;
   scCar.traverse(o=>{if(o.isMesh){o.castShadow=true;if(o.material&&/safety_light/.test(o.material.name)){o.material=o.material.clone();o.material.emissive=new THREE.Color(0xff9a10);scMats.push(o.material)}}});
   scCar.userData.wheels=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(n=>scCar.getObjectByName(n)).filter(Boolean);scene.add(scCar)}).catch(()=>{})}
+const scParked={T:null};
 function updateSafetyCar(dt,now){
   if(race.track&&!scLoad)loadSafetyCar();
-  const S=race.sc;if(!scCar)return;const on=!!(S&&!S.gone&&S.x!=null);scCar.visible=on;if(!on)return;
-  const T=race.track,y=(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
+  if(!scCar)return;const T=race.track,on=!!(race.sc&&!race.sc.gone&&race.sc.x!=null);   // not out: it stands at the end of the pit lane, lights off
+  if(!on&&!(T&&T.info.pit)){scCar.visible=false;return}
+  if(!on&&scParked.T!==T){scParked.T=T;parkSafetyCar(T,scParked)}const S=on?race.sc:scParked;scCar.visible=on||!!race.form||Math.hypot(camera.position.x-S.x,camera.position.z-S.y)<350;if(!scCar.visible)return;
+  const y=(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
-  const ph=(now/1000*2.6)%1,flash=ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
+  const ph=(now/1000*2.6)%1,flash=!on?0:ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
 // a broken-off wing: a copy of the car's own part, thrown clear (fx.js addLoosePart tumbles it and lays it on the road)
 function throwPart(w,c,dir){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
   const fx=Math.cos(c.h),fz=Math.sin(c.h);addLoosePart(cl,c.vx*0.75+fx*dir*3+(Math.random()-0.5)*4,2+Math.random()*3,c.vy*0.75+fz*dir*3+(Math.random()-0.5)*4,c.zSurf??c.z)}
@@ -196,10 +233,38 @@ function throwWheel(w,c,k){w.updateMatrixWorld(true);const cl=w.clone(true);cl.v
   const fx=Math.cos(c.h),fz=Math.sin(c.h),side=k%2?1:-1;
   addLooseWheel(cl,c.vx*0.8-fz*side*6+(Math.random()-0.5)*4,3+Math.random()*3,c.vy*0.8+fx*side*6+(Math.random()-0.5)*4,(c.zSurf??c.z),c.h)}
 const contacts=new Map();let fxCars=null;
+// Behind the loading screen: everything the race will show (both car models, the crews, the safety car) goes to the graphics
+// card before the grid appears: shaders built side by side, pictures sent a few at a time, then one hidden full draw.
+// Doing this as things came into view froze the picture for up to 2.7 s before lights out.
+let noDraw=false,formOn=false;
+export async function prepareRace(cars,meshes,p,ck,onStep=()=>{},later=[]){
+  const rest=()=>new Promise(r=>setTimeout(r,0)),limit=(pr,ms)=>Promise.race([Promise.resolve(pr).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
+  noDraw=true;try{renderFrame(cars,meshes,0,p,ck);await limit(Promise.all([scLoad,crewLoading()]),20000);renderFrame(cars,meshes,0,p,ck)}finally{noDraw=false}onStep(.15);await rest();
+  meshes.forEach((m,i)=>{const u=m&&m.userData;if(!u||!u.wu)return;dressWheels(u.lo||u.nodes,u.wu,cars[i]===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,u.wu,true)});
+  const outs=[usePost()?sceneRT:null];if(quality.level!=='low')outs.push(mirrorRT);   // the main picture and the mirror need their own shaders
+  try{const jobs=outs.map(t=>{renderer.setRenderTarget(t);return renderer.compileAsync(scene,camera)});renderer.setRenderTarget(null);await limit(Promise.all(jobs),20000)}finally{renderer.setRenderTarget(null)}
+  onStep(.55);
+  const tex=new Set(),drawn=o=>{for(let q=o;q;q=q.parent)if(q.isMesh&&!q.visible)return false;return true};
+  scene.traverse(o=>{if(o.material&&drawn(o))for(const mt of[].concat(o.material))for(const k in mt){const t=mt[k];if(t&&t.isTexture&&t.image&&!t.isRenderTargetTexture)tex.add(t)}});
+  let t0=performance.now(),n=0;for(const t of tex){renderer.initTexture(t);n++;if(performance.now()-t0>30){onStep(.55+.35*n/tex.size);await rest();t0=performance.now()}}
+  onStep(.9);await rest();
+  const back=[],show=o=>{if(o){back.push([o,'visible',o.visible]);o.visible=true}};
+  for(const m of meshes){const u=m&&m.userData;if(u&&u.nodes)for(const o of[u.hiRoot,u.hiDriver,u.driver,...Object.values(u.lo||u.nodes),...Object.values(u.ghost||{})])show(o)}
+  show(scCar);crewNodes().forEach(show);later.forEach(show);   // later: what only appears once the race is on
+  scene.traverse(o=>{if(o.isInstancedMesh){show(o);if(!o.count){back.push([o,'count',0]);o.count=1}}
+    const g=o.geometry;if(g&&g.isInstancedBufferGeometry&&!g.instanceCount){show(o);back.push([g,'instanceCount',0]);g.instanceCount=1}if(g&&g.drawRange.count===0){back.push([g.drawRange,'count',0]);g.drawRange.count=3}});
+scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite)){back.push([o,'frustumCulled',true]);o.frustumCulled=false}});
+  try{for(const t of outs){renderer.setRenderTarget(t);renderer.render(scene,t===mirrorRT?mirrorCam:camera)}}finally{renderer.setRenderTarget(null);for(let i=back.length;i--;){const[o,k,v]=back[i];o[k]=v}}
+  onStep(1)}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
   if(cars!==fxCars){fxCars=cars;clearFx()}
+  // formation lap (formation.js): TV cameras. Through a long lens a car far away is big: the detail follows its size in the
+  // picture, the full model only for the few cars round the one in shot
+  const form=p&&race.form||null,air=!!form&&form.shot.cam!=='onboard',lens0=air?Math.tan(camera.fov*Math.PI/360)/.55:1;let hiCars=null;
+  if(formOn!==air){formOn=air;ch=null;lastMode=-1}
+  if(air){const f=form.focus||(form.sc&&race.sc)||cars[0];hiCars=new Set(cars.map(c=>[c,(c.x-f.x)**2+(c.y-f.y)**2]).sort((a,b)=>a[1]-b[1]).slice(0,6).map(q=>q[0]))}
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
     // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
@@ -257,12 +322,12 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.hitFx&&c.paintOf!==m){c.paintOf=m;c.paint=liveryOf(u.lo||u.nodes)}
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
     {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
-    {const dd=camera.position.distanceTo(m.position);setLod(m,c===p?1:dd<quality.lodHi?0:dd<quality.lod2?1:2)}
+    {const dd=camera.position.distanceTo(m.position)*lens0;setLod(m,c===p?1:dd<quality.lodHi&&(!hiCars||hiCars.has(c))?0:dd<quality.lod2?1:2)}
     // recovered retired car: off the circuit
     if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
     // dissolving (retired / finished AI): its own copies of the materials fade to nothing, no shadow
     if(c.fade>0){if(!u.fadeMats){u.fadeMats=[];m.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;const ms=Array.isArray(o.material)?o.material:[o.material];
-        const cl=ms.map(x=>{const y=x.clone();y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
+        const cl=ms.map(x=>{const y=x.clone();y.onBeforeCompile=x.onBeforeCompile;y.customProgramCacheKey=x.customProgramCacheKey;y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
       const op=Math.max(0,1-c.fade);for(const x of u.fadeMats)x.opacity=op}
     // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
     if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
@@ -276,19 +341,21 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
         if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}w.visible=!gone}}
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
     c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
-    if(u.lod<=1){const U=u.wu||(u.wu=wheelUniforms());dressWheels(u.lo||u.nodes,U,c===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,U,true);
+    {const U=u.wu||(u.wu=wheelUniforms()),P=c.pit;   // sidewall colour: the compound on the car (in the box: the new set, once the old wheels are off)
+      setTyre(U,P&&P.phase==='box'&&c.nextComp&&P.t>.8*Math.min(1.12,(c.dmg&&c.dmg.fw>=.25?2.3:P.dur)/2.3)?c.nextComp:c.comp);dressFar(u.lo||u.nodes,U)}
+    if(u.lod<=1){const U=u.wu;dressWheels(u.lo||u.nodes,U,c===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,U,true);
       const av=Math.abs(vf),t=Math.min(1,Math.max(0,(av-9)/26));U.spin.value=t*t*(3-2*t)*.88;
       const off=(c.surf==='s'||c.surf==='g')&&!c.inPit&&av>3;U.dustA.value+=((off?1:0)-U.dustA.value)*(1-Math.exp(-rdt*(off?2.5:av*.006)));
       if(off)U.dust.value.set(...(c.surf==='s'?[.36,.29,.19]:[.13,.115,.06]));
-      animateWheels(m,u.spin,c._sv*steerMax(av)*2)}
+      animateWheels(m,u.spin,c._sv*steerMax(av)*2);ghostStep(u)}
     if(u.sw){u.sw.rotation.x=(c.steer||0)*0.95;if(u.sw.userData.dash)updateDash(u.sw.userData.dash,c,now);if(u.driver&&u.driver.userData.arms)updateArms(u.driver)}});   // wheel + hands: ~80 deg at full lock
   if(p&&sun.castShadow){   // shadow area: centred a little ahead of the camera, snapped to whole shadow texels (no shimmer)
     camera.getWorldDirection(_fw);_fw.y=0;_fw.normalize();const r=quality.shR,tx=2*r/quality.shadow*4;
-    const gx=camera.position.x+_fw.x*r*0.55,gz=camera.position.z+_fw.z*r*0.55;
-    sun.target.position.set(Math.round(gx/tx)*tx,p.zVis??p.z??0,Math.round(gz/tx)*tx);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
+    const gx=air&&tvAt?tvAt.x:camera.position.x+_fw.x*r*0.55,gz=air&&tvAt?tvAt.y:camera.position.z+_fw.z*r*0.55;
+    sun.target.position.set(Math.round(gx/tx)*tx,air&&tvAt?tvAt.z:p.zVis??p.z??0,Math.round(gz/tx)*tx);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
   for(const m of meshes)if(m&&!m.userData.shadowSet){m.userData.shadowSet=true;m.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   if(p){
-    const tv=pitShot(p,race,camera);if(tv)mode=0;   // TV cameras while the pit has the car
+    const tv=air||pitShot(p,race,camera);if(tv)mode=0;else if(form)mode=2;   // TV cameras while the pit has the car, and on the formation lap
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
@@ -327,22 +394,33 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);camera.rotateZ(camRoll);
       camera.fov=C.fov+sp/MAXV*12;
     }
-    if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else if(!tv)cameraShake(camera,p,rdt,mode);
-    if(tv){pitShot(p,race,camera);pitLift=0}   // after the chase camera, which keeps following underneath
+    if(form){if(air)tvAt=formShot(race,camera,rdt)}else if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else if(!tv)cameraShake(camera,p,rdt,mode);
+    if(tv&&!air){pitShot(p,race,camera);pitLift=0}   // after the chase camera, which keeps following underneath
     // capture tools (circuit card, camera thumbnails) can take the camera for a still: photo.cam(camera)
     if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
   }
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
+  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade);   // clouds, rain, spray (weather.js)
+   if(wxLook)wxLook.update(rdt,on?{rain:W.rain,cloud:W.cloud,wet:visWet(W.line)*.75+visWet(W.wet)*.25}:{rain:0,cloud:0,wet:0},cars,camera,quality.level)}
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);
-  if(usePost())composer.render();else renderer.render(scene,camera);
+  if(noDraw)return;
+  bloom.enabled=fine();if(usePost())composer.render();else renderer.render(scene,camera);
+  // water on the lens (lens.js): the rain, and the spray of a car close ahead
+  {const W=race.wx;if(W&&W.mode!=='dry'&&p){const v=air?0:Math.hypot(p.vx,p.vy);let near=0;if(W.line>.2&&v>25)for(const c of cars){if(c===p||c.gone)continue;const dx=c.x-p.x,dy=c.y-p.y,f=dx*Math.cos(p.h)+dy*Math.sin(p.h),l=Math.abs(-dx*Math.sin(p.h)+dy*Math.cos(p.h));if(f>3&&f<45&&l<5)near=Math.max(near,1-f/45)}
+    (lens||=createLens(renderer)).draw(rdt,W.rain*(air?.35:1),v,near*Math.min(1,W.line*1.4))}}
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];
-  mirror.tv=!!pitCam.shot;if(pm&&mirror.on&&!mirror.tv&&mirror.rect&&quality.level!=='low'){const fresh=quality.level!=='medium'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
+  mirror.tv=!!pitCam.shot||!!form;if(pm&&mirror.on&&!mirror.tv&&mirror.rect&&quality.level!=='low'){const fresh=quality.level!=='medium'||(mirrorFrame++&1)===0;   // medium: re-render the mirror every other frame, show the last image in between
     _o.position.copy(pm.position);_o.rotation.set(0,-p.h,0);_o.updateMatrix();
     mirrorCam.position.set(-0.55,1.3,0).applyMatrix4(_o.matrix);mirrorCam.lookAt(_t.set(-40,0.95,0).applyMatrix4(_o.matrix));
-    if(fresh){renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null)}
+    // the sun shadows of the main picture still hold; cars further back use their simple model in this small picture
+    if(fresh){const far=[];cars.forEach((c,i)=>{const m=meshes[i],u=m&&m.userData;if(u&&u.lod===0&&!c.lost&&!c.pit&&!c.fade&&!(c.dmg&&(c.dmg.fw>=.85||c.dmg.rw>=.85))&&m.position.distanceTo(pm.position)>14)far.push(m)});
+      for(const m of far)setLod(m,1);renderer.shadowMap.autoUpdate=scene.matrixWorldAutoUpdate=false;
+      renderer.setRenderTarget(mirrorRT);renderer.render(scene,mirrorCam);renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate=scene.matrixWorldAutoUpdate=true;for(const m of far){setLod(m,0);ghostStep(m.userData)}}
+    mirrorRain.value=race.wx&&race.wx.mode!=='dry'?Math.min(1,race.wx.rain):0;
     const r=mirror.rect;renderer.autoClear=false;renderer.setScissorTest(true);
     renderer.setViewport(r.x,view.H-r.y-r.h,r.w,r.h);renderer.setScissor(r.x,view.H-r.y-r.h,r.w,r.h);renderer.render(mScene,mCam);
     renderer.setScissorTest(false);renderer.setViewport(0,0,view.W,view.H);renderer.autoClear=true}

@@ -173,7 +173,7 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
   if(dt<=0)return;const T=race.track;surf=T&&T.__surfY?T.__surfY:null;stepDebris(dt,cars);stepWheels(dt);smokeMat.uniforms.uLit.value=lit;
   if(sun)smokeMat.uniforms.uSun.value.copy(sun).transformDirection(camera.matrixWorldInverse.copy(camera.matrixWorld).invert());
   _cv.copy(camera.position).sub(_cl).divideScalar(dt);if(_cv.lengthSq()>12000)_cv.set(0,0,0);sparkMat.uniforms.uCam.value.lerp(_cv,.5);_cl.copy(camera.position);
-  const live=race.state==='race'||race.state==='end';
+  const live=race.state==='race'||race.state==='end',dryK=race.wx?1-.92*Math.min(1,race.wx.line*3):1;   // a wet road: no tyre smoke, dust or rubber marks
   for(const c of cars){if(!live)break;
     const dx=c.x-camera.position.x,dz=c.y-camera.position.z;if(dx*dx+dz*dz>160*160)continue;
     let st=acc.get(c);if(!st){st={v:Math.hypot(c.vx,c.vy),e:{}};acc.set(c,st)}
@@ -216,31 +216,31 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
     if(dmg>1.1&&sp>4)emit('dsm',6+dmg*5,()=>{const[x,z]=wheel(-2.3,(R()-0.5)*0.6);puff(x,y+0.35,z,c.vx*0.2,0.6+R()*0.5,c.vy*0.2,1.8,0.4,2.6,0.32,0.22,0.22,0.24,0.8)});
     if(c.dmg&&c.dmg.fl>0.55&&sp>35)emit('fsp',(sp-30)*0.6,()=>{const[x,z]=wheel(-0.5+R()*1.6,(R()-0.5)*1.2);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.4+(R()-0.5)*4,0.4+R()*1.6,c.vy*0.4+(R()-0.5)*4,0.12+R()*0.18)});
     // launch wheelspin: thick white smoke from the rear tyres in the first seconds
-    if(race.state==='race'&&race.raceT<1.6&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,14,()=>{const[x,z]=wheel(-1.8,l);
+    if(race.state==='race'&&race.raceT<1.6&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,14*dryK,()=>{const[x,z]=wheel(-1.8,l);
       puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,1.0+R()*0.9,0.5,2.4,0.3,0.9,0.9,0.92,0.5)});
     // heavy braking: light smoke from the fronts (lock-ups at the end of the long straights)
     const brk=c.ai?a<-32:(c.brakeIn||0)>0.85&&a<-25;
-    if(brk&&sp>22)for(const l of[0.78,-0.78])emit('lk'+l,(c.ai?8:16)+sp*(c.ai?.3:1.1),()=>{const[x,z]=wheel(1.7,l);
+    if(brk&&sp>22)for(const l of[0.78,-0.78])emit('lk'+l,dryK*((c.ai?8:16)+sp*(c.ai?.3:1.1)),()=>{const[x,z]=wheel(1.7,l);
       puff(x,y,z,c.vx*0.25+(R()-0.5),0.3+R()*0.5,c.vy*0.25+(R()-0.5),0.8+R()*0.9,0.4,2.7,0.12,0.8,0.8,0.82,0.4,2.6)});
     // off the track: dust (grass) or a spray of gravel dust, kicked back from all four tyres
     if((c.off||c.surf==='s'||c.surf==='g')&&sp>6){const col=DUST[c.surf]||DUST.g,heavy=c.surf==='s';
-      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('d'+f+l,(heavy?26:14)+sp*0.5,()=>{const[x,z]=wheel(f,l);
+      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('d'+f+l,dryK*((heavy?26:14)+sp*0.5),()=>{const[x,z]=wheel(f,l);
         const q=.8+R()*.35;puff(x,y-0.05,z,c.vx*0.35+(R()-0.5)*3,0.4+R()*1.3,c.vy*0.35+(R()-0.5)*3,1.2+R()*1.6,0.5,heavy?3.6:2.8,heavy?0.6:0.42,col[0]*q,col[1]*q,col[2]*q,0.35,2.2)});
       // stones or turf flung up behind the driven tyres
       for(const l of[.8,-.8])emit('st'+l,Math.min(90,sp*(heavy?2:.45)),()=>{const[x,z]=wheel(-1.95,l+(R()-.5)*.3);debris('stone',x,gy+.05,z,c.vx*(.35+R()*.35)-fz*(R()-.5)*3,1+R()*Math.min(4.5,1+sp*.08),c.vy*(.35+R()*.35)+fx*(R()-.5)*3,heavy?.018+R()*R()*.045:.02+R()*R()*.06,heavy?STONE():TURF())})}
     // spinning / sliding sideways on tarmac: white tyre smoke pouring off the tyres
     {const vl=-c.vx*Math.sin(c.h)+c.vy*Math.cos(c.h);if(Math.abs(vl)>5&&sp>7&&!c.off&&c.surf!=='s'&&c.surf!=='g')
-      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('sm'+f+l,Math.abs(vl)*2.2,()=>{const[x,z]=wheel(f,l);
+      for(const[f,l]of[[-1.8,0.8],[-1.8,-0.8],[1.7,0.78],[1.7,-0.78]])emit('sm'+f+l,Math.abs(vl)*2.2*dryK,()=>{const[x,z]=wheel(f,l);
         puff(x,y,z,c.vx*0.2+(R()-0.5)*1.5,0.3+R()*0.7,c.vy*0.2+(R()-0.5)*1.5,1.6+R()*1.2,0.6,3.4,0.42,0.9,0.9,0.92,0.45)})}
     // marks: black lines from locked, sliding or spinning tyres; ruts off the road
     {const vl=-c.vx*fz+c.vy*fx,soft=c.surf==='s'||c.surf==='g',slide=sp>7?Math.min(1,Math.max(0,(Math.abs(vl)-3.6)/4)):0,ws=race.state==='race'&&race.raceT<1.6&&a>6&&sp<30?.55:0;
       if(!c.air&&!c.inPit)for(let k=0;k<4;k++){const[x,z]=wheel(k<2?1.7:-1.8,k%2?.8:-.8);
-        track(c,k,c.lost&&c.lost[k]?0:soft&&sp>2?.5:Math.max(slide*.75,brk&&sp>12&&k<2?.42:0,k>1?ws:0),x,z,k<2?.29:.37,soft?(c.surf==='s'?[.17,.13,.08]:[.05,.045,.02]):[.012,.011,.011])}}
+        track(c,k,c.lost&&c.lost[k]?0:soft&&sp>2?.5:dryK*Math.max(slide*.75,brk&&sp>12&&k<2?.42:0,k>1?ws:0),x,z,k<2?.29:.37,soft?(c.surf==='s'?[.17,.13,.08]:[.05,.045,.02]):[.012,.011,.011])}}
     // kerbs: a little grit at speed
-    if(kerbs(c)&&sp>25)emit('kb',12,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
+    if(kerbs(c)&&sp>25)emit('kb',12*dryK,()=>{const[x,z]=wheel(-1.8,R()<0.5?0.8:-0.8);puff(x,y,z,c.vx*0.4,0.4,c.vy*0.4,0.7,0.4,1.4,0.25,0.75,0.74,0.72,0.3)});
     if(c.kerbSaus&&sp>12)emit('ks',30,()=>{const[x,z]=wheel(-0.4+R()*0.8,(R()-0.5)*1.2);for(let k=0;k<3;k++)spark(x,(c.zSurf??c.z)+0.05,z,c.vx*(0.3+R()*0.3)+(R()-0.5)*5,0.6+R()*2,c.vy*(0.3+R()*0.3)+(R()-0.5)*5,0.12+R()*0.18)});
     // sparks from the plank: at top speed, more where the car compresses over bumps and crests
-    if(sp>72){const comp=Math.max(0,(c.z-(c.zs??c.z))*120);emit('sp',(sp-72)*0.35+comp*40,()=>{const[x,z]=wheel(-1.0+R()*0.6,(R()-0.5)*0.9);
+    if(sp>72){const comp=Math.max(0,(c.z-(c.zs??c.z))*120);emit('sp',((sp-72)*0.35+comp*40)*(.35+.65*dryK),()=>{const[x,z]=wheel(-1.0+R()*0.6,(R()-0.5)*0.9);
       for(let k=0;k<6;k++)spark(x,(c.zSurf??c.z)+0.04,z,c.vx*(0.3+R()*0.45)+(R()-0.5)*7,0.8+R()*2.8,c.vy*(0.3+R()*0.25)+(R()-0.5)*7,0.12+R()*0.2)})}
   }
   // simulate smoke/dust: drag, rise, grow, fade; dead particles swap with the last

@@ -1,0 +1,142 @@
+// Formation lap, shown as a TV broadcast before the start lights: the field leaves the grid in order, weaves to warm the
+// tyres and comes back to the same boxes. An edited lap: it cuts forward from corner to corner (SHOTS), about 50 seconds in
+// all; race again shows the last corner and the grid only. The player watches, and can skip it at any moment.
+// The cars run on a path, not on the car physics: nothing here can wear, damage or time anything. Every car is put back
+// exactly as it stood before (snapshot), so the race starts the same with the lap or without it.
+import{WB,steerMax}from'./physics.js';
+import{pitLat}from'./pit.js';
+
+// one shot: t seconds; at = where the car in shot is when the shot starts (track sample; none: the field carries on from the last shot)
+// who: 'pole', 'player', 'near' (the car ahead of or behind the player), 'mid', 'sc' (the safety car); only: 'dry' / 'wet'
+// (the safety car follows the last car and turns into the pits as the grid forms; in heavy rain it leads the lap); again: also in the short version; name: the corner, for the graphic
+// cam: pan  = a fixed long lens at [track sample, lateral m, height] that follows the car, w = metres of road across the picture
+//      move = from one spot to another, looking from one point to another, each [sample, lateral, height], fov
+//      box  = in front of the player's grid box, off: [samples ahead, metres outwards, height]
+//      onboard = the T-cam of the player's car
+// every camera has a clear view of the cars from its first to its last moment (measured: car pixels seen / car pixels without
+// anything in the way), mostly from above the road, looking along the line of cars. Check a new one the same way.
+const SHOTS={monza:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-1.2,-10,9],to:[-9,-7.5,3],look:[[-14,0,0],[-19,.5,.5]],fov:[50,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-6.6,1.1],w:10,name:'Lights out next time round'},
+  {id:'t1',t:5.5,at:122,who:'lead',cam:'pan',pos:[148,11.2,6.4],w:13,name:'Variante del Rettifilo'},
+  {id:'lesmo',t:5.2,at:490,who:'mid',cam:'pan',pos:[516,-9,5.5],w:13,name:'Curva di Lesmo'},
+  {id:'tail',t:4.8,at:586,who:'sc',cam:'pan',pos:[615,7.6,4.4],w:14,name:'Serraglio'},
+  {id:'ascari',t:5.2,at:736,who:'player',cam:'pan',pos:[756,-8.3,7.1],w:12,name:'Variante Ascari'},
+  {id:'parabolica',t:5.2,at:1004,who:'pole',again:1,cam:'pan',pos:[1024,-10.4,7.9],w:13,name:'Curva Alboreto'},
+  {id:'pitin',t:4,only:'wet',at:1046,who:'sc',cam:'pan',pos:[1075.7,2.9,6.8],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-30,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-124,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1075.7,2.9,6.8],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
+export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
+
+const GAP=16,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);
+const cr=(a,b,c,d,t)=>.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
+const KEEP=['x','y','z','h','vx','vy','idx','t','s','prog','steer','ax','ay','off','surf','pitch','roll'];
+
+// formation pace, and where the road is straight enough to weave (both per track sample)
+const paths=new WeakMap();
+function path(T){let P=paths.get(T);if(P)return P;const N=T.N,M=T.M,v=new Float32Array(N),st=new Float32Array(N),raw=new Float32Array(N);
+  for(let i=0;i<N;i++){let k=0;for(let q=-2;q<=2;q++)k=Math.max(k,Math.abs(T.line.curv[M(i+q)]));v[i]=Math.min(37,Math.sqrt(8.5/Math.max(k,1e-4)));
+    let m=0;for(let q=-5;q<=12;q++)m=Math.max(m,Math.abs(T.curv[M(i+q)]));raw[i]=clamp(1.6-m/.0045,0,1)}
+  for(let p=0;p<2;p++){for(let q=N-1;q>=0;q--)v[q]=Math.min(v[q],Math.sqrt(v[M(q+1)]**2+2*4*T.step));for(let q=0;q<N;q++){const j=M(q+1);v[j]=Math.min(v[j],Math.sqrt(v[q]**2+2*4*T.step))}}
+  for(let i=0;i<N;i++){let s=0;for(let q=-8;q<=8;q++)s+=raw[M(i+q)];st[i]=s/17}
+  P={v,st};paths.set(T,P);return P}
+const at=(A,T,u)=>{const i=Math.floor(u),f=u-i;return A[T.M(i)]*(1-f)+A[T.M(i+1)]*f};
+
+// a point beside the centreline: u track samples (any lap), lat metres (+ = right)
+export function spot(T,u,lat,o={}){const i=Math.floor(u),f=u-i,M=T.M,A=T.pts[M(i-1)],B=T.pts[M(i)],C=T.pts[M(i+1)],D=T.pts[M(i+2)];
+  const na=T.nrm(i),nb=T.nrm(i+1),nx=na[0]+(nb[0]-na[0])*f,ny=na[1]+(nb[1]-na[1])*f;
+  o.x=cr(A[0],B[0],C[0],D[0],f)+nx*lat;o.y=cr(A[1],B[1],C[1],D[1],f)+ny*lat;return o}
+
+// ---- the field ----
+export function startForm(R,again){const T=R.track;if(!hasForm(T))return null;
+  const wet=!!(R.wx&&R.wx.rain>.7&&T.info.pit),n=R.cars.length;
+  const F={t:0,k:-1,shot:null,shots:SHOTS[T.info.id].filter(s=>(!s.only||(s.only==='wet')===wet)&&(!again||s.again)),wet,again:!!again,free:false,skip:false,cut:0,camIdx:0,nextIdx:0,home:0,
+    s:new Float64Array(n),v:new Float64Array(n),slot:R.cars.map(c=>c.prog*T.step),lane:R.cars.map(c=>c.s),
+    // each driver's own way of weaving
+    w:R.cars.map(()=>({a:.75+Math.random()*.35,l:56+Math.random()*14,p:Math.random()*6.28,q:Math.random()*6.28})),
+    was:R.cars.map(c=>{const o={};for(const k of KEEP)o[k]=c[k];return o})};
+  F.home=R.player.idx;for(let j=0;j<n;j++)F.s[j]=F.slot[j];
+  if(T.info.pit)R.sc={phase:'form',v:0,s:wet?5*T.step:Math.min(...F.slot)-16,x:null};
+  F.R=R;next(F);return F}
+
+const focusOf=(F,w)=>{const R=F.R,n=R.cars.length,p=R.player,i=R.cars.indexOf(p);
+  if(w==='lead')w=F.wet?'sc':'pole';
+  return w==='sc'||w==='track'?null:w==='player'?p:w==='near'?R.cars[i>0?i-1:1]:w==='mid'?(i===(n>>1)?R.cars[(n>>1)-1]:R.cars[n>>1]):i===0&&n>1&&w!=='pole'?R.cars[1]:R.cars[0]};
+const camU=s=>s.pos?s.pos[0]:s.to?s.to[0]:null;
+function next(F){const T=F.R.track,R=F.R,n=R.cars.length;F.k++;const s=F.shot=F.shots[F.k];if(!s)return false;
+  F.t=0;F.cut++;F.focus=focusOf(F,s.who);F.sc=s.who==='sc'||(s.who==='lead'&&F.wet);F.aim=null;F.fov=0;
+  const j=F.focus?R.cars.indexOf(F.focus):0,L=T.N*T.step,gap=s.gap||GAP;
+  if(s.run==='park'){const me=R.cars.indexOf(R.player),d=j=>F.slot[j]-(28+3.1*(j-me)-(j<me?22:0));   // the player's car arrives in this shot; the ones ahead are in their boxes, out of the way
+    for(let q=0;q<n;q++){F.s[q]=Math.min(F.slot[q],d(q));F.v[q]=F.s[q]<F.slot[q]?11:0}}
+  else if(s.at!=null){const u0=s.at*T.step,lead=F.sc?(F.wet?u0-(s.id==='pitin'?70:22):u0+22+(n-1)*gap):u0+j*gap,on=s.id==='arrive';
+    if(R.sc&&F.wet)if(on)R.sc=null;else{R.sc.s=F.sc?u0:lead+22;R.sc.v=at(path(T).v,T,R.sc.s/T.step)*.9}
+    for(let q=0;q<n;q++){F.s[q]=lead-q*gap;F.v[q]=Math.min(s.cap||99,at(path(T).v,T,F.s[q]/T.step)*(F.wet?.82:.95))}
+    if(R.sc&&!F.wet){R.sc.s=lead-(n-1)*gap-22;R.sc.v=F.v[n-1]}}
+  if(s.run==='park')R.sc=null;   // in the pits by now
+  // off the grid: the lap counts from the line, the way back in from the lap before it (slots lie behind the line)
+  if(s.run==='go'||s.run==='hold')for(let q=0;q<n;q++){F.s[q]=F.slot[q];F.v[q]=0}
+  if((s.run==='go'||s.run==='hold')&&R.sc){R.sc.s=F.wet?5*T.step:Math.min(...F.slot)-16;R.sc.v=0}
+  F.go=s.run==='go'?0:null;for(const c of R.cars){c._rb=c._rp=c._rr=null}
+  const nx=F.shots[F.k+1],cu=camU(s);F.camIdx=cu==null?null:T.M(Math.round(cu));F.nextIdx=nx&&camU(nx)!=null?T.M(Math.round(camU(nx))):F.home;
+  place(F,0);return true}
+
+const home=s=>s.run==='park'||s.id==='arrive'||s.id==='scin',pits=s=>s.id==='pitin'||s.id==='scin';
+export function stepForm(R,dt,ctl){const F=R.form,T=R.track;if(!F)return;F.t+=dt;
+  // skip: the button (main.js), or the throttle once it has been let go
+  const gas=ctl&&+ctl.gas>.5;if(!gas)F.free=true;if(F.skip||(gas&&F.free)){endForm(R);return}
+  const s=F.shot,n=R.cars.length,P=path(T),cap=s.cap||(F.wet?30:37),park=home(s),k=F.wet?.86:1;
+  if(s.run!=='hold'){
+    let as=Infinity,av=0;
+    if(R.sc){const S=R.sc,u=T.M(Math.floor(S.s/T.step)),I=T.info.pit,inn=pits(s)&&u>I.path[0][0]-1,z=n-1;let want=Math.min(cap,at(P.v,T,S.s/T.step)*k*1.02);
+      if(!F.wet&&!inn)want=Math.min(want,Math.max(0,F.v[z]+(F.s[z]-S.s-(s.run==='go'?14:22))*.5));if(pits(s)&&u>I.limit[0]-14)want=I.speed;
+      S.v+=clamp(want-S.v,-7*dt,(s.run==='go'?4.5:5)*dt);S.s+=S.v*dt;if(F.wet&&!inn){as=S.s;av=S.v}}
+    for(let q=0;q<n;q++){let want=Math.min(cap,at(P.v,T,F.s[q]/T.step)*k),lim=5.5;
+      const g=as-F.s[q];if(g<1e6)want=Math.min(want,Math.max(0,av+(g-(q||!F.wet||!R.sc?GAP*(s.gap?s.gap/GAP:1):22))*.5));
+      if(s.run==='go'){lim=4.2;if(F.v[q]===0&&g<(q?11:14))want=0}   // each car waits for the one ahead to be clear of its box
+      if(park){const d=F.slot[q]-F.s[q];want=d<.02?0:s.run==='park'?Math.min(cap,Math.sqrt(2*3.6*d)+.25):Math.min(want===0&&d>1?2:Math.max(want,d<60?3:0),Math.sqrt(2*3.6*d)+.25);
+        if(d<.02){F.s[q]=F.slot[q];F.v[q]=0;as=F.s[q]+GAP;av=0;continue}}
+      F.v[q]+=clamp(want-F.v[q],-11*dt,lim*dt);F.s[q]+=F.v[q]*dt;if(park&&F.s[q]>F.slot[q])F.s[q]=F.slot[q];
+      // on the way into the boxes the car ahead steers aside to its own box: keep rolling behind it
+      as=F.s[q];av=F.v[q];if(park&&F.slot[q]-F.s[q]<14)as=1e9}
+  }
+  place(F,dt);
+  if(F.t>=s.t&&(s.run!=='park'||F.t>s.t+4||F.v.every(v=>v===0)))if(!next(F))endForm(R)}
+
+// lateral place on the road: the racing line through corners, weaving on the straights, the own box at the grid
+function lat(F,q,s){const T=F.R.track,P=path(T),u=s/T.step,st=at(P.st,T,u),i=Math.floor(u),f=u-i,O=T.line.off,M=T.M,W=F.w[q];
+  const line=cr(O[M(i-1)],O[M(i)],O[M(i+1)],O[M(i+2)],f),env=ease(clamp(.55+.9*Math.sin(s/150+W.q),0,1));
+  let l=line*(1-.75*st)+1.55*W.a*st*env*Math.sin(s*6.283/W.l+W.p);l=clamp(l,-(at(T.wl,T,u)-1.3),at(T.wr,T,u)-1.3);
+  const d=Math.abs(s-F.slot[q]),k=1-ease(clamp((d-(home(F.shot)?4:3))/(home(F.shot)?34:40),0,1));return l+(F.lane[q]-l)*k}
+const scLat=(T,u,inn)=>{const e=T.info.pit.path[0][0],o=at(T.line.off,T,u)*.5;u=((u%T.N)+T.N)%T.N;return!inn||u<e?o:o+(pitLat(T,u)-o)*ease(clamp((u-e)/8,0,1))};
+const A={},B={},C={};
+function pose(T,s,L){spot(T,s/T.step,L(s),A);spot(T,(s-1)/T.step,L(s-1),B);spot(T,(s+1)/T.step,L(s+1),C);const h=Math.atan2(C.y-B.y,C.x-B.x);
+  let d=Math.atan2(C.y-A.y,C.x-A.x)-Math.atan2(A.y-B.y,A.x-B.x);d=Math.atan2(Math.sin(d),Math.cos(d));return{h,k:d}}   // k: bend of the path (1/m)
+function place(F,dt){const R=F.R,T=R.track;
+  R.cars.forEach((c,q)=>{const s=F.s[q],v=F.v[q],u=s/T.step,i=Math.floor(u),L=x=>lat(F,q,x),{h,k}=pose(T,s,L),was=Math.hypot(c.vx,c.vy);
+    c.x=A.x;c.y=A.y;c.h=h;c.vx=Math.cos(h)*v;c.vy=Math.sin(h)*v;c.idx=T.M(i);c.t=u-i;c.s=L(s);c.off=false;c.surf='a';
+    const z=T.ground?T.ground.at(c.idx,c.t,c.s,T.step).z:T.elev[c.idx];c.z=z;c.pitch=c.roll=0;
+    const st=clamp(Math.atan(k*WB)/steerMax(v),-1,1);c.steer=dt?c.steer+(st-c.steer)*Math.min(1,dt*9):st;
+    c.ax=dt?c.ax+(clamp((v-was)/dt,-12,6)-c.ax)*Math.min(1,dt*8):0;c.ay=v*v*k});
+  const S=R.sc;if(S&&S.phase==='form'){const L=x=>scLat(T,x/T.step,pits(F.shot)),{h}=pose(T,S.s,L);S.x=A.x;S.y=A.y;S.h=h;S.idx=T.M(Math.floor(S.s/T.step))}}
+
+export function endForm(R){const F=R.form;if(!F)return;R.cars.forEach((c,q)=>{Object.assign(c,F.was[q],{_rb:null,_rp:null,_rr:null})});
+  if(R.sc&&R.sc.phase==='form')R.sc=null;R.form=null;R.intro=0}
+
+// ---- the pictures ----
+const _v={x:0,y:0,z:0};
+const hgt=(T,u,x,y)=>{const e=T.elev[T.M(Math.round(u))];return(T.__surfY&&T.__surfY(x,y,e))??e};
+function point(T,p,o){spot(T,p[0],p[1],o);o.z=T.elev[T.M(Math.round(p[0]))]+p[2];return o}
+// places the camera; returns the point it looks at (the shadows are drawn around it)
+export function formShot(R,cam,dt){const F=R.form,T=R.track,s=F.shot,t=clamp(F.t/s.t,0,1);
+  const S=F.sc&&R.sc?R.sc:null,c=F.focus||R.cars[0],near=.6;let P,L,fov;
+  if(s.cam==='move'){const e=ease(t),a=point(T,s.from,{}),b=point(T,s.to,{}),la=point(T,s.look[0],{}),lb=point(T,s.look[1],{}),m=(p,q,k)=>p[k]+(q[k]-p[k])*e;
+    P={x:m(a,b,'x'),y:m(a,b,'y'),z:m(a,b,'z')};L={x:m(la,lb,'x'),y:m(la,lb,'y'),z:m(la,lb,'z')};fov=s.fov[0]+(s.fov[1]-s.fov[0])*e}
+  else{const o=S||c,z=S?hgt(T,S.idx,S.x,S.y):(c.zVis??c.z);
+    if(s.cam==='box'){const q=R.cars.indexOf(c),u=F.slot[q]/T.step,sd=Math.sign(F.lane[q])||1,[du,out,h]=s.off;P=point(T,[u+du,F.lane[q]+sd*out,h],{});L={x:o.x,y:o.y,z:z+.55}}
+    else{P=point(T,s.pos,{});L={x:o.x,y:o.y,z:z+.6}}
+    // the operator: a touch behind the car, a little unsteady on the long lens
+    if(!F.aim||F.aimCut!==F.cut){F.aim={...L};F.aimCut=F.cut}const k=1-Math.exp(-dt*9);for(const a of['x','y','z'])F.aim[a]+=(L[a]-F.aim[a])*k;L=F.aim;
+    const d=Math.hypot(L.x-P.x,L.y-P.y,L.z-P.z),w=s.w||8;let f=2*Math.atan(w/2/cam.aspect/Math.max(2,d))*57.3;f=clamp(f,3.4,s.cam==='box'?46:52);F.fov=F.fov?F.fov+(f-F.fov)*(1-Math.exp(-dt*5)):f;fov=F.fov;
+    const j=d*Math.tan(fov/115)*.012,n=F.t*1.7;L={x:L.x+j*Math.sin(n*2.1),y:L.y+j*Math.sin(n*1.7+2),z:L.z+j*Math.sin(n*2.9+1)}}
+  cam.position.set(P.x,P.z,P.y);cam.near=near;cam.fov=fov;cam.lookAt(L.x,L.z,L.y);_v.x=L.x;_v.y=L.y;_v.z=L.z;return _v}

@@ -90,6 +90,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;c.scrape={lon:0,lat:(n[0]*-Math.sin(c.h)+n[1]*Math.cos(c.h))*Math.sign(pr.s)>0?1:-1};
       const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
     c.vx*=0.97;c.vy*=0.97}
+  c.wetHere=R.wetAt?R.wetAt(R,c):0;   // conditions.js
   // sectors and laps
   const lapNo=Math.floor(c.prog/T.N),frac=c.prog/T.N-lapNo,sec=c.prog<0?0:T.sectorAt(frac);
   if(sec===c.sec+1){c.cur[c.sec]=R.raceT-c.secStart;c.secStart=R.raceT;c.sec=sec}
@@ -109,18 +110,26 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
 // medium: ~40 % left after ~30 Monza laps of race pace. Grip falls gently, then a cliff below 25 %.
 // life: laps to the cliff (20 % left) over a full-length Grand Prix at race pace. The race length you pick scales it:
 // a soft that lasts 23 laps of a full race lasts 23 x 5 % = ~1.2 laps of a 5 % race (R.tyreScale = chosen share)
-export const COMPOUND={soft:{life:23,grip:1.04},mid:{life:33,grip:1},hard:{life:45,grip:0.97},inter:{life:30,grip:0.9},wet:{life:40,grip:0.85}};
+// wet: share of that grip left as the road gets wetter (0 dry, 0.5 light rain, 1 soaked). Quickest at Monza: slicks up to
+// ~0.23, inters to ~0.7, full wets above
+const SLICK_WET=[[0,1],[0.15,0.885],[0.5,0.596],[1,0.404]];
+export const COMPOUND={soft:{life:23,grip:1.04,wet:SLICK_WET},mid:{life:33,grip:1,wet:SLICK_WET},hard:{life:45,grip:0.97,wet:SLICK_WET},
+  inter:{life:30,grip:0.88,wet:[[0,1],[0.15,0.989],[0.5,0.909],[1,0.682]]},wet:{life:40,grip:0.8,wet:[[0,1],[0.15,0.988],[0.5,0.925],[1,0.875]]}};
+export function compoundGrip(k,w=0){const C=COMPOUND[k]||COMPOUND.mid;if(w<=0)return C.grip;const t=C.wet;
+  for(let i=1;i<t.length;i++)if(w<=t[i][0]){const[a,x]=t[i-1],[b,y]=t[i];return C.grip*(x+(y-x)*(w-a)/(b-a))}return C.grip*t[t.length-1][1]}
+// rain tyres overheat on a dry line; slicks barely wear on a wet road
+const wetWear=(k,w)=>k==='inter'?1+2*Math.max(0,1-w/0.25):k==='wet'?1+2.5*Math.max(0,1-w/0.5):1-0.5*w;
 const LOAD_AVG=0.6;   // the average wear load over a Monza lap at race pace (load formula below)
 function wearTyres(c,dt,sp,lat,bk,gv,S,R){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);
-  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?2.5:1);
+  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?2.5:1)*wetWear(c.comp,c.wetHere||0);
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
     const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load);
     if(R.pits&&c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture (once pit stops exist)
 }
 export function tyreGrip(c){
-  if(!c.tw)return 1;const C=COMPOUND[c.comp]||COMPOUND.mid,w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
-  return C.grip*(0.9+0.1*w)*(w<0.25?0.8+0.8*w:1);
+  if(!c.tw)return 1;const w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
+  return compoundGrip(c.comp,c.wetHere)*(0.9+0.1*w)*(w<0.25?0.8+0.8*w:1);
 }
 // --- damage --------------------------------------------------------------------------------------------------------
 // fw front wing (front grip), rw rear wing (rear grip, drag), fl floor (downforce / power), su suspension (pulls, grip)

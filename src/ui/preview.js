@@ -205,7 +205,8 @@ export function createPreview(){
     camera.fov=fov;camera.position.set(view.look[0]+x*k,view.look[1]+y*k,view.look[2]+z*k);camera.lookAt(...view.look);
     if(view.shift)camera.setViewOffset(W,H,-W*view.shift,H*(view.vshift||0),W,H);else camera.clearViewOffset();
     camera.updateProjectionMatrix()}
-  function frame(now){raf=requestAnimationFrame(frame);const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
+  let held=false;
+  function frame(now){raf=requestAnimationFrame(frame);if(held)return;const dt=Math.min(0.1,(now-last)/1000);last=now;spin+=dt*0.45;
     if(mode==='car'&&!hero){pulse=Math.max(0,pulse-dt*2.2);const e=pulse*pulse*(3-2*pulse);teamLight.intensity=70*(1+1.8*e);
       if(!dragging&&now>holdUntil&&!still)yaw+=dt*0.32;yaw+=vel*dt;vel*=Math.pow(0.04,dt);table.rotation.y=yaw;
       px+=(mx-px)*Math.min(1,dt*2.5);py+=(my-py)*Math.min(1,dt*2.5);if(!still)place(-px*0.04,py*0.02)}   // setup: fixed camera, it must match the backdrop image
@@ -253,6 +254,7 @@ export function createPreview(){
     drag(dx){yaw+=dx*0.008;vel=dx*0.008*60*0.5;holdUntil=performance.now()+2500},
     grab(on){dragging=on;if(on)vel=0;holdUntil=performance.now()+2500},
     zoomBy(d){zoom=Math.min(1.25,Math.max(0.72,zoom*(1+d*0.0012)))},
+    hold(v){held=v;last=performance.now()},   // a still picture while a race loads (all the power goes to the loading)
     pause(){cancelAnimationFrame(raf);raf=0;ro&&ro.disconnect();canvas.remove();host=null;removeEventListener('pointermove',onMove)},
     dispose(){this.pause();token++;if(car)table.remove(car);car=null;carKey='';
       dead=true;garage&&garage.dispose();own.forEach(o=>o.dispose());env.dispose();renderer.dispose();renderer.forceContextLoss()}

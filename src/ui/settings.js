@@ -1,5 +1,5 @@
 // Settings panel: steering mode, tilt sensitivity/invert/centre, camera, quality, assists, credits. Team and track are picked in the menus.
-import{cfg,saveCfg,BIND_DEFAULTS}from'../state.js';
+import{cfg,saveCfg,BIND_DEFAULTS,CFG_DEFAULTS}from'../state.js';
 import{tilt,askMotion,readPad,pad}from'../input.js';
 import{musicList,onMusic,addSongs,removeSong,nextSong}from'../music.js';
 import{TEAMS}from'../data/teams.js';
@@ -90,6 +90,8 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     requestAnimationFrame(padCap)}
   el.addEventListener('click',e=>{const b=e.target.closest('[data-bk],[data-bp]');if(b){e.stopPropagation();startCap(b)}},true);
   $('bindReset').addEventListener('click',()=>{cfg.binds=structuredClone(BIND_DEFAULTS);cfg.padDz=0.12;cfg.padCurve=1.4;sync();paintBinds()});
+  // audio only: switches and volumes; the player's own songs stay
+  $('audReset').addEventListener('click',()=>{for(const k of['voiceOn','vEng','vCom','vSfx','vEngine','vTrack','vCrowd','musicOn','musicRace','vMusic'])cfg[k]=CFG_DEFAULTS[k];sync()});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
   function show(inRace){open=true;el.style.display='block';$('close').textContent=inRace?'Back to race':'Back';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}

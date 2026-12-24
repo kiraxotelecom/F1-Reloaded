@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import{trackInfo}from'../data/tracks.js';
 import{buildScenery,PIT}from'./scenery.js';
 import{computeLine}from'./line.js';
-import{speedProfile}from'../ai.js';
+import{speedProfile,effGrip}from'../ai.js';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{applyRealism}from'./realism.js';
 import{sponsorBoards,repaintBillboards}from'./sponsors.js';
@@ -197,7 +197,8 @@ const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'},
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
-async function buildModelTrack(T,scene){
+async function buildModelTrack(T,scene,onStep=()=>{}){
+  const tick=async k=>{onStep(k);await new Promise(r=>setTimeout(r,0))};   // loading screen
   const group=new THREE.Group();
   const g=await new Promise((res,rej)=>new GLTFLoader().load('assets/tracks/'+T.model.file,res,undefined,rej));
   const m=g.scene;m.position.y=T.model.y;
@@ -205,16 +206,16 @@ async function buildModelTrack(T,scene){
     for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent){mt.depthWrite=false;mt.forceSinglePass=true;   // keep the artist's blending (road overlays are soft see-through layers); one draw, not back+front
         mt.polygonOffset=true;mt.polygonOffsetFactor=-1;mt.polygonOffsetUnits=-4}   // decals lie 1-3 cm over the road: quantized positions would let the road poke through
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
-  repaintBillboards(T.id,m,T);
+  await tick(.25);repaintBillboards(T.id,m,T);await tick(.4);
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
   for(const pv of T.pave||[])group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
-  group.add(m);
+  group.add(m);await tick(.55);
   group.userData.realism=await applyRealism(T,m).catch(e=>{console.warn('realism',e);return null});   // Phase 4e surfaces (per circuit)
-  if(T.ground)group.add(groundGrid(T,m));
+  if(T.ground){const gg=groundGrid(T,m);group.userData.realism?.ground(gg.material);group.add(gg)}
   const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
   ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground);
-  group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
+  await tick(.9);group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
   group.add(sponsorBoards(T,{model:true}));
   scene.add(group);return group;
 }
@@ -334,8 +335,8 @@ function groundGrid(T,model){
   return new THREE.Mesh(g,mtl);
 }
 
-export async function buildTrackMesh(T,scene){
-  if(T.model)return buildModelTrack(T,scene);
+export async function buildTrackMesh(T,scene,onStep){
+  if(T.model)return buildModelTrack(T,scene,onStep);
   const{pts,N,M,nrm,ang,curv,wl,wr,elev,bounds,step}=T,group=new THREE.Group();
   const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
   const kerb=T.kerb;
@@ -456,7 +457,10 @@ function buildLineMeshes(T){
         }`});
     Object.assign(mt.uniforms,U);
     const m=new THREE.Mesh(g,mt);m.renderOrder=1;m.visible=false;m.frustumCulled=false;return m};
-  return{full:make(false),corners:make(true),update(p){if(!p)return;U.uSp.value=Math.hypot(p.vx,p.vy);U.uCar.value.set(p.x,p.y);U.uFwd.value.set(Math.cos(p.h),Math.sin(p.h))}};
+  const full=make(false),corners=make(true);let grip=1;
+  // in the wet the safe speeds (and so the colours) follow the grip the car has on this road and these tyres
+  const regrip=g=>{grip=g;const v=speedProfile(T,g).v;for(const m of[full,corners]){const A=m.geometry.attributes.sv;for(let q=0;q<=R;q++){const i=Q(q),s=Math.floor(i/SUB),t=(i%SUB)/SUB,x=v[s]+(v[M(s+1)]-v[s])*t;A.array[q*2]=A.array[q*2+1]=x}A.needsUpdate=true}};
+  return{full,corners,update(p){if(!p)return;const g=p.wetHere>0.02?Math.round(effGrip(p)*25)/25:1;if(g!==grip)regrip(g);U.uSp.value=Math.hypot(p.vx,p.vy);U.uCar.value.set(p.x,p.y);U.uFwd.value.set(Math.cos(p.h),Math.sin(p.h))}};
 }
 
 export function unloadTrack(group,scene){

@@ -3,6 +3,10 @@
 // once per wheel from its own picture: the average colour round the wheel at each radius, for each side.
 import * as THREE from 'three';
 
+// Tyre compounds, as on the timing screens: soft red, medium yellow, hard white, intermediate green, full wet blue. The
+// models all carry one colour on the sidewall; it is swapped for the car's own compound (U.tyre).
+export const TYRE_COL={soft:'#ff1a1a',mid:'#ffcc00',hard:'#f2f2f2',inter:'#1fc23f',wet:'#1f7dff'};
+export function setTyre(U,comp){if(U.comp!==comp){U.comp=comp;U.tyre.value.set(TYRE_COL[comp]||TYRE_COL.mid)}}
 const profs=new Map(),NR=64;
 const lin=v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)},enc=v=>255*(v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055);
 const pics=new WeakMap();
@@ -32,17 +36,38 @@ export function dressWheels(set,U,blur){
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR']){const w=set[k];if(!w||w.userData.dressed)continue;w.userData.dressed=true;
     let R=0;w.traverse(o=>{if(!o.isMesh)return;const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();R=Math.max(R,g.boundingBox.max.y,g.boundingBox.max.z)});
     w.traverse(o=>{if(!o.isMesh||Array.isArray(o.material))return;const src=o.material;
-      const pf=blur?profile(o.geometry,src,R):null,m=src.clone();m.onBeforeCompile=hook(U,R,pf);m.customProgramCacheKey=()=>'wheel'+(pf?1:0);o.material=m})}}
-const hook=(U,R,pf)=>s=>{s.uniforms.uSpin=U.spin;s.uniforms.uDust=U.dust;s.uniforms.uR={value:R};if(pf)s.uniforms.uProf={value:pf};
+      const pf=blur?profile(o.geometry,src,R):null,kind=/^baked$/i.test(src.name)?2:/side|tyre|tire|tread|slick/i.test(src.name||'')&&!/hub|disc/i.test(src.name)?1:0;o.material=wheelMat(src,{R,pf,kind},U)})}}
+// kind: 1 the model's own printed sidewall (its coloured print is recoloured), 2 baked wheel (a colour band is drawn), 0 rim, disc
+const made=new WeakMap();
+function wheelMat(src,q,U){const m=src.clone();m.onBeforeCompile=hook(U,q.R,q.pf,q.kind);m.customProgramCacheKey=()=>'wheel'+(q.pf?1:0)+q.kind;made.set(m,{src,q});return m}
+// a loose copy of a car's wheel (pit stops) gets its own compound
+export function ownTyre(obj,U){obj.traverse(o=>{const k=o.isMesh&&made.get(o.material);if(k)o.material=wheelMat(k.src,k.q,U)})}
+// the merged distant model: one mesh for the whole car, so the bands are drawn round the four wheel centres
+export function dressFar(set,U){const far=set&&set.lod2;if(!far||far.userData.dressed)return;const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(k=>set[k]);if(W.some(w=>!w))return;far.userData.dressed=true;
+  const root=far.parent;root.updateMatrixWorld(true);const inv=root.matrixWorld.clone().invert(),bx=new THREE.Box3(),b1=new THREE.Box3(),mm=new THREE.Matrix4();
+  const C=W.map(w=>{bx.makeEmpty();w.traverse(o=>{if(!o.isMesh)return;const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();bx.union(b1.copy(g.boundingBox).applyMatrix4(mm.multiplyMatrices(inv,o.matrixWorld)))});const c=bx.getCenter(new THREE.Vector3());return new THREE.Vector4(c.x,c.y,c.z,(bx.max.y-bx.min.y)/2)});
+  far.traverse(o=>{if(!o.isMesh||Array.isArray(o.material))return;const m=o.material.clone(),L=mm.multiplyMatrices(inv,o.matrixWorld).clone();
+    m.onBeforeCompile=s=>{s.uniforms.uTyre=U.tyre;s.uniforms.uW={value:C};s.uniforms.uL={value:L};
+      s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform mat4 uL;varying vec3 vLp;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLp=(uL*vec4(position,1.)).xyz;');
+      s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform vec4 uW[4];uniform vec3 uTyre;varying vec3 vLp;').replace('#include <map_fragment>',`#include <map_fragment>
+{vec3 fn=normalize(cross(dFdx(vLp),dFdy(vLp)));for(int i=0;i<4;i++){vec4 w=uW[i];float r=length(vLp.yz-w.yz)/w.w,on=step(abs(vLp.x-w.x),w.w*.75)*step(.45,abs(fn.x))*step(r,1.05);
+ float mn=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(min(mn,.03)),on*smoothstep(.6,.68,r));
+ diffuseColor.rgb=mix(diffuseColor.rgb,uTyre*.8,on*smoothstep(.70,.75,r)*smoothstep(.90,.85,r));}}`)};
+    m.customProgramCacheKey=()=>'wheel-far';o.material=m})}
+const hook=(U,R,pf,kind)=>s=>{s.uniforms.uTyre=U.tyre;s.uniforms.uSpin=U.spin;s.uniforms.uDust=U.dust;s.uniforms.uR={value:R};if(pf)s.uniforms.uProf={value:pf};
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLp,vLn;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLp=position;vLn=normal;');
   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vLp,vLn;uniform float uSpin,uR;uniform vec3 uDust;${pf?'uniform sampler2D uProf;':''}
+varying vec3 vLp,vLn;uniform float uSpin,uR;uniform vec3 uDust,uTyre;${pf?'uniform sampler2D uProf;':''}
 float wh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}
 float wn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+vec2(1,1)),f.x),f.y);}
-float gTread;uniform float uDustA;`).replace('#include <map_fragment>',`#include <map_fragment>
+float gTread;uniform float uDustA;
+vec3 dye(vec3 c){float mn=min(c.r,min(c.g,c.b)),mx=max(c.r,max(c.g,c.b));return vec3(mn)+uTyre*(mx-mn);}`).replace('#include <map_fragment>',`#include <map_fragment>
 {float wr=length(vLp.yz)/uR;gTread=smoothstep(.8,.45,abs(normalize(vLn).x))*smoothstep(.86,.93,wr);
-${pf?'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uProf,vec2(wr,vLp.x>0.?.75:.25)).rgb,uSpin*(1.-gTread));':''}
+${kind===1?'diffuseColor.rgb=dye(diffuseColor.rgb);':''}
+${pf?`diffuseColor.rgb=mix(diffuseColor.rgb,${kind===1?'dye(texture2D(uProf,vec2(wr,vLp.x>0.?.75:.25)).rgb)':'texture2D(uProf,vec2(wr,vLp.x>0.?.75:.25)).rgb'},uSpin*(1.-gTread));`:''}
  float ang=atan(vLp.z,vLp.y),ax=vLp.x/uR;
+${kind===2?`{float sd=(1.-gTread)*step(.5,abs(normalize(vLn).x)),mn=min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(min(mn,.03)),sd*smoothstep(.62,.70,wr));
+  float arc=smoothstep(.10,.16,abs(fract(ang/3.14159)-.5));diffuseColor.rgb=mix(diffuseColor.rgb,uTyre*.85,sd*smoothstep(.75,.77,wr)*smoothstep(.87,.85,wr)*mix(arc,.6,uSpin));}`:''}
  float bands=wn(vec2(ax*46.,3.))*.6+wn(vec2(ax*130.,9.))*.4,grain=mix(wn(vec2(ang*26.,ax*34.))*.6+wn(vec2(ang*90.,ax*90.))*.4,.5,uSpin);
  vec3 rub=vec3(.034,.029,.0245)*(.55+.55*bands+.35*grain);
  diffuseColor.rgb=mix(diffuseColor.rgb,rub,gTread);
@@ -50,7 +75,7 @@ ${pf?'diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(uProf,vec2(wr,vLp.x>0.?.75
  diffuseColor.rgb=mix(diffuseColor.rgb,uDust*(.7+.5*grain),uDustA*(gTread*.55+side*.3));}`)
    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.56,gTread);');
   s.uniforms.uDustA=U.dustA};
-export const wheelUniforms=()=>({spin:{value:0},dust:{value:new THREE.Vector3(.3,.25,.17)},dustA:{value:0}});
+export const wheelUniforms=()=>({comp:'',tyre:{value:new THREE.Color(TYRE_COL.mid)},spin:{value:0},dust:{value:new THREE.Vector3(.3,.25,.17)},dustA:{value:0}});
 // the colours a car is really painted in (picked from its own body and front wing pictures), for the pieces it sheds in a crash
 export function liveryOf(nodes){const L=[],ms=[];for(const k of['body','wing_front'])nodes[k]&&nodes[k].traverse(o=>{if(o.isMesh&&o.material&&o.material.map&&!/glass|tyre|disc|sidewall|hub|lcd|screen/i.test(o.material.name||''))ms.push(o)});
   for(const o of ms){const mt=o.material,map=mt.map,px=pixels(map),uv=o.geometry.attributes[map.channel?'uv'+map.channel:'uv'];if(!px||!uv)continue;map.updateMatrix();const u=new THREE.Vector2(),n=Math.max(8,Math.round(260/ms.length));

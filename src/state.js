@@ -6,12 +6,14 @@ import{resetPenalties,updatePenalties}from'./penalties.js';
 import{pitControl,pickCompound}from'./pit.js';
 import{DRIVERS}from'./data/drivers.js';
 import{team}from'./data/teams.js';
+import{startForm,stepForm}from'./formation.js';
+import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'./conditions.js';
 
 // control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
-const CFG_KEY='f1r.cfg',CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
+const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',weather:'dry',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -47,14 +49,16 @@ function aiLineup(n,skip){
   return[...first,...second].slice(0,Math.max(0,n-1));
 }
 
-// grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). With more cars you start at the back (grid order comes from qualifying in Phase 5).
-export const INTRO=6;   // seconds of grid fly-over before the start lights (PLAN Phase M stage 5)
-export function resetRace(track=race.track){
+// grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). You start from a random slot, a different one each time (?slot=N: that one).
+export const INTRO=6;   // seconds of grid fly-over before the start lights, where a circuit has no formation lap (formation.js)
+// again: race again (the short formation lap)
+export function resetRace(track=race.track,again=false){
   const q=+new URLSearchParams(location.search).get('grid');
   const n=Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
-  const playerBack=n>2;
   const entries=ai.map(d=>({d,ai:true}));
-  if(playerBack)entries.push({ai:false});else entries.unshift({ai:false});
+  const qs=+new URLSearchParams(location.search).get('slot');let slot;
+  do slot=qs?Math.min(n,qs):1+(Math.random()*n|0);while(!qs&&n>2&&slot===race.slot);
+  entries.splice(slot-1,0,{ai:false});race.slot=slot;
   const cars=entries.map((e,k)=>{
     // grid slots: the circuit's own painted boxes when known (info.grid: centre of slot 1 behind the line, gap between
     // consecutive slots, lane offset, pole side), else 8 m apart, alternating 2.8 m either side
@@ -70,7 +74,12 @@ export function resetRace(track=race.track){
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
+  // weather: a wet race starts on the tyre that suits it (the AI always; the player's own choice stands, except when the
+  // weather was left to chance and the choice is wrong for the day)
+  resetWeather(race,cfg.weather||'dry',cfg.raceLen);race.wetAt=wetAt;
+  {const w=race.wx.line,fit=bestNow(w);for(const c of cars){c.wetHere=w;if(isSlick(fit)?isSlick(c.comp):c.comp===fit)continue;if(c.ai||cfg.weather==='mixed'){c.comp=isSlick(fit)?'mid':fit;if(c.plan)c.plan.stops=[]}}}
   for(const k in mateIdx)delete mateIdx[k];
+  race.form=startForm(race,again);
 }
 
 // team race strategies: starting tyre and when to stop (fractions of race distance), on new tyres of which compound.
@@ -90,16 +99,21 @@ function aiStrategy(c,R){if(c.boxReq||c.pit||!R.track.info.pit)return;const laps
   // the planned stop (brought forward a little when a safety car makes it cheap)
   const done=(c.lap+(c.prog%R.track.N)/R.track.N)/R.laps,nx=c.plan&&c.plan.stops[0];
   const box=k=>{c.boxReq=true;c.nextComp=k;if(c.plan)c.plan.stops=c.plan.stops.filter(s=>s[0]>done+0.18)};
-  if(nx&&(done>=nx[0]||(R.flag&&done>=nx[0]-0.12))){box(nx[1]);return}
+  // the weather first: each driver takes the call in their own time, so they don't all come in on the same lap
+  if((c.wxT=(c.wxT||0)-1/120)<=0){c.wxT=1;const k=weatherCall(R,c,c.wxEdge??=-0.06+0.15*Math.random());if(!k)c.wxWait=null;else if(c.wxWait==null)c.wxWait=Math.random()*70;else if((c.wxWait-=1)<=0){c.wxWait=null;box(pickCompound(R,c));if(c.plan)c.plan.stops=[];return}}
+  const damp=R.wx&&(R.wx.line>0.15||!isSlick(c.comp));
+  if(!damp&&nx&&(done>=nx[0]||(R.flag&&done>=nx[0]-0.12))){box(nx[1]);return}
   const w=c.tw?Math.min(...c.tw):1,flat=c.flat&&c.flat.some(Boolean),wing=c.dmg&&c.dmg.fw>=0.5;
   if(c.wornAt==null)c.wornAt=0.2+0.12*Math.random();   // each driver's own call on when the tyres are done
-  if((w<c.wornAt&&(lapsLeft>1||w<0.1))||flat||wing)box(nx&&nx[0]-done<0.25?nx[1]:pickCompound(R,c))}
+  // worn rain tyres with the rain about to stop: nurse them until the road is ready for slicks
+  const hold=!isSlick(c.comp)&&w>0.12&&R.wx.line>0.28&&isSlick(tyreFor(R,c));
+  if((w<c.wornAt&&!hold&&(lapsLeft>1||w<0.1))||flat||wing)box(!damp&&nx&&nx[0]-done<0.25?nx[1]:pickCompound(R,c))}
 function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
   return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
-  if(R.state==='count'){for(const c of R.cars)suspStep(c,dt);
+  if(R.state==='count'){if(R.form)stepForm(R,dt,ctl);for(const c of R.cars)suspStep(c,dt);if(R.form)return;   // the formation lap (formation.js), then the lights
     if(R.intro>0){R.intro-=dt;if(ctl&&ctl.gas>0.5)R.intro=0;return}   // grid fly-over before the lights; throttle skips it
     R.cdown-=dt;if(R.cdown<=0){R.state='race';if(!R.restart)R.raceT=0;R.restart=false;R.goT=R.raceT}return}
   R.raceT+=dt;
@@ -113,8 +127,8 @@ export function updateRace(dt,ctl){
   // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
   // pull you back to the racing line; driving into the entry lane calls the stop for you
   const PI=R.track.info.pit;let toPit=false;
-  if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
-    toPit=p.boxReq&&d>-2&&d<15;   // only after Parabolica: the last ~75 m before the entry
+  if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.take??PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
+    toPit=p.boxReq&&d>-2&&d<10;   // only after Parabolica: the last ~50 m before the pit takes over
     // on the right-hand side around the entry (turning in or about to): the assist leaves the steering to you
     if(d<=0&&d>-60&&(p.s||0)>2)toPit=true}
   if(p.pit)toPit=true;
@@ -150,7 +164,7 @@ export function updateRace(dt,ctl){
   // collisions (none between dissolving cars, and none between two cars both in the pit lane: they keep to their lanes)
   const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost&&!(C[i].inPit&&C[j].inPit))collide(C[i],C[j]);
   for(const c of C)if(!c.gone)suspStep(c,dt);
-  updateFlags(R,dt);updatePenalties(R,dt);
+  updateFlags(R,dt);updatePenalties(R,dt);stepWeather(R,dt);
   // the player retired: the race ends for you a few seconds later
   if(p.dnf&&!R.finished){p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
@@ -183,5 +197,5 @@ export function restartGrid(R,order){const T=R.track,G=T.info&&T.info.grid;
     Object.assign(c,{x:p[0]+n[0]*lane,y:p[1]+n[1]*lane,z:T.elev[i0],h:T.ang(i0),vx:0,vy:0,idx:i0,s:lane,t:0,prog:c.lap*T.N-back,steer:0,spin:0,
       sec:0,cur:[],secStart:R.raceT,lapStart:R.raceT,pit:null,inPit:false,boxReq:false,nextComp:null,flagCap:null,stillT:0,flagged:0,off:false,yellow:false,flagPos:null,brain:null,er:1});
     if(c.zVis!=null)c.zVis=c.z});
-  const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}
+  const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,form:null,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}
 export const position=c=>1+race.cars.filter(o=>o!==c&&o.prog>c.prog).length;
