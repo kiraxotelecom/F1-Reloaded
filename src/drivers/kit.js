@@ -1,5 +1,6 @@
 // Painted parts of the driver looks, shared by the standing figure (ui/livery.js) and the seated one (cars.js): suit panel shader,
 // the logo atlas (every logo, name and flag on the suit in one texture) and the helmet artwork. All drawn on canvases: no downloads per driver.
+import{canada}from'../maple.js';
 import * as THREE from 'three';
 import{KITS,LOOKS,GLOVES2}from'../data/looks.js';
 import{DRIVERS}from'../data/drivers.js';
@@ -31,11 +32,14 @@ function word(g,t,x,y,w,h,o={}){
   if(o.e){g.strokeStyle=o.e;g.lineWidth=(o.ew||0.16)*s;g.strokeText(t,x0,y0)}g.fillStyle=o.c||'#fff';g.fillText(t,x0,y0);g.restore();return{x:x0,w:tw}}
 function fit(g,im,x,y,w,h){if(!im)return;const k=Math.min(w/im.naturalWidth,h/im.naturalHeight),a=im.naturalWidth*k,b=im.naturalHeight*k;g.drawImage(im,x+(w-a)/2,y+(h-b)/2,a,b)}
 function kira(g,I,x,y,w,h,B){const s=h*0.92;fit(g,I.icon,x,y+(h-s)/2,s,s);word(g,'KIRA VAULT',x+s+h*0.18,y+h*0.1,w-s-h*0.22,h*0.8,{i:1,c:B.ink,e:B.edge,ew:0.2})}   // block colour version for light panels
-function jack(g,x,y,w,h){g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#012169';g.fillRect(x,y,w,h);const L=(c,lw,p)=>{g.strokeStyle=c;g.lineWidth=lw*h;g.beginPath();for(const[a,b,d,e]of p){g.moveTo(x+a*w,y+b*h);g.lineTo(x+d*w,y+e*h)}g.stroke()},D=[[0,0,1,1],[1,0,0,1]],P=[[.5,0,.5,1],[0,.5,1,.5]];L('#fff',0.2,D);L('#c8102e',0.08,D);L('#fff',0.34,P);L('#c8102e',0.2,P);g.restore()}
+export function jack(g,x,y,w,h){g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#012169';g.fillRect(x,y,w,h);const L=(c,lw,p)=>{g.strokeStyle=c;g.lineWidth=lw*h;g.beginPath();for(const[a,b,d,e]of p){g.moveTo(x+a*w,y+b*h);g.lineTo(x+d*w,y+e*h)}g.stroke()},D=[[0,0,1,1],[1,0,0,1]],P=[[.5,0,.5,1],[0,.5,1,.5]];L('#fff',0.2,D);L('#c8102e',0.08,D);L('#fff',0.34,P);L('#c8102e',0.2,P);g.restore()}
 function aussie(g,x,y,w,h){   // Australia: small Union Jack, big star under it, the Southern Cross on the right
   g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#0b1f6b';g.fillRect(x,y,w,h);jack(g,x,y,w/2,h/2);g.fillStyle='#fff';
   for(const[u,v,r]of[[0.25,0.75,0.15],[0.75,0.83,0.075],[0.62,0.44,0.075],[0.75,0.18,0.075],[0.87,0.38,0.075],[0.80,0.56,0.04]]){g.beginPath();for(let i=0;i<14;i++){const q=(i%2?0.45:1)*r*h,a=i*Math.PI/7-Math.PI/2;g.lineTo(x+w*u+q*Math.cos(a),y+h*v+q*Math.sin(a))}g.closePath();g.fill()}g.restore()}
-function flag(g,F,x,y,w,h,sk=0){if(F==='GB')return jack(g,x,y,w,h);if(F==='AU')return aussie(g,x,y,w,h);if(F.bands){const n=F.bands.length;F.bands.forEach((c,i)=>{const s0=sk*(1-i/n),s1=sk*(1-(i+1)/n);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/n);g.lineTo(x+w+s0,y+h*i/n);g.lineTo(x+w+s1,y+h*(i+1)/n+0.5);g.lineTo(x+s1,y+h*(i+1)/n+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
+function kiwi(g,x,y,w,h){   // New Zealand: Union Jack in the corner, four red stars with white edges
+  g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle='#0b1f6b';g.fillRect(x,y,w,h);jack(g,x,y,w/2,h/2);
+  for(const[u,v,r]of[[0.75,0.80,0.095],[0.62,0.43,0.085],[0.75,0.18,0.085],[0.88,0.38,0.075]])for(const[c,k]of[['#fff',1.45],['#cc142b',1]]){g.fillStyle=c;g.beginPath();for(let i=0;i<10;i++){const q=(i%2?0.40:1)*r*h*k,a=i*Math.PI/5-Math.PI/2;g.lineTo(x+w*u+q*Math.cos(a),y+h*v+q*Math.sin(a))}g.closePath();g.fill()}g.restore()}
+function flag(g,F,x,y,w,h,sk=0){if(F==='NZ')return kiwi(g,x,y,w,h);if(F==='DE'){['#111','#d8201c','#f5c518'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(x,y+h*i/3,w,h/3+0.5)});return}if(F==='BR'){g.fillStyle='#0a9a42';g.fillRect(x,y,w,h);g.fillStyle='#fbd90a';g.beginPath();[[0.5,0.09],[0.92,0.5],[0.5,0.91],[0.08,0.5]].forEach(([u,v])=>g.lineTo(x+u*w,y+v*h));g.fill();g.fillStyle='#0b2a78';g.beginPath();g.arc(x+w/2,y+h/2,h*0.25,0,7);g.fill();g.strokeStyle='#fff';g.lineWidth=h*0.045;g.beginPath();g.arc(x+w*0.44,y+h*0.86,h*0.40,-1.98,-0.92);g.stroke();return}if(F==='GB')return jack(g,x,y,w,h);if(F==='AU')return aussie(g,x,y,w,h);if(F==='CA')return canada(g,x,y,w,h);if(F==='FI'){g.fillStyle='#f4f6f8';g.fillRect(x,y,w,h);g.fillStyle='#10357f';g.fillRect(x+w*0.28,y,w*0.17,h);g.fillRect(x,y+h*0.36,w,h*0.28);return}if(F==='MX'){flag(g,['#0a6847','#f4f5f7','#c8142c'],x,y,w,h);const m=x+w/2,n=y+h/2,r=h*0.17;g.strokeStyle='#5f7a35';g.lineWidth=h*0.05;g.beginPath();g.arc(m,n,r,0.2,2.94);g.stroke();g.fillStyle='#7a4a22';g.beginPath();g.ellipse(m,n-h*0.03,r*0.55,r*0.8,0.5,0,7);g.fill();return}if(F.bands){const n=F.bands.length;F.bands.forEach((c,i)=>{const s0=sk*(1-i/n),s1=sk*(1-(i+1)/n);g.fillStyle=c;g.beginPath();g.moveTo(x+s0,y+h*i/n);g.lineTo(x+w+s0,y+h*i/n);g.lineTo(x+w+s1,y+h*(i+1)/n+0.5);g.lineTo(x+s1,y+h*(i+1)/n+0.5);g.fill()});if(F.sun){g.fillStyle=F.sun;g.beginPath();g.arc(x+w/2+sk/2,y+h/2,h*0.12,0,7);g.fill()}return}
   F.forEach((c,i)=>{const a=x+w*i/3,b=x+w*(i+1)/3;g.fillStyle=c;g.beginPath();g.moveTo(a+sk,y);g.lineTo(b+sk+0.6,y);g.lineTo(b+0.6,y+h);g.lineTo(a,y+h);g.fill()})}
 
 const tint=(im,c)=>{const q=canvas(im.naturalWidth,im.naturalHeight),g=q.getContext('2d');g.drawImage(im,0,0);g.globalCompositeOperation='source-in';g.fillStyle=c;g.fillRect(0,0,q.width,q.height);q.naturalWidth=q.width;q.naturalHeight=q.height;return q};   // white lettering in another colour
@@ -93,6 +97,73 @@ function mclarenSuit({on,T},L,I,last,num){
     on('top'+s,(x,y,a,b)=>{g.strokeStyle=ink;g.lineWidth=b*0.05;g.strokeRect(x+4,y+4,a-8,b*0.66);word(g,'SHANIX',x+a*0.08,y+b*0.17,a*0.84,b*0.42,{f:'Georgia',c:ink});word(g,'BOUTIQUE',x+a*0.2,y+b*0.80,a*0.6,b*0.16,{...ar,c:ink})});
     on('shoulder'+s,(x,y,a,b)=>{const m=s==='L'?1:-1,X=u=>x+a*(0.5+m*u);g.strokeStyle=ink;g.lineWidth=a*0.035;g.lineJoin='round';g.beginPath();[[-0.42,0.06],[0.30,0.12],[0.44,0.50],[0.18,0.92],[-0.10,0.86],[-0.40,0.52]].forEach(([u,v],i)=>g[i?'lineTo':'moveTo'](X(u),y+b*v));g.closePath();g.stroke();word(g,'KV',x+a*0.18,y+b*0.30,a*0.62,b*0.36,{i:1,c:ink})});
     on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>{const t=y+i*q+q*0.10,h=q*0.80;g.fillStyle=ink;g.fillRect(x+3,t,a-6,h);f(x+a*0.10,t+h*0.16,a*0.80,h*0.68)};r(0,(...p)=>word(g,'KIRA VAULT',...p,{...ar,w:900}));r(1,(...p)=>fit(g,I.icon,...p));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}));r(4,(...p)=>word(g,"La' Mara",...p,ar))})}}
+// green Aston Martin suit: the wings and team name stay, every sponsor is one of the game's own
+function astonSuit({on,T},L,I,last,num){
+  const g=on.g,w='#f1f5f4',grn=L.kit.c[0],ar={f:'Arial',w:700,c:w},rd={f:'"Arial Rounded MT Bold",Arial',c:w,w:700},B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.03,a*0.96,b*0.94)),kv=(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,rd);
+  const stack=(top,sub,o)=>(x,y,a,b)=>{word(g,top,x,y,a,b*0.62,o);word(g,sub,x+a*0.06,y+b*0.74,a*0.88,b*0.24,ar)};
+  B('title',(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{...rd,sx:1.08}));B('r1',stack("La' Mara",'IMAGE | MOTION',ar));T('r2','MINDSTRIKE',{i:1,c:w});T('r3','SHANIX',{f:'Georgia',w:700,c:w});
+  B('r4',(x,y,a,b)=>{g.fillStyle=w;g.fillRect(x,y,a,b);g.fillStyle=grn;g.fillRect(x+b*0.08,y+b*0.08,a-b*0.16,b*0.84);g.fillStyle=w;g.fillRect(x+b*0.16,y+b*0.16,a-b*0.32,b*0.68);fit(g,I.icon,x+b*0.24,y+b*0.2,b*0.6,b*0.6);word(g,'KIRA',x+b*0.9,y+b*0.24,a-b*1.2,b*0.52,{i:1,c:grn})});T('r5','Boutique & Collection',{f:'Arial',w:400,c:w});
+  B('l1',(x,y,a,b)=>{fit(g,I.icon,x+a*0.3,y,a*0.4,b*0.52);word(g,'KIRA VAULT',x,y+b*0.62,a,b*0.34,{i:1,c:w})});B('team',(x,y,a,b)=>{fit(g,I.wings,x,y,a,b*0.40);g.fillStyle=w;g.fillRect(x,y+b*0.47,a,b*0.016);kv(x,y+b*0.55,a,b*0.26);word(g,'FORMULA ONE TEAM',x,y+b*0.87,a,b*0.11,ar)});T('l3','MINDSTRIKE',{i:1,c:w});
+  B('collar',kv);B('collarL',(...p)=>fit(g,I.icon,...p));T('num','#'+num,{f:'Arial',w:800,c:w});on('belt',(x,y,a,b)=>{const h=b*0.80,t=y+(b-h)/2;flag(g,L.flag,x+2,t,h*1.45,h);word(g,last,x+h*1.75,t+h*0.10,a-h*1.8,h*0.78,{f:'Arial',w:600,c:w,a:'l'})});
+  T('backName',last,{...ar,ls:0.1});B('backWings',(...p)=>fit(g,I.wings,...p));B('backTeam',(...p)=>fit(g,I.amr,...p));B('backSp',kv);B('legL',(x,y,a,b)=>{for(let i=0;i<8;i++)fit(g,I.amr,x+4+Math.cos(i*0.785)*3,y+4+Math.sin(i*0.785)*3,a-8,b-8)});
+  for(const s of'LR'){B('fore'+s,kv);T('top'+s,'MINDSTRIKE',{i:1,c:w,ls:0.04},0.02,0.10);
+    on('arm'+s,(x,y,a,b)=>{const q=b/5.6,r=(i,n,f)=>f(x+4,y+i*q+q*0.13,a-8,q*(n-0.26));r(0,1.4,(...p)=>fit(g,I.icon,...p));r(1.5,0.8,(...p)=>word(g,'KIRA VAULT',...p,rd));r(2.4,0.9,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3.4,0.9,(...p)=>word(g,"La' Mara",...p,ar));r(4.4,0.9,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}))})}}
+// white Williams suit: team name in lettering, every sponsor is one of the game's own
+function williamsSuit({on,T},L,I,last,num){
+  const g=on.g,ink='#0c1830',blue='#1f56ab',ora='#cf4c0c',mv='Montserrat,"Avenir Next",Arial',ar={f:mv,w:700,c:ink},B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.03,a*0.96,b*0.94)),team=(x,y,a,b)=>{word(g,'WILLIAMS',x,y,a,b*0.46,{...ar,ls:0.06});word(g,'RACING',x+a*0.10,y+b*0.54,a*0.80,b*0.44,{...ar,c:blue,ls:0.06})};
+  const dot=(t,o)=>(x,y,a,b)=>{const r=Math.min(a,b)/2,X=x+a/2,Y=y+b/2;g.save();g.beginPath();g.arc(X,Y,r,0,7);g.fillStyle='#c9d6e6';g.fill();g.beginPath();g.arc(X,Y,r*0.93,0,7);g.clip();g.fillStyle=ora;g.fillRect(x,y,a,b);g.fillStyle='#f4f5f7';g.fillRect(x,Y-r*0.36,a,r*0.72);g.restore();word(g,t,X-r*0.80,Y-r*0.27,r*1.6,r*0.54,{...ar,w:800,...o})};
+  B('title',(x,y,a,b)=>{fit(g,I.icon,x,y,b,b);word(g,'KIRA VAULT',x+b*1.18,y+b*0.10,a-b*1.2,b*0.80,{...ar,w:800,c:'#23303f',sx:1.12})});
+  B('star',(x,y,a,b)=>{const X=x+a/2,Y=y+b/2,r=Math.min(a,b)*0.47;g.strokeStyle='#33404f';g.lineWidth=r*0.09;g.beginPath();g.arc(X,Y,r,0,7);g.stroke();word(g,'KV',X-r*0.68,Y-r*0.42,r*1.36,r*0.84,{...ar,w:800})});
+  T('r2','MINDSTRIKE',{i:1,c:'#10161f'},0.02,0.06);T('r3','SHANIX',{f:'Georgia',w:700,c:'#0f1f7e'},0.04,0.02);B('team',team);T('l2',"La' Mara",{...ar,c:'#18202b'},0.02,0.02);
+  on('collar',(x,y,a,b)=>{g.fillStyle=L.kit.c[0];g.fillRect(x,y,a,b);g.strokeStyle='#a3a7ae';g.lineWidth=b*0.03;g.strokeRect(x+2,y+2,a-4,b-4);word(g,'KV',x+a*0.10,y+b*0.24,a*0.36,b*0.52,{...ar,w:800})});B('collarL',(...p)=>word(g,'KIRA VAULT',...p,ar));B('mark',(...p)=>word(g,'KV',...p,{...ar,w:800,i:1}));
+  on('belt',(x,y,a,b)=>{const h=b*0.76,t=y+(b-h)/2,n=L.d.name.toUpperCase().split(' ');flag(g,L.flag,x+2,t,h*1.5,h);word(g,n[0],x+h*1.75,t,a-h*1.8,h*0.42,{...ar,w:600,a:'l'});word(g,n[1],x+h*1.75,t+h*0.56,a-h*1.8,h*0.42,{...ar,w:600,a:'l'})});
+  T('backName',last,{...ar,ls:0.1});B('backTeam',(...p)=>fit(g,tint(I.wil,ink),...p));B('backSp',(...p)=>word(g,'KIRA VAULT',...p,{...ar,w:800,c:'#23303f'}));B('dotL',dot('SHANIX',{f:'Georgia'}));B('dotR',dot('KIRA',{}));
+  for(const s of'LR'){T('top'+s,s==='L'?'MINDSTRIKE':'KIRA VAULT',{i:1,c:ink,ls:0.04},0.02,0.08);on('fore'+s,(x,y,a,b)=>{g.fillStyle='#1d33a2';g.fillRect(x,y,a,b);word(g,'MINDSTRIKE',x+a*0.05,y+b*0.20,a*0.90,b*0.60,{f:'"Arial Black",Arial',c:'#f4f6fa'})});
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>f(x+4,y+i*q+q*0.20,a-8,q*0.60);r(0,(...p)=>fit(g,I.icon,...p));r(1,(...p)=>word(g,'KIRA VAULT',...p,ar));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:ink}));r(3,(...p)=>word(g,"La' Mara",...p,ar));r(4,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:ink}))})}}
+// Haas: white, the MoneyGram title and the team box from the user's files; the other sponsors are the game's own
+const whiteBox=im=>{const q=canvas(im.naturalWidth,im.naturalHeight),g=q.getContext('2d');g.drawImage(im,0,0);const d=g.getImageData(0,0,q.width,q.height),p=d.data;for(let i=0;i<p.length;i+=4){const r=1-p[i+1]/255;const k=Math.min(1,r/0.83);p[i+3]*=k;p[i]=236;p[i+1]=238;p[i+2]=241}g.putImageData(d,0,0);q.naturalWidth=q.width;q.naturalHeight=q.height;return q};   // one-colour version: white box, cut-out letters
+function haasSuit({on,T},L,I,last,num){
+  const g=on.g,dk='#17181c',w='#f0f1f3',rd='#b8101c',mv='Montserrat,"Avenir Next",Arial',ar={f:mv,w:700,c:dk},B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.04,a*0.96,b*0.92)),im=(k,c)=>(...p)=>fit(g,c?tint(I[k],c):I[k],...p),icon=(x,y,a,b)=>{const q=Math.min(a,b);g.drawImage(I.mg,0,0,316,320,x+(a-q)/2,y+(b-q)/2,q,q)};
+  B('title',im('mg'));B('box',im('box'));on('collar',(x,y,a,b)=>{g.fillStyle=dk;g.fillRect(x,y,a,b);im('h',w)(x+a*0.12,y+b*0.10,a*0.76,b*0.80)});
+  B('l1',(x,y,a,b)=>{im('h',rd)(x,y,a,b*0.46);g.drawImage(I.mg,340,0,1146,320,x+a*0.02,y+b*0.47,a*0.96,a*0.96*320/1146);word(g,'HAAS F1 TEAM',x+a*0.05,y+b*0.86,a*0.90,b*0.14,{f:mv,w:500,c:dk})});
+  B('l2',(x,y,a,b)=>{g.fillStyle=dk;g.fillRect(x,y,b,b);fit(g,I.icon,x+b*0.14,y+b*0.14,b*0.72,b*0.72);g.fillStyle=rd;g.fillRect(x+b*1.08,y,a-b*1.08,b);word(g,'KIRA VAULT',x+b*1.3,y+b*0.24,a-b*1.52,b*0.52,{...ar,c:w})});
+  B('mark',(...p)=>word(g,'KV',...p,{...ar,w:900,i:1}));B('belt',(x,y,a,b)=>{const f=b*0.86;flag(g,L.flag,x,y+(b-f)/2,f*1.5,f);word(g,L.d.name[0]+'. '+last,x+f*1.9,y+b*0.14,a-f*1.9,b*0.72,{...ar,w:600,a:'l'})});
+  B('num',(x,y,a,b)=>{const o={f:'Eurostile,"Arial Black"',w:900},q=[x+a*0.05,y+b*0.10,a*0.90,b*0.80];word(g,num,...q,{...o,c:dk,e:dk,ew:0.17});word(g,num,...q,{...o,c:w,e:w,ew:0.11});word(g,num,...q,{...o,c:dk,e:dk,ew:0.03})});
+  T('backName',last,{...ar,ls:0.1,c:dk});B('backTitle',im('mg'));B('backBox',im('box'));
+  for(const s of'LR'){B('shoulder'+s,(...p)=>word(g,'KV',...p,{...ar,w:900,i:1,c:dk,e:w,ew:0.16}));B('fore'+s,im('mg'));B('leg'+s,im('haas'));T('cuff'+s,'KIRA VAULT',{...ar,c:rd},0.04,0.16);
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>f(x+4,y+i*q+q*0.18,a-8,q*0.64);r(0,im('haas',rd));r(1,icon);r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:dk}));r(3,(...p)=>word(g,"La' Mara",...p,ar));r(4,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:dk}))})}}
+// Audi: dark lettering on silver, the rings and the title sponsor from the user's files; the other sponsors are the game's own
+function audiSuit({on,T},L,I,last,num){
+  const g=on.g,one=L.kit.suit==='audi',dk='#17181c',w='#f0f1f3',rd='#b9180f',mv='Montserrat,"Avenir Next",Arial',ar={f:mv,w:700,c:dk},B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.04,a*0.96,b*0.92)),rings=c=>(...p)=>fit(g,tint(I.rings,c),...p),rev=c=>(...p)=>fit(g,tint(I.rev,c),...p);
+  const kv=(x,y,a,b)=>{fit(g,I.icon,x,y,b,b);word(g,'KIRA VAULT',x+b*1.15,y+b*0.16,a-b*1.15,b*0.68,ar)},rh=(x,y,a,b,c,o)=>{const k=b*0.42;g.beginPath();[[k,0],[a,0],[a-k,b],[0,b]].forEach(([u,v],i)=>g[i?'lineTo':'moveTo'](x+u,y+v));g.closePath();if(o){g.strokeStyle=c;g.lineWidth=o;g.stroke()}else{g.fillStyle=c;g.fill()}},sport=(x,y,a,b)=>{rh(x,y+b*0.08,b*1.35,b*0.84,rd);word(g,'Audi Sport',x+b*1.55,y+b*0.06,a-b*1.55,b*0.92,{f:mv,w:600,c:rd})};
+  B('title',rev(dk));B('r2',kv);on('collar',(x,y,a,b)=>{g.fillStyle=one?'#17181c':'#8e9196';g.fillRect(x,y,a,b);rings(one?w:dk)(x+a*0.12,y+b*0.16,a*0.76,b*0.68)});
+  B('mark',(...p)=>word(g,'KV',...p,{...ar,w:900,i:1}));B('belt',(x,y,a,b)=>{const f=b*0.86;flag(g,L.flag,x,y+(b-f)/2,f*1.5,f);word(g,L.d.name[0]+'. '+last,x+f*1.9,y+b*0.14,a-f*1.9,b*0.72,{...ar,w:600})});
+  if(one){B('r1',rings(dk));T('r3','MINDSTRIKE',{i:1,c:dk},0.02,0.06);B('sport',sport);B('num',(...p)=>word(g,num,...p,{...ar,w:800}));
+    on('panel',(x,y,a,b)=>{const U=(u,v,p,q,o)=>rh(x+u*a,y+v*b,p*a,q*b,rd,o);U(0.40,0.05,0.26,0.17,b*0.008);U(0.76,0.24,0.24,0.17);U(0.10,0.42,0.22,0.12);U(0.62,0.40,0.34,0.16,b*0.008);U(0.22,0.58,0.26,0.20);U(0.36,0.66,0.38,0.24,b*0.008);rings(w)(x+a*0.24,y+b*0.27,a*0.46,b*0.13);word(g,'AUDI F1 TEAM',x+a*0.24,y+b*0.425,a*0.46,b*0.055,{f:mv,w:600,c:w})})}
+  else{B('r1',(x,y,a,b)=>{rings(dk)(x,y,a,b*0.66);word(g,'AUDI F1 TEAM',x+a*0.04,y+b*0.76,a*0.92,b*0.22,{...ar,w:600})});on('panel',(x,y,a,b)=>{const U=(u,v,p,q,c)=>rh(x+u*a,y+v*b,p*a,q*b,c);U(0.50,0.02,0.30,0.17,rd);U(0.46,0.19,0.50,0.28,dk);U(0.03,0.47,0.72,0.47,rd);U(0.52,0.52,0.42,0.27,dk)});B('l2',sport);T('l3','MINDSTRIKE',{i:1,c:dk},0.02,0.06)}
+  T('backName',last,{...ar,ls:0.1,c:dk});B('backTitle',rev(dk));B('backRings',rings(dk));
+  for(const s of'LR'){B('shoulder'+s,(...p)=>word(g,'KV',...p,{...ar,w:900,i:1,c:w}));B('fore'+s,rev(dk));if(one)T('cuff'+s,'KIRA VAULT',{...ar,c:w},0.02,0.08);else on('cuff'+s,(x,y,a,b)=>{g.fillStyle=dk;g.fillRect(x,y,a,b);word(g,'KIRA VAULT',x+a*0.08,y+b*0.24,a*0.84,b*0.52,{...ar,c:'#ee3b2c'})});
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>f(x+4,y+i*q+q*0.20,a-8,q*0.60);r(0,rings(dk));r(1,rev(dk));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:dk}));r(3,(...p)=>word(g,"La' Mara",...p,ar));r(4,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:dk}))})}}
+// Racing Bulls: white with the Visa and bull logos the user supplied; the other sponsors are the game's own
+function vcarbSuit({on,T},L,I,last,num){
+  const g=on.g,bl='#1f5fd0',dk='#15171c',rd='#cf2233',w='#f2f4f7',mv='Montserrat,"Avenir Next",Arial',B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.04,a*0.96,b*0.92)),visa=c=>(...p)=>fit(g,tint(I.visa,c),...p),kv=c=>(x,y,a,b)=>{fit(g,I.icon,x,y,b,b);word(g,'KIRA VAULT',x+b*1.2,y+b*0.12,a-b*1.2,b*0.76,{f:mv,w:700,c})};
+  B('visa',visa(bl));B('kv',kv(dk));B('bulls',(...p)=>bullPair(g,I,...p));T('r1',"La' Mara",{f:mv,w:700,c:dk},0.02,0.04);B('r2',(x,y,a,b)=>{fit(g,I.icon,x,y,a,b*0.48);word(g,'KIRA VAULT',x,y+b*0.56,a,b*0.42,{f:'Georgia',w:700,c:dk})});T('r3','MINDSTRIKE',{i:1,c:bl},0.02,0.06);
+  B('l1',visa(bl));B('l2',(...p)=>fit(g,tint(I.vc,'#80868d'),...p));B('l3',kv(dk));T('l4','SHANIX',{f:mv,w:800,c:rd,ls:0.03},0.02,0.06);on('collar',(x,y,a,b)=>{g.fillStyle='#f0f1f3';g.fillRect(x,y,a,b);bullPair(g,I,x+a*0.14,y+b*0.08,a*0.72,b*0.84)});T('collarL','SHANIX',{f:mv,w:800,c:bl},0.02,0.04);
+  B('belt',(x,y,a,b)=>{const f=b*0.62;word(g,last,x,y+b*0.10,a-f*2.1,b*0.80,{f:mv,w:600,c:dk});flag(g,L.flag,x+a-f*1.7,y+(b-f)/2,f*1.7,f)});T('legL','SHANIX',{f:mv,w:800,c:rd,ls:0.04},0.01,0.02);
+  T('backName',last,{f:mv,w:700,ls:0.1,c:dk});B('backVisa',visa(bl));
+  for(const s of'LR'){on('shoulder'+s,(x,y,a,b)=>{const q=s==='R'?[[0.10,0.06],[0.92,0.06],[0.92,0.50],[0.58,0.94],[0.36,0.88]]:[[0.90,0.06],[0.08,0.06],[0.08,0.50],[0.42,0.94],[0.64,0.88]];g.strokeStyle=w;g.lineWidth=b*0.045;g.lineJoin='round';g.beginPath();q.forEach(([u,v],i)=>g[i?'lineTo':'moveTo'](x+u*a,y+v*b));g.closePath();g.stroke();word(g,'KV',x+a*0.24,y+b*0.20,a*0.54,b*0.34,{i:1,c:w})});
+    B('fore'+s,(...p)=>fit(g,I.bulls,...p));T('cuff'+s,'KIRA VAULT',{f:mv,w:700,c:w},0.02,0.04);
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>f(x+4,y+i*q+q*0.20,a-8,q*0.60),ar={f:mv,w:700,c:w};r(0,(...p)=>fit(g,I.icon,...p));r(1,(...p)=>word(g,'KIRA VAULT',...p,ar));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3,(...p)=>word(g,"La' Mara",...p,ar));r(4,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}))})}}
+// Cadillac: white lettering on charcoal, the team's crest and wordmark; every sponsor is one of the game's own
+function cadillacSuit({on,T},L,I,last,num){
+  const g=on.g,w='#eef0f2',mv='Montserrat,"Avenir Next",Arial',ar={f:mv,w:700,c:w},wide={f:mv,w:500,c:w,ls:0.05,sx:1.25};last=last.normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const B=(n,f)=>on(n,(x,y,a,b)=>f(x+a*0.02,y+b*0.04,a*0.96,b*0.92)),name=(x,y,a,b)=>{fit(g,I.cad,x,y,a,b*0.46);word(g,'RACING',x+a*0.12,y+b*0.58,a*0.76,b*0.40,wide)};
+  B('title',name);B('crest',(...p)=>fit(g,I.crest,...p));T('r2','MINDSTRIKE',{i:1,c:w},0.02,0.06);
+  B('team',(x,y,a,b)=>{const h=b*0.34;let k=x+a*0.06;for(const[c,m]of[['#eef0f2',0.24],['#d9b64a',0.18],['#8f2230',0.18],['#4a6fae',0.18]]){g.fillStyle=c;g.beginPath();g.moveTo(k+h*0.7,y);g.lineTo(k+h*0.7+a*m*0.9,y);g.lineTo(k+a*m*0.9,y+h);g.lineTo(k,y+h);g.fill();k+=a*m}name(x+a*0.04,y+b*0.42,a*0.92,b*0.58)});
+  B('collar',(...p)=>fit(g,I.crest,...p));B('collarL',(...p)=>fit(g,I.cad,...p));B('mark',(...p)=>word(g,'KV',...p,{...ar,w:800,i:1}));B('flag',(x,y,a,b)=>flag(g,L.flag,x,y+b*0.06,a,b*0.88));B('belt',(...p)=>word(g,last,...p,{...ar,a:'l'}));B('num',(...p)=>word(g,'#'+num,...p,{...ar,w:800,i:1}));
+  T('backName',last,{...ar,ls:0.1});B('backCrest',(...p)=>fit(g,I.crest,...p));B('backTeam',name);B('backSp',(...p)=>word(g,'KIRA VAULT',...p,{...ar,w:800}));
+  for(const s of'LR'){B('shoulder'+s,(...p)=>word(g,'KV',...p,{...ar,w:900,i:1}));B('fore'+s,name);
+    on('arm'+s,(x,y,a,b)=>{const q=b/5,r=(i,f)=>f(x+4,y+i*q+q*0.20,a-8,q*0.60);r(0,(...p)=>fit(g,I.icon,...p));r(1,(...p)=>word(g,'KIRA VAULT',...p,ar));r(2,(...p)=>word(g,'SHANIX',...p,{f:'Georgia',c:w}));r(3,(...p)=>word(g,"La' Mara",...p,ar));r(4,(...p)=>word(g,'MINDSTRIKE',...p,{i:1,c:w}))})}}
 export async function suitAtlas(L,size=2048){
   const[S,I]=await Promise.all([slots(L.kit),logos(L.kit)]),c=canvas(size,size),g=c.getContext('2d'),K=L.kit,last=L.d.name.split(' ').pop().toUpperCase(),num=String(L.d.num);
   g.scale(size/S.size,size/S.size);const on=(n,f)=>{const[x,y,w,h]=S.slots[n];g.save();g.beginPath();g.rect(x,y,w,h);g.clip();f(x,y,w,h);g.restore()};
@@ -101,6 +172,12 @@ export async function suitAtlas(L,size=2048){
   if(K.slots==='mercedes'){on.g=g;mercedesSuit({on,T},L,I,last,num);return toTex(c)}
   if(K.suit==='ferrari'){on.g=g;ferrariSuit({on,T},L,I,last,num);return toTex(c)}
   if(K.suit==='mclaren'){on.g=g;mclarenSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='williams'){on.g=g;williamsSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='audi'||K.suit==='audib'){on.g=g;audiSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.slots==='haas'){on.g=g;haasSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='vcarb'){on.g=g;vcarbSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='cadillac'){on.g=g;cadillacSuit({on,T},L,I,last,num);return toTex(c)}
+  if(K.suit==='aston'){on.g=g;astonSuit({on,T},L,I,last,num);return toTex(c)}
   // chest: one big block-letter sponsor with its second line, like a title sponsor
   on('chest',(x,y,w,h)=>word(g,'KIRA',x+26,y+16,w-52,h-32,{sx:1.32,c:K.band.ink,e:K.band.edge,ew:0.17}));on('chestSub',(x,y,w,h)=>word(g,'VAULT',x+10,y+h*0.12,w-20,h*0.76,{f:'Arial',ls:1.05}));
   on('under',(x,y,w,h)=>word(g,'MINDSTRIKE',x+16,y+22,w-32,h-44,{i:1,f:'Impact,"Arial Black"',ls:0.03,c:'#d3202c',e:'#ffffff',ew:0.2}));
@@ -112,7 +189,7 @@ export async function suitAtlas(L,size=2048){
     T('fore'+s,'KIRA VAULT',{f:'Impact,"Arial Black"',c:K.band.ink,e:K.band.edge,ew:0.2},0.05,0.2);T('shoulder'+s,num,{i:1,e:'#0a0c12',ew:0.2},0.16,0.2);on('shin'+s,(x,y,w,h)=>mark(g,K.logo,x+4,y+6,w-8,h-12))}
   team('legR');T('legL','MINDSTRIKE',{i:1,c:K.accent},0.03,0.16);
   return toTex(c)}
-export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}if(L.kit.slots==='mercedes'){fit(g,tint((await logos(L.kit)).star,'#f4f6f9'),48,48,160,160);return toTex(c)}if(L.kit.suit==='ferrari'){fit(g,(await logos(L.kit)).shield,48,28,160,200);return toTex(c)}if(L.kit.suit==='mclaren'){fit(g,(await logos(L.kit)).mcl,14,88,228,80);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
+export async function capBadge(L){const c=canvas(256,256),g=c.getContext('2d');g.fillStyle=L.kit.cap[0];g.fillRect(0,0,256,256);if(L.kit.slots==='redbull'){bullPair(g,await logos(L.kit),12,48,232,160);return toTex(c)}if(L.kit.slots==='mercedes'){fit(g,tint((await logos(L.kit)).star,'#f4f6f9'),48,48,160,160);return toTex(c)}if(L.kit.suit==='ferrari'){fit(g,(await logos(L.kit)).shield,48,28,160,200);return toTex(c)}if(L.kit.suit==='mclaren'){fit(g,(await logos(L.kit)).mcl,14,88,228,80);return toTex(c)}if(L.kit.suit==='williams'){fit(g,(await logos(L.kit)).wil,14,88,228,80);return toTex(c)}if(L.kit.slots==='haas'){fit(g,(await logos(L.kit)).h,48,48,160,160);return toTex(c)}if(L.kit.logos?.rings){const I=await logos(L.kit);fit(g,I.rings,30,60,196,76);fit(g,I.rev,48,160,160,38);return toTex(c)}if(L.kit.suit==='vcarb'){const I=await logos(L.kit);fit(g,I.visa,72,28,112,36);fit(g,I.vc,38,76,180,150);return toTex(c)}if(L.kit.suit==='cadillac'){const I=await logos(L.kit);fit(g,I.crest,34,46,188,100);fit(g,I.cad,40,168,176,28);return toTex(c)}if(L.kit.suit==='aston'){const I=await logos(L.kit);fit(g,I.wings,10,72,236,60);fit(g,I.amr,34,150,188,24);return toTex(c)}mark(g,L.kit.logo,22,40,212,112);mark(g,L.kit.team,34,182,188,34);return toTex(c)}   // team logo over team name
 export const preload=L=>{slots(L.kit);logos(L.kit);[`suit_${L.kit.suit}.png`,`boots_${L.kit.bootMask}.png`].forEach(f=>tex(DIR+f));tex(`${DIR}${L.face}_skin.webp`,true);tex(`${DIR}${L.face}_orm.webp`);tex(`${DIR}eye_${L.eyes}.webp`,true)};   // start every download at once
 export function decalMaterial(mt,t){mt.map=t;mt.color.set('#fff');mt.transparent=true;mt.depthWrite=false;mt.alphaTest=0.02;
   // creases in the posed cloth can cover the lettering: draw it 1 cm nearer the camera (same place on screen)
@@ -159,6 +236,187 @@ function ribbons({g,X,Y}){const D=Math.PI/180;
     for(const e of[s[0],s[s.length-1]]){const c=[];for(let i=0;i<24;i++)c.push(on(e[0],e[1],Math.cos(i*0.2618)*w*0.9,Math.sin(i*0.2618)*w*0.9));fill(c,ink)}};
   return ribbon}
 const ART={
+  // navy crown with thin orange-red lines and spikes round the number, yellow flash edged in orange beside the visor, yellow chin with arrows on a navy rim
+  siam(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),navy='#0a2250',deep='#071838',yel='#efb91c',org='#f0561f',w='#f4f6f8',ink='#10131c',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),line=(p,c=org,lw=0.7)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.lineCap='butt';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}},mv={f:'Montserrat,"Avenir Next",Arial',w:700,c:w};
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#081c42');q.addColorStop(0.5,navy);q.addColorStop(1,deep);g.fillStyle=q;g.fillRect(0,0,W,H);
+    // crown: line over the number, spikes beside it, white-cored bands running back
+    line([[0,48],[12,48.5],[25,52]]);shape([[24,58],[27.5,51],[31,40],[33,21],[27,38],[24.5,48]],org);
+    for(const[c,l]of[[org,2.6],[navy,1.5],[w,0.6]])line([[31,40],[41,45.5],[62,49],[100,51],[180,51]],c,l);
+    line([[34,64],[60,69],[110,69],[180,66]],'#3a5690',0.5);line([[30,73],[70,79],[180,78]],org,0.7);
+    // yellow flash: up from the visor, then back over the pivot; block behind the pivot
+    shape([[44,16.5],[53,16.5],[56,24],[84,28],[122,28],[134,20],[142,20],[128,34],[84,34.5],[49,30]],yel,org,1.1);
+    shape([[104,16],[132,13],[128,-13],[102,-13],[108,-2]],yel,org,1.0);shape([[110,10],[123,8.5],[121,-8],[109,-8],[112,-1]],navy);
+    // chin
+    shape([[0,-25],[24,-24],[40,-21.5],[44,-11],[56,-11],[60,-22],[92,-26],[180,-28],[180,-50],[0,-50]],yel);line([[0,-25],[24,-24],[40,-21.5],[44,-11]],org,1.0);line([[56,-11],[60,-22],[92,-26],[180,-28]],org,1.0);line([[0,-50],[180,-50]],org,0.7);
+    shape([[46,-26],[52,-26],[42,-36],[50,-47],[44,-47],[35,-36]],deep,org,0.8);shape([[14,-13.5],[36,-11.5],[35,-16.2],[15,-18.2]],'#060a14');line([[12,-20],[36,-18]],'#24508f',0.6);
+    vis(1.6,'#070a12',5);
+    // logos
+    art(0,32.5,34,13,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,f:'Eurostile,"Arial Black"',c:'#f2492c'}));art(0,-31.5,9,7,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(0,-39,36,6.5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{...mv,c:ink}));art(0,-45.5,22,3.6,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{...mv,c:ink}));
+    for(const s of[-1,1]){art(s*62,40,40,8,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,mv));art(s*78,-36.5,40,7,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:ink}));art(s*140,-38,36,6.5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{...mv,c:ink}));art(s*70,60,30,7,(x,y,a,b)=>word(g,'KV',x,y,a,b,{...mv,c:'#8fa6cf'}))}
+    art(180,38,46,8,(x,y,a,b)=>word(g,last,x,y,a,b,{...mv,ls:0.08}));art(180,10,40,20,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,f:'Eurostile,"Arial Black"',c:'#f2492c'}));art(180,-10,15,10,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // metallic blue; red sides with a big yellow number, red wedges on the chin, red lower edge, two red brush strokes on the crown
+  chili(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),red='#cf1424',yel='#f2b40f',w='#f4f6f8',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),mv={f:'Montserrat,"Avenir Next",Arial',w:700,c:w};
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#071f52');q.addColorStop(0.45,'#082c72');q.addColorStop(1,'#061b48');g.fillStyle=q;g.fillRect(0,0,W,H);
+    // sides
+    shape([[37,16.5],[46,33],[70,36],[112,34],[136,22],[128,-6],[134,-26],[96,-26],[64,-24],[46,-19],[40,-9.5],[60,-9.5],[76,-5],[78,12],[58,16.5]],red);
+    for(const s of[-1,1])art(s*100,4,64,48,(x,y,a,b)=>word(g,num,x,y,a,b,{f:'"Arial Black",Arial',c:yel}));
+    // chin wedges and lower edge
+    shape([[62,-29],[40,-26],[46,-32],[33,-38],[62,-43],[104,-43],[104,-29]],red);shape([[0,-42.5],[60,-42],[180,-40],[180,-52],[0,-52]],red);
+    for(const s of[-1,1])for(const[e,t]of[[-27.5,'SHANIX'],[-36,'MINDSTRIKE']])art(s*56,e,18,5,(x,y,a,b)=>{g.fillStyle=yel;g.beginPath();g.roundRect(x,y,a,b,b/2);g.fill();g.fillStyle='#16181d';g.beginPath();g.roundRect(x+a*0.04,y+b*0.14,a*0.92,b*0.72,b*0.36);g.fill();word(g,t,x+a*0.12,y+b*0.27,a*0.76,b*0.46,{...mv,c:yel})});
+    // crown
+    shape([[0,62],[34,59],[58,64],[30,66.5],[0,67.5]],red);shape([[0,71],[60,73],[84,77],[0,75]],red);
+    shape([[13,-13.5],[36,-11.5],[35,-16.2],[14,-18.2]],'#050a16');vis(1.6,'#070a12',5);
+    // logos
+    art(0,33,28,17,(x,y,a,b)=>{const p=(...v)=>{g.beginPath();v.forEach(([m,n],i)=>g[i?'lineTo':'moveTo'](x+m*a,y+n*b));g.closePath();g.fill()};g.fillStyle=w;p([0,0],[0.19,0],[0.33,0.60],[0.42,0.28],[0.58,0.28],[0.67,0.60],[0.81,0],[1,0],[0.74,1],[0.62,1],[0.5,0.60],[0.38,1],[0.26,1])});
+    art(0,-28.5,34,7,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,mv));art(0,-36,22,4.4,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,mv));
+    for(const s of[-1,1]){art(s*56,42,38,8,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,mv));art(s*72,29.5,34,5.5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,mv));art(s*92,-35.5,26,5.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,mv))}
+    art(180,36,46,8,(x,y,a,b)=>word(g,last,x,y,a,b,{...mv,ls:0.08}));art(180,12,40,20,(x,y,a,b)=>word(g,num,x,y,a,b,{f:'"Arial Black",Arial',c:yel}));art(180,-10,15,10,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Ocon: navy sides, white shield with the team box under a French crown, red brow and chin, white vents
+  normand(S,L,I){const{g,W,H,X,Y,art,crown}=S,shape=shaper(S),vis=visorRim(S),nv='#16265a',rd='#c4151f',mr='#6d1226',wh='#eceef1',ink='#17181b',num=String(L.d.num),line=(p,c=rd,lw=1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}},icon=(x,y,a,b)=>{const q=Math.min(a,b);g.drawImage(I.mg,0,0,316,320,x+(a-q)/2,y+(b-q)/2,q,q)};
+    g.fillStyle=nv;g.fillRect(0,0,W,H);
+    // crown in the colours of the flag, front to back
+    crown('#1b49ac',-0.40,-0.13,46,52);crown(wh,-0.13,0.13,46,52);crown('#cf2027',0.13,0.40,46,52);line([[23,56],[34,68],[60,78]],mr,1.6);
+    // red over the visor, white shield, maroon frame with white edges
+    shape([[0,14],[66,14],[56,22],[30,28],[0,28]],rd);shape([[66,14],[54,22],[62,27.5],[110,32],[180,33],[180,30],[110,28],[72,20]],mr);line([[26,27],[60,27.5],[110,33],[180,34]],wh,0.7);
+    shape([[25,58],[30,56],[28,25],[23,22]],mr);line([[30,57],[28.5,25]],wh,0.6);shape([[0,46],[11,49],[24,58],[21.5,40],[24,22],[10,16.5],[9,13],[0,13]],wh);line([[0,46],[11,49],[24,58],[21.5,40],[24,22],[10,16.5]],mr,0.9);line([[34,50],[70,47],[120,46]],rd,0.5);
+    // round the pivot: white with a red patch
+    shape([[74,18],[112,27],[180,29],[180,-6],[126,-14],[84,-12],[90,4]],wh);shape([[112,20],[136,18],[132,-4],[110,-2]],rd);line([[126,-14],[180,-6]],mr,1);
+    // jaw: navy blocks, maroon sweep, white vents over a red chin
+    shape([[84,-12],[126,-14],[180,-6],[180,-14],[120,-24],[76,-28]],mr);shape([[62,-12],[72,-12],[66,-28],[52,-27]],rd,wh,0.5);line([[120,-25],[180,-15]],wh,0.6);line([[34,-27],[60,-32],[110,-31],[180,-22]],mr,1.6);
+    shape([[0,-11],[36,-12],[38,-24],[28,-27],[0,-27]],wh);shape([[0,-27],[28,-27],[40,-25],[52,-34],[46,-50],[0,-51]],rd);shape([[52,-34],[100,-36],[96,-48],[47,-50]],nv,wh,0.5);shape([[0,-50.5],[180,-48],[180,-54],[0,-54]],'#8c0f18');shape([[10,-15.5],[27,-14],[26,-17.5],[10,-19.5]],'#0c0e12');vis(1.6,'#141519',5);
+    art(0,32,33,23,(x,y,a,b)=>fit(g,I.box,x,y,a,b));art(0,-38.5,29,21,(x,y,a,b)=>fit(g,I.h,x,y,a,b));
+    for(const s of[-1,1]){art(s*57,38,48,10.5,(x,y,a,b)=>fit(g,I.mgw,x,y,a,b));art(s*124,41,36,7,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Montserrat,Arial',w:700,c:wh}));art(s*74,-42,16,8,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:wh}));art(s*152,12,26,16,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:nv}))}
+    art(180,42,38,7,(x,y,a,b)=>word(g,'OCON',x,y,a,b,{f:'Montserrat,Arial',w:700,c:wh}));art(180,-18,17,10,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Bearman: navy forehead and chin, Union Jack over the crown, white side bands, red vents and keylines
+  ourson(S,L,I){const{g,W,H,X,Y,art,crown}=S,shape=shaper(S),vis=visorRim(S),nv='#141d3f',rd='#d3222a',wh='#eceef1',ink='#17181b',num=String(L.d.num),line=(p,c=rd,lw=1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}},icon=(x,y,a,b)=>{const q=Math.min(a,b);g.drawImage(I.mg,0,0,316,320,x+(a-q)/2,y+(b-q)/2,q,q)};
+    g.fillStyle=nv;g.fillRect(0,0,W,H);
+    // Union Jack: diagonals fan out from the top of the crown, the red cross runs over it
+    for(const a of[34,146]){shape([[a-15,49],[a+15,49],[a+15,88],[a-15,88]],wh);shape([[a-5,49],[a+6,49],[a+6,88],[a-5,88]],rd)}
+    shape([[72,49],[108,49],[108,90],[72,90]],wh);shape([[80,49],[100,49],[100,90],[80,90]],rd);crown(wh,-0.20,0.20,47,47);crown(rd,-0.115,0.115,47,47);
+    line([[0,46],[12,48],[26,53],[40,52],[70,49],[180,49]],rd,1);line([[19,49],[24,27]],rd,0.8);
+    // white side band falling to the visor, navy sweep and red keylines below it
+    shape([[27,45],[44,49],[70,48],[180,48],[180,36],[110,34],[62,30],[48,24],[45,14],[24,14],[25,30]],wh,rd,1.1);
+    shape([[62,29],[110,33],[180,35],[180,31],[112,28],[70,22],[62,14],[54,14],[56,24]],'#2a3046');shape([[72,14],[74,20],[112,27],[180,30],[180,24],[116,20],[82,12]],wh);shape([[94,16],[120,20],[180,22],[180,-4],[122,-10],[96,-8]],rd,wh,0.7);shape([[104,8],[124,10],[122,-2],[104,-2]],nv);
+    // jaw: red vents, red block, white and navy bars running back
+    shape([[70,-12],[80,-12],[74,-30],[62,-34]],wh);shape([[84,-12],[122,-14],[180,-8],[180,-16],[120,-24],[80,-30]],wh,rd,0.7);shape([[0,-11],[44,-12],[42,-25],[30,-28],[0,-28]],rd);shape([[46,-12],[66,-12],[62,-32],[44,-27]],rd,wh,0.4);
+    line([[0,-28.5],[30,-28.5],[44,-26],[62,-34],[110,-34],[180,-24]],wh,0.6);shape([[52,-37],[88,-38],[90,-46],[56,-47]],'#2a3046',rd,0.7);shape([[0,-50.5],[180,-48],[180,-54],[0,-54]],rd);shape([[11,-15.5],[33,-14],[31,-17.5],[11,-19.5]],'#0c0e12');vis(1.6,'#141519',5);
+    art(0,31,32,22,(x,y,a,b)=>fit(g,whiteBox(I.box),x,y,a,b));art(0,-34.5,18,10,icon);art(0,-44.5,42,9,(x,y,a,b)=>g.drawImage(I.mgw,340,40,1146,240,x,y,a,b));
+    for(const s of[-1,1]){art(s*62,40,50,11,(x,y,a,b)=>fit(g,I.mg,x,y,a,b));art(s*126,41.5,34,7,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Montserrat,Arial',w:700,c:ink}));art(s*71,-42,26,5,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:wh}));art(s*148,7,30,17,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:wh}))}
+    art(180,42,38,7,(x,y,a,b)=>word(g,'BEARMAN',x,y,a,b,{f:'Montserrat,Arial',w:700,c:ink}));art(180,-19,17,10,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Hülkenberg: brushed silver, dark side panels and crown framed by red lines, rings on the forehead, the nickname on the chin
+  hulk(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),dk='#26272a',rd='#ee3b2c',ink='#17181b',num=String(L.d.num),line=(p,c=rd,lw=1.3)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const q=g.createLinearGradient(0,Y(70),0,Y(-50));q.addColorStop(0,'#5f6267');q.addColorStop(0.35,'#8b8e93');q.addColorStop(0.6,'#74777c');q.addColorStop(1,'#6d7075');g.fillStyle=q;g.fillRect(0,0,W,H);
+    // crown: dark panel split by a silver stripe, red spikes beside it
+    shape([[0,53],[20,55],[34,62],[46,90],[0,90]],dk);line([[0,53],[20,55],[34,62],[46,90]],rd,1.2);shape([[0,53],[3.5,53],[8,90],[0,90]],'#75787d');line([[3.5,53],[8,90]],rd,0.8);shape([[27,54],[25,38],[24,30],[31,45],[42,62],[38,62]],rd);
+    // dark side panel with the lettering, dark bars hanging below it
+    shape([[42,33],[44,44],[60,52],[180,54],[180,36],[100,33],[60,27]],dk,rd,1.2);shape([[42,33],[60,27],[62,14],[56,14],[54,24],[41,28]],dk);line([[41,33],[39,20],[38,14]]);line([[66,26],[68,14]],rd,0.9);shape([[72,27],[80,28],[84,14],[78,14]],dk);line([[86,29],[92,20],[96,10]],rd,0.9);
+    // jaw: dark frame with red edges running round to the back
+    shape([[44,-12],[52,-12],[56,-30],[104,-30],[180,-30],[180,-38],[96,-38],[48,-36]],dk);line([[42,-12],[46,-37],[36,-52]],rd,1.4);line([[54,-12],[58,-28.5],[104,-28.5],[180,-28.5]],rd,0.9);line([[46,-39.5],[96,-40],[180,-40]],rd,0.9);for(const a of[92,98,104])shape([[a,-12],[a+3,-12],[a+3,-25],[a,-25]],rd);
+    shape([[0,-51],[180,-48],[180,-54],[0,-54]],'#17181b');shape([[0,-13],[11,-13],[7,-25],[0,-27]],'#a3a6ab');line([[11,-13],[7,-25],[0,-27]],'#7e8186',0.5);for(const p of[[[16,-15],[34,-15],[30,-24],[21,-20]],[[17,-35],[27,-29.5],[29,-35]]])shape(p,'#4d5055');vis(1.6,'#141519',5);
+    art(0,33,38,13,(x,y,a,b)=>fit(g,tint(I.rings,ink),x,y,a,b));art(0,-40.5,37,8.5,(x,y,a,b)=>word(g,'HULK',x,y,a,b,{i:1,c:ink}));
+    for(const s of[-1,1]){art(s*70,41,38,8.5,(x,y,a,b)=>fit(g,I.rev,x,y,a,b));art(s*126,44,40,7.5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Montserrat,Arial',w:700,c:'#f2f3f5'}));art(s*130,5,36,20,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:ink,e:rd,ew:0.05}))}
+    art(180,45,38,7,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:'#f2f3f5'}));art(180,-8,17,11,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Bortoleto: green, yellow and navy with red keylines, silver forehead panel and side bands, sponsor on the navy chin
+  brasil(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),gr='#12833c',ye='#f0bf1a',nv='#17244f',sv='#85888d',rd='#e8392c',wh='#eef0f2',ink='#17181b',num=String(L.d.num),line=(p,c=rd,lw=1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    g.fillStyle=gr;g.fillRect(0,0,W,H);
+    // forehead and side bands in silver, yellow peak with a navy disc on the crown
+    shape([[0,56],[24,58],[21,15],[0,15]],sv);shape([[21,32],[23,51],[60,54],[180,54],[180,38],[110,36],[60,31]],sv,wh,0.6);shape([[0,44.5],[12,47],[22,53],[27,66],[60,90],[0,90]],ye);line([[0,44.5],[12,47],[22,53],[27,66],[60,90]],rd,1.1);shape([[0,76],[40,78],[180,82],[180,90],[0,90]],nv);line([[21,15],[22.5,53]],rd,1);
+    // red block, navy sweep and yellow field round the pivot
+    shape([[21,15],[22,33],[44,30],[50,15]],rd);shape([[48,15],[42,29],[60,30],[110,35],[180,37],[180,28],[116,27],[74,20],[66,15]],nv,wh,0.5);line([[26,34],[60,31],[110,36],[180,38]],rd,0.8);
+    shape([[70,15],[78,20],[116,26],[180,27],[180,-8],[124,-22],[74,-30],[70,-13],[88,-12],[92,2],[86,14]],ye);shape([[122,16],[150,2],[122,-12],[100,2]],gr);
+    // jaw: green, yellow wedge with the number, navy chin
+    shape([[74,-13],[78,-31],[124,-24],[180,-10],[180,-18],[124,-33],[70,-38],[60,-13]],nv);shape([[34,-12],[60,-13],[66,-34],[40,-33]],gr,wh,0.5);shape([[0,-12],[34,-12],[40,-26],[0,-27]],'#d3d6da');
+    shape([[0,-27],[36,-27],[46,-49],[0,-50]],nv);line([[0,-27],[36,-27],[46,-49]],wh,0.6);shape([[38,-31],[66,-36],[100,-38],[96,-47],[48,-49]],ye,nv,0.8);shape([[0,-50],[180,-48],[180,-54],[0,-54]],'#0d6b30');for(const[a,b]of[[8,25]])shape([[a,-15.5],[b,-14.5],[b-1,-19.5],[a,-20.5]],'#0c0e12');vis(1.6,'#141519',5);
+    art(0,31,33,12,(x,y,a,b)=>fit(g,tint(I.rings,ink),x,y,a,b));art(0,-38,36,9,(x,y,a,b)=>fit(g,I.rev,x,y,a,b));
+    for(const s of[-1,1]){art(s*56,42.5,34,8,(x,y,a,b)=>fit(g,tint(I.rev,ink),x,y,a,b));art(s*116,45,38,7,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Montserrat,Arial',w:700,c:ink}));art(s*64,-41.5,13,8,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:gr}));art(s*125,2,16,16,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:wh}))}
+    art(180,46,38,7,(x,y,a,b)=>word(g,'BORTOLETO',x,y,a,b,{f:'Montserrat,Arial',w:700,c:ink}));art(180,9,20,14,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Lawson: navy crown and chin, white band and jaw, red keylines, team badge on the forehead, silver fern on the chin
+  fern(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),nv='#16234f',wh='#f0f1f4',rd='#e02a35',ye='#f2b41c',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),line=(p,c=rd,lw=1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    g.fillStyle=wh;g.fillRect(0,0,W,H);shape([[0,90],[180,90],[180,52],[110,51],[60,50],[34,53],[0,56]],nv);line([[34,54.5],[60,51.5],[110,52.5],[180,53.5]]);line([[34,51],[60,48],[110,49],[180,50]],rd,0.5);
+    // forehead panel
+    const q=g.createLinearGradient(0,Y(56),0,Y(15));q.addColorStop(0,nv);q.addColorStop(1,'#1f52b4');shape([[0,60],[28,58],[22,26],[14,15],[0,15]],nv);g.fillStyle=q;g.beginPath();[[-27,57],[27,57],[21,26],[13,15],[-13,15],[-21,26]].forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(a),Y(e)));g.fill();line([[28,58],[22,26],[14,15]],rd,1.2);
+    // red blocks, yellow round the pivot, navy behind
+    shape([[42,16],[46,27],[62,30],[64,16]],rd);shape([[66,16],[66,30],[180,34],[180,-34],[70,-30],[66,-14]],nv);line([[30,31],[46,28.5],[62,31.5],[180,36]]);
+    shape([[76,10],[80,24],[94,27],[106,18],[108,0],[102,-14],[88,-20],[92,-6],[90,8]],ye);shape([[36,-12],[56,-12],[62,-28],[44,-28]],rd);shape([[56,-12],[70,-10],[74,-30],[62,-28]],nv);
+    // chin
+    shape([[0,-31],[44,-30],[66,-33],[180,-33],[180,-54],[0,-54]],nv);line([[0,-31],[44,-30],[66,-33],[180,-33]]);shape([[62,-35],[96,-35],[104,-41],[96,-47],[62,-47],[54,-41]],wh,rd,0.9);
+    for(const[a,b]of[[9,24]])shape([[a,-16],[b,-14.6],[b-2,-19],[a+1.5,-20]],'#0b0c10');vis(1.6,'#0b1128',5);
+    art(0,48.5,22,7,(x,y,a,b)=>fit(g,I.visa,x,y,a,b));art(0,30,31,21,(x,y,a,b)=>fit(g,I.vc,x,y,a,b));
+    // silver fern: a curved stem with leaves on both sides, long in the middle
+    art(0,-42.3,46,16,(x,y,a,b)=>{const P=t=>[x+a*(0.05+0.90*t),y+b*(0.94-0.86*t-0.16*Math.sin(t*3.14))];g.strokeStyle=g.fillStyle='#fff';g.lineCap='round';g.lineWidth=b*0.03;g.beginPath();for(let i=0;i<=24;i++)g[i?'lineTo':'moveTo'](...P(i/24));g.stroke();
+      for(let i=0;i<15;i++){const t=0.14+i*0.058,[u,v]=P(t),l=b*0.46*Math.sin(Math.min(1,(1.03-t)*1.35)*1.57)*(0.55+0.45*Math.min(1,i/4));for(const s of[-1,1]){const c=s<0?-1.75:0.18,dx=Math.cos(c)*l,dy=Math.sin(c)*l*(s<0?1:1.1),k=b*0.030;g.beginPath();g.moveTo(u-k,v);g.quadraticCurveTo(u+dx*0.5-k*1.2,v+dy*0.5-k,u+dx,v+dy);g.quadraticCurveTo(u+dx*0.5+k*1.6,v+dy*0.5+k,u+k,v);g.fill()}}});
+    for(const s of[-1,1]){art(s*53,40,36,8,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{i:1,c:nv}));art(s*114,41,34,7.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{f:'Arial',w:700,c:nv}));art(s*79,-41,34,7,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',w:700,c:nv}));art(s*128,-14,50,14,(x,y,a,b)=>bullPair(g,I,x,y,a,b,{white:1,c:'#fff'}));art(s*128,12,30,18,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:'#fff',e:rd,ew:0.14}))}
+    art(180,42,44,8,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',w:700,ls:0.08,c:nv}));art(180,-6,18,11,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // Lindblad: navy crown with a bright blue V, bulls on the forehead, Union Jacks on the crown and the jaw, white chin between green sweeps
+  bulldog(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),nv='#131a34',bl='#1d49b8',wh='#f1f2f4',rd='#dd2f2f',gr='#22a64a',ye='#efae1f',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),line=(p,c,lw=1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const jackIn=(p,bx)=>{for(const s of[1,-1]){g.save();g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.closePath();g.clip();const x0=Math.min(X(s*bx[0]),X(s*bx[1])),x1=Math.max(X(s*bx[0]),X(s*bx[1]));jack(g,x0,Y(bx[3]),x1-x0,Y(bx[2])-Y(bx[3]));g.restore()}};
+    g.fillStyle=wh;g.fillRect(0,0,W,H);shape([[0,90],[180,90],[180,50],[110,49],[60,48],[20,48],[0,48]],nv);jackIn([[30,49],[92,49.5],[96,68],[36,70]],[30,96,48,70]);
+    shape([[0,58],[10,72],[24,74],[8,54],[0,49]],bl);line([[20,47.5],[60,47],[110,48],[180,49]],rd,1.1);
+    // brow: red then blue blocks beside the bulls
+    shape([[20,15],[20,27],[44,28],[52,15]],rd);shape([[52,15],[44,28],[66,30],[180,33],[180,-30],[66,-30],[66,14]],bl);line([[20,28.4],[44,29.4],[66,31.4],[180,34.4]],rd,0.6);
+    shape([[0,54],[21,53],[20,15],[0,15]],nv);line([[0,54],[21,53],[20,15]],'#aeb6c4',0.6);shape([[74,12],[80,25],[94,27],[106,18],[108,0],[102,-14],[88,-20],[84,-8]],ye);
+    // jaw: green sweep, flag behind it, white chin
+    jackIn([[62,-27],[180,-27],[180,-54],[40,-54],[52,-42]],[44,120,-54,-24]);shape([[120,-27],[180,-27],[180,-54],[120,-54]],nv);shape([[46,-12],[58,-12],[60,-28],[50,-40],[26,-44.5],[42,-36],[47,-26]],gr);shape([[58,-12],[68,-12],[70,-28],[60,-28]],bl);
+    shape([[7,-13],[14,-13],[9,-26],[0,-28],[0,-13]],'#c3c8cf');for(const[a,b]of[[18,28]])shape([[a,-33],[b,-29],[b,-34]],'#8d949e');shape([[0,-50],[180,-50],[180,-54],[0,-54]],'#0d0f14');vis(1.6,'#0b0d14',5);
+    art(0,33.5,36,27,(x,y,a,b)=>bullPair(g,I,x,y,a,b));art(0,-36.5,22,9,(x,y,a,b)=>{word(g,num[0],x,y,a*0.5,b,{i:1,c:bl});word(g,num[1],x+a*0.46,y,a*0.4,b,{i:1,c:rd})});art(0,-44.8,30,3.4,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',w:700,c:nv}));
+    for(const s of[-1,1]){art(s*48,38.5,40,8.5,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:nv}));art(s*112,40.5,34,7.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{f:'Arial',w:700,c:nv}));art(s*122,-20,54,11,(x,y,a,b)=>{const t=tint(I.rb,'#fff'),r=tint(I.rb,rd);for(let i=0;i<12;i++)fit(g,t,x+Math.cos(i*0.524)*b*0.06,y+Math.sin(i*0.524)*b*0.06,a,b);fit(g,r,x,y,a,b)});art(s*132,10,36,16,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:'#fff'}))}
+    art(180,41,44,8,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',w:700,ls:0.08,c:nv}))},
+  // Cadillac: black crown and centre panel with the crest, white band over the temples, silver sides and chin, keylines in the driver's colour
+  standard(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),bot=L.code==='BOT',col=L.line,blk='#0e1013',wh='#eceef0',ink='#14161a',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''),mv={f:'Montserrat,"Avenir Next",Arial',w:700,c:wh},line=(p,c=col,lw=1.1)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='miter';g.lineCap='butt';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const q=g.createLinearGradient(0,Y(34),0,Y(-34));q.addColorStop(0,'#5c6168');q.addColorStop(0.55,'#7e848b');q.addColorStop(1,'#6c7178');g.fillStyle=q;g.fillRect(0,0,W,H);
+    // white band, black crown and centre panel
+    shape([[17,33],[40,31],[70,30],[120,31],[180,32],[180,54],[0,54],[0,40]],wh);shape([[0,90],[180,90],[180,50],[100,50],[60,50],[28,53],[21,46],[17,30],[15.5,15],[0,15]],blk);
+    line([[17,33],[40,31],[70,30],[120,31],[180,32]],'#2a2d32',0.5);line([[15.5,15],[17,30],[21,46],[28,54],[60,51.5],[100,51.5],[180,51.5]],'#6d7278',0.5);line([[30,58],[60,55.5],[110,55.5],[180,55.5]],col,0.6);
+    // sides: black field framed by the keyline, coloured block round the pivot
+    shape([[46,16.5],[51,25],[74,27],[128,26],[142,6],[132,-14],[146,-27],[66,-27],[50,-24],[43,-10],[62,-10],[78,-5],[78,12],[62,16.5]],blk);line([[46,16],[51,25],[74,27],[128,26],[142,6],[132,-14],[146,-27]]);line([[43,-10],[50,-24],[66,-28],[146,-28]]);
+    shape([[78,12],[84,22],[98,22],[108,10],[104,-8],[92,-14],[78,-6]],L.pivot);
+    if(bot){shape([[112,20],[128,18],[134,6],[126,-12],[112,-14],[118,4]],col)}else for(const a of[96,104,112,120])shape([[a,-13],[a+4.5,-13],[a+4.5,-25],[a,-25]],'#c8232b');
+    // chin: silver, white lower band with the name, coloured wedge, black edge
+    shape([[0,-31],[48,-30],[62,-33],[180,-33],[180,-52],[0,-52]],wh);line([[0,-31],[48,-30],[62,-33],[180,-33]],col,0.7);shape([[56,-31.6],[72,-33],[92,-46],[74,-46]],bot?col:'#a9cf25');shape([[0,-45.5],[180,-45.5],[180,-54],[0,-54]],blk);
+    for(const[a,b]of[[8,17],[21,30]])shape([[a,-14],[b,-13.3],[b-0.6,-16.4],[a+0.5,-17.2]],'#0b0c0e');vis(1.6,'#0a0b0d',5);
+    // logos
+    art(0,29,30,17,(x,y,a,b)=>fit(g,I.crest,x,y,a,b));art(0,-38,34,7,(x,y,a,b)=>word(g,last,x,y,a,b,{...mv,w:800,i:1,c:ink}));art(0,66,34,11,(x,y,a,b)=>word(g,num,x,y,a,b,{...mv,w:800,i:1,c:bot?'#9cc4e6':'#d9dce0'}));
+    for(const s of[-1,1]){art(s*(bot?50:53),40.5,bot?38:34,8,(x,y,a,b)=>fit(g,tint(I.cad,ink),x,y,a,b));art(s*64,20.5,22,4.4,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,mv));art(s*66,-19.5,26,5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,mv));art(s*126,-39,34,6.5,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:ink}));art(s*112,40.5,38,6.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{...mv,c:ink}))}
+    if(!bot)for(const s of[-1,1])art(s*25.5,42,5,6,(x,y,a,b)=>{g.fillStyle='#d8262c';g.beginPath();g.moveTo(x+a/2,y+b);g.bezierCurveTo(x-a*0.5,y+b*0.35,x+a*0.1,y-b*0.25,x+a/2,y+b*0.28);g.bezierCurveTo(x+a*0.9,y-b*0.25,x+a*1.5,y+b*0.35,x+a/2,y+b);g.fill()});
+    art(180,40.5,44,8,(x,y,a,b)=>word(g,last,x,y,a,b,{...mv,ls:0.08,c:ink}));art(180,12,38,20,(x,y,a,b)=>word(g,num,x,y,a,b,{...mv,w:800,i:1,c:ink}));art(180,-12,15,10,(x,y,a,b)=>flag(g,L.flag,x,y,a,b))},
+  // deep metallic green all over, thin lime lines framing the crown, the temples and the chin, black blocks beside the visor
+  erable(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),lime='#a9cf25',ink='#070c0c',w='#f4f6f8',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),rd={f:'"Arial Rounded MT Bold",Arial',w:700,c:w},line=(p,lw=0.55,c=lime)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='round';g.lineCap='butt';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const q=g.createLinearGradient(0,0,W,0);for(const[a,c]of[[180,'#021f1d'],[120,'#022723'],[60,'#03302a'],[0,'#054336']]){q.addColorStop((180-a)/360,c);q.addColorStop((180+a)/360,c)}g.fillStyle=q;g.fillRect(0,0,W,H);
+    const b=g.createLinearGradient(0,Y(80),0,Y(40));b.addColorStop(0,'#021b19');b.addColorStop(1,'rgba(2,27,25,0)');g.fillStyle=b;g.fillRect(0,0,W,Y(40));
+    // crown
+    line([[0,42],[31,42],[36,50],[34,33]]);line([[36,50],[52,58],[90,62],[140,62],[180,58]],0.45);
+    // temples: a sponsor panel, black block with lines stepping round it
+    shape([[45,16.5],[47,25],[60,28],[84,26],[104,18],[100,2],[84,14],[60,15.5]],ink);line([[41,31],[44,44],[60,49],[96,48],[118,38]]);line([[41,31],[62,33],[88,31],[112,20],[118,38]]);line([[45,17],[47,26],[60,29.5],[86,27.5],[108,17],[114,0],[108,-12]]);line([[122,34],[130,14],[124,-8],[134,-24]],0.45);
+    // chin
+    shape([[14,-14.6],[37,-12.2],[36,-16.4],[15,-18.2]],'#05100f');line([[52,-11],[46,-20],[24,-23.5]]);line([[104,-20],[62,-29],[27,-33],[17,-50],[16,-56]]);line([[180,-40],[128,-40],[104,-20]],0.45);
+    shape([[0,-56.5],[180,-56.5],[180,-62],[0,-62]],'#03211f');vis(1.6,'#070a0a',5);
+    // logos
+    art(0,28,48,8,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,rd));art(0,53,36,11,(x,y,a,b)=>word(g,'KV',x,y,a,b,rd));art(0,-17,9,6,(x,y,a,b)=>fit(g,I.wings,x,y,a,b));
+    art(0,-28,38,7,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:w}));art(0,-38,10,7,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(0,-47,26,5.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{f:'Arial',w:700,c:w}));
+    for(const s of[-1,1]){art(s*72,39.5,38,7,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:w}));art(s*58,-25,30,5.5,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:w}));art(s*56,-40,40,6,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Arial',c:w}));art(s*146,2,26,15,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:lime}))}
+    art(180,30,56,14,(x,y,a,b)=>fit(g,I.wings,x,y,a,b));art(180,8,14,9,(x,y,a,b)=>flag(g,L.flag,x,y,a,b));art(180,46,40,7,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',ls:0.08,c:w}));art(180,-28,50,7,(x,y,a,b)=>fit(g,I.amr,x,y,a,b))},
+  // yellow shell running into orange and red at the back, blue crown edged in black, light blue flashes with speed lines beside the visor,
+  // yellow chin between light blue and navy blocks
+  asturias(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),yel='#f2d022',blue='#0f449f',cyan='#35a3cd',navy='#101f5c',ink='#0b0e16',red='#d8261c',w='#f4f6f8',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase(),line=(p,c,lw)=>{for(const s of[1,-1]){g.strokeStyle=c;g.lineWidth=lw*W/360;g.lineJoin='round';g.lineCap='butt';g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](X(s*a),Y(e)));g.stroke()}};
+    const q=g.createLinearGradient(0,0,W,0);for(const[a,c]of[[180,'#c81f1c'],[158,red],[138,'#ee7a1c'],[118,yel]]){q.addColorStop((180-a)/360,c);q.addColorStop((180+a)/360,c)}g.fillStyle=q;g.fillRect(0,0,W,H);
+    // crown
+    const b=g.createLinearGradient(0,Y(80),0,Y(20));b.addColorStop(0,'#0a2f7c');b.addColorStop(1,'#1450b2');
+    shape([[0,20],[30,21.5],[33.5,25],[36,39],[48,48],[70,53],[110,55],[180,55],[180,90],[0,90]],b);line([[0,20],[30,21.5],[33.5,25],[36,39],[48,48],[70,53],[110,55],[180,55]],ink,0.7);
+    line([[0,56],[14,57],[25,63],[27,69],[16,64],[0,62]],'#0a2a6e',0.6);line([[60,60],[84,66],[120,67],[180,67]],cyan,0.8);shape([[0,79],[14,76],[24,78],[0,82]],red);
+    // light blue flash beside the brow, speed lines under it, a second flash over the visor
+    shape([[42,28.5],[43,38],[52,43.5],[76,46.5],[98,44],[108,36],[84,33],[62,31]],cyan,ink,0.7);
+    for(let i=0;i<4;i++)line([[60+i*4,28-i*2.3],[84,28.6-i*2.6],[120,31-i*3.0],[150,31-i*3.4]],i%2?'#e2a313':ink,0.55);
+    shape([[45,17.5],[44,24],[60,25],[74,20],[80,16]],cyan,ink,0.6);
+    // behind the pivot
+    shape([[90,17],[116,18],[134,8],[128,-8],[112,-12],[92,-10]],navy,ink,0.7);line([[136,20],[146,8],[140,-10]],yel,1.2);line([[142,20],[152,8],[146,-10]],ink,0.6);
+    // chin
+    shape([[86,-12],[62,-14],[44,-18],[34,-22],[23,-35],[60,-33],[98,-28],[106,-18]],cyan,ink,0.6);shape([[23,-35],[60,-33],[98,-28],[122,-33],[128,-46],[100,-57],[36,-57],[30,-48]],navy,ink,0.6);
+    shape([[0,-56.5],[180,-56.5],[180,-62],[0,-62]],navy);shape([[14,-14.6],[37,-12.2],[36,-16.4],[15,-18.2]],'#08090c');line([[44,-20.5],[60,-17.2],[84,-15.5]],'#a8def0',0.4);vis(1.6,'#0a0b0d',5);
+    // logos
+    art(0,28.5,46,7.5,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'"Arial Rounded MT Bold",Arial',w:700,c:w}));art(0,48,40,12,(x,y,a,b)=>word(g,'KV',x,y,a,b,{f:'"Arial Rounded MT Bold",Arial',c:w}));art(0,-17,9,6,(x,y,a,b)=>fit(g,I.wings,x,y,a,b));
+    art(0,-28,36,6.5,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:ink}));art(0,-38,10,7,(x,y,a,b)=>fit(g,I.icon,x,y,a,b));art(0,-47,30,5.5,(x,y,a,b)=>word(g,"La' Mara",x,y,a,b,{f:'Arial',w:700,c:ink}));
+    for(const s of[-1,1]){art(s*74,39.5,42,7,(x,y,a,b)=>word(g,'MINDSTRIKE',x,y,a,b,{i:1,c:w}));art(s*61,-24.5,34,6,(x,y,a,b)=>word(g,'SHANIX',x,y,a,b,{f:'Georgia',c:w}));art(s*70,-43,40,6,(x,y,a,b)=>word(g,'KIRA VAULT',x,y,a,b,{f:'Arial',c:w}));art(s*112,4,26,15,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:yel}))}
+    art(180,22,56,14,(x,y,a,b)=>fit(g,I.wings,x,y,a,b));art(180,2,34,20,(x,y,a,b)=>word(g,num,x,y,a,b,{i:1,c:w}));art(180,45,46,7,(x,y,a,b)=>word(g,last,x,y,a,b,{f:'Arial',ls:0.08,c:ink}));art(180,-28,50,7,(x,y,a,b)=>fit(g,I.amr,x,y,a,b))},
   // fluorescent yellow shell covered in loose black loops, black sponsor panels beside the brow, winding ribbons on the chin
   lumen(S,L,I){const{g,W,H,X,Y,art}=S,shape=shaper(S),vis=visorRim(S),ribbon=ribbons(S),ink='#0b0d10',yel='#c6dc12',w='#f4f5f6',num=String(L.d.num),last=L.d.name.split(' ').pop().toUpperCase();
     const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#cfe21a');q.addColorStop(0.5,yel);q.addColorStop(1,'#b4cb0c');g.fillStyle=q;g.fillRect(0,0,W,H);
@@ -351,7 +609,7 @@ const ART={
 export async function helmetArt(L,W=3072){const I=await logos(L.kit),S=sheet(W);ART[L.helmet](S,L,I);return toTex(S.c)}
 // visor: tinted mirror with a dark sun strip carrying the team name (visor UVs: u across, v = 1 at the top)
 export function visorArt(L,I){const c=canvas(1024,256),g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,256);q.addColorStop(0.34,L.visor);q.addColorStop(1,L.visor2||'#0c1c44');g.fillStyle=q;g.fillRect(0,0,1024,256);
-  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle=L.strip.ends||'#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}if(L.strip.logo&&I)fit(g,I[L.strip.logo],270,14,484,64);else word(g,L.strip.t,260,18,504,56,{f:'Eurostile,"Arial Black"',c:L.strip.ink})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
+  g.fillStyle='#050608';g.fillRect(0,0,1024,92);if(L.strip){for(const[x,w]of[[300,60],[590,46],[700,14]]){g.fillStyle='rgba(90,160,200,0.30)';g.fillRect(x,92,w,164)}g.fillStyle=L.strip.c;g.fillRect(0,0,1024,92);for(const s of[0,1]){const x=s?850:0;g.fillStyle=L.strip.ends||'#f4f5f8';g.beginPath();g.moveTo(x+(s?14:0),0);g.lineTo(x+(s?174:160),0);g.lineTo(x+174,92);g.lineTo(x,92);g.fill();flag(g,L.flag,x+(s?34:92),30,48,32);g.fillStyle='#07080c';g.fillRect(x?984:0,0,40,18)}if(L.strip.logo&&I)fit(g,I[L.strip.logo],270,14,484,64);else word(g,L.strip.t,260,18,504,56,{f:L.strip.f||'Eurostile,"Arial Black"',w:L.strip.w,c:L.strip.ink})}else mark(g,L.kit.team,322,26,380,42);return toTex(c)}
 export async function dressHelmet(root,L,own,size){   // root: helmet_v2.glb scene or the seated driver; materials must already be this figure's own
   const art=await helmetArt(L,size),v=visorArt(L,L.strip&&L.strip.logo?await logos(L.kit):null);own&&own.push(art,v);
   root.traverse(o=>{if(!o.isMesh)return;const m=o.material,n=m.name;if(n==='M_Helmet'||n==='Helmet'){m.map=art;m.color.set('#fff');m.roughness=0.22;m.needsUpdate=true}

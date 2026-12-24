@@ -191,14 +191,14 @@ def paint(layout, path):
             o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.arctan2(rp @ o_, -rp[..., 1]); hw = .0022 + .0050 * skin.sm(.16, .24, t) * (1 - skin.sm(.50, .58, t))
             put(0, on * band((ang + .45) * rr, -hw, hw, .0008) * band(t, .10, .955, .004))
             k = t2 / L2; edge = .60 + .30 * skin.sm(1.25, -.35, ang); put(1, on * np.clip((k - edge) / .006, 0, 1) * (np.abs(ang - 1.1) < 1.6)); put(2, on * np.clip((k - .925) / .004, 0, 1))
-    if layout in ('mercedes', 'mercedes_sh', 'ferrari', 'mclaren'):     # black; three straight stripes down the outer sides, from under the arm to the ankle
+    if layout in ('mercedes', 'mercedes_sh', 'ferrari', 'mclaren', 'aston', 'williams', 'cadillac', 'vcarb', 'audi', 'audib', 'haas', 'haasb'):     # black; three straight stripes down the outer sides, from under the arm to the ankle
         Yc, Hd, Xo = np.zeros(200), np.zeros(200), np.zeros(200); zi = np.clip((z * 100).astype(int), 0, 199); m = body & (nx * sd > .3)
         for i in range(200):
             v = y[m & (zi == i)]
             if len(v) > 40: a, b = np.percentile(v, [3, 97]); Yc[i], Hd[i], Xo[i] = (a + b) / 2, (b - a) / 2, np.percentile(ax[m & (zi == i)], 97)
         ok = np.nonzero(Hd)[0]; g = np.arange(200); K_ = np.ones(9) / 9; Yc, Hd, Xo = (np.convolve(np.pad(np.interp(g, ok, q[ok]), 4, mode='edge'), K_, 'valid') for q in (Yc, Hd, Xo)); zz = g / 100 + .005; yc, hd = np.interp(z, zz, Yc), np.interp(z, zz, Hd)
         wd = np.interp(z, [.12, .45, .85, 1.02, 1.25], [1.0, 1.1, 1.15, .85, .80]); s_ = (np.radians(36) - np.arctan2(yc - y, ax - np.interp(z, zz, Xo) + hd)) * hd / wd; on = body * (nx * sd > .10)      # metres round the leg / torso from the stripes' centre line, which sits forward of the side seam
-        for k, a0, b0, top in ((0, -.027, -.009, 1.235), (1, -.002, .009, 1.205), (0, .016, .025, 1.175)) if layout not in ('ferrari', 'mclaren') else (): put(k, on * band(s_, a0, b0, .0008) * band(z + s_ * .9, .10, top, .002))      # broad teal, silver, slim teal; tops cut at an angle
+        for k, a0, b0, top in ((0, -.027, -.009, 1.235), (1, -.002, .009, 1.205), (0, .016, .025, 1.175)) if layout not in ('ferrari', 'mclaren', 'aston', 'williams', 'cadillac', 'vcarb', 'audi', 'audib', 'haas', 'haasb') else (): put(k, on * band(s_, a0, b0, .0008) * band(z + s_ * .9, .10, top, .002))      # broad teal, silver, slim teal; tops cut at an angle
     if layout == 'ferrari':     # red; one white stripe down each trouser leg, a white keyline level across the chest that turns down the sleeves, a stitched front
         put(0, on * band(s_, -.010, .009, .0008) * band(z, .170, .715, .002)); front = body & (y < .02) & (ny < .2)
         put(1, front * band(x, -.0135, -.0119, .0006) * band(z, 1.02, 1.505, .002)); put(1, front * band(z, 1.0175, 1.0190, .0006) * (ax < .17)); put(1, front * band(z, .9775, .9790, .0006) * (ax < .17))
@@ -222,14 +222,111 @@ def paint(layout, path):
             a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2
             t1 = (p - a) @ u1; t2 = (p - b) @ u2; low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1)
             o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); ang = np.degrees(np.arctan2(rp @ o_, -rp[..., 1])); hw = np.interp(t, [.10, .22, .35, .55, .80, .88, .95], [14, 32, 52, 68, 74, 100, 182]); put(0, oa * np.clip((hw - np.abs((ang + 85 + 180) % 360 - 180)) / 1.5 + .5, 0, 1))
-    if layout in ('mercedes_sh', 'ferrari'):     # plus three silver-white stripes along the top of each shoulder, broad to slim
+    if layout == 'aston':     # green; lime piping: under the arms down the front, over the hips to the side seams, along the shins; stitched front, black cuffs
+        ins = np.interp(z, [.815, .893, .977, 1.030, 1.143, 1.221, 1.300, 1.350], [.001, .015, .032, .038, .028, .021, .013, .002]); xo = np.interp(z, zz, Xo); wl = np.interp(z, [.82, .90, 1.03, 1.18, 1.25, 1.35], [.0060, .0080, .0085, .0078, .0052, .0040])
+        put(0, body * (ny < .15) * band(ax, xo - ins - wl / 2, xo - ins + wl / 2, .0008) * (band(z, .826, .985, .002) + band(z, 1.022, 1.345, .002)))
+        an = np.degrees(np.arctan2(yc - y, ax - xo + hd)); mid = np.interp(z, [.280, .340, .401, .467, .52, .60, .72, .82], [40, 26, 15, 24, 12, 4, 2, 8]); put(0, body * (nx * sd > -.2) * band((an - mid) * np.pi / 180 * hd, -.0024, .0024, .0008) * band(z, .285, .826, .003))
+        front = body & (y < .02) & (ny < .2)
+        for x0, a0, b0 in ((-.0200, .840, 1.505), (.0200, .930, 1.505)): put(1, front * band(x, x0 - .0007, x0 + .0007, .0006) * band(z, a0, b0, .002))
+        for z0 in (1.028, .980): put(1, front * band(z, z0 - .0008, z0 + .0008, .0006) * (ax < .16))
+        put(2, T == 2)
+    if layout in ('audi', 'audib'):     # silver; black sides with a red panel at the waist, black inside the sleeves, red shoulder shields. audi: black collar and chest panel, audib: plain
+        one = layout == 'audi'; xo = np.interp(z, zz, Xo); an = np.degrees(np.arctan2(yc - y, ax - xo + hd)); out = nx * sd > -.5; tors = (T != 1) & (T != 2) & ~arm & (z > .80)
+        fr = np.interp(z, [.12, .30, .55, .80, .97, 1.10, 1.25, 1.31, 1.36, 1.42, 1.47], [46, 45, 44, 43, 41, 36, 32, 37, 45, 52, 58]); side = body * out * band(an, np.interp(z, [.14, .45, .80, 1.3], [-28, -32, -38, -42]), fr, 1.2)
+        put(0, side * (z < 1.50) * (z > .118)); dn = np.clip(fr - an, 0, 90) * .0012; put(1, side * tors * band(z, 1.170 - dn, 1.318 - dn, .001))
+        s_ = (an + 15) * .00075
+        if one:
+            for z0, z1 in ((.303, .358), (.247, .284)): put(1, side * band(z, z0 - s_, z1 - s_, .0008))
+        else:
+            put(1, side * band(z, .345 - s_, .500 - s_ * 2.2, .001) * (an < fr - 5))
+            for z0, z1 in ((.312, .334), (.285, .301), (.265, .274), (.640, .668)): put(1, side * band(z, z0 - s_, z1 - s_, .0008) * (an < fr - 5))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2; t1 = (p - a) @ u1; t2 = (p - b) @ u2
+            low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1); o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); g_ = np.degrees(np.arctan2(rp @ o_, -rp[..., 1])); hi = np.interp(t, [.02, .30, .60, .90], [0, -10, -26, -44])
+            put(0, oa * band(g_, -118, hi, 1.2) * (t < .93))
+        if one:
+            fy = (y < yc + .004); low_ = 1.366 + np.clip(x, 0, .2) * .52; put(0, tors * fy * (x > .0045) * (z > low_))      # chest panel on his left
+            put(0, tors * (z > np.where(fy, np.interp(ax, [.06, .10, .15, .19], [1.536, 1.518, 1.478, 1.44]), 1.488)))      # shoulder straps
+            put(0, T == 1); put(0, T == 2); put(1, (T == 1) * ((nx * x + ny * (y - yc)) < -.012) * (ax > .032))
+        P_ = [(.150, 1.60), (.152, 1.520), (.162, 1.440), (.192, 1.424), (.228, 1.500), (.232, 1.60)]; ins = np.full(x.shape, 1e3); wn = np.zeros(x.shape, bool); e = np.full(x.shape, 9.)
+        for (x0, z0), (x1, z1) in zip(P_, P_[1:] + P_[:1]):
+            q = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - q * (x1 - x0), z - z0 - q * (z1 - z0))); wn ^= ((z0 > z) != (z1 > z)) & (ax < (x1 - x0) * (z - z0) / ((z1 - z0) or 1e-9) + x0)
+        d_ = np.where(wn, e, -e); m = (T != 1) * (T != 2) * (y < .035); put(1, m * np.clip(d_ / .0008 + .5, 0, 1)); put(0 if one else 2, m * band(d_, .0075, .0092, .0006))
+    if layout in ('haas', 'haasb'):     # white; black sides and black inside the sleeves, both edged in red, black collar, red shoulder shields. haas: black straps, sides down to the ankle; haasb: red straps, sides ending in a point on the shin
+        one = layout == 'haas'; xo = np.interp(z, zz, Xo); an = np.degrees(np.arctan2(yc - y, ax - xo + hd)); out = nx * sd > -.5; tors = (T != 1) & (T != 2) & ~arm & (z > .80)
+        fr = np.interp(z, [.12, .30, .55, .80, .97, 1.10, 1.25, 1.31, 1.36, 1.42, 1.47], [46, 45, 44, 43, 41, 36, 32, 37, 45, 52, 58]); side = body * out * band(an, np.interp(z, [.14, .45, .80, 1.3], [-28, -32, -38, -42]), fr, 1.2) * (z < 1.50) * (z > .118); wd = np.interp(z, [.12, .50, .80, .97, 1.30], [8, 7.2, 5.6, 4.2, 3.6])
+        if not one: side = side * np.clip((z - .205 - np.clip(fr - an, 0, 90) * .0011) / .0010 + .5, 0, 1)
+        put(0, side); put(1, side * band(an, fr - wd - 1.2, fr + 2, .8) * band(z, .30 if one else .10, 1.318, .002))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2; t1 = (p - a) @ u1; t2 = (p - b) @ u2
+            k_ = skin.sm(-.045, .045, t2)[..., None]; t = ((L1 + t2) * k_[..., 0] + t1 * (1 - k_[..., 0])) / (L1 + L2); rp = (p - b - t2[..., None] * u2) * k_ + (p - a - t1[..., None] * u1) * (1 - k_); o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); g_ = np.degrees(np.arctan2(rp @ o_, -rp[..., 1])); hi = np.interp(t, [.02, .30, .60, .90], [0, -10, -26, -44])
+            put(0, oa * band(g_, -118, hi, 1.2) * (t < .99)); put(1, oa * band(g_, hi - 9, hi + 1.5, 1.2) * (t < .93))
+        fy = (y < yc + .004); st = np.where(fy, np.interp(ax, [.06, .10, .15, .19], [1.536, 1.518, 1.478, 1.44]), 1.488); put(0 if one else 1, tors * (z > st)); put(1 if one else 0, tors * band(z, st - .0045, st, .0008))      # shoulder straps
+        put(0, T == 1); put(1, (T == 1) * ((nx * x + ny * (y - yc)) < -.012) * (ax > .032))
+        P_ = [(.150, 1.60), (.152, 1.520), (.162, 1.440), (.192, 1.424), (.228, 1.500), (.232, 1.60)]; wn = np.zeros(x.shape, bool); e = np.full(x.shape, 9.)
+        for (x0, z0), (x1, z1) in zip(P_, P_[1:] + P_[:1]):
+            q = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - q * (x1 - x0), z - z0 - q * (z1 - z0))); wn ^= ((z0 > z) != (z1 > z)) & (ax < (x1 - x0) * (z - z0) / ((z1 - z0) or 1e-9) + x0)
+        d_ = np.where(wn, e, -e); m = (T != 1) * (T != 2) * (y < .035); put(1, m * np.clip(d_ / .0008 + .5, 0, 1)); put(2, m * band(d_, .0065, .0088, .0006))
+    if layout == 'vcarb':     # white; blue yoke with a navy and green arch, blue sleeve tops ending in a point at the elbow, blue side panels and cuffs, three stripes round the shins
+        xo = np.interp(z, zz, Xo); an = np.degrees(np.arctan2(yc - y, ax - xo + hd)); trunk = (T != 1) & (T != 2) & ~arm & (z > .80); vl = skin.blur((z > .02).astype(np.float32), 6); soft_ = np.clip((skin.blur(trunk.astype(np.float32), 6) / np.maximum(vl, .02) - .5) * 5 + .5, 0, 1); trunk = np.where((T == 1) | (np.abs(z - 1.50) < .05) & (ax < .11), soft_, trunk)      # smooth edge at the collar seam
+        arch = np.interp(ax, [.03, .06, .09, .12, .145, .170, .20], [1.504, 1.499, 1.487, 1.472, 1.454, 1.430, 1.395]); e = z - arch; nav = np.interp(ax, [.03, .08, .15], [.012, .018, .026])
+        up = lambda v: np.clip(v / .0006 + .5, 0, 1); put(2, trunk * up(e)); put(1, trunk * up(e - .0055)); put(0, trunk * np.clip((e - .0055 - nav) / .0006, 0, 1))
+        fr = np.interp(z, [.968, .985, 1.02, 1.10, 1.25, 1.31, 1.36, 1.42], [-20, 18, 30, 26, 30, 40, 54, 66]); put(0, trunk * (nx * sd > -.5) * band(an, -38, fr, 1.2) * (z < arch) * (z > .970))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2; t1 = (p - a) @ u1; t2 = (p - b) @ u2
+            low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1); o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); g_ = np.degrees(np.arctan2(rp @ o_, -rp[..., 1]))
+            dd = np.abs((g_ - 100 + 180) % 360 - 180); lm = np.interp(t, [.02, .16, .30, .45, .58, .70], [158, 128, 98, 70, 40, 0]); m = oa * (T != 2)
+            put(2, m * np.clip(lm - dd + .5, 0, 1)); put(1, m * np.clip(lm - 9 - dd + .5, 0, 1)); put(0, m * np.clip((lm - 34 - dd) / 1 + .5, 0, 1)); put(0, oa * np.clip((t - .895) / .003, 0, 1))
+        put(0, T == 2); put(2, (T == 1) * ((nx * x + ny * (y - yc)) < -.012) * (ax > .032))
+        q = [(.236, 1.500), (.228, 1.462), (.212, 1.390), (.200, 1.335)]; e = np.full(x.shape, 9.)      # white edge at the armhole
+        for (x0, z0), (x1, z1) in zip(q, q[1:]): t = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - t * (x1 - x0), z - z0 - t * (z1 - z0)) - .0016)
+        put(None, (T != 1) * (y < .012) * np.clip(-e / .0008 + .5, 0, 1))
+        u = np.radians(96 - an) * hd; v = .398 - z; R_ = .042; d = np.where((u < R_) & (v < R_), R_ - np.hypot(R_ - u, R_ - v), np.minimum(u, v)); leg = body * (z < .45) * (z > .118)
+        for k, a0, b0 in ((0, 0, .0510), (1, .0275, .0510), (2, .0420, .0510)): put(k, leg * band(d, a0, b0, .0006))
+    if layout == 'cadillac':     # charcoal, quilted; silver panels down the sides, the outer legs and inside the sleeves, white shoulder lines, black knee patches and zip
+        soft = lambda v, c: np.exp(-((v - c) / .0045) ** 2) * .30 + band(v, c - .0008, c + .0008, .0007) * .60
+        Q = np.zeros_like(z); tors = body & (z > .80); leg = body & (z <= .80); xo = np.interp(z, zz, Xo)
+        for z0 in (1.452, 1.392, 1.334, 1.236, 1.140, 1.050, .960, .872): Q = np.maximum(Q, tors * soft(z, z0))
+        for x0 in (.062, .118): Q = np.maximum(Q, tors * soft(ax, x0) * (z < 1.392) * (z > 1.050) * .55 * (np.abs(ny) > .35))
+        for z0 in np.arange(.215, .80, .083): Q = np.maximum(Q, leg * soft(z, z0))
+        an = np.degrees(np.arctan2(yc - y, ax - xo + hd)); sleeves = []
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); L2 = np.linalg.norm(c - b); u1 = (b - a) / L1; u2 = (c - b) / L2; t1 = (p - a) @ u1; t2 = (p - b) @ u2
+            for q0 in (.075, .150, .225): Q = np.maximum(Q, oa * (t2 < 0) * soft(t1, q0))
+            for q0 in (.035, .115, .195): Q = np.maximum(Q, oa * (t2 > 0) * soft(t2, q0))
+            low = t2 > 0; t = np.where(low, L1 + t2, np.minimum(t1, L1)) / (L1 + L2); rp = np.where(low[..., None], p - b - t2[..., None] * u2, p - a - t1[..., None] * u1); o_ = np.array([sg, 0, 0]) - u1 * (u1[0] * sg); o_ /= np.linalg.norm(o_); g_ = np.degrees(np.arctan2(rp @ o_, -rp[..., 1])); hi = np.interp(t, [.05, .30, .60, .84], [2, -4, -14, -34]); sleeves.append((oa, g_, hi, t))
+        put(2, Q); front = body & (y < .02) & (ny < .2)
+        for oa, g_, hi, t in sleeves: put(0, oa * band(g_, -112, hi - 20, 1.2) * band(t, .02, .84, .004)); put(1, oa * band(g_, hi - 20, hi, 1.2) * band(t, .02, .84, .004))
+        fr = np.interp(z, [.135, .30, .55, .80, 1.0, 1.15, 1.30, 1.37], [44, 42, 40, 38, 40, 44, 38, 26]); bk = np.interp(z, [.14, .45, .80, 1.0, 1.3], [-24, -28, -34, -38, -40]); put(0, body * (nx * sd > -.5) * band(an, bk, fr, 1.2) * band(z, .130, 1.385, .002))
+        for z0, z1, zm, w_ in ((.555, .735, .610, 33),): put(2, body * (nx * sd > -.5) * band(an, np.interp(z, [z0, zm, z1], [w_ - 8, -20, w_ - 8]), w_, 1.2) * band(z, z0, z1, .001))
+        put(2, front * band(x, .0052, .0084, .0006) * band(z, .93, 1.505, .002))
+        for q, w0, k in (([(.136, 1.560), (.153, 1.502), (.160, 1.436), (.194, 1.406)], .0048, 1), ([(.236, 1.500), (.228, 1.462), (.212, 1.390), (.196, 1.330)], .0036, 2)):      # white line round the shoulder, black edge at the armhole
+            e = np.full(x.shape, 9.)
+            for (x0, z0), (x1, z1) in zip(q, q[1:]): t = np.clip(((ax - x0) * (x1 - x0) + (z - z0) * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2), 0, 1); e = np.minimum(e, np.hypot(ax - x0 - t * (x1 - x0), z - z0 - t * (z1 - z0)) - w0)
+            put(k, (T != 1) * (y < .012) * np.clip(-e / .001 + .5, 0, 1))
+    if layout == 'williams':     # white, quilted; navy panels from under the arms down the sides and the outer legs, slim navy line on each shoulder
+        soft = lambda v, c: np.exp(-((v - c) / .0045) ** 2) * .30 + band(v, c - .0008, c + .0008, .0007) * .75
+        Q = np.zeros_like(z); tors = body & (z > .80); leg = body & (z <= .80)
+        for z0 in (1.452, 1.392, 1.334, 1.236, 1.140, 1.050, .960, .872): Q = np.maximum(Q, tors * soft(z, z0))
+        for x0 in (.062, .118): Q = np.maximum(Q, tors * soft(ax, x0) * (z < 1.392) * (z > 1.050) * .55 * (np.abs(ny) > .35))
+        for z0 in np.arange(.215, .80, .083): Q = np.maximum(Q, leg * soft(z, z0))
+        for s, sg in (('l', 1), ('r', -1)):
+            a, b, c = [np.array(B[q + s].head_local) for q in ('upperarm_', 'lowerarm_', 'hand_')]; oa = arm & (x * sg > 0) & (T != 2); p = np.stack([x, y, z], -1); L1 = np.linalg.norm(b - a); u1 = (b - a) / L1; u2 = (c - b) / np.linalg.norm(c - b); t1 = (p - a) @ u1; t2 = (p - b) @ u2
+            for q0 in (.075, .150, .225): Q = np.maximum(Q, oa * (t2 < 0) * soft(t1, q0))
+            for q0 in (.035, .115, .195): Q = np.maximum(Q, oa * (t2 > 0) * soft(t2, q0))
+        put(1, Q); front = body & (y < .02) & (ny < .2); put(1, front * band(x, .0060, .0076, .0006) * band(z, .93, 1.505, .002) * .9)
+        an = np.degrees(np.arctan2(yc - y, ax - np.interp(z, zz, Xo) + hd)); fr = np.interp(z, [.235, .272, .45, .80, 1.0, 1.25, 1.33, 1.39], [8, 46, 50, 50, 44, 46, 42, 30]); bk = np.interp(z, [.26, .45, .80, 1.0], [-20, -28, -34, -36])
+        put(0, body * (nx * sd > -.5) * band(an, bk, fr, 1.2) * band(z, .237, 1.40, .002))
+    if layout in ('mercedes_sh', 'ferrari', 'aston', 'williams'):     # plus three silver-white stripes along the top of each shoulder, broad to slim
         Yr, Zr = np.zeros(60), np.zeros(60); xi = (ax * 200).astype(int); m = (T != 1) & (T != 2) & (z > 1.30)
         for i in range(12, 48):
             k = np.nonzero((m & (xi == i)).ravel())[0]
             if len(k) > 40: zz_ = z.ravel()[k]; tq = zz_ >= np.percentile(zz_, 98.5); Yr[i], Zr[i] = y.ravel()[k][tq].mean(), zz_.max()
         ok = np.nonzero(Zr)[0]; g = np.arange(60); K_ = np.ones(7) / 7; Yr, Zr = (np.convolve(np.pad(np.interp(g, ok, q[ok]), 3, mode='edge'), K_, 'valid') for q in (Yr, Zr)); xx = g / 200 + .0025; yr, zr = np.interp(ax, xx, Yr), np.interp(ax, xx, Zr); s_ = np.arctan2(yr - y, z - zr + .055) * .055
-        for a0, b0 in ((.036, .053), (.020, .030), (.008, .014)) if layout != 'ferrari' else (): put(1, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax + s_ * .25, .070, .208, .002))
+        for a0, b0 in ((.036, .053), (.020, .030), (.008, .014)) if layout == 'mercedes_sh' else (): put(1, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax + s_ * .25, .070, .208, .002))
         for a0, b0 in ((.040, .0445), (-.004, .0005)) if layout == 'ferrari' else (): put(0, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax, .070, .205, .002))
+        for a0, b0 in ((.038, .0445), (-.040, -.0335)) if layout == 'aston' else (): put(0, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax, .068, .206, .002))
+        for a0, b0 in ((.034, .052),) if layout == 'williams' else (): put(0, m * (T != 1) * (nzz > -.1) * band(s_, a0, b0, .0008) * band(ax, .066, .212, .002))
     skin.save(C, path); print('suit layout', layout)
 
 
@@ -267,6 +364,37 @@ LAYOUTS['mclaren'] = {'r1': (('F', -.084, 1.432), .094, .024), 'r2': (('F', -.08
 for s_ in 'lr': k_ = 1 if s_ == 'l' else -1; LAYOUTS['mclaren'].update({'shoulder' + s_.upper(): (('F', .204 * k_, 1.468), .050, .062), 'bot' + s_.upper(): (('F', .171 * k_, 1.400), .034, .020)})
 LAYOUTS['mclaren81'] = {**LAYOUTS['mclaren'], 'num': (('F', -.126, .912), .122, .080)}      # two digits on the hip
 
+LAYOUTS['aston'] = {'title': (('F', -.004, 1.212), .280, .056), 'r1': (('F', -.122, 1.468), .066, .034), 'r2': (('F', -.098, 1.418), .102, .022), 'r3': (('F', -.098, 1.377), .080, .025), 'r4': (('F', -.098, 1.333), .086, .031), 'r5': (('F', -.098, 1.291), .082, .014),
+    'l1': (('F', .114, 1.462), .064, .036), 'team': (('F', .086, 1.390), .104, .070), 'l3': (('F', .086, 1.326), .096, .022), 'collar': (('F', .002, 1.532), .070, .017), 'collarL': (('F', .054, 1.536), .016, .022), 'collarR': (('F', -.054, 1.536), .016, .022, 'collarL'),
+    'num': (('F', -.110, 1.004), .046, .026), 'belt': (('F', .084, 1.004), .096, .022), 'backName': (('B', 0, 1.440), .20, .032), 'backWings': (('B', 0, 1.352), .250, .064), 'backTeam': (('B', 0, 1.275), .25, .026), 'backSp': (('B', 0, 1.205), .24, .046), 'legL': (('T', 'l', .564, -2.3, 'up'), .444, .042),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.52,), .052, .180), ('fore', 'L', 'lowerarm_', (.47, 'fr'), .165, .032), ('top', 'U', '', (.128,), .088, .015))}}
+
+
+LAYOUTS['williams'] = {'title': (('F', -.002, 1.288), .284, .048), 'star': (('F', -.098, 1.452), .062, .062), 'r2': (('F', -.098, 1.396), .100, .022), 'r3': (('F', -.098, 1.353), .098, .021), 'team': (('F', .086, 1.434), .108, .046), 'l2': (('F', .088, 1.386), .106, .020),
+    'collar': (('F', .002, 1.531), .074, .034), 'collarL': (('F', .062, 1.538), .030, .014), 'collarR': (('F', -.062, 1.538), .030, .014, 'collarL'), 'mark': (('F', -.094, 1.008), .058, .042), 'belt': (('F', .072, 1.004), .124, .034),
+    'backName': (('B', 0, 1.440), .20, .032), 'backTeam': (('B', 0, 1.350), .240, .096), 'backSp': (('B', 0, 1.235), .25, .044),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.52,), .052, .165), ('fore', 'L', 'lowerarm_', (.50,), .190, .054), ('top', 'U', '', (.134,), .100, .014))}}
+for s_ in 'lr': LAYOUTS['williams']['dot' + s_.upper()] = (('F', .166 if s_ == 'l' else -.166, 1.482), .048, .046)
+
+LAYOUTS['cadillac'] = {'title': (('F', -.002, 1.272), .268, .078), 'crest': (('F', -.093, 1.432), .096, .040), 'r2': (('F', -.095, 1.372), .104, .022), 'team': (('F', .090, 1.424), .104, .054), 'collar': (('F', .002, 1.532), .056, .024), 'collarL': (('F', .060, 1.538), .032, .012), 'collarR': (('F', -.060, 1.538), .032, .012, 'collarL'),
+    'mark': (('F', -.110, 1.004), .052, .030), 'flag': (('F', -.040, 1.004), .042, .028), 'belt': (('F', .054, 1.004), .096, .024), 'num': (('F', .094, .950), .076, .036),
+    'backName': (('B', 0, 1.440), .20, .032), 'backCrest': (('B', 0, 1.350), .170, .070), 'backTeam': (('B', 0, 1.262), .262, .060), 'backSp': (('B', 0, 1.180), .24, .040),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.56,), .054, .170), ('fore', 'L', 'lowerarm_', (.52,), .190, .046))}}
+for s_ in 'lr': LAYOUTS['cadillac']['shoulder' + s_.upper()] = (('F', .197 if s_ == 'l' else -.197, 1.462), .044, .040)
+
+LAYOUTS['vcarb'] = {'visa': (('F', -.002, 1.285), .226, .076), 'kv': (('F', -.002, 1.218), .222, .036), 'bulls': (('F', -.002, 1.124), .226, .144), 'r1': (('F', -.092, 1.462), .076, .022), 'r2': (('F', -.095, 1.418), .080, .040), 'r3': (('F', -.095, 1.366), .092, .024),
+    'l1': (('F', .090, 1.469), .058, .020), 'l2': (('F', .092, 1.425), .078, .062), 'l3': (('F', .092, 1.384), .064, .014), 'l4': (('F', .092, 1.354), .088, .026), 'collar': (('F', .002, 1.531), .064, .036), 'collarL': (('F', .062, 1.538), .032, .012), 'collarR': (('F', -.062, 1.538), .032, .012, 'collarL'),
+    'belt': (('F', .078, .992), .096, .020), 'legL': (('T', 'l', .700, -1.7, 'up'), .350, .072), 'backName': (('B', 0, 1.440), .20, .032), 'backVisa': (('B', 0, 1.350), .200, .068), 'backBulls': (('B', 0, 1.225), .226, .144, 'bulls'),
+    **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.54,), .054, .165), ('fore', 'A', 'lowerarm_', (.66,), .072, .070), ('cuff', 'A', 'lowerarm_', (.935,), .044, .016))}}
+for s_ in 'lr': LAYOUTS['vcarb']['shoulder' + s_.upper()] = (('F', .190 if s_ == 'l' else -.190, 1.462), .052, .060)
+
+_a = {'belt': (('F', .074, 1.010), .150, .022), 'mark': (('F', -.106, 1.010), .052, .028), 'collar': (('F', .002, 1.531), .064, .036), 'backName': (('B', 0, 1.440), .20, .032), 'backTitle': (('B', 0, 1.350), .260, .062), 'backRings': (('B', 0, 1.250), .170, .062),
+      **{k + s.upper(): ((c, b + s, *t), w, h) for s in 'lr' for k, c, b, t, w, h in (('arm', 'A', 'upperarm_', (.56,), .054, .170), ('fore', 'L', 'lowerarm_', (.55,), .180, .042), ('cuff', 'A', 'lowerarm_', (.935,), .044, .022))}, **{'shoulder' + s.upper(): (('F', .191 if s == 'l' else -.191, 1.474), .046, .050) for s in 'lr'}}
+LAYOUTS['audi'] = {**_a, 'title': (('F', -.002, 1.298), .264, .064), 'sport': (('F', -.002, 1.220), .262, .038), 'r1': (('F', -.084, 1.472), .086, .032), 'r2': (('F', -.093, 1.424), .104, .026), 'r3': (('F', -.095, 1.374), .092, .020), 'panel': (('F', .080, 1.450), .146, .150), 'num': (('F', .094, .930), .082, .056)}
+LAYOUTS['audib'] = {**_a, 'title': (('F', -.002, 1.290), .264, .064), 'r1': (('F', -.084, 1.456), .090, .052), 'r2': (('F', -.093, 1.390), .108, .027), 'panel': (('F', .080, 1.474), .100, .092), 'l2': (('F', .094, 1.404), .098, .018), 'l3': (('F', .094, 1.366), .092, .020)}
+LAYOUTS['haas'] = {**{k: v for k, v in _a.items() if k != 'backRings'}, 'title': (('F', -.002, 1.342), .272, .060), 'box': (('F', -.006, 1.205), .204, .166), 'l1': (('F', .088, 1.468), .098, .066), 'l2': (('F', .088, 1.411), .098, .023), 'num': (('F', -.102, .917), .104, .082), 'backBox': (('B', 0, 1.236), .150, .122),
+    **{'leg' + s.upper(): (('T', s, .660, -.62), .370, .046) for s in 'lr'}}
+
 
 def decals(jsonp, layout=None):
     SLOTS = LAYOUTS[layout] if layout else globals()['SLOTS']
@@ -286,14 +414,14 @@ def decals(jsonp, layout=None):
         elif k in 'AL':
             bb = bones[wh[1]]; h0, t0 = bb.head_local, bb.tail_local
             if 'lower' in wh[1]: t0 = bones['hand_' + wh[1][-1]].head_local
-            ud = (t0 - h0).normalized(); s = 1 if h0.x > 0 else -1; fwd = Vector((s, -.55 if k == 'L' else -.25, .15 if k == 'L' else 0)) if len(wh) < 4 else Vector((-.45 * s, -1, 0)); fwd = (fwd - ud * fwd.dot(ud)).normalized()
+            ud = (t0 - h0).normalized(); s = 1 if h0.x > 0 else -1; fwd = Vector((s, -.55 if k == 'L' else -.25, .15 if k == 'L' else 0)) if len(wh) < 4 else Vector(((.42 if wh[3] == 'fr' else -.45) * s, -1, 0)); fwd = (fwd - ud * fwd.dot(ud)).normalized()
             if k == 'A': up = -ud; right = up.cross(fwd).normalized()
             else: right = ud * s * (1 if s > 0 else 1) if s > 0 else -ud * -1; up = fwd.cross(right).normalized()
             if k == 'L' and s < 0: right = -ud; up = fwd.cross(right).normalized()
             st = h0.lerp(t0, wh[2]) + fwd * .3
         elif k == 'U': s = 1 if wh[1] == 'l' else -1; fwd = Vector((.30 * s, -.62, .72)).normalized(); right = Vector((1, 0, -.42 * s)); right = (right - fwd * right.dot(fwd)).normalized(); up = fwd.cross(right).normalized(); st = Vector((wh[2] * s, -.030, 1.520)) + fwd * .25
         elif k == 'S': s = 1 if wh[1] == 'l' else -1; fwd = Vector((.30 * s, -.80, .50)).normalized(); up = (Vector((0, 0, 1)) - fwd * fwd.z).normalized(); right = up.cross(fwd).normalized(); st = Vector((.193 * s, -.045, 1.440)) + fwd * .3
-        else: s = 1 if wh[1] == 'l' else -1; fwd = Vector((s, wh[3] if len(wh) > 3 else -.62, 0)).normalized(); right = Vector((0, 0, -1)); up = fwd.cross(right).normalized(); st = Vector((.13 * s if wh[2] > .5 else .19 * s, -.0, wh[2])) + fwd * .4
+        else: s = 1 if wh[1] == 'l' else -1; fwd = Vector((s, wh[3] if len(wh) > 3 else -.62, 0)).normalized(); right = Vector((0, 0, 1 if len(wh) > 4 else -1)); up = fwd.cross(right).normalized(); st = Vector((.13 * s if wh[2] > .5 else .19 * s, -.0, wh[2])) + fwd * .4
         org = bvh.ray_cast(st, -fwd)[0]
         if org is None: print('MISS', n); continue
         nx_, ny_ = max(4, round(w / .012)), max(3, round(h / .012)); g = []; x0, y0, pw, ph = R[al[0] if al else n]

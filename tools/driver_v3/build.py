@@ -83,13 +83,13 @@ def studs(S):      # nose studs and a cluster of stones on each ear lobe, on the
 
 
 def hairs():
-    t = hair.strand_texture(OUT + '/_h.png'); objs = []
+    t = hair.strand_texture(OUT + f'/_h_{arg}.png'); objs = []
     for p in ('low', 'top'):
         o = hair.build(arg, t, part=p); o.parent = None; o.modifiers.clear(); o.vertex_groups.clear(); o.name = 'Hair_' + p; objs.append(o)
         nt = o.data.materials[0].node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); im = next(x for x in nt.nodes if x.type == 'TEX_IMAGE'); nt.links.new(im.outputs[0], b.inputs['Base Color']); o.data.materials[0] = objs[0].data.materials[0]
     sd = hair.STYLES[arg].get('studs')
     if sd: objs.append(studs(sd))
-    select(objs); f = f'{OUT}/hair_{arg}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE', **GL); os.remove(OUT + '/_h.png'); print(f, os.path.getsize(f) // 1024, 'KB')
+    select(objs); f = f'{OUT}/hair_{arg}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE', **GL); os.remove(OUT + f'/_h_{arg}.png'); print(f, os.path.getsize(f) // 1024, 'KB')
 
 
 def faces():

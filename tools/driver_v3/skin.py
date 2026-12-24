@@ -4,7 +4,20 @@ import bpy, os, numpy as np
 MPFB = os.path.expanduser("~/Library/Application Support/Blender/4.5/extensions/user_default/mpfb/data/textures/")
 SKINS = os.path.expanduser("~/Library/Application Support/Blender/4.5/extensions/.user/user_default/mpfb/data/skins/")
 CACHE = None
-SKIN = {'PIA': dict(skin='young_caucasian_male', brows=.55, face=(0.830, 0.575, 0.455), sat=1.08, hair=(0.055, 0.032, 0.020), beard=0.05, clean=.8, scalp=1.05, sides=.95, low=.80, brow=1.770, lip=(0.69, 0.37, 0.34), seed=81, moles=[(.0455, 1.6365, .0008)]),
+TACHE = {'BOT': 1.6205}      # moustache: height of the line between the lips
+SKIN = {'OCO': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.20, warm=.80, face=(0.800, 0.555, 0.430), sat=1.08, hair=(0.024, 0.017, 0.014), beard=0.76, stub=(6, .58), grow=(.18, 1.35, .90), bcol=(0.082, 0.045, 0.027), clean=.6, fadeout=True, front=(1.7490, 2.0), scalp=1.30, lip=(0.68, 0.31, 0.34), seed=31, moles=[]),
+        'BEA': dict(skin='young_caucasian_male', brows=.45, tint=.8, under=.14, warm=.86, face=(0.830, 0.592, 0.495), sat=1.08, hair=(0.050, 0.030, 0.019), beard=0.03, clean=.8, temple=True, fadeout=True, front=(1.7440, 5.0), scalp=1.25, lip=(0.74, 0.35, 0.34), seed=87, moles=[(-.0160, 1.6010, .0007)]),
+        'HUL': dict(skin='young_caucasian_male', brows=.42, tint=.8, under=.24, warm=.86, face=(0.822, 0.582, 0.480), sat=1.08, hair=(0.200, 0.120, 0.062), beard=0.45, stub=(5, .46), grow=(.20, 1.0, 1.0), bcol=(0.190, 0.100, 0.045), clean=.6, fadeout=True, front=(1.7530, 1.6), scalp=1.05, lip=(0.70, 0.36, 0.32), seed=27, moles=[]),
+        'BOR': dict(skin='young_caucasian_male', brows=.60, tint=.8, under=.16, warm=.80, face=(0.812, 0.578, 0.455), sat=1.08, hair=(0.026, 0.018, 0.014), beard=0.16, stub=(4, .26), grow=(.08, 1.2, .8), clean=.8, high=(1.757, 1.769), scalp=1.30, lip=(0.72, 0.34, 0.33), seed=5, moles=[]),
+        'LAW': dict(skin='young_caucasian_male', brows=.30, tint=.8, under=.14, warm=.88, face=(0.838, 0.592, 0.502), sat=1.10, hair=(0.200, 0.115, 0.055), beard=0.10, grow=(.2, .8, 1.0), bcol=(0.230, 0.130, 0.060), clean=.8, front=(1.7535, 3.0), scalp=1.10, lip=(0.76, 0.34, 0.33), seed=30, moles=[(.0440, 1.6420, .0008), (.0350, 1.6300, .0006)]),
+        'LIN': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.20, warm=.76, face=(0.755, 0.525, 0.408), sat=1.05, hair=(0.022, 0.016, 0.013), beard=0.22, stub=(4, .34), grow=(.10, 1.3, .8), clean=.7, temple=True, fadeout=True, front=(1.7440, 5.0), scalp=1.30, lip=(0.68, 0.36, 0.32), seed=41, moles=[]),
+        'BOT': dict(skin='young_caucasian_male', brows=.26, tint=.8, under=.24, warm=.86, face=(0.795, 0.555, 0.455), sat=1.10, hair=(0.250, 0.140, 0.070), beard=0.56, stub=(6, .50), grow=(.25, .6, 1.0), bcol=(0.200, 0.092, 0.036), tache=1.0, clean=.8, high=(1.754, 1.766), scalp=1.15, lip=(0.70, 0.36, 0.33), seed=77, moles=[]),
+        'PER': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.26, warm=.80, face=(0.770, 0.525, 0.415), sat=1.02, hair=(0.022, 0.016, 0.013), beard=0.46, stub=(6, .44), grow=(.12, 1.45, 1.0), clean=.6, high=(1.745, 1.757), scalp=1.30, lip=(0.66, 0.34, 0.31), seed=11, moles=[]),
+        'SAI': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.38, warm=.79, face=(0.748, 0.484, 0.370), sat=1.10, hair=(0.024, 0.016, 0.012), beard=0.62, stub=(6, .50), grow=(.20, 1.7, .90), clean=.55, temple=True, front=(1.7470, 5.0), scalp=1.38, lip=(0.62, 0.27, 0.27), seed=55, moles=[]),
+        'ALB': dict(skin='young_caucasian_male', brows=.45, tint=.8, under=.20, warm=.78, face=(0.750, 0.472, 0.362), sat=1.10, hair=(0.026, 0.017, 0.012), beard=0.20, stub=(4, .36), grow=(.10, 1.3, .85), clean=.7, scalp=1.25, lip=(0.44, 0.17, 0.20), seed=23, moles=[]),
+        'STR': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.22, warm=.80, face=(0.835, 0.568, 0.488), sat=1.08, hair=(0.034, 0.021, 0.014), beard=0.28, stub=(6, .45), grow=(.10, 1.5, .85), clean=.6, scalp=1.35, lip=(0.70, 0.37, 0.35), seed=18, moles=[]),
+        'ALO': dict(skin='young_caucasian_male', brows=.62, tint=.8, under=.24, warm=.82, face=(0.800, 0.527, 0.430), sat=1.10, hair=(0.034, 0.021, 0.014), beard=0.90, stub=(6, .60), grow=(.30, 1.75, .95), bcol=(0.082, 0.045, 0.027), soul=(1.6090, 1.0), hairs=2.1, clean=.4, high=(1.752, 1.766), scalp=1.0, lip=(0.68, 0.35, 0.33), seed=14, moles=[(-.0140, 1.7290, .0007)]),
+        'PIA': dict(skin='young_caucasian_male', brows=.55, face=(0.830, 0.575, 0.455), sat=1.08, hair=(0.055, 0.032, 0.020), beard=0.05, clean=.8, scalp=1.05, sides=.95, low=.80, brow=1.770, lip=(0.69, 0.37, 0.34), seed=81, moles=[(.0455, 1.6365, .0008)]),
         'NOR': dict(skin='young_caucasian_male', brows=.62, tint=1.0, under=.16, warm=.78, face=(0.800, 0.540, 0.405), sat=1.10, hair=(0.046, 0.029, 0.019), beard=0.62, stub=(10, .62), hairs=1.3, grow=(.10, 1.0, .62), sparse=.85, clean=.85, fadeout=True, temple=True, front=(1.7560, 5.0), scalp=1.05, sides=.80, bcol=(0.110, 0.060, 0.032), lip=(0.70, 0.33, 0.32), seed=4, moles=[(.0284, 1.6565, .0010), (-.0290, 1.6390, .0013), (.0500, 1.6330, .0006)]),
         'LEC': dict(skin='young_caucasian_male', brows=.62, soul=(1.6090, 1.9), tint=.8, under=.42, warm=.80, face=(0.805, 0.550, 0.420), sat=1.08, hair=(0.040, 0.023, 0.014), beard=0.66, stub=(6, .48), grow=(.12, 2.1, .72), temple=True, scalp=1.0, lip=(0.68, 0.33, 0.31), seed=16, moles=[]),
         'HAM': dict(skin='young_african_male', warm=.74, brows=.80, smooth=.85, face=(0.690, 0.410, 0.275), sat=1.10, hair=(0.030, 0.018, 0.012), beard=1.0, stub=(9, .66), under=.36, hairs=1.9, tattoo=('tattoo_ham.png', -.0235, .0215, 1.5965, .0185), goatee=1.6110, dull=.07, bare=True, rows=True, scalp=1.0, lip=(0.66, 0.32, 0.29), seed=44, moles=[(-.030, 1.6500, .0009)]),
@@ -113,6 +126,12 @@ def goatee(x, y, z, lip):
     cheek = fade(x, y, z) * np.interp(z, [1.570, 1.600, 1.640, 1.675, 1.700], [.76, .68, .54, .56, .62]) * sm(1.712, 1.700, z); return np.maximum.reduce([must, side, chin, soul, jaw, cheek, 0 * burn]), chin
 
 
+def tache(x, y, z, lip):
+    """full moustache from under the nose to past the corners of the mouth (0..1); lip = height of the line between the lips"""
+    ax = np.abs(x); d = z - lip; top = np.interp(ax, [0, .009, .020, .031, .039], [.0165, .0205, .0185, .0125, .0040]); bot = np.interp(ax, [0, .014, .027, .039], [.0070, .0055, .0020, -.0010])
+    return sm(-.0010, .0022, top - d) * sm(-.0010, .0020, d - bot) * sm(.0400, .0365, ax) * sm(-.070, -.085, y)
+
+
 def front(x, y, z, h):
     """lower hairline over the forehead: h = (height in the middle, drop towards the temples)"""
     e = h[0] - h[1] * x * x + .0012 * np.sin(x * 420) + .0008 * np.sin(x * 910 + 1); return sm(-.002, .004, z - e) * sm(-.050, -.060, y)
@@ -145,6 +164,7 @@ def paint(code, out, N=2048):
         lo = np.interp(y, [-.092, -.080, -.069, -.064, -.030, -.018, -.008, .012, .030, .085], [1.76, 1.690, 1.678, 1.690, 1.693, 1.687, 1.660, 1.634, 1.616, 1.602]); in_ = sm(0, .012, z - lo) * sm(.045, .06, np.abs(x) + .6 * np.maximum(0, y)) * sm(-.092, -.078, y)
         bk = sm(.012, .042, y); up = sm(1.700, 1.742, z); scalp = np.maximum(scalp, in_) * np.maximum(bk, up) + in_ * (1 - np.maximum(bk, up)) * P['sides'] * (P.get('low', .22) + (1 - P.get('low', .22)) * sm(1.682, 1.732, z)); scalp = blur(scalp.astype(np.float32), 6)
     if 'brow' in P: scalp = scalp * (1 - blur((sm(P['brow'] + .003, P['brow'] - .003, z) * sm(.056, .046, np.abs(x)) * sm(-.060, -.072, y)).astype(np.float32), 4))      # no paint showing under the front hairline
+    if 'high' in P: hi_ = blur((sm(P['high'][1], P['high'][0], z) * sm(.066, .054, np.abs(x) + .5 * np.maximum(0, 1.735 - z)) * sm(-.050, -.062, y)).astype(np.float32), 3); scalp = scalp * (1 - hi_)      # high forehead: bare skin up to the front hairline
     scalp0 = scalp.copy()
     if P.get('bare'): bz = blur(bare(x, y, z, .0055).astype(np.float32), 2); scalp = scalp * sm(.45, .10, bz)
     if P.get('rows'):      # skin shows in the partings
@@ -156,11 +176,13 @@ def paint(code, out, N=2048):
         ax = np.abs(x); g_ = lambda c, w: np.exp(-(c / w) ** 2); fr = sm(-.075, -.092, y); wisp = g_(ax - .0255, .0075) * g_(z - 1.6365 + .35 * (ax - .0255), .0048) + .70 * g_(ax - .014, .009) * g_(z - 1.6395, .0036); jaw_ = 1.5790 + 5.5 * ax * ax; chin_ = g_(z - jaw_ - .0035, .0085) * sm(.034, .016, ax) * 1.35 + .75 * g_(x, .0065) * g_(z - 1.5985, .0050)
         patch = np.clip(.75 + .09 * blur(rng.normal(0, 1, (N, N)).astype(np.float32), 7) * 14, .25, 1.35); beard = np.clip(.16 * beard + P['sparse'] * (wisp + chin_) * fr * patch, 0, 1.6) * (1 - sm(.25, .6, lips))
     if 'soul' in P: beard = np.maximum(beard, P['soul'][1] * np.exp(-((x / .0055) ** 2 + ((z - P['soul'][0]) / .0045) ** 2)) * (y < -.09))      # patch under the lip
+    if 'tache' in P: lz = float(np.median(z[(lips > .5) & (np.abs(x) < .012) & (y < -.09)])); print('lips', round(lz, 4)); beard = np.maximum(beard, P['tache'] * 2.2 * blur(tache(x, y, z, TACHE.get(code, lz)).astype(np.float32), 3) * (1 - sm(.35, .7, lips)))
     if 'goatee' in P: beard = blur(np.clip(goatee(x, y, z, P['goatee'])[0], 0, 1).astype(np.float32), 3) * (1 - sm(.25, .6, lips)) + (.07 if 'under' not in P else 0) * beard
     g = rgb.mean(-1, keepdims=True); rgb = g + (rgb - g) * P['sat']; fh = (np.abs(x) < .04) & (z > 1.72) & (z < 1.745) & (y < -.11); tone = np.float32(P['face']) / np.median(rgb[fh], 0); print('tone', tone.round(3)); rgb *= tone; rgb[..., 2] = np.minimum(rgb[..., 2], rgb[..., 1] * P.get('warm', 9))      # face: sRGB of the bare forehead
     if 'smooth' in P:      # the base skin has its own stubble at the hairline: clear it from the bare forehead and temples
         base_ = np.clip(scalp0 * 1.2, 0, 1)[..., None] * .92; rgb = rgb * (1 - base_) + np.float32(P['face']) * .84 * base_      # and it has black hair painted on the scalp: skin there, for the partings
         k = P['smooth'] * np.clip(blur((bare(x, y, z, .012) * np.maximum(sm(1.744, 1.756, z), sm(.050, .058, np.abs(x)) * sm(1.700, 1.712, z))).astype(np.float32), 8), 0, 1)[..., None]; rgb = rgb * (1 - k) + np.float32(P['face']) * .97 * k
+    if 'high' in P: k = (hi_ * sm(1.740, 1.752, z))[..., None]; rgb = rgb * (1 - k) + np.float32(P['face']) * .97 * k
     if 'clean' in P:      # the base skin has a grey shadow on the upper lip: plain skin there
         k = P['clean'] * blur((sm(.046, .036, np.abs(x)) * sm(1.616, 1.624, z) * sm(1.654, 1.644, z) * (y < -.075)).astype(np.float32), 6)[..., None] * np.clip(1 - 2 * lips, 0, 1)[..., None]; rgb = rgb * (1 - k) + np.float32(P['face']) * np.float32([.93, .90, .88]) * k
     # blood under thin skin: nose, cheeks, ears; a fine pore / tone mottling keeps the face from looking airbrushed

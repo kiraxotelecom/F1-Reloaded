@@ -178,7 +178,7 @@ export function drawHud(ctx,view,R){
     // status in place of the gap (F1 TV): RET retired, PIT in the pit lane (OUT LAP belongs to practice / qualifying)
     el.rows.innerHTML=ord.map((c,i)=>{const gap=i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
       const st=c.dnf?['ret','RET']:c.inPit||c.pit?['pit','PIT']:['',gap];
-      return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/${c.team}.jpg" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
+      return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/round/${c.team}.webp" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
@@ -236,7 +236,7 @@ function radioFrame(R){
   const p=R.player,T=team(p.team);
   if(el2.__key!==radio){el2.__key=radio;el2.style.setProperty('--rc',T.color);
     document.getElementById('h-rname').textContent=(p.name||p.code||'').split(' ').slice(-1)[0].toUpperCase();
-    document.getElementById('h-rnum').textContent=p.num??'';document.getElementById('h-rlogo').src=`assets/ui/teams/${p.team}.jpg`;
+    document.getElementById('h-rnum').textContent=p.num??'';document.getElementById('h-rlogo').src=`assets/ui/teams/round/${p.team}.webp`;
     document.getElementById('h-rtext').textContent=radio.text?`"${radio.text.toUpperCase()}"`:'';rwave.length=0}
   const cv=document.getElementById('h-rwave'),g=cv.getContext('2d'),talking=now>=radio.start&&now<radio.start+radio.dur*1000;
   let lv=talking?radioLevel():0;

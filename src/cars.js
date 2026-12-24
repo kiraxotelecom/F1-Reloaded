@@ -1,8 +1,9 @@
 // Car meshes: GLB loading + livery tint, and a box-built fallback car. Nose points +x.
+import{canada}from'./maple.js';
 import * as THREE from 'three';
 import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 
-import{DIR,lookOf,tex,digits,panels,suitAtlas,decalMaterial,dressHelmet}from'./drivers/kit.js';
+import{DIR,lookOf,tex,digits,panels,suitAtlas,decalMaterial,dressHelmet,jack}from'./drivers/kit.js';
 import{team}from'./data/teams.js';
 import{DRIVERS}from'./data/drivers.js';
 import{GLOVES2}from'./data/looks.js';
@@ -48,7 +49,34 @@ function sixteen(g,x,y,h,col){   // slanted "16" with square corners, like the 4
 const mclPlate=(name,num,w,k)=>({team:'mclaren',lift:1,W:512,H:512,draw(g){   // square open digits, as on the race suit
   g.fillStyle='#191b1d';g.fillRect(0,0,512,512);g.fillStyle='#ff800a';g.fillRect(0,128,512,384);g.fillStyle='#f4f5f6';g.textBaseline='middle';g.textAlign='center';g.font='700 66px Arial,sans-serif';g.fillText(name,256,52,300);
   digits(g,num,243-w/2,141,w,230,'#141517',k)}});
+const wilPlate=(num,name)=>({team:'williams',lift:1,W:512,H:512,draw(g){   // white number on the blue nose
+  g.fillStyle='#1668e4';g.fillRect(0,0,512,512);g.fillStyle='#f4f5f6';g.textBaseline='middle';g.textAlign='center';g.font='700 66px Arial,sans-serif';g.fillText(name,256,56,300);
+  g.font='900 270px Montserrat,"Avenir Next","Arial Black",Arial,sans-serif';g.fillText(num,250,322,330)}});
+// slanted square "30" on the same grid as the 41 it replaces: k = lean, b = bar width, q = gap
+function thirty(g,x,y,w,h,k,b,q,col){const d=(w-k*h-q)/2,P=(x0,p)=>{g.beginPath();p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](x0+a+k*(h-e),y+e));g.closePath()},t=b*0.72,m=(h-t)/2;g.fillStyle=col;
+  P(x,[[0,0],[d,0],[d,h],[0,h],[0,h-t],[d-b,h-t],[d-b,m+t],[d*0.16,m+t],[d*0.16,m],[d-b,m],[d-b,t],[0,t]]);g.fill();const o=x+d+q;
+  g.beginPath();for(const p of[[[0,0],[d,0],[d,h],[0,h]],[[b,t],[b,h-t],[d-b,h-t],[d-b,t]]]){p.forEach(([a,e],i)=>g[i?'lineTo':'moveTo'](o+a+k*(h-e),y+e));g.closePath()}g.fill('evenodd')}
+// slab "31" like the model's own 87, in a box of 1.78 x 1
+function slab31(g,x,y,h,col){g.save();g.translate(x,y);g.scale(h/100,h/100);g.fillStyle=g.strokeStyle=col;g.lineWidth=26;g.beginPath();g.ellipse(45,30.5,29,17.5,0,-2.75,1.57);g.stroke();g.beginPath();g.ellipse(45,67.5,32,19.5,0,-1.57,2.75);g.stroke();
+  g.beginPath();[[106,12],[136,0],[158,0],[158,78],[178,78],[178,100],[108,100],[108,78],[128,78],[128,30],[106,36]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.fill();g.restore()}
 const SHEETS={
+  OCO:{team:'haas',mats:{   // this model has its numbers in the paint: 87 on the nose and on both sides of the engine cover
+    decal:{W:2048,H:2048,draw(g){g.clearRect(352,764,144,84);slab31(g,364,773,67,'#e10600')}},
+    chasis:{W:1024,H:1024,draw(g){for(const x of[466,590]){const d=g.getImageData(x,13,29,55),p=d.data;for(let i=0;i<p.length;i+=4){const a=Math.max(p[i],p[i+1],p[i+2]);if(a>20&&a-Math.min(p[i],p[i+1],p[i+2])<26)p[i]=p[i+1]=p[i+2]=12}g.putImageData(d,x,13)}
+      g.save();g.translate(492,18);g.rotate(Math.PI/2);slab31(g,0,0,25,'#a9a9a9');g.restore();g.save();g.translate(592.5,64);g.rotate(-Math.PI/2);slab31(g,0,0,25,'#a9a9a9');g.restore()}}}},
+  BOR:{team:'audi',W:1024,H:1024,draw(g){   // names and a 5 in the weight and orange of the model's own 27
+    g.clearRect(150,50,220,56);g.clearRect(640,50,384,56);g.clearRect(0,240,1024,784);const f=(w,s)=>`${w} ${s}px Montserrat,"Avenir Next",Arial,sans-serif`;g.textBaseline='alphabetic';g.textAlign='left';
+    g.fillStyle='#eef0f1';g.font=f(600,36);g.fillText('5',168,93);g.fillText('GABRIEL',212,93,148);g.fillText('BORTOLETO',664,93,324);
+    g.fillStyle='#17181a';g.textAlign='center';g.font=f(800,108);g.fillText('BORTOLETO',512,351,820);
+    g.strokeStyle='#e84600';g.lineWidth=82;g.lineJoin='miter';g.lineCap='butt';g.beginPath();g.moveTo(668,488);g.lineTo(452,488);g.lineTo(428,662);g.ellipse(510,728,124,111,0,-2.42,2.45);g.stroke()}},
+  LAW:{team:'racing_bulls',W:1024,H:512,draw(g){
+    g.clearRect(0,0,1024,512);g.save();g.beginPath();[[329,52],[395,52],[379,96],[313,96]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.clip();g.fillStyle='#0a1fd0';g.fillRect(313,52,82,44);jack(g,322,53,32,22);g.fillStyle='#e0101c';for(const[a,b]of[[372,60],[362,70],[380,70],[368,84]]){g.beginPath();for(let i=0;i<10;i++){const r=i%2?2:4.6,t=i*0.628-1.571;g.lineTo(a+r*Math.cos(t),b+r*Math.sin(t))}g.fill()}g.restore();
+    g.save();g.transform(1,0,-0.30,1,27,0);g.textBaseline='alphabetic';g.textAlign='left';g.fillStyle='#0f0e10';g.font='900 46px "Arial Black",Arial,sans-serif';g.fillText('LAWSON',405,91,292);g.restore();
+    thirty(g,98,222,210,198,0.254,45,7,'#0000e8');
+    g.fillStyle='#e8e8e8';g.beginPath();[[674,241],[933,241],[870,401],[611,401]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.fill();thirty(g,628,253,288,136,0.393,54,11,'#e60000')}},
+  BOT:{team:'cadillac',W:512,H:512,draw(g){   // two 7s in the weight and height of the model's own 11
+    g.fillStyle='#000';g.fillRect(0,0,512,512);g.fillStyle='#e0e4e0';g.textBaseline='alphabetic';g.textAlign='center';g.font='700 78px Montserrat,"Avenir Next",Arial,sans-serif';g.fillText('V.BOTTAS',256,78,330);
+    for(const x of[118,248]){g.beginPath();[[0,142],[122,142],[122,186],[68,371],[20,371],[72,190],[0,190]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](x+a,b));g.fill()}}},
   NOR:mclPlate('L.NORRIS','4',178),PIA:mclPlate('O.PIASTRI','81',290,0.17),
   LEC:{team:'ferrari',lift:1,W:1024,H:1024,draw(g){
     g.clearRect(0,150,1024,874);g.clearRect(720,0,304,150);g.textBaseline='alphabetic';g.textAlign='right';g.fillStyle='#e1e6e2';g.font='italic 700 50px Arial,sans-serif';
@@ -59,6 +87,12 @@ const SHEETS={
     g.textBaseline='middle';g.textAlign='center';g.fillStyle='#eef0f1';g.font='700 92px Arial,sans-serif';g.fillText('Kimi',257,64);
     g.font='700 54px Arial,sans-serif';g.fillText('Kimi',772,64);hollow12(g,868,24,100,78,'#eef0f1');
     hollow12(g,56,200,397,270,'#0f1213');hollow12(g,571,200,394,270,'#19d3c0')}},
+  ALB:wilPlate('23','ALBON'),SAI:wilPlate('55','SAINZ'),
+  STR:{team:'aston_martin',W:1024,H:1024,draw(g){   // the model's own 1, with an 8 in the same weight and colour
+    g.clearRect(0,0,1024,130);g.clearRect(385,400,440,540);const f=(w,s)=>`${w} ${s}px Optima,"Gill Sans",Candara,Arial,sans-serif`;
+    g.textBaseline='alphabetic';g.textAlign='right';g.fillStyle='#e2e6e2';g.font=f(400,37);g.fillText('LANCE',323,38,200);g.font=f(700,64);g.fillText('STROLL',323,101,272);g.fillRect(353,11,155,90);canada(g,357,15,147,82);
+    g.textAlign='left';g.font=f(700,80);g.fillText('STR18',673,83,248);
+    const ring=(cy,rx,ry)=>{g.beginPath();g.ellipse(592,cy,rx,ry,0,0,7);g.stroke()};for(const[lw,c]of[[98,'rgba(40,50,20,0.75)'],[92,'#cbe25a']]){g.strokeStyle=c;g.lineWidth=lw;ring(543,112,79);ring(774,136,99)}}},
   HAD:{team:'red_bull',W:1024,H:1024,draw(g){   // blocky 6 on the same 72 px grid as the 3
     g.clearRect(0,0,1024,1024);['#1c3fa0','#eef0f1','#e0202c'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(140+i*48,92,48,88)});
     const f=(w,s)=>`${w} ${s}px "Arial Narrow",Arial,sans-serif`;g.textBaseline='alphabetic';g.textAlign='left';
@@ -67,10 +101,11 @@ const SHEETS={
     g.fillStyle='#e6e3e7';g.fillRect(346,624,333,334);g.fillRect(418,552,261,80);
     g.fillStyle='#de2027';[[1,0,3,1],[0,1,1,4],[0,2,4,1],[3,2,1,3],[0,4,4,1]].forEach(([x,y,w,h])=>g.fillRect(368+x*72,575+y*72,w*72,h*72))}},
 },sheets=new Map();
-function numberSheet(map,code){if(sheets.has(code))return sheets.get(code);
-  const S=SHEETS[code],c=document.createElement('canvas');c.width=S.W;c.height=S.H;const g=c.getContext('2d');g.drawImage(map.image,0,0,S.W,S.H);S.draw(g);
+function numberSheet(map,code,S=SHEETS[code]){if(sheets.has(code))return sheets.get(code);
+  const c=document.createElement('canvas');c.width=S.W;c.height=S.H;const g=c.getContext('2d');g.drawImage(map.image,0,0,S.W,S.H);S.draw(g);
   const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;sheets.set(code,t);return t}
 function ownNumber(T,m,code){const S=SHEETS[code];if(!S||S.team!==T.id)return;
+  if(S.mats){m.traverse(o=>{const q=o.isMesh&&o.material.map&&S.mats[o.material.name];if(q){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code+o.material.name,q);c.needsUpdate=true}});return}
   m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);if(S.lift){c.polygonOffset=true;c.polygonOffsetFactor=-6;c.polygonOffsetUnits=-600}c.needsUpdate=true}})}
 // liveries with their own parts (T.parts: assets/cars/livery/<livery>_parts.glb + .webp): the rear wing takes the place of the
 // base car's, the engine cover fin and barge boards lie on its bare carbon; and coloured wheel rings (T.rims: stops round the ring)

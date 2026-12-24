@@ -152,7 +152,7 @@ async function applyFace(m,code){
   const b=await faceBin(code),n=new DataView(b).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n)));let at=4+n;
   for(const[name,prim,count]of head){const o=m.getObjectByName(name),g=(o.isMesh?o:o.children[prim]).geometry,d=new Int16Array(b,at,count*3),q=new Int8Array(b,at+count*6,count*3);at+=count*9;at+=at%2;
     const P=g.attributes.position,N=g.attributes.normal;for(let i=0;i<count*3;i++){P.array[i]+=d[i]*1e-5;N.array[i]+=q[i]/63}P.needsUpdate=N.needsUpdate=true}}
-function hairMaterial(mt,col){mt.color.set(col).multiplyScalar(1.9);mt.side=THREE.DoubleSide;mt.transparent=false;mt.alphaTest=0.2;mt.alphaToCoverage=true;
+function hairMaterial(mt,col,lit){mt.color.set(col).multiplyScalar(1.9);mt.side=THREE.DoubleSide;mt.transparent=false;mt.alphaTest=0.2;mt.alphaToCoverage=true;
   // soft strand edges must not make the (see-through) menu canvas transparent: keep the alpha already there (hair draws last, see renderOrder)
   mt.blending=THREE.CustomBlending;mt.blendSrc=THREE.OneFactor;mt.blendDst=THREE.ZeroFactor;mt.blendSrcAlpha=THREE.OneFactor;mt.blendDstAlpha=THREE.OneFactor;
   mt.envMapIntensity=0.7;mt.roughness=0.5;mt.metalness=0;
@@ -160,7 +160,9 @@ function hairMaterial(mt,col){mt.color.set(col).multiplyScalar(1.9);mt.side=THRE
   mt.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
     {vec2 du=dFdx(vMapUv)*vec2(textureSize(map,0)),dv=dFdy(vMapUv)*vec2(textureSize(map,0));diffuseColor.a*=1.0+max(0.0,0.5*log2(max(dot(du,du),dot(dv,dv))))*0.22;}`)
     .replace('#include <alphatest_fragment>','diffuseColor.a=smoothstep(0.2,0.62,diffuseColor.a);if(diffuseColor.a<0.02)discard;')
-    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=0.45;material.specularF90=0.08;')};mt.customProgramCacheKey=()=>'hair4'}
+    .replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\nmaterial.specularColor*=0.45;material.specularF90=0.08;');
+  // light hair: strands seen from behind keep their outward light direction instead of turning black
+  if(lit)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal*=faceDirection;')};mt.customProgramCacheKey=()=>lit?'hair4l':'hair4'}
 // put another file's skinned mesh in the place of one of the body's (same skeleton, joints matched by name)
 function swapSkinned(m,name,from,mat){let a=null,b=null;m.traverse(o=>{if(o.isSkinnedMesh&&(o.name===name||o.parent.name===name))a=o});from.traverse(o=>{if(o.isSkinnedMesh)b=o});
   const ix=b.skeleton.bones.map(q=>Math.max(0,a.skeleton.bones.findIndex(p=>p.name===q.name))),J=b.geometry.attributes.skinIndex;for(let i=0;i<J.array.length;i++)J.array[i]=ix[J.array[i]];a.geometry.dispose();a.geometry=b.geometry;if(mat)a.material=b.material}
@@ -194,12 +196,12 @@ async function loadDriverV3(code,own=[],{helmet='hand'}={}){
     else if(n==='M_Decals')decalMaterial(mt,atlas);
     else if(n==='M_Skin'){mt.map=tex3(`${V3}${L.face}_skin.webp`,true);mt.roughnessMap=tex3(`${V3}${L.face}_orm.webp`);mt.roughness=1;mt.metalness=0;mt.envMapIntensity=0.8}
     else if(n==='M_Eyes'){mt.map=tex3(`${V3}eye_${L.eyes}.webp`,true);mt.color.set(L.eyeTint||'#fff')}
-    else if(n==='M_Eyebrows'){mt.color.set(L.brow);if(L.matteBrow){mt.roughness=1;mt.envMapIntensity=0.15;if('specularIntensity'in mt)mt.specularIntensity=0}}
-    else if(n==='M_Hair')hairMaterial(mt,L.hairColor);
+    else if(n==='M_Eyebrows'){mt.color.set(L.brow);if(L.lightBrow){mt.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=diffuse;')};mt.customProgramCacheKey=()=>'brow2'}if(L.matteBrow){mt.roughness=1;mt.envMapIntensity=0.15;if('specularIntensity'in mt)mt.specularIntensity=0}}
+    else if(n==='M_Hair')hairMaterial(mt,L.hairColor,L.hairLit);
     else if(n==='M_Cap')mt.color.set(K.cap[0]);else if(n==='M_CapUnder')mt.color.set(K.cap[1]);
     else if(n==='M_Decal_CapLogo'){own.push(mt.map=badge);mt.color.set('#fff');mt.transparent=false;mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
   if(h)await dressHelmet(h.scene,L,own);
-  const setExpression=e=>morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const x in e)if(D[x]!==undefined)o.morphTargetInfluences[D[x]]=e[x]});
+  const setExpression=e=>morphs.forEach(o=>{const D=o.morphTargetDictionary;o.morphTargetInfluences.fill(0);for(const x in e)if(D[x]!==undefined&&!(L.calm&&/Smile|jawOpen|Squint/.test(x)))o.morphTargetInfluences[D[x]]=e[x]});
   return{root,setColours(){},setExpression,mats}}
 
 // The driver figure for a screen: shows driver c.code (setColours), on the individual model if there is one, else on the shared v2 figure.

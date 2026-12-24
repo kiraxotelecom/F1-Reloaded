@@ -13,7 +13,7 @@ export const DRIVERS=[
   {code:'NOR',nat:'GBR',name:'Lando Norris',num:4,team:'mclaren',skill:0.985,aggr:0.7,cons:0.95,helmet:0xd7f20a},
   {code:'PIA',nat:'AUS',name:'Oscar Piastri',num:81,team:'mclaren',skill:0.975,aggr:0.65,cons:0.97,helmet:0x1c2d6b},
   {code:'ALO',nat:'ESP',name:'Fernando Alonso',num:14,team:'aston_martin',skill:0.975,aggr:0.9,cons:0.97,helmet:0x1f3f9e},
-  {code:'STR',nat:'CAN',name:'Lance Stroll',num:18,team:'aston_martin',skill:0.940,aggr:0.6,cons:0.88,helmet:0xff2d7a},
+  {code:'STR',nat:'CAN',name:'Lance Stroll',num:18,team:'aston_martin',skill:0.940,aggr:0.6,cons:0.88,helmet:0x0b5a48},
   {code:'GAS',nat:'FRA',name:'Pierre Gasly',num:10,team:'alpine',skill:0.960,aggr:0.7,cons:0.93,helmet:0x2a55ff},
   {code:'COL',nat:'ARG',name:'Franco Colapinto',num:43,team:'alpine',skill:0.940,aggr:0.8,cons:0.87,helmet:0x7ab8f5},
   {code:'ALB',nat:'THA',name:'Alex Albon',num:23,team:'williams',skill:0.965,aggr:0.65,cons:0.95,helmet:0x5b2ea6},
