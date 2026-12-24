@@ -158,7 +158,7 @@ export function buildTrack(d,info){
     const wallAt=(i,dir,m)=>{if(!T.walls)return m;const q=nrm(i);let d=m;   // also half-way to each neighbour: thin posts stand between samples
       for(const j of[M(i-1),i,M(i+1)]){const a=pts[i],b=pts[j],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;d=Math.min(d,T.walls.rayDist(x,z,q[0]*dir,q[1]*dir,d,elev[i]))}
       return d-0.9};   // room for the car body at an angle
-    const L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+2,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+2,ext(i,1)))))}
+    const OV=info.over??2,L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+OV,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+OV,ext(i,1)))))}
     const L0=L.slice(),R0=R.slice();
     for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
     for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
@@ -166,9 +166,20 @@ export function buildTrack(d,info){
   for(const c of info.caps||[])for(let i=c.from;i<=c.to;i++){const k=M(i);if(c.l!=null)wl[k]=Math.min(wl[k],c.l);if(c.r!=null)wr[k]=Math.min(wr[k],c.r)}
   // pit entry (info.pitEntry.path: [sample, lateral] points, + = right): the track ends at that line, the pit approach is beyond it
   const PE=info.pitEntry&&info.pitEntry.path;if(PE)for(let q=0;q<PE.length-1;q++){const[a0,l0]=PE[q],[a1,l1]=PE[q+1];for(let i=a0;i<=a1;i++){const k=M(i),lat=l0+(l1-l0)*(i-a0)/(a1-a0);wr[k]=Math.min(wr[k],Math.max(0.6,lat-0.4))}}
+  if(d.crowd)T.crowd=d.crowd;if(d.pitExit)T.pitExit=exitLane(d.pitExit,info.pit);
   T.line=computeLine(T,d.line);
   return T;
 }
+
+// a pit exit that leaves the track's side (Yas Marina: a tunnel under the road): points [x, z, height] every 2 m, with the
+// speed a car can do at each (d: metres along it)
+function exitLane(P,I){const n=P.length,L=[0],v=[];for(let k=1;k<n;k++)L.push(L[k-1]+Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]));
+  const hd=k=>{const a=P[Math.max(0,k-2)],b=P[Math.min(n-1,k+2)];return Math.atan2(b[1]-a[1],b[0]-a[0])};let deep=0;for(let k=0;k<n;k++)if(P[k][2]<-1)deep=k;
+  for(let k=0;k<n;k++){const a=Math.max(0,k-3),b=Math.min(n-1,k+3),c=Math.abs(wrapA(hd(b)-hd(a)))/(L[b]-L[a]);v.push(Math.min(k<deep?I.speed:70,Math.sqrt(12/Math.max(c,1e-4))))}
+  for(let k=1;k<n;k++)v[k]=Math.min(v[k],Math.sqrt(v[k-1]**2+2*8*(L[k]-L[k-1])));for(let k=n-2;k>=0;k--)v[k]=Math.min(v[k],Math.sqrt(v[k+1]**2+2*8*(L[k+1]-L[k])));
+  let time=0;for(let k=1;k<n;k++)time+=2*(L[k]-L[k-1])/(v[k]+v[k-1]);
+  const at=d=>{d=Math.max(0,Math.min(L[n-1]-.01,d));let k=0,e=n-1;while(e-k>1){const m=(k+e)>>1;L[m]<=d?k=m:e=m}const f=(d-L[k])/(L[k+1]-L[k]),A=P[k],B=P[k+1],h0=hd(k),mix=q=>A[q]+(B[q]-A[q])*f;return{x:mix(0),y:mix(1),z:mix(2),h:h0+wrapA(hd(k+1)-h0)*f,v:v[k]+(v[k+1]-v[k])*f,slope:(B[2]-A[2])/(L[k+1]-L[k])}};
+  return{len:L[n-1],time,at,near(x,y){let b=0,bd=1e9;for(let k=0;k<Math.min(n,40);k++){const q=(P[k][0]-x)**2+(P[k][1]-y)**2;if(q<bd){bd=q;b=k}}const p=at(L[b]),dx=x-p.x,dy=y-p.y;return{d:L[b]+dx*Math.cos(p.h)+dy*Math.sin(p.h),off:-dx*Math.sin(p.h)+dy*Math.cos(p.h)}}}}
 
 // ---------- mesh ----------
 const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x56a05a,runoff:0x7a7e86,concrete:0x9a9a98,deck:0x6d6d6b};
@@ -211,12 +222,12 @@ async function buildModelTrack(T,scene,onStep=()=>{}){
   for(const pv of T.pave||[])group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
   group.add(m);await tick(.55);
   group.userData.realism=await applyRealism(T,m).catch(e=>{console.warn('realism',e);return null});   // Phase 4e surfaces (per circuit)
-  if(T.ground){const gg=groundGrid(T,m);group.userData.realism?.ground(gg.material);group.add(gg)}
-  const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
+  if(T.ground&&!T.model.whole){const gg=groundGrid(T,m);group.userData.realism?.ground(gg.material);group.add(gg)}
+  if(!T.model.whole){const b=T.bounds,size=Math.max(b.maxx-b.minx,b.maxy-b.miny)+6000;
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(size,size),new THREE.MeshLambertMaterial({color:T.info.env?.ground??0x4f6b34}));
-  ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground);
+  ground.rotation.x=-Math.PI/2;ground.position.set((b.minx+b.maxx)/2,-40,(b.miny+b.maxy)/2);group.add(ground)}
   await tick(.9);group.userData.line=buildLineMeshes(T);group.add(group.userData.line.full,group.userData.line.corners);
-  group.add(sponsorBoards(T,{model:true}));
+  if(!T.model.whole)group.add(sponsorBoards(T,{model:true}));   // whole models have their own boards
   scene.add(group);return group;
 }
 

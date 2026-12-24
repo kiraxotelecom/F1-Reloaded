@@ -1,10 +1,15 @@
 // Circuit registry, in 2026 calendar order. `sectors` = S1/S2 end as a fraction of the lap (approximate).
 // env = lighting / white balance / sky per venue (sun [azimuth°, elevation°]).
 // Centrelines: TUMFTM racetrack-database (LGPL-3.0), converted by tools/track2json.py.
+// circuits raced by day or by night (times): `env` is the look for the time chosen (tod.v, saved with the settings)
+export const tod={v:'night'};
+const YAS={
+  night:{night:true,stars:1,fireworks:true,skyRamp:[[0,.05,.032,.04],[.1,.012,.015,.042],[.5,.0015,.003,.01]],lamps:true,skySun:[.62,62],sun:[120,62],sunColor:0xf0f4ff,sunI:3.2,sky:0x05070f,fog:0x1a1420,fogNear:500,fogFar:5200,hemi:[0x5c6c9c,0x2c2824,0.5],exposure:1.05,grade:{sat:1.12,con:1.06,warm:0,vig:0.2},ground:0x1a1712},
+  day:{skyHdr:'assets/sky/kloofendal_2k.hdr',skyEnv:'assets/sky/kloofendal_env.hdr',skySun:[0.5947,48.2],skyTurn:.2803,sun:[315,33],sunColor:0xffe3bc,sunI:4.7,sky:0x8cbde8,fog:0xe2d3b8,fogNear:700,fogFar:6500,hemi:[0xf2ecea,0xb89868,0.3],exposure:0.9,grade:{sat:1.16,con:1.08,warm:0.045,vig:0.14},ground:0xb09a72}};
 export const TRACKS=[
   {id:'albert_park',name:'Albert Park',country:'Australia',flag:'🇦🇺',laps:58,sectors:[0.33,0.66],env:{sun:[60,55],sunColor:0xffffff,sunI:2.0,sky:0x6fb0f0,fog:0xbcd9f2,fogNear:400,fogFar:2600,hemi:[0xffffff,0x4a6a3a,1.0],exposure:1.05,ground:0x5b7d3a}},
   {id:'suzuka',name:'Suzuka',country:'Japan',flag:'🇯🇵',laps:53,sectors:[0.3,0.68],env:{sun:[230,32],sunColor:0xffe0bc,sunI:1.7,sky:0x9cc2e4,fog:0xc8d8e6,fogNear:350,fogFar:2400,hemi:[0xf4f0ff,0x48603a,0.95],exposure:1.0,ground:0x4d6a34}},
-  {id:'bahrain',name:'Bahrain',country:'Bahrain',flag:'🇧🇭',laps:57,sectors:[0.33,0.66],env:{sun:[275,7],sunColor:0xff9a55,sunI:1.6,sky:0x4a5a8c,fog:0x8a7a8a,fogNear:300,fogFar:2200,hemi:[0xffc8a0,0x5a4530,0.7],exposure:0.95,ground:0xb09a72}},
+  {id:'bahrain',name:'Bahrain',country:'Bahrain',flag:'🇧🇭',laps:57,sectors:[0.33,0.66],env:{stars:.6,fireworks:true,sun:[275,7],sunColor:0xff9a55,sunI:1.6,sky:0x4a5a8c,fog:0x8a7a8a,fogNear:300,fogFar:2200,hemi:[0xffc8a0,0x5a4530,0.7],exposure:0.95,ground:0xb09a72}},
   {id:'silverstone',name:'Silverstone',country:'Great Britain',flag:'🇬🇧',laps:52,sectors:[0.33,0.66],env:{sun:[200,28],sunColor:0xeef2ff,sunI:1.15,sky:0xb4c2cf,fog:0xc4ccd4,fogNear:250,fogFar:1800,hemi:[0xe6ecf4,0x4b5e3c,1.1],exposure:0.95,ground:0x56743a}},
   {id:'spa',name:'Spa-Francorchamps',country:'Belgium',flag:'🇧🇪',laps:44,sectors:[0.3,0.7],env:{sun:[160,24],sunColor:0xe4ecff,sunI:1.0,sky:0xa6b4c4,fog:0xb8c2cc,fogNear:180,fogFar:1500,hemi:[0xdde6f0,0x3c5233,1.1],exposure:0.9,ground:0x3f5e2e}},
   {id:'hungaroring',name:'Hungaroring',country:'Hungary',flag:'🇭🇺',laps:70,sectors:[0.33,0.66],env:{sun:[210,58],sunColor:0xfff0d6,sunI:2.0,sky:0x8cc0ec,fog:0xd8e2ea,fogNear:400,fogFar:2600,hemi:[0xfff8ec,0x6a6a3c,1.0],exposure:1.05,ground:0x8a8a4a}},
@@ -15,9 +20,10 @@ export const TRACKS=[
   {id:'cota',name:'Circuit of the Americas',country:'USA',flag:'🇺🇸',laps:56,sectors:[0.33,0.66],env:{sun:[220,50],sunColor:0xfff2dc,sunI:2.0,sky:0x78b4ee,fog:0xd4e2ee,fogNear:400,fogFar:2600,hemi:[0xfff8ee,0x7a6a48,1.0],exposure:1.05,ground:0x8a7a4a}},
   {id:'sepang',name:'Sepang',country:'Malaysia',flag:'🇲🇾',laps:56,sectors:[0.33,0.66],env:{sun:[200,55],sunColor:0xfff0d8,sunI:1.9,sky:0x8ab8e6,fog:0xd0dde8,fogNear:350,fogFar:2400,hemi:[0xfff6ea,0x5a6a3a,1.0],exposure:1.0,ground:0x56743a}},
   {id:'nurburgring',name:'Nürburgring',country:'Germany',flag:'🇩🇪',laps:60,sectors:[0.33,0.66],env:{sun:[170,30],sunColor:0xf0f2ff,sunI:1.3,sky:0xa8bccd,fog:0xc0cad4,fogNear:250,fogFar:1800,hemi:[0xe4ecf4,0x44583a,1.05],exposure:0.95,ground:0x4a6633}},
-  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],env:{sun:[285,5],sunColor:0xff8a55,sunI:1.3,sky:0x40508a,fog:0x6a5a7a,fogNear:250,fogFar:2000,hemi:[0xc8a8d0,0x50403a,0.75],exposure:1.0,ground:0xb09a72}},
+  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],realism:true,line:true,over:1,times:['day','night'],flyIn:.15,grid:{first:11,gap:8,lane:2.85,side:1},
+    pit:{path:[[1008,5],[1016,5.6],[1019,7.9],[1021,11.3],[1024,15],[1028,14.4],[1120,14.4]],box:{from:1063.84,to:1099.91,lat:18.9},limit:[1030,1117],bend:[1018,1029,19.5],exitAt:1116,speed:22.2,take:1009,own:1023,stands:10.9},get env(){return YAS[tod.v]||YAS.night}},
 ];
-// Release 1.0 (PLAN Phase M): Monza is the benchmark and the only open circuit; the others return as updates
-export const OPEN=new Set(['monza']);
+// Release 1.0 (PLAN Phase M): Monza is the benchmark, Yas Marina the second open circuit; the others return as updates
+export const OPEN=new Set(['monza','yas_marina']);
 for(const t of TRACKS)if(!OPEN.has(t.id))t.soon=true;
 export const trackInfo=id=>TRACKS.find(t=>t.id===id);

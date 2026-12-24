@@ -177,7 +177,7 @@ export function drawHud(ctx,view,R){
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres${p.pitDone.wing?' + new front wing':''} fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
   const NM={soft:'Softs',mid:'Mediums',hard:'Hards',inter:'Inters',wet:'Wets'};
-  const stat=p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
+  const stat=p.pit&&p.pit.phase==='box'&&p.pit.hold?[`Serving ${p.pit.hold} s penalty · ${Math.ceil(-p.pit.t)}`,'yel']:p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
   if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
@@ -187,7 +187,7 @@ export function drawHud(ctx,view,R){
     // status in place of the gap (F1 TV): RET retired, PIT in the pit lane (OUT LAP belongs to practice / qualifying)
     el.rows.innerHTML=ord.map((c,i)=>{const gap=i===0?'Leader':'+'+((lead.prog-c.prog)*step/v).toFixed(1);
       const st=c.dnf?['ret','RET']:c.inPit||c.pit?['pit','PIT']:['',gap];
-      return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/round/${c.team}.webp" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
+      return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/round/${c.team}.webp" alt="">${flagSVG(c.nat)}<span>${c.code}${c.pen&&!c.dnf?`<s class="${c.pit&&c.pit.phase==='box'&&c.pit.hold?'srv':''}">${c.pen}s</s>`:''}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}</div>`}).join('')
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
   const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));

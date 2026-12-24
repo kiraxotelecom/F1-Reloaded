@@ -35,25 +35,27 @@ function edges(T,meshes,attrs){
 const strip=()=>({pos:[],kp:[],td:[],kt:[],idx:[]});
 function geo(S){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(S.pos,3));g.setAttribute('kp',new THREE.Float32BufferAttribute(S.kp,4));g.setIndex(S.idx);g.computeVertexNormals();return g}
 
-export function buildKerbs(T,srcMeshes,attrs,U){
+// opt: green false = no painted strip behind, saus false = no sausage kerbs, bank = follows a banked corner across its width
+export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
   const E=edges(T,srcMeshes,attrs),g=new THREE.Group(),own=[];g.name='kerbs';const mt=kerbMaterial(U);own.push(mt);
   const cum=T.__cum,at=a=>{let lo=0,hi=T.N-1;while(lo<hi){const m=(lo+hi+1)>>1;if(cum[m]<=a)lo=m;else hi=m-1}return lo};
   const hash=new Map(),C=2,sausages=[];
   for(const e of E){const N=e.pts.length,S=strip(),len=N*ROW,blk=len/Math.max(2,Math.round(len/1.1));
     // corner of this kerb: apex (inside of a real corner) or exit / entry (outside)
     let cur=0;for(let i=at(e.a0);i<=at(e.a1);i++)if(Math.abs(T.curv[i])>Math.abs(cur))cur=T.curv[i];
-    const apex=Math.abs(cur)>.0085&&Math.sign(cur)===e.sd,green=!apex;
+    const apex=Math.abs(cur)>.0085&&Math.sign(cur)===e.sd,green=!apex&&opt.green!==false;
     const cols=green?[...PROF.slice(0,-1),[1.40,.012],[2.35,.004],[2.42,-.05]]:PROF,K=cols.length;e.apex=apex;
-    for(let i=0;i<N;i++){const p=e.pts[i],q=e.n[i],a=i*ROW,tp=Math.min(1,a/1.6,(len-a)/1.6),rb=ribAt(a);
+    for(let i=0;i<N;i++){const p=e.pts[i],q=e.n[i],a=i*ROW,tp=Math.min(1,a/1.6,(len-a)/1.6),rb=ribAt(a);let tilt=0;
+      if(opt.bank){const k=T.M(at(e.a0+(e.a1-e.a0)*i/N)),b=T.pts[k],m=T.nrm(k),s=(p[0]-b[0])*m[0]+(p[2]-b[1])*m[1];tilt=T.ground.heightAt(k,s+e.sd)-T.ground.heightAt(k,s)}
       for(const[w,h]of cols){const x=p[0]+q[0]*(w-.22),z=p[2]+q[1]*(w-.22);   // 22 cm over the road edge: no gap
-        S.pos.push(x,p[1]+.012+(w<W?h+RH*rb*ribW(w):h)*tp-(1-tp)*.012*(w>1.2),z);S.kp.push(a/blk,w,rb,apex?1:0)}
+        S.pos.push(x,p[1]+tilt*(w-.22)+.012+(w<W?h+RH*rb*ribW(w):h)*tp-(1-tp)*.012*(w>1.2),z);S.kp.push(a/blk,w,rb,apex?1:0)}
       const key=Math.floor(p[0]/C)+','+Math.floor(p[2]/C);(hash.get(key)||hash.set(key,[]).get(key)).push([p[0],p[2],q[0],q[1],a,len])}
     for(let i=0;i<N-1;i++)for(let c=0;c<K-1;c++){const A=i*K+c,B=A+K;if(e.sd>0)S.idx.push(A,A+1,B,A+1,B+1,B);else S.idx.push(A,B,A+1,A+1,B,B+1)}
     const G=geo(S),nr=G.attributes.normal;let down=0;for(let k=0;k<nr.count;k++)if(nr.getY(k)<0)down++;
     if(down>nr.count/2){const ix=G.index.array;for(let k=0;k<ix.length;k+=3){const t=ix[k+1];ix[k+1]=ix[k+2];ix[k+2]=t}G.computeVertexNormals()}
     const m=new THREE.Mesh(G,mt);m.receiveShadow=true;m.userData.shadowSet=true;g.add(m);own.push(G);
     // yellow sausage kerbs behind the apex of the slow corners (chicanes)
-    if(apex&&Math.abs(cur)>.019){let best=0,bi=N>>1;for(let i=0;i<N;i+=4){const c=Math.abs(T.curv[at(e.a0+(e.a1-e.a0)*i/N)]);if(c>best){best=c;bi=i}}
+    if(opt.saus!==false&&apex&&Math.abs(cur)>.019){let best=0,bi=N>>1;for(let i=0;i<N;i+=4){const c=Math.abs(T.curv[at(e.a0+(e.a1-e.a0)*i/N)]);if(c>best){best=c;bi=i}}
       const n=4,tot=n*SAUS.len+(n-1)*SAUS.gap;for(let k=0;k<n;k++){const mid=bi+Math.round((-tot/2+k*(SAUS.len+SAUS.gap)+SAUS.len/2)/ROW);if(mid-10<20||mid+10>N-20)continue;sausages.push({e,mid})}}}
   if(sausages.length){const S=strip(),R=9,L=Math.round(SAUS.len/ROW);
     for(const{e,mid}of sausages){const base=S.pos.length/3;for(let r=0;r<=L;r++){const i=mid-(L>>1)+r,p=e.pts[i],q=e.n[i],f=Math.min(1,Math.min(r,L-r)*ROW/.24),end=Math.sqrt(1-(1-f)*(1-f));

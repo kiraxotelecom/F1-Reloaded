@@ -92,20 +92,23 @@ export function parkSafetyCar(T,S){const P=scPark(T);S.v=0;place(S,T,P.u,P.lat);
 function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;const I=T.info.pit;
   if(R.flagEnding)S.out=true;
   if(S.phase==='wait'){const lead=R.cars.filter(c=>!c.done&&!c.dnf&&!c.inPit).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0]);
-    const merge=I.limit[1]+8,lu=lead.idx+(lead.t||0),d=((merge-lu)%T.N+T.N)%T.N;   // samples until the leader reaches the merge
+    const merge=I.limit[1]+8,lu=lead.idx+(lead.t||0),d=((merge-lu)%T.N+T.N)%T.N,X=T.pitExit;   // samples until the leader reaches the merge
     // released so it joins just ahead of the leader
-    if(d*T.step<Math.max(480,Math.hypot(lead.vx,lead.vy)*12))S.phase='exit';place(S,T,S.u,scPark(T).lat);return}
+    if(d*T.step<Math.max(480,Math.hypot(lead.vx,lead.vy)*(X?X.time+10:12)))S.phase='exit';place(S,T,S.u,scPark(T).lat);return}
+  if(S.phase==='exit'&&T.pitExit&&(S.d!=null||S.u>=I.exitAt)){const X=T.pitExit;if(S.d==null){const q=X.near(S.x,S.y);S.d=q.d;S.off=q.off}
+    const q0=X.at(S.d);S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(55,q0.v)-S.v));S.d+=S.v*dt;S.off*=Math.exp(-dt*1.5);const q=X.at(S.d);S.x=q.x-Math.sin(q.h)*S.off;S.y=q.y+Math.cos(q.h)*S.off;S.h=q.h;S.z=q.z;S.inPit=true;
+    const pr=T.project(S.x,S.y,S.idx);S.idx=pr.i;if(S.d>=X.len-.5){S.phase='track';S.prog=pr.i+pr.t;while(S.prog<R.cars.reduce((a,c)=>c.done||c.dnf?a:Math.max(a,c.prog),-1e9)-T.N/2)S.prog+=T.N;S.lat=pr.s;S.z=null;S.inPit=false;S.trackT=0}return}
   if(S.phase==='exit'){const want=S.u<I.limit[1]?I.speed:55;S.v+=Math.max(-14*dt,Math.min(8*dt,want-S.v));S.u+=S.v*dt/T.step;
     place(S,T,S.u,outLat(T));S.inPit=S.u<I.limit[1];if(S.u>I.path[I.path.length-1][0]){S.phase='track';S.prog=S.u;S.inPit=false;S.trackT=0}return}
   if(S.phase==='pitin'){const want=S.u>=I.limit[0]?I.speed:Math.max(I.speed,Math.sqrt(I.speed*I.speed+2*12*Math.max(0,(I.limit[0]-S.u)*T.step)));
-    const left=(scPark(T).u-S.u)*T.step;S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(want,Math.sqrt(Math.max(0,2*5*left))+.3)-S.v));S.u+=S.v*dt/T.step;place(S,T,S.u,inLat(T));S.inPit=true;
+    const left=(scPark(T).u-S.u)*T.step;S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(want,Math.sqrt(Math.max(0,2*5*left))+.3)-S.v));S.u+=S.v*dt/T.step;{const L=inLat(T),q=S.in0;place(S,T,S.u,q?u=>L(u)-q[1]*Math.max(0,1-(u-q[0])/10)**2:L)}S.inPit=true;
     if(left<.1)S.gone=true;return}   // parked past the end of the box row
   // on the track: safety-car pace; leaving, a little quicker, then into the pit entry
   // in-lap ('in this lap'): only a little quicker than safety-car pace, so the leader is still close when it peels off
   const i=T.M(Math.floor(S.prog)),want=S.out?Math.max(18,targetSpeed(T,i,1)*0.66):Math.max(16,targetSpeed(T,i,1)*0.56);S.trackT=(S.trackT||0)+dt;
   S.v+=Math.max(-14*dt,Math.min(9*dt,want-S.v));S.prog+=S.v*dt/T.step;
-  if(S.out&&I){const e=I.path[0][0],k=((S.prog-e)%T.N+T.N)%T.N;if(k<2){S.phase='pitin';S.u=e+k;place(S,T,S.u,pitLat(T,S.u));return}}
-  place(S,T,S.prog,0);
+  if(S.out&&I){const e=I.path[0][0],k=((S.prog-e)%T.N+T.N)%T.N;if(k<2){S.phase='pitin';S.u=e+k;if(T.pitExit){const l=pitLat(T,S.u);S.in0=[S.u,l-(S.lat||0)];return}place(S,T,S.u,pitLat(T,S.u));return}}
+  if(S.lat)S.lat*=Math.exp(-dt*.7);place(S,T,S.prog,S.lat||0);
   // circuits without a pit lane: leave down the old pit-entry line and disappear
   const pe=!I&&T.info&&T.info.pitEntry&&T.info.pitEntry.path;
   if(S.out&&pe){const k=((S.prog-pe[0][0])%T.N+T.N)%T.N,span=pe[pe.length-1][0]-pe[0][0],n=T.nrm(i);
@@ -113,7 +116,8 @@ function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;const I=T.info.
       S.x+=n[0]*lat;S.y+=n[1]*lat;S.inPit=true;if(k>span+10)S.gone=true}}
 }
 function place(S,T,u,lat){let turn=0;if(typeof lat==='function'){turn=Math.atan((lat(u+.4)-lat(u-.4))/(.8*T.step));lat=lat(u)}
-  const i=T.M(Math.floor(u)),f=u-Math.floor(u),a=T.pts[i],b=T.pts[T.M(i+1)],n=T.nrm(i);
+  const i=T.M(Math.floor(u)),f=u-Math.floor(u),a=T.pts[i],b=T.pts[T.M(i+1)];let n=T.nrm(i);
+  if(T.pitExit){const m=T.nrm(T.M(i+1)),x=n[0]+(m[0]-n[0])*f,y=n[1]+(m[1]-n[1])*f,l=Math.hypot(x,y);n=[x/l,y/l]}   // the pit entry here lies far outside a corner: no steps from one 5 m piece to the next
   S.x=a[0]+(b[0]-a[0])*f+n[0]*lat;S.y=a[1]+(b[1]-a[1])*f+n[1]*lat;S.h=T.ang(i)+turn;S.idx=i}
 // under a flag: cut the throttle and brake down to the car's cap
 export function applyCap(c,ctl){

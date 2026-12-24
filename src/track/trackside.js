@@ -1,5 +1,6 @@
 // Trackside life (PLAN Phase M stage 5): the start-light gantry over the grid and waving flags in the grandstands.
 import * as THREE from 'three';
+import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
 
 // ---------- start-light gantry ----------
 // F1-style gantry over the painted start line: tapered steel columns on concrete plinths with red LED strips, a lattice
@@ -84,7 +85,8 @@ export function buildPitEntry(T){
 // ---------- crowd flags ----------
 // Hand-held flags waved above the model's crowd cards: Italian tricolours mostly, some red and some in the sponsors'
 // colours. One instanced, vertex-animated mesh.
-export function plantFlags(root,names,T){
+export function plantFlags(root,names,T,kind){
+  if(kind)return standFlags(root,names,T,FLAGS[kind]);
   const set=new Set(names),spots=[],v=new THREE.Vector3(),w=new THREE.Vector3();root.updateMatrixWorld(true);
   let seed=777;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const pos=o.geometry.attributes.position,ix=o.geometry.index;const nt=(ix?ix.count:pos.count)/3;
@@ -124,6 +126,61 @@ export function plantFlags(root,names,T){
   geo.setAttribute('des',new THREE.InstancedBufferAttribute(des,1));geo.setAttribute('ph',new THREE.InstancedBufferAttribute(ph,1));
   mesh.computeBoundingSphere();mesh.onBeforeRender=()=>{U.uT.value=performance.now()/1000};mesh.name='crowd-flags';
   return{group:mesh,count:spots.length,dispose(){tex.dispose()}};
+}
+
+// flags over whole grandstands (one seating slope per stand, no crowd cards): held up on short poles among the seats.
+// designs: [share, painter(g, w, h)]
+const bars=(...c)=>(g,w,h)=>c.forEach((k,i)=>{g.fillStyle=k;g.fillRect(0,i*h/c.length,w,h/c.length+1)}),
+  word=(bg,fg,t)=>(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=fg;g.font=`900 ${Math.round(h*.3)}px Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,w/2,h/2,w*.86)};
+const FLAGS={uae:[[.5,(g,w,h)=>{bars('#00732f','#f4f4f4','#101010')(g,w,h);g.fillStyle='#d8000f';g.fillRect(0,0,w*.27,h)}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#0b1f6e','#fff','MINDSTRIKE')],
+  [.09,(g,w,h)=>{g.fillStyle='#d40000';g.fillRect(0,0,w,h);g.fillStyle='#ffd400';g.fillRect(0,h*.78,w,h*.09)}],[.08,(g,w,h)=>{g.fillStyle='#ff8000';g.fillRect(0,0,w,h)}],[.05,(g,w,h)=>{g.fillStyle='#e9e9e9';g.fillRect(0,0,w,h);g.fillStyle='#10a59b';g.fillRect(0,h*.4,w,h*.2)}],
+  [.04,bars('#1e41ff','#0a1440')],[.04,(g,w,h)=>{for(let y=0;y<4;y++)for(let x=0;x<6;x++){g.fillStyle=(x+y)%2?'#111':'#f4f4f4';g.fillRect(x*w/6,y*h/4,w/6+1,h/4+1)}}]]};
+function standFlags(root,names,T,D){
+  const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;
+    for(let t=0;t<nt;t++){const id=k=>ix?ix.getX(t*3+k):t*3+k;A.fromBufferAttribute(P,id(0)).applyMatrix4(o.matrixWorld);B.fromBufferAttribute(P,id(1)).applyMatrix4(o.matrixWorld);C.fromBufferAttribute(P,id(2)).applyMatrix4(o.matrixWorld);
+      const ar=n.crossVectors(B.clone().sub(A),C.clone().sub(A)).length()/2;n.normalize();if(n.y<0)n.negate();for(const[L,m2]of[[spots,34],[people,4.4]]){let k=ar/m2;k=Math.floor(k)+(rnd()<k%1?1:0);
+      while(k-->0){let u=rnd(),v=rnd();if(u+v>1){u=1-u;v=1-v}L.push([A.x+(B.x-A.x)*u+(C.x-A.x)*v,A.y+(B.y-A.y)*u+(C.y-A.y)*v,A.z+(B.z-A.z)*u+(C.z-A.z)*v,Math.atan2(n.x,n.z)])}}}});
+  if(!spots.length)return null;
+  const N=D.length,cv=document.createElement('canvas');cv.width=N*192;cv.height=128;const g=cv.getContext('2d');D.forEach(([,f],i)=>{g.save();g.beginPath();g.rect(i*192,0,192,128);g.clip();g.translate(i*192,0);f(g,192,128);g.restore()});
+  const tex=new THREE.CanvasTexture(cv);tex.colorSpace=THREE.SRGBColorSpace;tex.anisotropy=4;
+  // cloth from the pole at x=0, and the pole itself (uv.x < 0: grey)
+  const cloth=new THREE.PlaneGeometry(1.5,1,8,2).translate(.75,.9,0),pole=new THREE.PlaneGeometry(.05,2).translate(0,.4,0);{const u=pole.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,-1,.5)}
+  const geo=mergeGeometries([cloth,pole]),U={uT:{value:0}};
+  const mat=new THREE.MeshStandardMaterial({map:tex,side:THREE.DoubleSide,roughness:.8});
+  mat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT;attribute float des;attribute float ph;varying float vPole;')
+      .replace('#include <uv_vertex>',`#include <uv_vertex>\nvMapUv=vec2((clamp(uv.x,.02,.98)+des)/${N}.0,uv.y);vPole=step(uv.x,-.5);`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+  {float k=max(0.,transformed.x/1.5);transformed.z+=sin(uT*6.5+ph-transformed.x*4.2)*.17*k;transformed.y+=sin(uT*5.1+ph-transformed.x*3.)*.07*k;   // cloth
+   float sw=sin(uT*(1.9+.35*sin(ph*3.))+ph*1.7)*.6,cs=cos(sw),sn=sin(sw);transformed.y+=.6;transformed.xy=mat2(cs,-sn,sn,cs)*transformed.xy;transformed.y-=.25;}   // the arms swing the pole from side to side`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vPole;').replace('#include <map_fragment>','#include <map_fragment>\nif(vPole>.5)diffuseColor.rgb=vec3(.35);')};
+  mat.customProgramCacheKey=()=>'stand-flag'+N;
+  // the fans: a flag bearer under every flag, the others on their feet or in their seats (body, head, two arms; uv.x says which part)
+  const part=(g,k)=>{const u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,k,.5);return g},arm=z=>part(new THREE.CylinderGeometry(.045,.055,.62,4,1,true).translate(0,.31,0).rotateX(z*.32).translate(0,1.28,z*.2),2);
+  const fan=mergeGeometries([part(new THREE.CylinderGeometry(.21,.16,.95,6,1).scale(.72,1,1).translate(0,.9,0),0),part(new THREE.IcosahedronGeometry(.135,0),1)].map(g=>g.index?g.toNonIndexed():g).map((g,i)=>i?g.translate(0,1.54,0):g).concat([arm(1).toNonIndexed(),arm(-1).toNonIndexed()]));
+  const fmat=new THREE.MeshStandardMaterial({roughness:.9});
+  fmat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uT;attribute vec2 fan;varying float vPart;varying float vTone;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+  {vPart=uv.x;vTone=fract(fan.x*7.31);float hop=fan.y*max(0.,sin(uT*(4.2+fan.x*.25)+fan.x*5.))*.14;
+   if(uv.x>1.5){float s=sign(transformed.z),y=transformed.y-1.28,w=sin(uT*(3.6+fan.x*.3)+fan.x*4.+s)*.28*fan.y;float up=mix(-1.,1.,step(.35,fan.y));transformed.y=1.28+y*up*.92;transformed.z+=w*max(0.,y)*step(.35,fan.y);}   // arms up and waving, or hanging
+   transformed.y+=hop;}`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vPart;varying float vTone;')
+      .replace('#include <color_fragment>','vec3 skin=mix(vec3(.50,.29,.18),vec3(.16,.08,.045),vTone);\n#include <color_fragment>\nif(vPart>.5)diffuseColor.rgb=skin;')};
+  fmat.customProgramCacheKey=()=>'stand-fan';
+  const M=new THREE.Matrix4(),q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),group=new THREE.Group(),blocks=new Map(),SH=[0xe8e6e0,0xe8e6e0,0x101218,0x0a4a9a,0xc01818,0xff7a10,0x0e8f86,0x10603c,0x24304a,0xd9b26a].map(c=>new THREE.Color(c));group.name='crowd-flags';
+  // in blocks of ground, so the stands out of view are skipped
+  const sort=(L,j)=>L.forEach(s=>{const k=Math.floor(s[0]/170)+','+Math.floor(s[2]/170);(blocks.get(k)||blocks.set(k,[[],[]]).get(k))[j].push(s)});sort(spots,0);sort(people,1);
+  const inst=(g,m,n)=>{const I=new THREE.InstancedMesh(g,m,n);group.add(I);I.onBeforeRender=()=>{U.uT.value=performance.now()/1000};return I};
+  for(const[L,Q]of blocks.values()){
+    if(L.length){const n=L.length,F=inst(geo.clone(),mat,n),des=new Float32Array(n),ph=new Float32Array(n);
+      L.forEach((s,i)=>{let r=rnd(),d=0;while(d<N-1&&r>D[d][0])r-=D[d++][0];des[i]=d;ph[i]=rnd()*6.28;const k=rnd()<.12?1.6:.75+rnd()*.35;q.setFromAxisAngle(up,s[3]+(rnd()-.5)*.7);F.setMatrixAt(i,M.compose(new THREE.Vector3(s[0],s[1]+1.35,s[2]),q,new THREE.Vector3(k,k,k)))});
+      F.geometry.setAttribute('des',new THREE.InstancedBufferAttribute(des,1));F.geometry.setAttribute('ph',new THREE.InstancedBufferAttribute(ph,1));F.computeBoundingSphere()}
+    const P=[...L.map(s=>[s,.8]),...Q.map(s=>[s,rnd()<.42?.45+rnd()*.55:0])],W=inst(fan.clone(),fmat,P.length),fa=new Float32Array(P.length*2);
+    P.forEach(([s,j],i)=>{const z=.92+rnd()*.14;q.setFromAxisAngle(up,s[3]-Math.PI/2+(rnd()-.5)*.5);W.setMatrixAt(i,M.compose(new THREE.Vector3(s[0],s[1]-(j?.15:.5),s[2]),q,new THREE.Vector3(z,z,z)));W.setColorAt(i,SH[Math.floor(rnd()*SH.length)]);fa[i*2]=rnd()*6.28;fa[i*2+1]=j});
+    W.geometry.setAttribute('fan',new THREE.InstancedBufferAttribute(fa,2));W.computeBoundingSphere()}
+  return{group,count:spots.length,dispose(){tex.dispose()}};
 }
 
 // ---------- braking boards ----------

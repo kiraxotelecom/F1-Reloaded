@@ -47,7 +47,8 @@ function sprayMesh(){const g=new THREE.InstancedBufferGeometry(),q=new THREE.Pla
 // rear rain light: glow behind the car and its long reflection on the wet road
 const glowTex=()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),q=g.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,'rgba(255,200,190,1)');q.addColorStop(.18,'rgba(255,40,25,.95)');q.addColorStop(.45,'rgba(255,10,5,.25)');q.addColorStop(1,'rgba(255,0,0,0)');g.fillStyle=q;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)};
 
-export function createWeather(scene,renderer,sun,hemi,grade){
+// night: the clouds stay dark and the floodlights keep lighting the track
+export function createWeather(scene,renderer,sun,hemi,grade,night=false){
   const tex=cloudTex();
   const dm=new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false});
   dm.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=gl_Position.w*.99999;')};   // always behind everything, never cut off by the far plane
@@ -58,13 +59,13 @@ export function createWeather(scene,renderer,sun,hemi,grade){
   const base={sun:sun.intensity,sunC:sun.color.clone(),hemi:hemi.intensity,hemiC:hemi.color.clone(),fog:scene.fog.color.clone(),near:scene.fog.near,far:scene.fog.far,env:null,exp:renderer.toneMappingExposure,g:Object.fromEntries(['sat','con','warm'].map(k=>[k,grade.uniforms[k].value]))};
   const P=[],off=new THREE.Vector3(),pc=new THREE.Vector3(),cv=new THREE.Vector3();let first=true,em=new WeakMap();
   function look(rain,k){const h=Math.max(0,(rain-.4)/.6);   // k: cloud cover 0..1, h: how far towards a downpour
-    dm.opacity=k;dome.visible=k>0;dm.color.setScalar(mix(.95,.55,h));
-    sun.intensity=mix(base.sun,mix(.8,.2,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
-    hemi.intensity=mix(base.hemi,mix(.42,.26,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
-    if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5?envs[Math.round(h*3)]:base.env;
-    scene.fog.color.copy(base.fog).lerp(_c.setRGB(mix(.52,.27,h),mix(.56,.295,h),mix(.60,.32,h)),k);scene.fog.near=mix(base.near,mix(60,8,h),k);scene.fog.far=mix(base.far,mix(1300,380,h),k);
+    dm.opacity=k;dome.visible=k>0;dm.color.setScalar(mix(.95,.55,h)*(night?.045:1));
+    sun.intensity=mix(base.sun,night?base.sun*mix(.95,.8,h):mix(.8,.2,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
+    hemi.intensity=mix(base.hemi,night?base.hemi:mix(.42,.26,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
+    if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5&&!night?envs[Math.round(h*3)]:base.env;
+    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(.045,.05,.062):_c.setRGB(mix(.52,.27,h),mix(.56,.295,h),mix(.60,.32,h)),k);scene.fog.near=mix(base.near,mix(60,8,h),k);scene.fog.far=mix(base.far,mix(1300,380,h),k);
     grade.uniforms.sat.value=mix(base.g.sat,mix(1.02,.9,h),k);grade.uniforms.con.value=mix(base.g.con,1.06,k);grade.uniforms.warm.value=mix(base.g.warm,-.015,k);
-    spray.material.uniforms.uCol.value.setScalar(mix(.56,.42,h))}
+    spray.material.uniforms.uCol.value.setScalar(mix(.56,.42,h)*(night?.45:1))}
   function emit(c,wet,L,dt,cam){const v=Math.hypot(c.vx,c.vy);if(c.gone||c.inPit||v<14)return;const dd=Math.hypot(c.x-cam.x,c.y-cam.z);if(dd>L.far)return;
     const life=1.15,rate=L.sp/life*Math.min(1,(v-10)/50)*wet;let n=(em.get(c)||R())+rate*dt;const fx=Math.cos(c.h),fy=Math.sin(c.h),y=c.zSurf??c.z;
     while(n>=1){n--;if(P.length>=MAXP)break;const back=R()<.75,a=back?-2.3:1.2,b=(R()<.5?-1:1)*(back?.72:.85)*(.6+R()*.6),k=.6+R()*.28;

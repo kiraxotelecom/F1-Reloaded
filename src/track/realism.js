@@ -12,11 +12,13 @@ import{plantTrees}from'./trees.js';
 import{buildStartGantry,plantFlags,buildPitEntry,buildBrakeBoards}from'./trackside.js';
 import{speedProfile}from'../ai.js';
 import{buildKerbs}from'./kerbs.js';
+import{dressVenue}from'./venue.js';
 import{TURF,turfUniforms,patchTurf,buildBlades}from'./grass.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
-const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']}};
+const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']},
+  yas_marina:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'uae',grass:['grass'],asphalt:{day:[.084,.088,.093],night:[.056,.0555,.0545]}}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 function patchGravel(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -74,7 +76,7 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   vec2 auv=vWP.xz/1.6;vec3 det=(texture2D(aCol,auv).rgb+texture2D(aCol,vWP.xz/4.3+0.53).rgb)*0.5/aAvg;   // two scales: no repeating blotches
   det=mix(vec3(dot(det,vec3(0.2126,0.7152,0.0722))),det,0.35);
   float big=texture2D(aCol,vWP.xz/71.0+0.37).g/aAvg,mid=texture2D(aCol,vWP.xz/13.0+0.71).g/aAvg;
-  vec3 asp=vec3(${ASPHALT.join(',')})*mix(vec3(1.0),det,0.5)*(0.9+0.1*big)*(0.95+0.05*mid);
+  vec3 asp=vec3(${(U.asphalt?U.asphalt.value:ASPHALT).join(',')})*mix(vec3(1.0),det,0.5)*(0.9+0.1*big)*(0.95+0.05*mid);
   // resurfaced patches: 30-50 m blocks across part of the width, slightly darker and finer, crisp seams
   {float cell=floor(vTrk.x/41.0),r=h21(vec2(cell,3.1));float x0=fract(vTrk.x/41.0);
    float lo=-6.0+h21(vec2(cell,7.7))*6.0,hi=lo+3.5+h21(vec2(cell,9.3))*6.0;
@@ -105,7 +107,7 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   // a film of water reflects like glass, whatever the dry material does
   const wetSpec=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n  material.specularF90=mix(material.specularF90,1.0,wet);material.specularColor=mix(material.specularColor,vec3(0.04),wet);')};
   const base=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{base(sh);wetSpec(sh)};
-  mt.customProgramCacheKey=()=>'road-real4'+(U.tEdge?'n':'');mt.needsUpdate=true;
+  mt.customProgramCacheKey=()=>'road-real4'+(U.tEdge?'n':'')+(U.asphalt?U.asphalt.value.join():'');mt.needsUpdate=true;
 }
 function patchGrass(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -155,6 +157,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const UG={gCol:{value:gCol},gNrm:{value:gNrm},gAvg:{value:await avgOf(gCol)}};
   const UK={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet},US={sCol:{value:sCol},sNrm:{value:sNrm},sAvg:{value:await avgOf(sCol)},aWet:UA.aWet};
   const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]),roadM=new Set(cf.road||[]);   // road: extra road meshes by material (Monza: the grid-section overlay)
+  const UR=cf.asphalt?{...UA,asphalt:{value:cf.asphalt[T.info.env.night?'night':'day']}}:UA;
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
   const kerbSrc=[],roadMeshes=[],turfN=new Set(cf.turf||[]),turfMeshes=[],hardMeshes=[],upd=[];
   const UT=turfN.size?turfUniforms(T,UG,UA.aWet):null;
@@ -165,19 +168,20 @@ export async function applyRealism(T,root,maxAniso=8){
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
     if(kerbN.has(o.material.name)){kerbSrc.push(o)}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
-    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UT?{...UA,gCol:UT.gCol,gNrm:UT.gNrm,gAvg:UT.gAvg,tEdge:UT.tEdge,uEdge:UT.uEdge}:UA);roadMats.set(o.material,m);own.push(m)}o.material=m}
-    else if(!o.material.transparent&&o.material.map&&!o.material.userData.sign){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
+    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UT?{...UA,gCol:UT.gCol,gNrm:UT.gNrm,gAvg:UT.gAvg,tEdge:UT.tEdge,uEdge:UT.uEdge}:UR);if(cf.venue){m.map=null;m.color.setScalar(0)}roadMats.set(o.material,m);own.push(m)}o.material=m}
+    else if(!o.material.transparent&&o.material.map&&!o.material.userData.sign&&(!cf.grass||cf.grass.includes(o.material.name))){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
   T.__surfY=surfaceSampler(roadMeshes);
   if(UT){const by=E=>(x,z)=>E.at(x,z)<22,turfY=surfaceSampler(turfMeshes,by(UT.E)),topY=surfaceSampler(hardMeshes.concat(roadMeshes),by(UT.E));
     // grass height at a point, null where asphalt, gravel or a kerb lies on top
     const blades=buildBlades(T,UT,(x,z,near)=>{const y=turfY(x,z,near);if(y==null)return null;const h=topY(x,z,y);return h!=null&&h>y-0.03&&h<y+0.6?null:y});root.parent.add(blades.group);own.push(blades);upd.push(blades)}
-  if(kerbSrc.length){const K=buildKerbs(T,kerbSrc,trackAttrs,UK);root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false}
+  let KG=null;if(kerbSrc.length){const K=buildKerbs(T,kerbSrc,trackAttrs,UK,cf.kerbs);KG=K.group;root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false}
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
   const gantry=buildStartGantry(T);root.parent.add(gantry.group);own.push(gantry);
   const boards=buildBrakeBoards(T);root.parent.add(boards.group);own.push(boards);
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
-  const flags=cf.crowd?plantFlags(root,cf.crowd,T):null;if(flags){root.parent.add(flags.group);own.push(flags)}
+  const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;
+  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,boards.group,gantry.group,flags&&flags.group]));if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{ground(mt){if(UT)patchTurf(mt,UT,true)},update(R){gantry.update(R);for(const u of upd)u.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

@@ -116,7 +116,7 @@ function frame(now){
   if(inMenu)return;
   if(resetting){updateVoice(race,0,true);updateSfx(race,0,camera,true);last=now;return}   // silent behind the loading screen
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
-  const covered=endShown&&now-endAt>3600;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
+  const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
   if(!paused&&!covered){acc+=dt;const ctl=readControls();while(acc>=STEP){if(acc<2*STEP)keepPose(race.cars,race.sc);updateRace(STEP,ctl);acc-=STEP}}
   // racing line: only once the race is on (no line on the grid)
   if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race);
@@ -124,7 +124,7 @@ function frame(now){
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
   // finish: 2.6 s of chequered flag (HUD) before the results screen
   if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
-  const wantEnd=race.state==='end'&&now-endAt>2600;
+  const wantEnd=race.state==='end'&&now-endAt>show;   // longer under fireworks
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown)showResults(race);else hideResults();$('end').classList.toggle('on',endShown)}
   updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);updateFeel(race,now,paused||endShown);
   if(!covered){const back=blendPose(race.cars,acc/STEP,race.sc);renderFrame(race.cars,meshes,cfg.cam,race.player,cfg.ckh);back();drawHud(hudCtx,view,race)}

@@ -6,7 +6,7 @@ import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../sta
 import{profile,levelOf}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
-import{TRACKS,trackInfo}from'../data/tracks.js';
+import{TRACKS,trackInfo,tod as timeOf}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{createPreview}from'./preview.js';
 import{rotateStart}from'../track/track.js';
@@ -43,7 +43,7 @@ const CIRCUIT={
   monza:{t:11,r:'eu',i:'The Temple of Speed: low downforce, long straights and heavy braking into the chicanes.'},
   marina_bay:{t:19,r:'asia',st:1,i:'Night race on the streets of Singapore: walls everywhere, heat and humidity.'},
   cota:{t:20,r:'am',i:'Steep uphill Turn 1 and a fast, sweeping first sector in Austin, Texas.'},
-  yas_marina:{t:16,r:'me',i:'Twilight season finale: long straights and a slow, technical final sector.'},
+  yas_marina:{t:16,r:'me',i:'Season finale round the marina and under the hotel: two long straights and a slow last sector, by day or under the lights.'},
   nurburgring:{t:15,r:'eu',i:'Modern Grand Prix circuit in the Eifel hills: wide, cool and often wet.'},
   sepang:{t:15,r:'asia',i:'Wide and fast with two long straights, tropical heat and sudden rain.'}};
 const REGIONS=[['all','All circuits'],['eu','Europe'],['am','Americas'],['asia','Asia & Pacific'],['me','Middle East'],['st','Street circuits']];
@@ -331,10 +331,12 @@ export function initMenu({onStart,onSettings}){
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod],['☁','Weather',WEATHER[cfg.weather]||'Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
       .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
     cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
+    // circuits raced by day or by night: click changes it
+    {const t=$('k-cfg').querySelector('[data-tod]');if(t)t.onclick=()=>{const L=T.times;cfg.tod=timeOf.v=L[(L.indexOf(timeOf.v)+1)%L.length];saveCfg();showTrack(false)}}
     // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
     const rl=$('k-cfg').querySelector('[data-rlen]');if(rl)rl.onclick=()=>{const i=RACE_LENS.indexOf(cfg.raceLen);cfg.raceLen=RACE_LENS[(i+1)%RACE_LENS.length];saveCfg();showTrack(false)};
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';

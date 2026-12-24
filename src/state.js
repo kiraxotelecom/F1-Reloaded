@@ -5,6 +5,7 @@ import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
 import{pitControl,pickCompound}from'./pit.js';
 import{DRIVERS}from'./data/drivers.js';
+import{tod}from'./data/tracks.js';
 import{team}from'./data/teams.js';
 import{startForm,stepForm}from'./formation.js';
 import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'./conditions.js';
@@ -24,7 +25,7 @@ function loadCfg(){
   // saves from before the pit stop had a controller button: X, unless it is already used
   if(c.v<3&&c.binds.pad.box===-1&&!Object.values(c.binds.pad).includes(2))c.binds.pad.box=2;c.v=3;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
-export const cfg=loadCfg();
+export const cfg=loadCfg();tod.v=new URLSearchParams(globalThis.location?.search||'').get('tod')||cfg.tod||'night';
 // race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
 export const RACE_LENS=[5,15,35,50,75,100];
 // AI: difficulty = pace (share of the racing-line speed), aggression = how eagerly they attack and how often they err
@@ -162,7 +163,7 @@ export function updateRace(dt,ctl){
     if(c.done&&!c.ghost){c.doneT=(c.doneT||0)+dt;if(c.doneT>3){c.ghost=true;c.fading=true}}
     if(c.fading){c.fade=Math.min(1,(c.fade||0)+dt/1.5);if(c.fade>=1){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}}}
   // collisions (none between dissolving cars, and none between two cars both in the pit lane: they keep to their lanes)
-  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost&&!(C[i].inPit&&C[j].inPit))collide(C[i],C[j]);
+  const C=R.cars;for(let i=0;i<C.length;i++)if(!C[i].gone&&!C[i].ghost)for(let j=i+1;j<C.length;j++)if(!C[j].gone&&!C[j].ghost&&!(C[i].inPit&&C[j].inPit)&&Math.abs(C[i].z-C[j].z)<1.5)collide(C[i],C[j]);
   for(const c of C)if(!c.gone)suspStep(c,dt);
   updateFlags(R,dt);updatePenalties(R,dt);stepWeather(R,dt);
   // the player retired: the race ends for you a few seconds later

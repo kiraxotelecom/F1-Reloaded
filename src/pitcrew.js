@@ -52,7 +52,7 @@ function build(T,scene){
     const rn=i=>{const v=Math.sin((k*37+i)*12.9898)*43758.5453;return v-Math.floor(v)},crew={},eng=[];
     const make=(h,i,e)=>{const m=new Person(S,{team:k,eng:e,tone:rn(i+3),scale:.955+rn(i)*.075});m.home=h;m.goal(wx(F,h[0],h[1]),wz(F,h[0],h[1]),F.h+h[2]);m.y=wy(F,h[0])+.072;m.jump();m.set(pose(h[3]));return m};
     ROLES.forEach((r,i)=>crew[r]=make(HOME[i],i,0));ENG.forEach((h,i)=>eng.push(make(h,30+i,1)));
-    let W=null;if(T.info.id==='monza'){W={...frame(T,u,WLAT),h:F.h,slope:F.slope};W.y=T.elev[T.M(Math.round(u))]+.11;const g=buildStand(tm.id,W,S.kit);root.add(g);
+    let W=null;if(T.info.id==='monza'||I.stands){W={...frame(T,u,I.stands||WLAT),h:F.h,slope:F.slope};W.y=T.elev[T.M(Math.round(u))]+.11;const g=buildStand(tm.id,W,S.kit);root.add(g);
       W.g=g;W.p=WALL.map((h,i)=>{const m=new Person(S,{team:k,eng:1,tone:rn(i+53),scale:.955+rn(i+60)*.075,look:.3});m.goal(wx(W,h[0],h[1]),wz(W,h[0],h[1]),W.h+h[2]);m.y=wy(W,h[0])+.35;m.jump();m.set(pose(h[3]));m.wall=true;return m})}
     teams.push({id:tm.id,k,F,F0:F,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null})});
 }

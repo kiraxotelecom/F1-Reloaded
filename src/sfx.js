@@ -149,6 +149,11 @@ function cheer(vol,dur=4,kind='roar'){const a=A,ctx=a.ctx,T=ctx.currentTime;if(v
 function grain(vol,f,len){const a=A,ctx=a.ctx,T=ctx.currentTime+Math.random()*0.02,s=ctx.createBufferSource();s.buffer=a.nb;const b=ctx.createBiquadFilter();b.type='bandpass';b.frequency.value=f*(0.7+Math.random()*0.6);b.Q.value=1.5;
   const g=ctx.createGain();g.gain.setValueAtTime(vol*(0.4+Math.random()*0.6),T);g.gain.exponentialRampToValueAtTime(0.001,T+len);s.connect(b);b.connect(g);g.connect(a.trkBus);s.start(T,Math.random()*1.5);s.stop(T+len+0.02)}
 // one-off sounds: impact (low thump + crunch), crackle pops
+// a firework bursting d metres away: the thump arrives late, then a crackle
+export function fireworkSound(d){const a=A;if(!a||a.ctx.state!=='running')return;const ctx=a.ctx,T=ctx.currentTime+d/343,k=Math.min(1,160/d);
+  const s=ctx.createBufferSource();s.buffer=a.nb;const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.setValueAtTime(700,T);f.frequency.exponentialRampToValueAtTime(70,T+.7);const g=ctx.createGain();g.gain.setValueAtTime(0,T);g.gain.linearRampToValueAtTime(.9*k,T+.012);g.gain.exponentialRampToValueAtTime(.001,T+1.1);
+  s.connect(f);f.connect(g);g.connect(a.crowdBus);s.start(T,Math.random()*.5,1.2);
+  if(Math.random()<.5){const c=ctx.createBufferSource();c.buffer=a.nb;const h=ctx.createBiquadFilter();h.type='highpass';h.frequency.value=3200;const v=ctx.createGain();v.gain.setValueAtTime(0,T);for(let t=.35;t<1.5;t+=.03+Math.random()*.06){v.gain.setValueAtTime(.10*k*Math.random(),T+t);v.gain.setValueAtTime(0,T+t+.008)}c.connect(h);h.connect(v);v.connect(a.crowdBus);c.start(T,0,1.6)}}
 function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
   // recorded: a light knock, a crunch with debris, or the big one (with the debris falling after it)
   const r=0.9+Math.random()*0.2;

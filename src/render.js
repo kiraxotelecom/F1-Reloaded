@@ -9,6 +9,8 @@ import{dressWheels,dressFar,setTyre,wheelUniforms,liveryOf}from'./wheels.js';
 import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
 import{createWeather}from'./weather.js';
 import{createLens}from'./lens.js';
+import{createNightSky}from'./nightsky.js';
+import{fireworkSound}from'./sfx.js';
 import{visWet}from'./conditions.js';
 import{updatePitCrew,crewLoading,crewNodes}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
@@ -37,23 +39,35 @@ const sun=new THREE.DirectionalLight(0xfff2d0,1.6);sun.position.set(300,600,200)
 sun.shadow.camera.left=sun.shadow.camera.bottom=-24;sun.shadow.camera.right=sun.shadow.camera.top=24;sun.shadow.camera.near=1;sun.shadow.camera.far=1400;
 sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0004;sun.shadow.normalBias=0.03;
 const _fw=new THREE.Vector3();const sunDir=new THREE.Vector3(0.4,0.8,0.3).normalize();let skyTex=null,skyEnv=null,hasSky=false,mirrorFrame=0;
+let sunShade=true;   // floodlights come from all sides: no single hard shadow at night (the contact shadows stay)
+// night sky from a few colours by height (env.skyRamp: [sine of the elevation, r, g, b], linear); lamps: a ring of
+// floodlights for the reflections on the cars, over a lit track
+function rampSky(e,W,H,lamps){const D=new Uint16Array(W*H*4),Q=e.skyRamp,hf=THREE.DataUtils.toHalfFloat;
+  for(let j=0;j<H;j++){const el=((j+.5)/H-.5)*Math.PI,s=Math.sin(el);let k=0;while(k<Q.length-2&&s>Q[k+1][0])k++;const a=Q[k],b=Q[k+1],f=Math.max(0,Math.min(1,(s-a[0])/(b[0]-a[0]))),g=f*f*(3-2*f);
+    for(let i=0;i<W;i++){let c=[1,2,3].map(q=>a[q]+(b[q]-a[q])*g);if(lamps){if(s<-.03)c=[.16,.165,.175];const x=(i/W*14)%1,l=el>.36&&el<.5&&x>.32&&x<.68?26:0;c=c.map(v=>v+.03+l)}
+      const o=(j*W+i)*4;for(let q=0;q<3;q++)D[o+q]=hf(c[q]);D[o+3]=hf(1)}}
+  const t=new THREE.DataTexture(D,W,H,THREE.RGBAFormat,THREE.HalfFloatType);t.mapping=THREE.EquirectangularReflectionMapping;t.magFilter=t.minFilter=THREE.LinearFilter;t.wrapS=THREE.RepeatWrapping;t.needsUpdate=true;return t}
+// turn a sky picture (part of a full turn, to the right) so its sun stands where the circuit's sun is
+function turnSky(t,k){if(!k)return;const{data:D,width:W,height:H}=t.image,q=Math.round(k*W)*4,n=W*4,row=new D.constructor(n);for(let y=0;y<H;y++){row.set(D.subarray(y*n,(y+1)*n));for(let i=0;i<n;i++)D[y*n+(i+q)%n]=row[i]}}
 // per-venue light, white balance, sky and haze (data/tracks.js env)
-let wxLook=null,lens=null;
+let wxLook=null,lens=null,nightSky=null;
 export function applyEnv(e){
   if(!e)return;if(wxLook){wxLook.dispose();wxLook=null}if(lens){lens.dispose();lens=null}
+  if(nightSky){nightSky.dispose();nightSky=null}if(e.stars||e.fireworks){nightSky=createNightSky(scene,e);nightSky.onBurst=fireworkSound}
   const az=e.sun[0]*Math.PI/180,el=e.sun[1]*Math.PI/180;
   sun.position.set(Math.sin(az)*Math.cos(el)*1000,Math.sin(el)*1000,Math.cos(az)*Math.cos(el)*1000);
   // sky picture (Phase 4e): background + reflections from a real sky panorama; the sun is placed where it is in the picture
   if(skyTex){skyTex.dispose();skyTex=null}if(skyEnv){skyEnv.dispose();skyEnv=null}scene.environment=roomEnv;
-  const sky=e.skyHdr||e.skyImg;
+  const sky=e.skyHdr||e.skyImg||e.skyRamp;
   if(sky){const[u,elv]=e.skySun,phi=(u-0.5)*2*Math.PI,ee=(e.sunEl??elv)*Math.PI/180;   // sunEl: light higher than the picture's sun (midday look)sun.position.set(Math.cos(ee)*Math.cos(phi)*1000,Math.sin(ee)*1000,Math.cos(ee)*Math.sin(phi)*1000);
-    if(e.skyHdr){   // HDR sky (real brightness: the sun disk blooms); lighting from a small copy with the sun clamped
+    if(e.skyRamp){skyTex=rampSky(e,64,512,false);const t=rampSky(e,256,128,!!e.lamps),pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv}
+    else if(e.skyHdr){   // HDR sky (real brightness: the sun disk blooms); lighting from a small copy with the sun clamped
       const L=new RGBELoader();L.setDataType(THREE.HalfFloatType);
-      L.load(e.skyHdr,t=>{t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;scene.background=t});
-      L.load(e.skyEnv||e.skyHdr,t=>{t.mapping=THREE.EquirectangularReflectionMapping;const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv})}
+      L.load(e.skyHdr,t=>{turnSky(t,e.skyTurn);t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;scene.background=t});
+      L.load(e.skyEnv||e.skyHdr,t=>{turnSky(t,e.skyTurn);t.mapping=THREE.EquirectangularReflectionMapping;const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv})}
     else new THREE.TextureLoader().load(e.skyImg,t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;skyTex=t;scene.background=t;
       const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();scene.environment=skyEnv})}
-  sunDir.copy(sun.position).normalize();hasSky=!!sky;applyShadow();
+  sunDir.copy(sun.position).normalize();hasSky=!!sky;sunShade=!e.night;applyShadow();
   sun.color.set(e.sunColor);sun.intensity=e.sunI;
   hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];
   scene.background=new THREE.Color(e.sky);scene.fog.color.set(e.fog);scene.fog.near=e.fogNear;scene.fog.far=e.fogFar;
@@ -105,7 +119,7 @@ export function setQuality(q){
 }
 // sun shadows (sky-lit circuits): map size and area by Quality; the area follows the camera
 function applyShadow(){
-  sun.castShadow=hasSky&&quality.shadow>0;if(!sun.castShadow)return;
+  sun.castShadow=hasSky&&sunShade&&quality.shadow>0;if(!sun.castShadow)return;
   const c=sun.shadow.camera,r=quality.shR;c.left=c.bottom=-r;c.right=c.top=r;c.updateProjectionMatrix();
   if(sun.shadow.mapSize.x!==quality.shadow){sun.shadow.mapSize.set(quality.shadow,quality.shadow);if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null}}
 }
@@ -196,7 +210,8 @@ function introCam(T,p){
   const t=Math.min(1,Math.max(0,1-race.intro/INTRO)),e=t*t*(3-2*t),s=T.pts[0],a=T.ang(0),f=[Math.cos(a),Math.sin(a)],n=T.nrm(0),y=T.elev[0];
   const P=(al,lat,h,v)=>v.set(s[0]+f[0]*al+n[0]*lat,y+h,s[1]+f[1]*al+n[1]*lat);
   camera.getWorldDirection(_d);_il[4].copy(camera.position).addScaledVector(_d,30);_ip[4].copy(camera.position);
-  P(70,-22,26,_ip[0]);P(10,16,14,_ip[1]);P(-30,-10,6,_ip[2]);_ip[3].set(p.x-Math.cos(p.h)*16,(p.zVis??p.z)+3.2,p.y-Math.sin(p.h)*16);
+  const q=T.info.flyIn??1;   // how far to the sides it swings (less between grandstand roofs)
+  P(70,-22*q,26,_ip[0]);P(10,16*q,14,_ip[1]);P(-30,-10,6,_ip[2]);_ip[3].set(p.x-Math.cos(p.h)*16,(p.zVis??p.z)+3.2,p.y-Math.sin(p.h)*16);
   P(-30,0,0,_il[0]);P(-40,0,1,_il[1]);_il[2].set(p.x,(p.zVis??p.z)+1,p.y);_il[3].set(p.x+Math.cos(p.h)*20,(p.zVis??p.z)+1,p.y+Math.sin(p.h)*20);
   camera.position.copy(_cp.getPoint(e));camera.lookAt(_cl.getPoint(e));camera.fov=48+t*14;
 }
@@ -221,7 +236,7 @@ function updateSafetyCar(dt,now){
   if(!scCar)return;const T=race.track,on=!!(race.sc&&!race.sc.gone&&race.sc.x!=null);   // not out: it stands at the end of the pit lane, lights off
   if(!on&&!(T&&T.info.pit)){scCar.visible=false;return}
   if(!on&&scParked.T!==T){scParked.T=T;parkSafetyCar(T,scParked)}const S=on?race.sc:scParked;scCar.visible=on||!!race.form||Math.hypot(camera.position.x-S.x,camera.position.z-S.y)<350;if(!scCar.visible)return;
-  const y=(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
+  const y=S.z??(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=!on?0:ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
@@ -355,7 +370,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     sun.target.position.set(Math.round(gx/tx)*tx,air&&tvAt?tvAt.z:p.zVis??p.z??0,Math.round(gz/tx)*tx);sun.position.copy(sun.target.position).addScaledVector(sunDir,600);sun.target.updateMatrixWorld()}
   for(const m of meshes)if(m&&!m.userData.shadowSet){m.userData.shadowSet=true;m.traverse(o=>{if(o.isMesh)o.castShadow=true})}
   if(p){
-    const tv=air||pitShot(p,race,camera);if(tv)mode=0;else if(form)mode=2;   // TV cameras while the pit has the car, and on the formation lap
+    const won=!air&&nightSky&&nightSky.winner(race,rdt),tv=air||won||pitShot(p,race,camera);if(won)pitCam.shot='win';if(tv)mode=0;else if(form)mode=2;   // TV cameras while the pit has the car, and on the formation lap
     if(mode!==lastMode){lastMode=mode;document.body.classList.toggle('cockpit',mode===3);camera.near=mode>=2?0.05:0.2}
     const sp=Math.hypot(p.vx,p.vy),ob=mode===3?{...ONBOARD[3],...(COCKPIT[ck]||COCKPIT.mid)}:ONBOARD[mode];
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
@@ -395,15 +410,16 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       camera.fov=C.fov+sp/MAXV*12;
     }
     if(form){if(air)tvAt=formShot(race,camera,rdt)}else if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else if(!tv)cameraShake(camera,p,rdt,mode);
-    if(tv&&!air){pitShot(p,race,camera);pitLift=0}   // after the chase camera, which keeps following underneath
+    if(tv&&!air){if(won)nightSky.winShot(p,camera);else pitShot(p,race,camera);pitLift=0}   // after the chase camera, which keeps following underneath
     // capture tools (circuit card, camera thumbnails) can take the camera for a still: photo.cam(camera)
     if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
   }
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
-  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade);   // clouds, rain, spray (weather.js)
+  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night);   // clouds, rain, spray (weather.js)
    if(wxLook)wxLook.update(rdt,on?{rain:W.rain,cloud:W.cloud,wet:visWet(W.line)*.75+visWet(W.wet)*.25}:{rain:0,cloud:0,wet:0},cars,camera,quality.level)}
+  if(nightSky)nightSky.update(rdt,race,camera,race.wx&&race.wx.mode!=='dry'?race.wx.cloud:0,view.H*view.DPR);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);
   if(noDraw)return;
   bloom.enabled=fine();if(usePost())composer.render();else renderer.render(scene,camera);

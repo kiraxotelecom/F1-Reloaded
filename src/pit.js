@@ -38,6 +38,9 @@ function along(C,d){d=Math.max(0,Math.min(C.len,d));let k=1;while(k<40&&C.L[k]<d
 function setPose(c,T,bu,q,heading,v){const w=W(T,bu,q.al,q.lat),h=w.h+heading;c.x=w.x;c.y=w.y;c.h=h;c.vx=Math.cos(h)*v;c.vy=Math.sin(h)*v;c.steer=0;
   const pr=T.project(c.x,c.y,c.idx);let di=pr.i-c.idx;if(di<-T.N/2)di+=T.N;else if(di>T.N/2)di-=T.N;
   c.idx=pr.i;c.prog+=di;c.s=pr.s;c.t=pr.t;c.z=T.ground?T.ground.at(pr.i,pr.t,pr.s,T.step).z:pr.z;c.surf='p';c.off=false}
+// the penalty has been served at the stop: no longer added to the race time, and the sign in the tower goes
+function servePenalty(R,c,sec){c.pen=Math.max(0,(c.pen||0)-sec);let k=sec;for(const d of R.decisions||[])if(d.c===c&&d.sec&&!d.served&&k>0){d.served=true;k-=d.sec}
+  if(R.rcQ)R.rcQ.push({text:`${c.code} · ${sec} SEC PENALTY SERVED`,kind:'info',mine:c===R.player,at:R.raceT})}
 const busy=(R,c,bu)=>R.cars.some(o=>o!==c&&o.pit&&o.pit.boxU===bu&&(o.pit.phase==='park'||o.pit.phase==='box'||o.pit.phase==='pull'));
 
 // called every physics step for each car; returns controls when the pit has the car, else null ({script:true}: the
@@ -62,9 +65,10 @@ c.inPit=true;c.boxReq=false;
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
   if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
     const q=along(P.C,P.d);setPose(c,T,box,q,q.dir,rem>0.05?P.v:0);
-    if(P.d>=P.C.len-0.02){P.phase='box';P.t=0;P.dur=2.1+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.5}
+    if(P.d>=P.C.len-0.02){P.phase='box';P.hold=c.pen||0;P.t=-P.hold;   // a time penalty is served first: the crew may not touch the car
+      P.dur=2.1+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.5}
     return{script:true}}
-  if(P.phase==='box'){P.t+=dt;setPose(c,T,box,along(P.C,P.C.len),TURN,0);
+  if(P.phase==='box'){P.t+=dt;if(P.hold&&P.t>=0){servePenalty(R,c,P.hold);P.hold=0}setPose(c,T,box,along(P.C,P.C.len),TURN,0);
     // safe release: wait while a car is coming down the lane close behind where we'll reverse to
     const traffic=R.cars.some(o=>o!==c&&o.pit&&o.pit.boxU!==box&&(o.pit.phase==='in'||o.pit.phase==='out')&&Math.hypot(o.vx,o.vy)>1.5&&(()=>{const uo=unwrap(T,o.idx+(o.t||0),I.path[0][0]);return uo<box+1&&uo>box-6})());
     if(P.t>=P.dur&&!traffic){// the stop: tyres, a new front wing
@@ -79,6 +83,13 @@ c.inPit=true;c.boxReq=false;
     const q=along(P.R,P.d);setPose(c,T,box,q,q.dir,P.v);
     if(P.d>=P.R.len-0.02)P.phase='out'   // back in the fast lane, moving: the lane drives it to the exit
     return{script:true}}
+  // ---- a pit exit away from the track (T.pitExit, a tunnel): along its own path until it joins the track ----
+  if(P.phase==='out'&&T.pitExit&&u>=I.exitAt){const q=T.pitExit.near(c.x,c.y);P.phase='tunnel';P.d=q.d;P.d0=q.d;P.off=q.off;P.v=sp}
+  if(P.phase==='tunnel'){const X=T.pitExit,q0=X.at(P.d);P.v+=Math.max(-14*dt,Math.min(9*dt,q0.v-P.v));P.d+=P.v*dt;const q=X.at(P.d),f=Math.min(1,(P.d-P.d0)/25),k=P.off*(1-f*f*(3-2*f)),h0=c.h;
+    c.x=q.x-Math.sin(q.h)*k;c.y=q.y+Math.cos(q.h)*k;let dh=q.h-h0;while(dh>Math.PI)dh-=2*Math.PI;while(dh<-Math.PI)dh+=2*Math.PI;c.h=h0+dh*Math.min(1,dt*12);c.vx=Math.cos(q.h)*P.v;c.vy=Math.sin(q.h)*P.v;c.steer=0;
+    const pr=T.project(c.x,c.y,c.idx);let di=pr.i-c.idx;if(di<-T.N/2)di+=T.N;else if(di>T.N/2)di-=T.N;c.idx=pr.i;c.prog+=di;c.s=pr.s;c.t=pr.t;c.z=q.z;c._rp=Math.atan(q.slope);c.pitch=c._rp;c.surf='p';c.off=false;
+    if(P.d>=X.len-.5){c.pit=null;c.inPit=false;c.nextComp=null}
+    return{script:true}}
   // ---- driven: down the fast lane to the box (or out to the exit) ----
   const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,F=P.from,ft=F?Math.min(1,(ua-F.u)/F.L):1,lat=pitLat(T,ua)+(F?F.ds*(1-ft*ft*(3-2*ft)):0);
   const k=T.M(Math.round(ua)),q=T.pts[k],n=T.nrm(k),tx=q[0]+n[0]*lat,ty=q[1]+n[1]*lat;
@@ -87,6 +98,8 @@ c.inPit=true;c.boxReq=false;
   // speed: limiter between the lines, walking pace to turn into the box, racing speed outside
   let want=80;const inLimit=u>=lim[0]&&u<=lim[1];if(inLimit)want=I.speed;
   else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
+  // a tight bend in the entry lane (info.pit.bend: from, to, speed): slow enough for it, slower on worn or flat tyres
+  if(I.bend&&u<I.bend[1]){const b=I.bend,g=c.flat&&c.flat.some(Boolean)?.72:c.tw&&Math.min(...c.tw)<.1?.85:1,v=b[2]*g;want=Math.min(want,Math.sqrt(v*v+2*11*Math.max(0,(b[0]-u)*T.step)))}
   if(P.phase==='in'){const u0=box-PARK_IN/T.step,toU0=(u0-u)*T.step,held=busy(R,c,box);   // team-mate still in the box: wait in the lane
     want=Math.min(want,Math.sqrt((held?0:110)+2*8*Math.max(0,toU0-(held?1:0))));
     if(toU0<=0.3&&!held){P.phase='park';P.d=0;P.v=Math.max(2,Math.min(11,sp));
