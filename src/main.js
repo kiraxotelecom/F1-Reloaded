@@ -4,7 +4,7 @@ import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo}from'./data/tracks.js';
 import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
 import{team}from'./data/teams.js';
-import{cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
+import{rollTod,cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{keepPose,blendPose}from'./pose.js';
 import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
@@ -85,7 +85,7 @@ async function newRace(){
 // menu -> race: called from the track screen's START (a tap, so fullscreen and the iOS motion prompt are allowed)
 async function startRace(id){
   goLandscape();const motion=cfg.steer==='tilt'?askMotion():null;
-  await openLoading(trackInfo(id));
+  rollTod(trackInfo(id));await openLoading(trackInfo(id));
   try{if(!await switchTrack(id))return;stepLoading(.1);await readyRace(stepLoading);await motion;menu.close()}finally{closeLoading()}
   inMenu=false;paused=false;acc=0;last=performance.now();
 }

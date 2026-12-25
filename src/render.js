@@ -349,15 +349,18 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
         const cl=ms.map(x=>{const y=x.clone();y.onBeforeCompile=x.onBeforeCompile;y.customProgramCacheKey=x.customProgramCacheKey;y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
       const op=Math.max(0,1-c.fade);for(const x of u.fadeMats)x.opacity=op}
     // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
+    // the baked wheels and wings show only while the baked car does (not under the full-detail or the merged one)
+    const loOn=u.lod!==0&&!(u.lod===2&&u.lo&&u.lo.lod2);
     if(c.lost){const W=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];for(const set of[u.lo,u.hiNodes])if(set)for(let k=0;k<4;k++){const w=set[W[k]];if(!w)continue;
-      const vis=!c.lost[k];if(w.visible!==vis){w.visible=vis;if(!vis&&set===u.nodes&&!w.userData.thrown){w.userData.thrown=true;throwWheel(w,c,k)}}
+      const vis=!c.lost[k],T=c._tw||(c._tw=[]);if(vis)T[k]=false;else if(set===u.nodes&&!T[k]){T[k]=true;throwWheel(w,c,k)}
+      const on=vis&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on;
       // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
       const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0+((c._wo?c._wo[k]:0)-drop)/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
     // a front wing broken off in a crash (heavy damage) disappears from the car
     // a broken wing comes off: the car's own wing is thrown (a copy, from whichever model is showing) and the car loses it
     if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
-      for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w||w.visible===!gone)continue;
-        if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}w.visible=!gone}}
+      for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w)continue;
+        if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}const on=!gone&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on}}
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
     c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
     {const U=u.wu||(u.wu=wheelUniforms()),P=c.pit;   // sidewall colour: the compound on the car (in the box: the new set, once the old wheels are off)

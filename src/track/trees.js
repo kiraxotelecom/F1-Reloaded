@@ -103,9 +103,10 @@ function thicken(trees,T,rnd){
   const nearI=(x,z)=>{let best=-1,bd=1e18;const gx=Math.floor(x/20),gz=Math.floor(z/20);
     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(const i of T.__grid.get((gx+a)+','+(gz+b))||[]){const p=T.pts[i],d=(p[0]-x)**2+(p[1]-z)**2;if(d<bd){bd=d;best=i}}return[best,Math.sqrt(bd)]};
   const out=[];
+  if(T.__noTree)for(let i=trees.length;i--;)if(T.__noTree(trees[i].x,trees[i].z))trees.splice(i,1);
   for(const t of trees){for(let k=0;k<4;k++){const a=rnd()*Math.PI*2,d=6+rnd()*5,x=t.x+Math.cos(a)*d,z=t.z+Math.sin(a)*d;
     const[i,dd]=nearI(x,z);if(i>=0&&dd<60&&Math.abs(T.project(x,z,i).s)<Math.max(T.wl[i],T.wr[i])+14)continue;
-    if(!free(x,z))continue;const n={x,z,y:t.y,h:t.h*(0.78+rnd()*0.3),w:t.w};add(n);out.push(n);break}}
+    if(!free(x,z)||T.__noTree&&T.__noTree(x,z))continue;const n={x,z,y:t.y,h:t.h*(0.78+rnd()*0.3),w:t.w};add(n);out.push(n);break}}
   return trees.concat(out);
 }
 
@@ -120,7 +121,7 @@ export async function plantTrees(root,names,T){
   // instance transforms: base on the model's ground, height from the card; hornbeams are the lower trees at the edge
   const m4=new THREE.Matrix4(),q=new THREE.Quaternion(),sc=new THREE.Vector3(),p=new THREE.Vector3(),up=new THREE.Vector3(0,1,0),col=new THREE.Color();
   let seed=12345;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
-  const trees=T?thicken(found.trees,T,rnd):found.trees;
+  const trees=(T?thicken(found.trees,T,rnd):found.trees).concat(T&&T.__addTrees||[]);
   const hMed=[...trees].map(t=>t.h).sort((a,b)=>a-b)[trees.length>>1];
   for(const t of trees){const r=rnd(),k=r<(t.h<hMed?.42:.26)?2:r<.76?0:1,X=sp[k],S=X.S;
     const s=t.h*S.hk*(0.82+rnd()*0.36)/S.H,sw=s*(.88+rnd()*.26)*(k===1?1.22:1);

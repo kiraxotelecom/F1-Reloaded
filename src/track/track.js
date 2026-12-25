@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import{trackInfo}from'../data/tracks.js';
 import{buildScenery,PIT}from'./scenery.js';
+import{reshapeData,reshapeModel}from'./reshape.js';
 import{computeLine}from'./line.js';
 import{speedProfile,effGrip}from'../ai.js';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
@@ -91,6 +92,7 @@ export async function loadTrack(id){
   const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]},res=await fetch(new URL(`./data/${info.data||id}.json`,import.meta.url));   // info.data: another file name than the id
   if(!res.ok)throw new Error('track '+id+': '+res.status);
   const d=await res.json();
+  if(info.edges)d.edges=await fetch(new URL(`./data/${id}_edges.json`,import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);   // the painted edge lines, measured
   if(info.line)d.line=await fetch(new URL(`./data/${id}_line.json`,import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);   // optimised racing line (tools/race_line.mjs)
   return buildTrack(rotateStart(d,info.startAt),info);
 }
@@ -106,6 +108,7 @@ export function rotateStart(d,startAt){
 const wrapA=d=>{while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
 
 export function buildTrack(d,info){
+  d=reshapeData(d);   // Monza: pit side closer to the grid, the old oval's road gone (reshape.js)
   const pts=d.pts,N=pts.length,M=i=>(i%N+N)%N,step=d.step;
   const elev=d.elev||new Array(N).fill(0);
   // Widen: some surveyed widths stop at the white lines (Suzuka/Monza/Spa ~9 m typical). Scale each track so its
@@ -159,7 +162,7 @@ export function buildTrack(d,info){
     const wallAt=(i,dir,m)=>{if(!T.walls)return m;const q=nrm(i);let d=m;   // also half-way to each neighbour: thin posts stand between samples
       for(const j of[M(i-1),i,M(i+1)]){const a=pts[i],b=pts[j],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;d=Math.min(d,T.walls.rayDist(x,z,q[0]*dir,q[1]*dir,d,elev[i]))}
       return d-0.9};   // room for the car body at an angle
-    const OV=info.over??2,L=[],R=[];for(let i=0;i<N;i++){L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+OV,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+OV,ext(i,1)))))}
+    const OV=info.over??2,L=[],R=[];for(let i=0;i<N;i++){if(d.edges){L.push(Math.max(3.5,wallAt(i,-1,wl[i])));R.push(Math.max(3.5,wallAt(i,1,wr[i])));continue}L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+OV,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+OV,ext(i,1)))))}
     const L0=L.slice(),R0=R.slice();
     for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
     for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
@@ -168,6 +171,7 @@ export function buildTrack(d,info){
   // pit entry (info.pitEntry.path: [sample, lateral] points, + = right): the track ends at that line, the pit approach is beyond it
   const PE=info.pitEntry&&info.pitEntry.path;if(PE)for(let q=0;q<PE.length-1;q++){const[a0,l0]=PE[q],[a1,l1]=PE[q+1];for(let i=a0;i<=a1;i++){const k=M(i),lat=l0+(l1-l0)*(i-a0)/(a1-a0);wr[k]=Math.min(wr[k],Math.max(0.6,lat-0.4))}}
   if(d.crowd)T.crowd=d.crowd;if(d.pitExit)T.pitExit=exitLane(d.pitExit,info.pit);
+  if(d.edges)T.edge={l:d.edges.fl||d.wl,r:d.edges.fr||d.wr,ol:d.wl.slice(),or:d.wr.slice(),kerbs:d.edges.kerbs,c:d.edges.c.map(v=>v/100)};   // l, r: the white line as drawn; ol, or: how far the model's tarmac goes
   T.line=computeLine(T,d.line);
   return T;
 }
@@ -205,7 +209,8 @@ const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
 const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'},
-  {from:-155,to:130,l:4.6,r:21,surf:'p',skin:['282_62','282_60','Merged_materials']}]};   // grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
+  {from:-155,to:130,l:4.6,r:21,surf:'p',skin:['282_62','282_60','Merged_materials']}],
+  monza:[[690,765,-1],[1920,2005,-1],[2330,2420,-1],[2630,2730,-1],[3855,3965,1],[4900,5165,-1]].map(([from,to,s])=>({from,to,l:s<0?-9:3.5,r:s<0?-3.5:9,surf:'p',paint:s}))};   // the green run-off at the corner exits (painted by monza.js); suzuka: grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.
@@ -218,9 +223,9 @@ async function buildModelTrack(T,scene,onStep=()=>{}){
     for(const mt of ms){if(mt.map)mt.map.anisotropy=4;if(mt.transparent){mt.depthWrite=false;mt.forceSinglePass=true;   // keep the artist's blending (road overlays are soft see-through layers); one draw, not back+front
         mt.polygonOffset=true;mt.polygonOffsetFactor=-1;mt.polygonOffsetUnits=-4}   // decals lie 1-3 cm over the road: quantized positions would let the road poke through
       const tw=(MODEL_TWEAKS[T.id]||{})[mt.name];if(tw)Object.assign(mt,tw)}}});
-  await tick(.25);repaintBillboards(T.id,m,T);await tick(.4);
+  reshapeModel(T,m);await tick(.25);repaintBillboards(T.id,m,T);await tick(.4);
   clearOverRoad(T,m,MODEL_OFF_ROAD[T.id]);
-  for(const pv of T.pave||[])group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
+  for(const pv of T.pave||[])if(!pv.z.paint)group.add(pv.z.skin?reskin(T,m,pv):paveStrip(T,m,pv.z,pv.edges));
   group.add(m);await tick(.55);
   group.userData.realism=await applyRealism(T,m).catch(e=>{console.warn('realism',e);return null});   // Phase 4e surfaces (per circuit)
   if(T.ground&&!T.model.whole){const gg=groundGrid(T,m);group.userData.realism?.ground(gg.material);group.add(gg)}

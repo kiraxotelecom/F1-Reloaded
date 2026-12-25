@@ -97,7 +97,7 @@ export function buildPitEntry(T){
   const k=T.M(P[0][0]-4),p=T.pts[k],n=T.nrm(k),x=p[0]+n[0]*(P[0][1]+2.5),z=p[1]+n[1]*(P[0][1]+2.5),y=(T.__surfY&&T.__surfY(x,z,T.elev[k]))??T.elev[k];
   const post=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,2.4,8),white);post.position.set(x,y+1.2,z);
   const sign=new THREE.Mesh(new THREE.PlaneGeometry(1.3,0.98),new THREE.MeshStandardMaterial({map:tex,roughness:0.5,side:THREE.DoubleSide}));sign.position.set(x,y+2.6,z);sign.rotation.y=-T.ang(k)-Math.PI/2;
-  g.add(post,sign);g.traverse(o=>{if(o.isMesh)o.castShadow=true});
+  if(T.id!=='monza')g.add(post,sign);g.traverse(o=>{if(o.isMesh)o.castShadow=true});
   return{group:g,dispose(){tex.dispose()}};
 }
 

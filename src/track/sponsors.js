@@ -1,5 +1,6 @@
 // Sponsors: KiraVault (dark + light), MindStrike, La' Mara Image | Motion, Shanix Boutique & Collection. Board art is drawn on canvases at the
 // aspect ratio needed, used for our trackside boards and to repaint the circuit models' own billboards.
+import{monzaBoards}from'./monza.js';
 import * as THREE from 'three';
 
 const IMG={kiravault:'assets/sponsors/kiravault.png',mindstrike:'assets/sponsors/mindstrike.png',lamara:'assets/sponsors/lamara.png',shanix:'assets/sponsors/shanix.jpg'};
@@ -137,7 +138,7 @@ export function sponsorBoards(T,{model,RUNOFF=12}){
   let n=0;
   for(let i=6;i<N;i+=18){
     if(Math.abs(curv[i])>1/500||elev[i]>1&&!model)continue;           // straights only
-    const sd=(n%2)?1:-1,m=meshes[ROTATION[n%ROTATION.length]];n++;
+    const sd=(n%2)?1:-1,m=meshes[ROTATION[n%ROTATION.length]];n++;if(T.info.id==='monza'&&monzaBoards(i,sd,N))continue;   // Monza has its own there
     const off=sd*((sd<0?wl[i]:wr[i])+(model?4:RUNOFF-0.3)),p=pts[i],q=nrm(i);
     dm.position.set(p[0]+q[0]*off,elev[i]+(model?0.9:1.75),p[1]+q[1]*off);
     dm.rotation.set(0,-ang(i)+(sd>0?Math.PI:0),0);dm.updateMatrix();

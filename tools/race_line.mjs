@@ -8,7 +8,7 @@ register('data:text/javascript,'+encodeURIComponent(`export async function resol
 const el=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>'':k==='style'?{}:el(),set:()=>true,apply:()=>el()});
 globalThis.localStorage={getItem:()=>'{}',setItem(){}};globalThis.location={search:''};globalThis.document={createElement:el,getElementById:el,addEventListener(){}};globalThis.window=globalThis;
 const{buildTrack,rotateStart}=await import(ROOT+'src/track/track.js'),{trackInfo}=await import(ROOT+'src/data/tracks.js'),{lineFrom,bounds}=await import(ROOT+'src/track/line.js'),{cornerSpeed,brakeAt}=await import(ROOT+'src/ai.js'),{driveAccel,MAXV}=await import(ROOT+'src/physics.js');
-const info=trackInfo(id),file=new URL(`../src/track/data/${info.data||id}.json`,import.meta.url),T=buildTrack(rotateStart(JSON.parse(fs.readFileSync(file)),info.startAt),info),{N,M}=T;
+const info=trackInfo(id),file=new URL(`../src/track/data/${info.data||id}.json`,import.meta.url),raw=JSON.parse(fs.readFileSync(file)),T=(info.edges&&(raw.edges=JSON.parse(fs.readFileSync(new URL(`../src/track/data/${id}_edges.json`,import.meta.url)))),buildTrack(rotateStart(raw,info.startAt),info)),{N,M}=T;
 const{lo,hi}=bounds(T),off=Float64Array.from(T.line.off,(o,i)=>Math.max(lo[i],Math.min(hi[i],o)));
 const vc=new Float64Array(N),v=new Float64Array(N);
 function lap(o){   // quasi-steady lap time (s) + a small price on sudden changes of curvature (jerky steering)
@@ -32,5 +32,16 @@ for(let pass=0;(Date.now()-t0)/1000<secs&&step>0.01;pass++){const was=best;
     fill(c-g,c+g);const t=lap(off);if(t<best-1e-6){best=t;break}for(let k=-g;k<=g;k++)at[((c+k)%K+K)%K]=old[k+g];fill(c-g,c+g)}
   for(let k=0;k<K;k++){const i=Math.round(k*H)%N;at[k]=Math.max(LO[i]-1,Math.min(HI[i]+1,at[k]))}fill(0,K);best=lap(off);
   if(pass%4===0)console.log(pass,step.toFixed(3),best.toFixed(3));if(was-best<0.004)step*=0.6}
+// Last: even it out as a driver would. The search leaves slow left-right drifts on the straights that cost no time but show on the
+// road; the line is bent like a thin steel strip between the same limits instead, held only lightly to the fastest one (HOLD).
+// Its sideways place is found in world space, so wobbles of the centreline do not matter either.
+{const HOLD=+process.env.HOLD||2e-4,X=T.pts.map(p=>p[0]),Y=T.pts.map(p=>p[1]),nn=T.pts.map((_,i)=>T.nrm(i)),C=[-1,3,-3,1],c4=[1,-4,6,-4,1],JK=6;
+  const wide=(a,m)=>{const q=Float64Array.from(a,(_,i)=>{let v=a[i];for(let k=-6;k<=6;k++)v=m(v,a[M(i+k)]);return v});return q.map((_,i)=>{let t=0;for(let k=-6;k<=6;k++)t+=q[M(i+k)];return t/13})},lo2=wide(lo,Math.max),hi2=wide(hi,Math.min);
+  for(let i=0;i<N;i++)if(lo2[i]>hi2[i])lo2[i]=hi2[i]=(lo2[i]+hi2[i])/2;
+  // stencil of |2nd difference|^2 + JK*|3rd difference|^2
+  const c6=[-1,6,-15,20,-15,6,-1],S=[0,0,0,0,0,0,0].map((_,k)=>(k>0&&k<6?c4[k-1]:0)+JK*c6[k]),dg=S[3]+HOLD,tgt=Float64Array.from(off),x=X.map((v,i)=>v+nn[i][0]*off[i]),y=Y.map((v,i)=>v+nn[i][1]*off[i]);
+  for(let it=0;it<60000;it++){let mv=0;for(let i=0;i<N;i++){let gx=0,gy=0;for(let k=-3;k<=3;k++){const j=M(i+k);gx+=S[k+3]*x[j];gy+=S[k+3]*y[j]}
+      const g=gx*nn[i][0]+gy*nn[i][1]+HOLD*(off[i]-tgt[i]),v=Math.max(lo2[i],Math.min(hi2[i],off[i]-1.6*g/dg)),d=v-off[i];if(d){off[i]=v;x[i]+=nn[i][0]*d;y[i]+=nn[i][1]*d;mv=Math.max(mv,Math.abs(d))}}if(mv<2e-6)break}
+  const was=best,now=lap(off);console.log('evened out',was.toFixed(3),'->',now.toFixed(3),now>was+.05?'(slower: not used)':'');if(now>was+.05)off.set(tgt);else best=now}
 fs.writeFileSync(process.env.OUT?process.env.OUT+`/${id}_line.json`:new URL(`../src/track/data/${id}_line.json`,import.meta.url),JSON.stringify({id,n:N,cm:Array.from(off,o=>+(o*100).toFixed(1))}));
 console.log('done',best.toFixed(3),((Date.now()-t0)/1000).toFixed(0)+' s');process.exit(0)

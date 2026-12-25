@@ -175,9 +175,13 @@ export function aiControl(c,T,cars,dt){
   for(const o of side){const away=Math.sign(c.s-o.s)||(c.code<o.code?1:-1);absLat=away>0?Math.max(absLat,o.s+SIDE_GAP-0.3):Math.min(absLat,o.s-SIDE_GAP+0.3)}
   if(hi<Infinity&&lo>-Infinity&&hi<lo)absLat=(hi+lo)/2;else absLat=Math.max(lo,Math.min(hi,absLat));
   absLat=Math.max(-(T.wl[j]-1),Math.min(T.wr[j]-1,absLat));
-  // rejoining from off the track: stay out until the cars coming along the edge have gone by
+  // rejoining from off the track: stay out until the cars coming along the edge have gone by (not for one that is out there too: a
+  // queue leaving the pits would wait for each other)
   if(c.s>T.wr[i]-0.5||c.s<-(T.wl[i]-0.5)){const edge=c.s>0?T.wr[i]:-T.wl[i];
-    for(const o of cars){if(o===c||o.gone)continue;const g=gapIn(c,o,T);if(g>-30&&g<10&&Math.abs(o.s-edge)<4.5){absLat=c.s>0?Math.max(absLat,c.s):Math.min(absLat,c.s);break}}}
+    for(const o of cars){if(o===c||o.gone)continue;const g=gapIn(c,o,T);if(g>-30&&g<10&&Math.abs(o.s-edge)<4.5&&Math.abs(o.s)<Math.abs(edge)+.3){
+      // but not into the barrier where the room out there ends (the end of a pit exit): move in now, and lift for the car alongside
+      let D=1e9;if(T.walls)for(let k=3;k*T.step<150;k+=3){const n=T.M(i+k),p=T.pts[n],q=T.nrm(n),z=Math.sign(c.s),r=T.walls.rayDist(p[0],p[1],q[0]*z,q[1]*z,Math.abs(c.s)+1.8,T.elev[n]+.5);if(r!=null&&r<Math.abs(c.s)+1.7){D=k*T.step;break}}
+      if(D<150)capV=Math.min(capV,15+Math.sqrt(20*Math.max(1,D-15)));else absLat=c.s>0?Math.max(absLat,c.s):Math.min(absLat,c.s);break}}}
   B.lane=absLat;
   // steer along the line's own bend (a little ahead, for the steering lag) plus a correction towards the wanted lane: the car
   // stays on the line through a corner instead of cutting across it to a far-away point

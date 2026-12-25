@@ -69,7 +69,8 @@ function wheelCopies(t,mesh){const R=t.gear;if(R.mesh===mesh)return;for(const o 
   // the wheel's middle (its node may sit off centre)
   const bx=new THREE.Box3();R.old.forEach((o,i)=>{if(!o)return;o.updateMatrixWorld(true);bx.setFromObject(o).getCenter(p);const inv=o.worldToLocal(p.clone());for(const h of[o,R.fresh[i]])h.children[0].position.sub(inv);const a=R.hub[i];a[0]+=inv.x;a[1]+=inv.y;a[2]+=inv.z});
   const w=N&&N.wing_front;if(w){R.oldWing=copy(w);R.newWing=copy(w);w.getWorldPosition(p);mesh.worldToLocal(p);R.wingAt=[p.x,p.y,p.z]}}
-const wheelNodes=(m,name)=>{const u=m&&m.userData;return u?[u.nodes&&u.nodes[name],u.hiNodes&&u.hiNodes[name],u.lo&&u.lo[name]].filter(Boolean):[]};
+// the wheel of the model that is showing (render.js keeps the other detail levels hidden)
+const wheelNodes=(m,name)=>{const u=m&&m.userData,n=u&&u.nodes&&u.nodes[name];return n&&!(u.lod===2&&u.lo&&u.lo.lod2)?[n]:[]};
 
 // ---- one team's stop ----
 const _a=[0,0,0],_b=[0,0,0];

@@ -15,11 +15,13 @@ import{buildKerbs}from'./kerbs.js';
 import{dressVenue}from'./venue.js';
 import{buildHotel}from'./hotel.js';
 import{buildYas}from'./yas.js';
+import{buildMonza,paintRunoff}from'./monza.js';
+import{fineEdge}from'./reshape.js';
 import{TURF,turfUniforms,patchTurf,buildBlades}from'./grass.js';
 
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
-const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']},
+const REAL={monza:{sites:true,asphalt:{day:[.031,.0335,.0365]},kerbs:{tri:true,green:false},road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']},
   yas_marina:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'uae',hotel:true,grass:['grass'],lawn:['grass'],asphalt:{day:[.076,.078,.081],night:[.046,.046,.0465]}},
   bahrain:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'bahrain',grass:['grass'],lawn:['grass'],asphalt:{day:[.073,.074,.076],night:[.041,.0415,.042]}}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
@@ -71,11 +73,13 @@ function patchRoad(mt,U){
       .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;vRub=rub;vTrk=trk;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 uniform sampler2D aCol,aNrm,aRgh;uniform float aAvg,aWet,aDry;varying float vRub;varying vec4 vTrk;varying vec3 vWP;
-${U.tEdge?TURF:''}
+${U.uTar?'#define RIM\n':''}${U.tEdge?TURF:''}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
   float lb=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
+  ${U.uTar?'float dE=edgeD(vWP.xz);':''}
   float paint=smoothstep(0.17,0.26,lb)+smoothstep(0.05,0.1,diffuseColor.r-diffuseColor.b)*step(0.12,lb);   // the model's white / yellow paint
+  ${U.uTar?'paint*=dE<0.?step(dE,-.6)*clamp(step(5535.,vTrk.x)+step(vTrk.x,45.),0.,1.):smoothstep(2.4,2.6,dE);':''}   // the edge lines are drawn anew; old lines across the road go, the grid stays
   vec2 auv=vWP.xz/1.6;vec3 det=(texture2D(aCol,auv).rgb+texture2D(aCol,vWP.xz/4.3+0.53).rgb)*0.5/aAvg;   // two scales: no repeating blotches
   det=mix(vec3(dot(det,vec3(0.2126,0.7152,0.0722))),det,0.35);
   float big=texture2D(aCol,vWP.xz/71.0+0.37).g/aAvg,mid=texture2D(aCol,vWP.xz/13.0+0.71).g/aAvg;
@@ -91,9 +95,9 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   asp*=1.0-clamp(rubber,0.0,0.7);
   // edges: dust, grit and marbles (lighter, warmer)
   float dust=(1.0-smoothstep(0.2,1.8,vTrk.w))*(0.55+0.45*texture2D(aCol,vWP.xz/4.0+0.2).r/aAvg);
-  asp=mix(asp,asp*vec3(1.22,1.17,1.08),clamp(dust,0.0,1.0)*0.7);
+  asp=mix(asp,asp*${U.uTar?'vec3(1.10,1.08,1.04)':'vec3(1.22,1.17,1.08)'},clamp(dust,0.0,1.0)*0.7);
   diffuseColor.rgb=mix(asp,diffuseColor.rgb*0.82*mix(vec3(1.0),det,0.3),clamp(paint,0.0,1.0));   // paint is never pure white
-  ${U.tEdge?`{float out0=edgeD(vWP.xz),olive=smoothstep(.02,.06,diffuseColor.r-diffuseColor.b)*step(-.4,out0);   // past the road edge: tarmac crumbles into soil, then grass
+  ${U.uTar?'':U.tEdge?`{float out0=edgeD(vWP.xz),olive=smoothstep(.02,.06,diffuseColor.r-diffuseColor.b)*step(-.4,out0);   // past the road edge: tarmac crumbles into soil, then grass
    float cr=max(olive,smoothstep(.75,1.05,out0+(gLum(vWP.xz/2.9)-1.)*.5)*(1.-clamp(paint,0.,1.)));
    vec3 gd=mix(turf(vWP.xz,out0),soil(vWP.xz),worn(vWP.xz,out0));diffuseColor.rgb=mix(diffuseColor.rgb,gd,cr*(1.-smoothstep(1.6,2.,out0)));}`:''}
   // weather: wet asphalt is darker, the line dries first; water stands in the low spots and towards the edges
@@ -110,7 +114,7 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
   // a film of water reflects like glass, whatever the dry material does
   const wetSpec=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n  material.specularF90=mix(material.specularF90,1.0,wet);material.specularColor=mix(material.specularColor,vec3(0.04),wet);')};
   const base=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{base(sh);wetSpec(sh)};
-  mt.customProgramCacheKey=()=>'road-real4'+(U.tEdge?'n':'')+(U.asphalt?U.asphalt.value.join():'');mt.needsUpdate=true;
+  mt.customProgramCacheKey=()=>'road-real4'+(U.uTar?'r':U.tEdge?'n':'')+(U.asphalt?U.asphalt.value.join():'');mt.needsUpdate=true;
 }
 function patchGrass(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -151,6 +155,33 @@ function surfaceSampler(meshes,keep=null){
     return best};
 }
 
+// The edge of a measured track (T.edge) as its own strip, so the white line is exact: from the tarmac under the line out over
+// the first turf, closing the slits and steps the model has there. Beside a kerb or paved ground only the line itself
+function buildRim(T,mat,roadY,turfY,painted){const pos=[],idx=[],nor=[],dd=[],D=[-.13,-.09,.09,.16,.36,.49,.62],up=[.003,.012,.012,.012,.010,.010,-.025];
+  const FE=fineEdge(T),L=FE.length,join=(p,c,sd)=>{for(let m=0;m<D.length-1;m++){const a=p+m,b=c+m;if(sd>0)idx.push(a,a+1,b,a+1,b+1,b);else idx.push(a,b,a+1,a+1,b,b+1)}};
+  for(const sd of[-1,1]){let prev=-1;
+    // where the strip starts: the model's tarmac ends short of the line in places, or the turf sheet lies over it with a step
+    let IN=FE.map(({p:A,n,w,i,f})=>{const j=T.M(i+1),e=T.elev[i]+(T.elev[j]-T.elev[i])*f;let ok=false;for(let d=-.95;d<-.09;d+=.06){const x=A[0]+n[0]*(w+d)*sd,z=A[1]+n[1]*(w+d)*sd,r=roadY(x,z,e),g=turfY(x,z,e);if(r==null||g!=null&&g>r+.004&&g<r+.4){if(ok)return Math.min(D[0],d-.07)}else ok=true}return D[0]});
+    IN=IN.map((_,q)=>{let m=0;for(let k=-6;k<=6;k++)m=Math.min(m,IN[(q+k+L)%L]);return m});IN=IN.map((_,q)=>{let t=0;for(let k=-5;k<=5;k++)t+=IN[(q+k+L)%L];return t/11});
+    // the line lies over whatever comes under it, without bumps: height over the centreline
+    let YL=FE.map(({p:A,n,w,i,f})=>{const e=T.elev[i]+(T.elev[T.M(i+1)]-T.elev[i])*f;let b=null;for(const d of[-.2,-.09,-.05,0,.05,.09]){const x=A[0]+n[0]*(w+d)*sd,z=A[1]+n[1]*(w+d)*sd;for(const v of[roadY(x,z,e),turfY(x,z,e)])if(v!=null&&Math.abs(v-e)<.6&&(b==null||v>b)&&(b==null||v<b+.15))b=v}return b==null?-9:b-e});
+    YL=YL.map((_,q)=>{let m=-9;for(let k=-2;k<=2;k++)m=Math.max(m,YL[(q+k+L)%L]);return m});YL=YL.map((v,q)=>{let t=0,c=0;for(let k=-4;k<=4;k++){const u=YL[(q+k+L)%L];if(Math.abs(u-v)<.3){t+=u;c++}}return t/c});
+    for(let q=0;q<=L;q++){const{p:A,n,w,i,f}=FE[q%L],j=T.M(i+1),at=l=>[A[0]+n[0]*l*sd,A[1]+n[1]*l*sd],e=T.elev[i]+(T.elev[j]-T.elev[i])*f,D0=IN[q%L];
+      let y0=null;for(const d of[D0-.02,D0-.1,D0-.25]){const p=at(w+d);y0=roadY(p[0],p[1],e);if(y0!=null)break}
+      if(y0==null){prev=-1;continue}
+      // where the line leaves the edge of the model's tarmac (at the kerbs) the turf is laid on up to it
+      const OW=sd<0?T.edge.ol:T.edge.or,fill=Math.max(0,OW[i]*(1-f)+OW[j]*f-w),pt=painted&&[.2,.6,1.2].some(d=>{const o=at(w+d);return painted(o[0],o[1],e)!=null});let far=0,y1=null,only=true;
+      for(let d=fill+.62;d<3.4&&only&&!pt;d+=.35){const o=at(w+d),hard=roadY(o[0],o[1],e);y1=turfY(o[0],o[1],e);far=d;only=y1==null||Math.abs(y1-y0)>.45||hard!=null&&hard>y1-.03&&hard<y1+.6}
+      const X=only?[D0,-.09,.09,.10,.103,.106,.11]:[D0,-.09,.09,.16,.36,.36+(far-.36)*.5,far],c=pos.length/3;
+      const yl=Math.max(y0,Math.min(y0+.15,YL[q%L]+e));
+      X.forEach((d,m)=>{const p=at(w+d),r=roadY(p[0],p[1],e),g=turfY(p[0],p[1],e);let y=only?y0:y0+(y1-y0)*Math.max(0,Math.min(1,(d-.09)/(far-.17)));
+        if(m&&(only||m<6))for(const v of[r,g])if(v!=null&&v>y&&v<y+(only?.15:.3))y=v;if(m===1||m===2)y=Math.max(y,yl);
+        const kb=m>2&&T.__kerb&&T.__kerb(p[0],p[1]);   // under a kerb it stays out of sight
+        pos.push(p[0],y+(kb&&!only?-.012:only?(m<3?up[m]:-.04):up[m]),p[1]);nor.push(0,1,0);dd.push(only?Math.min(d,.09):d)});
+      if(prev>=0)join(prev,c,sd);prev=c}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nor,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(pos.length/3*2),2));g.setAttribute('aD',new THREE.Float32BufferAttribute(dd,1));g.setIndex(idx);
+  const m=new THREE.Mesh(g,mat);m.name='track_rim';m.receiveShadow=true;m.userData.shadowSet=true;return{mesh:m,dispose(){g.dispose();mat.dispose()}}}
+
 export async function applyRealism(T,root,maxAniso=8){
   if(!T.info.realism||!T.model)return null;
   const L=new THREE.TextureLoader(),anis=Math.min(8,maxAniso),own=[];
@@ -163,28 +194,36 @@ export async function applyRealism(T,root,maxAniso=8){
   const UR=cf.asphalt?{...UA,asphalt:{value:cf.asphalt[T.info.env.night?'night':'day']}}:UA;
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
   const kerbSrc=[],roadMeshes=[],turfN=new Set(cf.turf||[]),turfMeshes=[],hardMeshes=[],upd=[];
-  const UT=turfN.size?turfUniforms(T,UG,UA.aWet):null;
+  let KG=null;let ko=cf.kerbs;const kerbs=()=>{if(KG||!kerbSrc.length)return;const K=buildKerbs(T,kerbSrc,trackAttrs,UK,ko);KG=K.group;root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false};
+  const UT=turfN.size?turfUniforms(T,{...UG,uTar:{value:new THREE.Vector3(...(cf.asphalt?cf.asphalt.day:ASPHALT))}},UA.aWet):null;
+  // measured edges: the white line is one smooth curve and the kerbs are built along it, on the ground that is there
+  let smp=null;if(T.edge){const tm=[],hm=[],by=(x,z)=>UT.E.at(x,z)<22;root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material))return;const n=o.material.name;if(kerbN.has(n))kerbSrc.push(o);if(turfN.has(n))tm.push(o);else if(/_(7[79]|8[0-68]|9[345])$/.test(n)||road.has(o.name)||(o.parent&&road.has(o.parent.name)))hm.push(o)});
+    smp={turfY:surfaceSampler(tm,by),top0:surfaceSampler(hm,by)};ko={...cf.kerbs,along:T.edge.kerbs,...smp};kerbs()}
   // lawn: own-built circuits, where only some strips are grass (mown turf with blades; the road's own edge stays as it is)
   const lawnN=new Set(cf.lawn||[]),UL=lawnN.size?turfUniforms(T,UG,UA.aWet):null,lawn=[],paved=[];
   if(cf.hotel){const D=await fetch(new URL('./data/yas_hotel.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(D)own.push(buildHotel(T,root,D));const Y=await fetch(new URL('./data/yas_sites.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(Y)own.push(buildYas(T,root,Y))}
-  root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material)||/^(shell|yas_|tent|white_shell|tower_rim|hotel_(?!slab))/.test(o.material.name))return;
+  if(cf.sites){const D=await fetch(new URL('./data/monza_sites.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(D)own.push(buildMonza(T,root,D))}
+  root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material)||/^(shell|yas_|mz_|tent|white_shell|tower_rim|hotel_(?!slab))/.test(o.material.name))return;
     if(UT&&turfN.has(o.material.name)){turfMeshes.push(o);o.receiveShadow=true;if(!o.material.userData.real){o.material.userData.real=1;patchTurf(o.material,UT)}return}
     if(UT&&/_(7[79]|8[0-68]|9[345])$/.test(o.material.name))hardMeshes.push(o);
     if(UL&&lawnN.has(o.material.name)){lawn.push(o);o.receiveShadow=true;if(!o.material.userData.real){o.material.userData.real=1;patchTurf(o.material,UL)}return}
     if(UL&&/^(paving|runoff|service|art_|street|concrete|kerb|sand)/.test(o.material.name))paved.push(o);
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name))||roadM.has(o.material.name);o.receiveShadow=true;
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
-    if(kerbN.has(o.material.name)){kerbSrc.push(o)}   // paint sits a touch proud
+    if(kerbN.has(o.material.name)){if(!KG)kerbSrc.push(o)}   // paint sits a touch proud
     else if(gravN.has(o.material.name)){if(!o.material.userData.real){o.material.userData.real=1;patchGravel(o.material,US)}}
-    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UT?{...UA,gCol:UT.gCol,gNrm:UT.gNrm,gAvg:UT.gAvg,tEdge:UT.tEdge,uEdge:UT.uEdge}:UR);if(cf.venue){m.map=null;m.color.setScalar(0)}roadMats.set(o.material,m);own.push(m)}o.material=m}
+    else if(isRoad){roadMeshes.push(o);trackAttrs(T,o);let m=roadMats.get(o.material);if(!m){m=o.material.clone();patchRoad(m,UT?{...UR,...(UT.uTar?{uTar:UT.uTar}:{}),gCol:UT.gCol,gNrm:UT.gNrm,gAvg:UT.gAvg,tEdge:UT.tEdge,uEdge:UT.uEdge}:UR);if(cf.venue){m.map=null;m.color.setScalar(0)}roadMats.set(o.material,m);own.push(m)}o.material=m}
     else if(!o.material.transparent&&o.material.map&&!o.material.userData.sign&&(!cf.grass||cf.grass.includes(o.material.name))){let m=grassMats.get(o.material);if(!m){m=o.material;patchGrass(m,UG);grassMats.set(o.material,m)}}});
   T.__surfY=surfaceSampler(roadMeshes);
-  if(UT){const by=E=>(x,z)=>E.at(x,z)<22,turfY=surfaceSampler(turfMeshes,by(UT.E)),topY=surfaceSampler(hardMeshes.concat(roadMeshes),by(UT.E));
+  kerbs();
+  let rimOf=null;if(UT){const by=E=>(x,z)=>E.at(x,z)<22,turfY=smp?smp.turfY:surfaceSampler(turfMeshes,by(UT.E)),top0=smp?smp.top0:surfaceSampler(hardMeshes.concat(roadMeshes),by(UT.E));let topY=top0,painted=null;
+    const ro=cf.sites&&paintRunoff(T,(x,z,e)=>{const a=turfY(x,z,e),b=top0(x,z,e);return a==null?b:b==null||Math.abs(b-a)>.6?a:Math.max(a,b)});if(ro){root.parent.add(ro.mesh);own.push(ro);const r0=painted=surfaceSampler([ro.mesh]);topY=(x,z,y)=>r0(x,z,y)??r0(x+.09,z+.07,y)??r0(x-.09,z-.07,y)??r0(x+.07,z-.09,y)??top0(x,z,y)}
+    if(T.edge&&turfMeshes[0])rimOf=()=>{const mt=turfMeshes[0].material.clone();mt.name='track_rim';mt.polygonOffset=true;mt.polygonOffsetFactor=-2;mt.polygonOffsetUnits=-6;patchTurf(mt,UT,false,true);return buildRim(T,mt,topY,turfY,painted)};
     // grass height at a point, null where asphalt, gravel or a kerb lies on top
-    const blades=buildBlades(T,UT,(x,z,near)=>{const y=turfY(x,z,near);if(y==null)return null;const h=topY(x,z,y);return h!=null&&h>y-0.03&&h<y+0.6?null:y});root.parent.add(blades.group);own.push(blades);upd.push(blades)}
+    const blades=buildBlades(T,UT,(x,z,near)=>{if(T.edge&&T.__kerb&&(T.__kerb(x,z)||T.__kerb(x+.12,z)||T.__kerb(x-.12,z)||T.__kerb(x,z+.12)||T.__kerb(x,z-.12)))return null;const y=turfY(x,z,near);if(y==null)return null;const h=topY(x,z,y);return h!=null&&h>y-0.03&&h<y+0.6?null:y});root.parent.add(blades.group);own.push(blades);upd.push(blades)}
   let BL=null;if(UL&&lawn.length){const by=(x,z)=>UL.E.at(x,z)<22,y0=surfaceSampler(lawn,by),y1=surfaceSampler(paved.filter(o=>o.material.name!=='sand').concat(roadMeshes),by);
     BL=buildBlades(T,UL,(x,z,near)=>{const y=y0(x,z,near);if(y==null)return null;const h=y1(x,z,y);return h!=null&&h>y-.02&&h<y+.6?null:y});BL.group.traverse(o=>{if(o.isMesh)o.material.name='blades'});root.parent.add(BL.group);own.push(BL);upd.push(BL)}
-  let KG=null;if(kerbSrc.length){const K=buildKerbs(T,kerbSrc,trackAttrs,UK,cf.kerbs);KG=K.group;root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false}
+  if(rimOf){const rim=rimOf();root.parent.add(rim.mesh);own.push(rim)}
   const trees=cf.trees?await plantTrees(root,cf.trees,T).catch(e=>{console.warn('trees',e);return null}):null;
   if(trees){root.parent.add(trees.group);own.push(trees)}
   const gantry=buildStartGantry(T);root.parent.add(gantry.group);own.push(gantry);

@@ -64,5 +64,5 @@ export function showResults(R){
     ${!out&&(p.bestSec||[]).some(x=>x!=null)?`<div class="rsub">Best sectors</div>
     <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>`:''}${rew}`;
   // last, so the 3D view can frame itself between the finished panels
-  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;const l=$('r-list'),me=l.querySelector('.mine');if(me)l.scrollTop=me.offsetTop-l.offsetTop-l.clientHeight/2;podium=createPodium($('end'),out?[look(p)]:order.filter(c=>!c.dnf).slice(0,3).map(look),{out,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap})});
+  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;const l=$('r-list'),me=l.querySelector('.mine');if(me)l.scrollTop=me.offsetTop-l.offsetTop-l.clientHeight/2;podium=createPodium($('end'),out?[look(p)]:order.filter(c=>!c.dnf).slice(0,3).map(look),{out,venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap})});
 }

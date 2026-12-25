@@ -323,7 +323,7 @@ export function initMenu({onStart,onSettings}){
     if(K.Y&&K.d.elev){const ex=K.X(i),ey=K.Y(K.d.elev[i]);y.strokeStyle='rgba(255,255,255,.5)';y.lineWidth=1;y.beginPath();y.moveTo(ex,0);y.lineTo(ex,K.eh);y.stroke();
       y.fillStyle='#fff';y.shadowColor='#ff3b2a';y.shadowBlur=10;y.beginPath();y.arc(ex,ey,4,0,7);y.fill();y.shadowBlur=0}}
   async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
-    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=(AIR[T.id]??24)-cool(),tod=e.label||(e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon'),trk=air+(cool()?2:e.sun[1]>20?12:4);
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,rnd=!!(T.times&&cfg.todRnd),air=(AIR[T.id]??24)-cool(),tod=e.label||(e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon'),trk=air+(cool()?2:e.sun[1]>20?12:4);
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
     $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
@@ -334,17 +334,17 @@ export function initMenu({onStart,onSettings}){
       <div class="kstats"><div><span>Length</span><b>${len?(len/1000).toFixed(3):'–'}<small> km</small></b></div><div><span>Grand Prix</span><b>${T.laps}<small> laps</small></b></div>
        <div><span>Race distance</span><b>${len?(len*T.laps/1000).toFixed(1):'–'}<small> km</small></b></div><div><span>This race</span><b>${raceLaps(T)}<small> laps</small></b></div>
        <div><span>Elevation</span><b>${el!=null?el:'–'}<small> m</small></b></div><div><span>Turns</span><b>${C.t||'–'}</b></div>
-       <div><span>Flat-out (est.)</span><b>${an?an.flat:'–'}<small> %</small></b></div><div><span>Type</span><b>${C.st?'Street':'Permanent'}</b></div><div><span>Session</span><b>${tod}</b></div></div>
+       <div><span>Flat-out (est.)</span><b>${an?an.flat:'–'}<small> %</small></b></div><div><span>Type</span><b>${C.st?'Street':'Permanent'}</b></div><div><span>Session</span><b>${rnd?'Random':tod}</b></div></div>
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry','data-wx'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+    $('k-cfg').innerHTML=[[rnd?'⚄':e.night?'☾':'☀','Time of day',rnd?'Random':tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry','data-wx'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
       .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
     cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
     {const t=$('k-cfg').querySelector('[data-wx]');if(t)t.onclick=()=>{const k=Object.keys(WEATHER);setWeather(k[(k.indexOf(cfg.weather||'dry')+1)%k.length]);showTrack(false)}}
     // circuits raced by day or by night: click changes it
-    {const t=$('k-cfg').querySelector('[data-tod]');if(t)t.onclick=()=>{const L=T.times;cfg.tod=timeOf.v=L[(L.indexOf(timeOf.v)+1)%L.length];saveCfg();showTrack(false)}}
+    {const t=$('k-cfg').querySelector('[data-tod]');if(t)t.onclick=()=>{const L=T.times,i=cfg.todRnd?0:L.indexOf(timeOf.v)+1;cfg.todRnd=i>=L.length;if(!cfg.todRnd)cfg.tod=timeOf.v=L[i];saveCfg();showTrack(false)}}
     // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
     const rl=$('k-cfg').querySelector('[data-rlen]');if(rl)rl.onclick=()=>{const i=RACE_LENS.indexOf(cfg.raceLen);cfg.raceLen=RACE_LENS[(i+1)%RACE_LENS.length];saveCfg();showTrack(false)};
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
@@ -368,7 +368,7 @@ export function initMenu({onStart,onSettings}){
   // weather and time of day by chance: dry most often, never the same pair twice running
   function randomDay(){const T=TRACKS[trackIdx],L=T.times,was=(cfg.weather||'dry')+(L?timeOf.v:'');let w,t;
     do{const r=Math.random();w=r<.4?'dry':r<.6?'light':r<.78?'heavy':'mixed';t=L?L[Math.random()*L.length|0]:null}while(w+(t||'')===was);
-    if(t)cfg.tod=timeOf.v=t;setWeather(w);showTrack(false);const b=$('k-cfg');b.classList.remove('roll');b.offsetWidth;b.classList.add('roll')}
+    if(t){cfg.tod=timeOf.v=t;cfg.todRnd=false}setWeather(w);showTrack(false);const b=$('k-cfg');b.classList.remove('roll');b.offsetWidth;b.classList.add('roll')}
   function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather

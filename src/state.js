@@ -14,7 +14,7 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
-const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',weather:'dry',voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
+const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',weather:'dry',todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -26,10 +26,13 @@ function loadCfg(){
   if(c.v<3&&c.binds.pad.box===-1&&!Object.values(c.binds.pad).includes(2))c.binds.pad.box=2;c.v=3;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();tod.v=new URLSearchParams(globalThis.location?.search||'').get('tod')||cfg.tod||'night';
+// circuits with more than one time of day, set to Random (cfg.todRnd): each race gets another one than the last
+export function rollTod(T){const L=T&&T.times;if(!L||!cfg.todRnd||new URLSearchParams(globalThis.location?.search||'').get('tod'))return;
+  const o=L.filter(t=>t!==tod.v);cfg.tod=tod.v=o[Math.random()*o.length|0]||L[0];saveCfg()}
 // race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
 export const RACE_LENS=[5,15,35,50,75,100];
 // AI: difficulty = pace (share of the racing-line speed), aggression = how eagerly they attack and how often they err
-export const AI_LEVELS={easy:{pace:0.93,n:'Easy'},medium:{pace:0.97,n:'Medium'},hard:{pace:1,n:'Hard'},expert:{pace:1.02,n:'Expert'}};
+export const AI_LEVELS={easy:{pace:0.88,n:'Easy'},medium:{pace:0.92,n:'Medium'},hard:{pace:0.96,n:'Hard'},expert:{pace:1,n:'Expert'}};
 export const AI_AGGR={low:{k:0.45,n:'Low'},medium:{k:0.8,n:'Medium'},high:{k:1.15,n:'High'}};
 export const raceLaps=(info,pct=cfg.raceLen)=>Math.max(1,Math.round(((info&&info.laps)||20)*(RACE_LENS.includes(pct)?pct:5)/100));
 export const saveCfg=()=>localStorage.setItem(CFG_KEY,JSON.stringify(cfg));
