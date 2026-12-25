@@ -15,7 +15,7 @@ export function openLoading(info,again){
   if(!el){el=document.createElement('div');el.id='load';document.getElementById('game').appendChild(el)}
   const D=playerDriver(),T=team(playerTeam()),wet=cfg.weather==='light'||cfg.weather==='heavy',nm=D.name.split(' '),last=nm.pop();
   el.style.setProperty('--tc',T.color);shown=0;
-  el.innerHTML=`<div class="ld-bg"><img src="assets/ui/circuits/${info.data||info.id}.jpg" alt=""></div>${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}<i class="ld-sh${wet?' wet':''}"></i>
+  el.innerHTML=`<div class="ld-bg"><img src="assets/ui/circuits/${info.card||info.data||info.id}.jpg" alt=""></div>${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}<i class="ld-sh${wet?' wet':''}"></i>
   <div class="ld-map"><svg viewBox="0 0 100 100"></svg><i class="ld-run"></i></div>
   <header><span class="ld-k">${again?'Race again':'Quick race'}</span><h1>${info.name}</h1><p>${flagSVG({Italy:'ITA','Great Britain':'GBR',Australia:'AUS',Hungary:'HUN',Germany:'GER',Netherlands:'NED'}[info.country])}<span>${info.country}</span><span id="ld-km"></span></p></header>
   <div class="ld-st"><div class="ld-pos"><span>Starting</span><b id="ld-pos">P–</b></div><div><span>Laps</span><b id="ld-laps">–</b></div><div><span>Weather</span><b>${WEATHER[cfg.weather]||'Dry'}</b></div><div><span>Tyres</span><b id="ld-ty"></b></div></div>

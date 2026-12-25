@@ -117,7 +117,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
 // wear per tyre from cornering load (outside tyres more), braking (fronts), traction (rears) and sliding off track;
 // medium: ~40 % left after ~30 Monza laps of race pace. Grip falls gently, then a cliff below 25 %.
 // life: laps to the cliff (20 % left) over a full-length Grand Prix at race pace. The race length you pick scales it:
-// a soft that lasts 23 laps of a full race lasts 23 x 5 % = ~1.2 laps of a 5 % race (R.tyreScale = chosen share)
+// a soft that lasts 23 laps of a full race lasts ~4 laps of a 5 % race (R.tyreScale = chosen share ^ 0.6, state.js)
 // wet: share of that grip left as the road gets wetter (0 dry, 0.5 light rain, 1 soaked). Quickest at Monza: slicks up to
 // ~0.23, inters to ~0.7, full wets above
 const SLICK_WET=[[0,1],[0.15,0.885],[0.5,0.596],[1,0.404]];
@@ -130,7 +130,7 @@ const wetWear=(k,w)=>k==='inter'?1+2*Math.max(0,1-w/0.25):k==='wet'?1+2.5*Math.m
 const LOAD_AVG=0.6;   // the average wear load over a Monza lap at race pace (load formula below)
 function wearTyres(c,dt,sp,lat,bk,gv,S,R){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);
-  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?2.5:1)*wetWear(c.comp,c.wetHere||0);
+  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?1.8:1)*wetWear(c.comp,c.wetHere||0);
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
     const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load);
     if(R.pits&&c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture (once pit stops exist)

@@ -433,29 +433,33 @@ export async function buildTrackMesh(T,scene,onStep){
 // down. Fades out under the car and in the distance. Corners mode: only braking zones and corners, fading in and out.
 function buildLineMeshes(T){
   const{N,M,elev}=T,{pts}=T.line,{v,zone}=speedProfile(T);
-  const U={uSp:{value:0},uCar:{value:new THREE.Vector2(1e9,1e9)},uFwd:{value:new THREE.Vector2(1,0)}};
+  const U={uSp:{value:0},uCar:{value:new THREE.Vector2(1e9,1e9)},uFwd:{value:new THREE.Vector2(1,0)},uCars:{value:Array.from({length:8},()=>new THREE.Vector4(1e9,1e9,1,0))}};
   // centre points every ~1.25 m on a Catmull-Rom curve through the line's 5 m samples (no corners in the ribbon)
   const SUB=4,R=N*SUB,cx=new Float32Array(R),cz=new Float32Array(R),cy=new Float32Array(R),sv=new Float32Array(R),al=new Float32Array(R),Q=i=>(i+R)%R;
   const cr=(a,b,c,d,t)=>0.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t*t*t);
   for(let i=0;i<N;i++)for(let k=0;k<SUB;k++){const t=k/SUB,q=i*SUB+k,A=pts[M(i-1)],B=pts[i],C=pts[M(i+1)],D=pts[M(i+2)],j=M(i+1);
     cx[q]=cr(A[0],B[0],C[0],D[0],t);cz[q]=cr(A[1],B[1],C[1],D[1],t);sv[q]=v[i]+(v[j]-v[i])*t;al[q]=q&&(al[q-1]+Math.hypot(cx[q]-cx[q-1],cz[q]-cz[q-1]));
     const e=elev[i]+(elev[j]-elev[i])*t;cy[q]=(T.__surfY&&T.__surfY(cx[q],cz[q],e))??(T.__roadY&&T.__roadY(cx[q],cz[q]))??e}
+  // even out the small steps of the road's facets, never below the road
+  const up=new Float32Array(R);{const hi=cy.map((_,q)=>Math.max(cy[Q(q-2)],cy[Q(q-1)],cy[q],cy[Q(q+1)],cy[Q(q+2)]));for(let q=0;q<R;q++){let s=0;for(let k=-4;k<=4;k++)s+=hi[Q(q+k)];up[q]=Math.max(cy[Q(q-1)],cy[q],cy[Q(q+1)],s/9)+0.035}}
   // corners mode: 1 in braking zones and corners, eased over ~25 m either side
   const near=new Float32Array(R);{const on=Float32Array.from({length:R},(_,q)=>zone[Math.floor(q/SUB)]?1:0),w=20;let s=0;for(let k=-w;k<=w;k++)s+=on[Q(k)];for(let q=0;q<R;q++){near[q]=s/(2*w+1);s+=on[Q(q+w+1)]-on[Q(q-w)]}}
   const make=onlyCorners=>{const pos=[],side=[],uv=[],vs=[],idx=[];
-    for(let q=0;q<=R;q++){const i=Q(q),a=Q(i-1),b=Q(i+1),dx=cx[b]-cx[a],dz=cz[b]-cz[a],L=Math.hypot(dx,dz)||1,y=Math.max(cy[a],cy[i],cy[b])+0.035,f=onlyCorners?Math.min(1,near[i]*2):1,d=q===R?al[R-1]+1.25:al[i];
+    for(let q=0;q<=R;q++){const i=Q(q),a=Q(i-1),b=Q(i+1),dx=cx[b]-cx[a],dz=cz[b]-cz[a],L=Math.hypot(dx,dz)||1,y=up[i],f=onlyCorners?Math.min(1,near[i]*2):1,d=q===R?al[R-1]+1.25:al[i];
       for(const w of[-1,1]){pos.push(cx[i],y,cz[i]);side.push(-dz/L*w,dx/L*w);uv.push(w,d,f);vs.push(sv[i])}
       if(q<R&&(f>0||onlyCorners&&near[b]>0)){const o=q*2;idx.push(o,o+2,o+1,o+1,o+2,o+3)}}
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('side',new THREE.Float32BufferAttribute(side,2));
     g.setAttribute('luv',new THREE.Float32BufferAttribute(uv,3));g.setAttribute('sv',new THREE.Float32BufferAttribute(vs,1));g.setIndex(idx);
-    const mt=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{}]),transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,
+    const mt=new THREE.ShaderMaterial({uniforms:THREE.UniformsUtils.merge([THREE.UniformsLib.fog,{}]),transparent:true,depthWrite:false,side:THREE.DoubleSide,fog:true,
       vertexShader:`attribute vec2 side;attribute vec3 luv;attribute float sv;uniform vec2 uCar;varying vec3 vL;varying float vSv;varying vec2 vXZ;
         #include <fog_pars_vertex>
         void main(){vL=luv;vSv=sv;vXZ=position.xz;float w=0.48+0.0030*distance(position.xz,uCar)*step(distance(position.xz,uCar),400.0);   // a touch wider far away: stays readable
         vec3 p=position;p.xz+=side*w;vec4 mvPosition=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*mvPosition;
+        // a little nearer in depth only (3 % of the distance), so the road never shows through. Not more: it would lie over the cars
+        vec4 q=projectionMatrix*vec4(mvPosition.xyz*(1.0-min(0.03,3.0/max(1.0,-mvPosition.z))),1.0);gl_Position.z=q.z/q.w*gl_Position.w;
         #include <fog_vertex>
         }`,
-      fragmentShader:`uniform float uSp;uniform vec2 uCar,uFwd;varying vec3 vL;varying float vSv;varying vec2 vXZ;
+      fragmentShader:`uniform float uSp;uniform vec2 uCar,uFwd;uniform vec4 uCars[8];varying vec3 vL;varying float vSv;varying vec2 vXZ;
         #include <fog_pars_fragment>
         void main(){float x=abs(vL.x),e=fwidth(vL.x);
           float over=uSp-vSv;vec3 c=mix(vec3(0.02,0.80,0.22),vec3(1.0,0.66,0.02),smoothstep(-9.0,-2.5,over));c=mix(c,vec3(0.95,0.03,0.02),smoothstep(-1.0,3.5,over));
@@ -464,6 +468,7 @@ function buildLineMeshes(T){
           float arrow=smoothstep(0.0,0.10+pw,ph)*(1.0-smoothstep(0.52,0.62+pw,ph));arrow=mix(arrow,0.55,smoothstep(0.12,0.45,pw));
           vec2 d=vXZ-uCar;float ahead=dot(d,uFwd),dist=length(d);
           float a=body*mix(0.42,0.86,arrow)*vL.z*smoothstep(2.0,10.0,ahead)*(1.0-smoothstep(150.0,260.0,dist));   // gone under and behind the car, fades far ahead
+          for(int i=0;i<8;i++){vec2 q=vXZ-uCars[i].xy;float u=abs(dot(q,uCars[i].zw)),s=abs(dot(q,vec2(-uCars[i].w,uCars[i].z)));a*=max(smoothstep(2.7,4.2,u),smoothstep(0.95,1.5,s));}   // gone under the cars ahead
           if(a<0.01)discard;gl_FragColor=vec4(c*mix(0.92,1.18,arrow),a);
           #include <fog_fragment>
         }`});
@@ -472,7 +477,9 @@ function buildLineMeshes(T){
   const full=make(false),corners=make(true);let grip=1;
   // in the wet the safe speeds (and so the colours) follow the grip the car has on this road and these tyres
   const regrip=g=>{grip=g;const v=speedProfile(T,g).v;for(const m of[full,corners]){const A=m.geometry.attributes.sv;for(let q=0;q<=R;q++){const i=Q(q),s=Math.floor(i/SUB),t=(i%SUB)/SUB,x=v[s]+(v[M(s+1)]-v[s])*t;A.array[q*2]=A.array[q*2+1]=x}A.needsUpdate=true}};
-  return{full,corners,update(p){if(!p)return;const g=p.wetHere>0.02?Math.round(effGrip(p)*25)/25:1;if(g!==grip)regrip(g);U.uSp.value=Math.hypot(p.vx,p.vy);U.uCar.value.set(p.x,p.y);U.uFwd.value.set(Math.cos(p.h),Math.sin(p.h))}};
+  return{full,corners,update(p,cars){if(!p)return;
+    if(cars){const L=[],f=[Math.cos(p.h),Math.sin(p.h)];for(const c of cars){if(c===p||c.gone)continue;const dx=c.x-p.x,dy=c.y-p.y,d=Math.hypot(dx,dy);if(d<260&&dx*f[0]+dy*f[1]>0)L.push([d,c])}L.sort((a,b)=>a[0]-b[0]);U.uCars.value.forEach((v,i)=>{const c=L[i]&&L[i][1];c?v.set(c.x,c.y,Math.cos(c.h),Math.sin(c.h)):v.set(1e9,1e9,1,0)})}
+    const g=p.wetHere>0.02?Math.round(effGrip(p)*25)/25:1;if(g!==grip)regrip(g);U.uSp.value=Math.hypot(p.vx,p.vy);U.uCar.value.set(p.x,p.y);U.uFwd.value.set(Math.cos(p.h),Math.sin(p.h))}};
 }
 
 export function unloadTrack(group,scene){

@@ -122,6 +122,7 @@ export function initMenu({onStart,onSettings}){
  <aside class="gpanel" id="k-info"></aside>
  <div class="kcfg" id="k-cfg"></div>
  <div class="ktabs" id="k-tabs"><kbd class="key">Z</kbd><kbd class="pad">LT</kbd>${REGIONS.map(([id,n])=>`<button data-reg="${id}"${id==='all'?' class="on"':''}>${n}</button>`).join('')}<kbd class="key">C</kbd><kbd class="pad">RT</kbd></div>
+ <button class="krand" data-rand title="Pick the weather and the time of day by chance"><i>⚄</i>Random weather &amp; time</button>
  <div class="kmap"><canvas id="k-map"></canvas></div>
  <div class="kelev"><canvas id="k-elev"></canvas><span id="k-elev-l"></span></div>
  <div class="sft"><div class="strip" id="k-strip"></div><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
@@ -337,10 +338,11 @@ export function initMenu({onStart,onSettings}){
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+    $('k-cfg').innerHTML=[[e.night?'☾':'☀','Time of day',tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry','data-wx'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
       .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
     cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
+    {const t=$('k-cfg').querySelector('[data-wx]');if(t)t.onclick=()=>{const k=Object.keys(WEATHER);setWeather(k[(k.indexOf(cfg.weather||'dry')+1)%k.length]);showTrack(false)}}
     // circuits raced by day or by night: click changes it
     {const t=$('k-cfg').querySelector('[data-tod]');if(t)t.onclick=()=>{const L=T.times;cfg.tod=timeOf.v=L[(L.indexOf(timeOf.v)+1)%L.length];saveCfg();showTrack(false)}}
     // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
@@ -348,7 +350,7 @@ export function initMenu({onStart,onSettings}){
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
     if(T.soon){K=null;kPhoto(null);const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
-    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T);kPhoto(d.model?T.data||T.id:null)}
+    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T);kPhoto(d.model?T.card||T.data||T.id:null)}
   // aerial backdrop rendered from the circuit's own model (tools/render_circuit_card.py); two layers cross-fade
   let phA=0,phId=null;
   function kPhoto(id){if(id===phId)return;phId=id;const show=url=>{const nx=$('k-ph'+(phA^1)),cu=$('k-ph'+phA);if(url)nx.style.backgroundImage=`url(${url})`;
@@ -362,6 +364,11 @@ export function initMenu({onStart,onSettings}){
     const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
   function cycleRegion(k){const i=REGIONS.findIndex(r=>r[0]===region);setRegion(REGIONS[(i+k+REGIONS.length)%REGIONS.length][0])}
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
+  function setWeather(v){cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid';saveCfg()}
+  // weather and time of day by chance: dry most often, never the same pair twice running
+  function randomDay(){const T=TRACKS[trackIdx],L=T.times,was=(cfg.weather||'dry')+(L?timeOf.v:'');let w,t;
+    do{const r=Math.random();w=r<.4?'dry':r<.6?'light':r<.78?'heavy':'mixed';t=L?L[Math.random()*L.length|0]:null}while(w+(t||'')===was);
+    if(t)cfg.tod=timeOf.v=t;setWeather(w);showTrack(false);const b=$('k-cfg');b.classList.remove('roll');b.offsetWidth;b.classList.add('roll')}
   function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
@@ -406,12 +413,13 @@ export function initMenu({onStart,onSettings}){
     if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null)selectTrack(+ds.tk);
     if(ds.reg)setRegion(ds.reg);
+    if(ds.rand!=null)randomDay();
     const step=ds.prev?-1:ds.next?1:0,what=ds.prev||ds.next;
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup()}
     if(ds.reset!=null){Object.assign(S,SETUP_DEFAULT);saveCfg();paintSetup()}
     if(ds.cam!=null&&cur==='setup'){cfg.cam=+ds.cam;saveCfg();paintSetup()}
     if(ds.rs&&cur==='setup'){const v=ds.v;({'Race length':()=>cfg.raceLen=+v,'Cars':()=>cfg.grid=+v,'AI difficulty':()=>cfg.aiLevel=v,'AI aggression':()=>cfg.aiAggr=v,
-      'Weather':()=>{cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid'}})[ds.rs]?.();saveCfg();paintSetup()}
+      'Weather':()=>setWeather(v)})[ds.rs]?.();saveCfg();paintSetup()}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup()}
     if(ds.cont!=null){if(cur==='setup')start(cfg.track);else show(FLOW[FLOW.indexOf(cur)+1])}});
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----

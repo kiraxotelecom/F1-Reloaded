@@ -4,10 +4,12 @@
 // circuits raced by day or by night (times): `env` is the look for the time chosen (tod.v, saved with the settings)
 export const tod={v:'night'};
 const YAS={
-  night:{night:true,stars:1,fireworks:true,skyRamp:[[0,.05,.032,.04],[.1,.012,.015,.042],[.5,.0015,.003,.01]],lamps:true,skySun:[.62,62],sun:[120,62],sunColor:0xf0f4ff,sunI:3.2,sky:0x05070f,fog:0x1a1420,fogNear:500,fogFar:5200,hemi:[0x5c6c9c,0x2c2824,0.5],exposure:1.05,grade:{sat:1.12,con:1.06,warm:0,vig:0.2},ground:0x1a1712},
-  day:{skyHdr:'assets/sky/kloofendal_2k.hdr',skyEnv:'assets/sky/kloofendal_env.hdr',skySun:[0.5947,48.2],skyTurn:.2803,sun:[315,33],sunColor:0xffe3bc,sunI:4.7,sky:0x8cbde8,fog:0xe2d3b8,fogNear:700,fogFar:6500,hemi:[0xf2ecea,0xb89868,0.3],exposure:0.9,grade:{sat:1.16,con:1.08,warm:0.045,vig:0.14},ground:0xb09a72}};
+  night:{night:true,stars:1,fireworks:true,skyRamp:[[0,.05,.032,.04],[.1,.012,.015,.042],[.5,.0015,.003,.01]],lamps:true,skySun:[.62,62],sun:[120,62],sunColor:0xf0f4ff,sunI:3.2,sky:0x05070f,fog:0x1a1420,fogNear:500,fogFar:5200,hemi:[0x5c6c9c,0x2c2824,0.4],exposure:1.05,floodAmb:[.40,.42,.47],gloss:.2,grade:{sat:1.15,con:1.17,warm:0,vig:0.25},ground:0x1a1712},
+  // the Grand Prix starts at sunset: gold on the horizon, rose, then deep blue with the first stars
+  dusk:{night:true,label:'Dusk',stars:.4,fireworks:true,skyRamp:[[0,.78,.36,.13],[.08,.66,.29,.19],[.24,.30,.17,.27],[.52,.075,.075,.20],[1,.022,.032,.105]],skyGlow:[.70,.13,[1.1,.46,.08]],lamps:true,skySun:[.62,62],sun:[120,62],sunColor:0xffdcc0,sunI:2.9,sky:0x2a2348,fog:0x8c5c58,fogNear:320,fogFar:4600,floodAmb:[.55,.47,.54],hemi:[0x8f7cc0,0x5c4638,.6],exposure:1.0,gloss:.15,grade:{sat:1.17,con:1.22,warm:.015,vig:.24},ground:0x4a3a34},
+  day:{skyHdr:'assets/sky/kloofendal_2k.hdr',skyEnv:'assets/sky/kloofendal_env.hdr',skySun:[0.5947,48.2],skyTurn:.2803,sun:[315,33],sunColor:0xffe3bc,sunI:4.7,sky:0x8cbde8,skyGrey:.35,fog:0xe4dccb,fogNear:320,fogFar:5600,hemi:[0xf2ecea,0xb89868,0.26],exposure:0.9,grade:{sat:1.15,con:1.14,warm:0.03,vig:0.17},ground:0xb09a72}};
 const BAHRAIN={
-  night:{...YAS.night,stars:.6,skyRamp:[[0,.055,.04,.03],[.1,.013,.013,.028],[.5,.0015,.0025,.008]],sunColor:0xfff0dc,fog:0x1c1612,floodAmb:[.38,.36,.33],hemi:[0x5c6c9c,0x3a3024,.36],gloss:.2,grade:{sat:1.12,con:1.18,warm:.012,vig:.26},ground:0x2a2118},
+  night:{...YAS.night,exposure:1.05,stars:.6,skyRamp:[[0,.055,.04,.03],[.1,.013,.013,.028],[.5,.0015,.0025,.008]],sunColor:0xfff0dc,fog:0x1c1612,floodAmb:[.38,.36,.33],hemi:[0x5c6c9c,0x3a3024,.36],gloss:.2,grade:{sat:1.12,con:1.18,warm:.012,vig:.26},ground:0x2a2118},
   // just after sunset, floodlights on: orange along the horizon, pink, then violet with the first stars (skyGlow: where the sun went down)
   dusk:{...YAS.night,label:'Dusk',stars:.45,skyRamp:[[0,.62,.30,.17],[.10,.56,.27,.24],[.30,.235,.145,.27],[.62,.075,.058,.165],[1,.035,.032,.105]],skyGlow:[.70,.13,[.95,.36,.06]],
     sunColor:0xffd9bc,sunI:2.9,fog:0x8a5a55,fogNear:260,fogFar:4200,floodAmb:[.56,.47,.52],hemi:[0x9a7cb4,0x6a4c34,.62],exposure:1.0,grade:{sat:1.17,con:1.24,warm:.02,vig:.24},ground:0x5a4232},
@@ -27,7 +29,7 @@ export const TRACKS=[
   {id:'cota',name:'Circuit of the Americas',country:'USA',flag:'🇺🇸',laps:56,sectors:[0.33,0.66],env:{sun:[220,50],sunColor:0xfff2dc,sunI:2.0,sky:0x78b4ee,fog:0xd4e2ee,fogNear:400,fogFar:2600,hemi:[0xfff8ee,0x7a6a48,1.0],exposure:1.05,ground:0x8a7a4a}},
   {id:'sepang',name:'Sepang',country:'Malaysia',flag:'🇲🇾',laps:56,sectors:[0.33,0.66],env:{sun:[200,55],sunColor:0xfff0d8,sunI:1.9,sky:0x8ab8e6,fog:0xd0dde8,fogNear:350,fogFar:2400,hemi:[0xfff6ea,0x5a6a3a,1.0],exposure:1.0,ground:0x56743a}},
   {id:'nurburgring',name:'Nürburgring',country:'Germany',flag:'🇩🇪',laps:60,sectors:[0.33,0.66],env:{sun:[170,30],sunColor:0xf0f2ff,sunI:1.3,sky:0xa8bccd,fog:0xc0cad4,fogNear:250,fogFar:1800,hemi:[0xe4ecf4,0x44583a,1.05],exposure:0.95,ground:0x4a6633}},
-  {id:'yas_marina',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],realism:true,line:true,over:1,times:['day','night'],flyIn:.15,grid:{line:120,hold:100,foot:2.1,portal:24,first:11,gap:8,lane:2.85,side:1},
+  {id:'yas_marina',card:'yas_marina_v2',name:'Yas Marina',country:'Abu Dhabi',flag:'🇦🇪',laps:58,sectors:[0.33,0.66],realism:true,line:true,over:1,times:['day','dusk','night'],flyIn:.15,grid:{line:120,hold:100,foot:2.1,portal:24,first:11,gap:8,lane:2.85,side:1},
     pit:{path:[[1008,5],[1016,5.6],[1019,7.9],[1021,11.3],[1024,15],[1028,14.4],[1120,14.4]],box:{from:1063.84,to:1099.91,lat:18.9},limit:[1030,1117],bend:[1018,1029,19.5],exitAt:1116,speed:22.2,take:1009,own:1023,stands:10.9},get env(){return YAS[tod.v]||YAS.night}},
 ];
 // Release 1.0 (PLAN Phase M): Monza is the benchmark, Yas Marina and Bahrain are open too; the others return as updates

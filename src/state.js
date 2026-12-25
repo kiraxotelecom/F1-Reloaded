@@ -77,7 +77,7 @@ export function resetRace(track=race.track,again=false){
     return c});
   const player=cars.find(c=>!c.ai);
   Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,goT:0,won:false,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
-  race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
+  race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps))**0.6;   // tyre life follows the race length, gentler in short races (3 laps: soft lasts 4, medium 5.7, hard 7.7)
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
   // weather: a wet race starts on the tyre that suits it (the AI always; the player's own choice stands, except when the

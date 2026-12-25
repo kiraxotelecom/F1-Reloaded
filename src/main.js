@@ -119,7 +119,7 @@ function frame(now){
   const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
   if(!paused&&!covered){acc+=dt;const ctl=readControls();while(acc>=STEP){if(acc<2*STEP)keepPose(race.cars,race.sc);updateRace(STEP,ctl);acc-=STEP}}
   // racing line: only once the race is on (no line on the grid)
-  if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race);
+  if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race';L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player,race.cars);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race);
     if(RZ&&race.wx){const W=race.wx;RZ.setWetness(visWet(W.wet),W.wet>0?1-visWet(W.line)/visWet(W.wet):0)}}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
   // finish: 2.6 s of chequered flag (HUD) before the results screen
