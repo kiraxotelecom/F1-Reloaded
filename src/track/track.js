@@ -88,9 +88,9 @@ function makeWalls(flat){
 }
 
 export async function loadTrack(id){
-  const res=await fetch(new URL(`./data/${id}.json`,import.meta.url));
+  const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]},res=await fetch(new URL(`./data/${info.data||id}.json`,import.meta.url));   // info.data: another file name than the id
   if(!res.ok)throw new Error('track '+id+': '+res.status);
-  const info=trackInfo(id)||{id,name:id,sectors:[1/3,2/3]},d=await res.json();
+  const d=await res.json();
   if(info.line)d.line=await fetch(new URL(`./data/${id}_line.json`,import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);   // optimised racing line (tools/race_line.mjs)
   return buildTrack(rotateStart(d,info.startAt),info);
 }
@@ -139,6 +139,7 @@ export function buildTrack(d,info){
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
   const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
   if(d.walls&&d.walls.length)T.walls=makeWalls(d.walls);
+  T.wide=d.prof&&d.prof.n>45?-d.prof.off0-1:39;   // how far from the centre line a car can get (the scanned ground ends there)
   if(d.prof&&MODEL_PAVE[d.id]){const P=d.prof,t=P.t.split('');T.pave=[];
     for(const z of MODEL_PAVE[d.id]){const edges=[];T.pave.push({z,edges});
       for(let m=z.from;m<=z.to+0.01;m+=step){const i=M(Math.round(m/step));let r=z.r,l=z.l;

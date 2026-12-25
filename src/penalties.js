@@ -90,12 +90,24 @@ function stewards(R){
     if(on){if(Math.abs(on.spin||0)>1)I.spun=true;if(on.off&&R.raceT-I.t<2&&allOff(R,on))I.off=true;if(on.dnf||I.spun||I.off)investigate(R,I)}
     if(R.raceT-I.t>WATCH||R.finished)verdict(R,I)}}   // the flag settles whatever is still open
 
+// a car left standing, reversing for long or driven the wrong way: a warning, then the flags (raceflags.js), then retired
+export const WAY={still:30,rev:15,wrong:14};
+export function retire(R,c,why){c.dnf=true;c.dnfWhy=why;rc(R,`${c.code} RETIRED · ${{stopped:'CAR STOPPED',reversing:'REVERSING ON TRACK',wrongway:'WRONG WAY'}[why]}`,'pen',c===R.player)}
+function wayward(R,p,dt,sp){
+  if(p.inPit||p.pit||R.flag==='red'||R.raceT-(R.goT||0)<6){p.wrongT=p.revT=0;p.wayMsg=null;return}
+  const a=R.track.ang(p.idx),vf=p.vx*Math.cos(p.h)+p.vy*Math.sin(p.h),along=p.vx*Math.cos(a)+p.vy*Math.sin(a);
+  const rev=vf<-1,wrong=vf>3&&along<-.5*sp;   // backing out of a barrier is fine for a while; both timers run down once you drive on
+  p.revT=Math.max(0,(p.revT||0)+(rev?dt:sp>3?-2*dt:0));p.wrongT=Math.max(0,(p.wrongT||0)+(wrong?dt:sp>3&&!rev?-2*dt:0));
+  const why=p.wrongT>WAY.wrong?'wrongway':p.revT>WAY.rev?'reversing':null;if(why){retire(R,p,why);return}
+  const m=p.wrongT>1.2?'WRONG WAY · TURN AROUND':p.revT>6?'REVERSING TOO LONG · DRIVE ON':(p.stillT||0)>4?'CAR STOPPED · DRIVE ON OR RETIRE':null;
+  if(m&&m!==p.wayMsg)rc(R,m,'warn');if(m||(p.wrongT<=0&&p.revT<=0))p.wayMsg=m}
 export function updatePenalties(R,dt){
   const p=R.player;if(!p)return;
   if(R.state==='race'||R.state==='end'){
     if(R.state==='race')stewards(R);else{contacts.length=0;for(const I of R.incidents)if(!I.done)verdict(R,I)}
     pumpMessages(R);if(R.finished&&p.done)p.finPos=classify(R).indexOf(p)+1}
   if(R.state!=='race'||p.done||p.dnf)return;const sp=Math.hypot(p.vx,p.vy);
+  wayward(R,p,dt,sp);if(p.dnf)return;
   // track limits: both sides' wheels off (grass / gravel under them, kerbs count as track) for 0.8 s at speed = one
   // excursion; back on track for 1 s before the next one can count
   if(p.off&&allOff(R,p)&&sp>25&&R.raceT>8&&!R.flag){p.offT+=dt;p.onT=0;
@@ -114,9 +126,12 @@ export function updatePenalties(R,dt){
 }
 // race time with penalties (results order and gaps)
 export const raceTime=c=>c.finT!=null?c.finT+(c.pen||0):null;
+// laps a car is (or will be) classified with: after the winner is home every car stops at the line it reaches next
+export const lapsRun=(c,R)=>c.done?Math.min(R.laps,c.lap):R.won?Math.min(R.laps,Math.max(0,c.lap)+1):R.laps;
+export const lapGap=(a,c,R)=>{const n=lapsRun(a,R)-lapsRun(c,R);return`+${n} lap${n>1?'s':''}`};
 // a car still on the road when the player finishes: its finish time from its own average speed so far
-export const finishTime=(c,R)=>c.done&&c.finT!=null?raceTime(c):R.raceT+Math.max(0,R.laps*R.track.pts.length-c.prog)/Math.max(0.5,c.prog/Math.max(1,R.raceT))+(c.pen||0);
-// the classification: finished = by time with penalties (so a penalty can cost a place to a car still coming home);
+export const finishTime=(c,R)=>c.done&&c.finT!=null?raceTime(c):R.raceT+Math.max(0,lapsRun(c,R)*R.track.pts.length-c.prog)/Math.max(0.5,c.prog/Math.max(1,R.raceT))+(c.pen||0);
+// the classification: finished = by laps, then time with penalties (so a penalty can cost a place to a car still coming home);
 // player retired = the running order at that moment; retired cars last, by distance
 export function classify(R){const fin=R.player.done;
-  return[...R.cars].sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0)||(a.dnf?b.prog-a.prog:fin?finishTime(a,R)-finishTime(b,R):a.done&&b.done?raceTime(a)-raceTime(b):a.done?-1:b.done?1:b.prog-a.prog))}
+  return[...R.cars].sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0)||(a.dnf?b.prog-a.prog:fin?lapsRun(b,R)-lapsRun(a,R)||finishTime(a,R)-finishTime(b,R):a.done&&b.done?lapsRun(b,R)-lapsRun(a,R)||raceTime(a)-raceTime(b):a.done?-1:b.done?1:b.prog-a.prog))}

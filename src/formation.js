@@ -41,6 +41,20 @@ const SHOTS={monza:[
   {id:'pitin',t:4.2,only:'wet',at:1000,who:'sc',cam:'pan',pos:[1026,-5,7],w:16,name:'Safety car in'},
   {id:'arrive',t:5.5,at:-10,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[18.4,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-54,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1026,-5,7],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ bahrain:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-3,-9,12.5],to:[-11,-7.5,3],look:[[-16,0,0],[-22,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-7.4,1.1],w:10,name:'Lights out next time round'},
+  {id:'drone',t:8,at:26,who:'mid',again:1,cam:'fly',path:[[24,-36,50],[42,-24,31],[57,-11,14]],look:[[66,80,18],[70,56,14],[74,12,4]],fov:[55,50],name:'Sakhir tower'},
+  {id:'t1',t:4.8,at:84,who:'lead',cam:'pan',pos:[100,-14,3.6],w:14,name:'Turn 1'},
+  {id:'ride',t:5.5,at:127,who:'player',cam:'ride',from:[4.5,-4,.5],to:[5,-3.6,.42],look:[.2,-.35,1.02],fov:[50,45],tilt:.11,name:'Sakhir tower'},
+  {id:'t4',t:5,at:236,who:'mid',cam:'pan',pos:[258,-14,6.5],w:14,name:'Turn 4'},
+  {id:'triangles',t:5,at:322,who:'near',cam:'pan',pos:[352,-13,10],w:14,name:'Turns 5 to 7'},
+  {id:'t10',t:4.8,at:480,who:'sc',cam:'pan',pos:[500,14,4.5],w:14,name:'Turn 10'},
+  {id:'t13',t:5,at:752,who:'player',cam:'pan',pos:[780,-13,6.5],w:14,name:'Turn 13'},
+  {id:'pitin',t:4.2,only:'wet',at:972,who:'sc',cam:'pan',pos:[1012,-5,7],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-106,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1012,-5,7],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
@@ -151,6 +165,9 @@ export function formShot(R,cam,dt){const F=R.form,T=R.track,s=F.shot,t=clamp(F.t
       for(const k of['x','y','z'])o[k]=cr(g(i-1)[k],g(i)[k],g(i+1)[k],g(i+2)[k],f);return o};P=run(s.path);L=run(s.look);fov=s.fov[0]+(s.fov[1]-s.fov[0])*e}
   else{const o=S||c,z=S?hgt(T,S.idx,S.x,S.y):(c.zVis??c.z);
     if(s.cam==='box'){const q=R.cars.indexOf(c),u=F.slot[q]/T.step,sd=Math.sign(F.lane[q])||1,[du,out,h]=s.off;P=point(T,[u+du,F.lane[q]+sd*out,h],{});L={x:o.x,y:o.y,z:z+.55}}
+    // riding along low beside the front wheel (metres ahead of the car, to its right, up): the view turns with the car
+    else if(s.cam==='ride'){const e=ease(t),q=k=>s.from[k]+(s.to[k]-s.from[k])*e,X=Math.cos(o.h),Y=Math.sin(o.h),W=(a,b,h)=>({x:o.x+X*a-Y*b,y:o.y+Y*a+X*b,z:z+h});
+      P=W(q(0),q(1),q(2));L=W(...s.look);cam.position.set(P.x,P.z,P.y);cam.near=.2;cam.fov=s.fov[0]+(s.fov[1]-s.fov[0])*e;cam.lookAt(L.x,L.z,L.y);cam.rotateZ(s.tilt||0);_v.x=L.x;_v.y=L.y;_v.z=L.z;return _v}
     else{P=point(T,s.pos,{});L={x:o.x,y:o.y,z:z+.6}}
     // the operator: a touch behind the car, a little unsteady on the long lens
     if(!F.aim||F.aimCut!==F.cut){F.aim={...L};F.aimCut=F.cut}const k=1-Math.exp(-dt*9);for(const a of['x','y','z'])F.aim[a]+=(L[a]-F.aim[a])*k;L=F.aim;

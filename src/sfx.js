@@ -263,7 +263,7 @@ export function updateSfx(R,dt,camera,paused){
   if(grassOn){B.thump+=dt*(1+sp/10);while(B.thump>1){B.thump--;grain(0.25*gv+0.05,140,0.09)}}else B.thump=0;
   B.wind.g.gain.setTargetAtTime(Math.min(0.2,(sp/90)**2*0.2),T,0.2);B.wind.b.frequency.setTargetAtTime(380+sp*6,T,0.2);
   // ---- crowd: a bed that grows near the grandstands (main straight, first chicane, Parabolica); cheers at lights out
-  // and as the winner and the player take the flag ----
+  // and as the player takes the flag (not before: it would give the winner away) ----
   const cn=crowdNear(R.track,camera.position.x,camera.position.z);a.cn=cn;
   // (narrow noise bands carry little energy: these gains are high on purpose)
   B.crowd.gain.setTargetAtTime(a.bedRec?0:0.05+cn*1.5,T,0.4);if(a.bedRec)a.bedRec.gain.setTargetAtTime(0.06+cn*0.95,T,0.4);
@@ -275,7 +275,7 @@ export function updateSfx(R,dt,camera,paused){
     if(a.pos&&pos<a.pos&&cn>0.3&&now>(a.ovtT||0)){a.ovtT=now+4;a.cheerT=now+6;cheer(0.35+0.5*cn,4,'roar')}}
   a.cnWas=cn;a.pos=pos;
   if(a.gen!==R.gen){a.gen=R.gen;a.fin=new Set()}
-  for(const c of R.cars)if(c.done&&!a.fin.has(c)){const first=!a.fin.size;a.fin.add(c);if(first||c===p)cheer(0.25+0.5*cn,first?6:4,first?'roar':'horns')}
+  for(const c of R.cars)if(c.done&&!a.fin.has(c)){const first=!a.fin.size;a.fin.add(c);if(c===p)cheer(0.25+0.5*cn,first?6:4,first?'roar':'horns')}
   // ---- impacts: every car within ~150 m (louder for the player) ----
   for(const c of R.cars){const seq=c.impSeq||0,last=a.lastHit.get(c);if(seq===last)continue;a.lastHit.set(c,seq);if(last===undefined)continue;
     const d=Math.hypot(c.x-camera.position.x,c.y-camera.position.z),vol=c===p?1:Math.max(0,1-d/150)*0.8;

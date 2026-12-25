@@ -7,6 +7,7 @@
 import{targetSpeed,gapTo}from'./ai.js';
 import{pitLat,pickCompound}from'./pit.js';
 import{wrongTyre}from'./conditions.js';
+import{WAY,retire}from'./penalties.js';
 import{restartGrid}from'./state.js';
 
 export const FLAG={vsc:{t:22,pace:0.6},sc:{tMin:55,pace:0.52,gap:14},cooldown:40};
@@ -17,6 +18,8 @@ export function resetFlags(R){Object.assign(R,{flag:null,flagT:0,flagMsg:null,fl
 const dsum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
 function say(R,title,sub,kind){R.flagMsg={title,sub,kind}}
 
+// the safety car is called
+function callSC(R,lead,who){const T=R.track;R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc=T.info.pit?{phase:'wait',u:scPark(T).u,v:0,out:false}:{phase:'track',prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
 export function updateFlags(R,dt){
   const T=R.track,C=R.cars;if(!T||R.state!=='race')return;
   if(R.flag==null&&R.flagCool>0)R.flagCool-=dt;
@@ -35,14 +38,18 @@ export function updateFlags(R,dt){
     if(c.done||c.gone||c.ghost||c.inPit)continue;const sp=Math.hypot(c.vx,c.vy);
     c.stillT=sp<3&&R.raceT-(R.goT||0)>6?(c.stillT||0)+dt:0;
     let s=0;if(c.stillT>12&&!c.off)s=2;else if(c.stillT>5&&!c.off)s=1;else if(c.stillT>15)s=1;
+    if((c.wrongT||0)>6||(c.revT||0)>9)s=Math.max(s,1);   // reversing or going the wrong way (penalties.js wayward)
+    if(c.stillT>WAY.still&&!c.dnf&&R.flag!=='red'){retire(R,c,'stopped');continue}
     if(s<=(c.flagged||0))s=0;if(c.stillT<0.5)c.flagged=0;
     if(s>inc){inc=s;who=c}}
     // two cars in one place: safety car if one of them is stopped on the road; two retired wrecks (cleared in seconds) = VSC
   const B=blockage(R);if(B.n>=2&&B.fresh>=2&&B.on>=1&&R.flag==null&&R.flagCool<=0){const s=B.g.some(c=>!c.dnf&&!c.off)?2:1;if(s>inc){inc=s;who=B.at;for(const c of B.g)c.flagged=2}}
   if(B.n>=3&&!R.redDone&&R.flag!=='red'&&R.flag!=='sc'&&lead.lap<R.laps-2&&T.info.pit){redFlag(R,B.at);return}
   if(inc&&R.flag==null&&R.flagCool<=0){who.flagged=Math.max(who.flagged||0,inc);
-    if(inc===2&&!lastLap&&C.length>2){R.flag='sc';R.flagT=0;R.flagLap=lead.lap;R.flagEnding=false;R.sc=T.info.pit?{phase:'wait',u:scPark(T).u,v:0,out:false}:{phase:'track',prog:lead.prog+lead.t+120/T.step,v:Math.hypot(lead.vx,lead.vy)*0.8,out:false};say(R,'Safety car deployed',who?`Incident: ${who.code||who.name}`:'','sc')}
+    if(inc===2&&!lastLap&&C.length>2)callSC(R,lead,who);
     else{R.flag='vsc';R.flagT=0;R.flagEnding=false;say(R,'Virtual safety car',who?`Incident: ${who.code||who.name}`:'Slow down','sc')}}
+  // still there under the VSC: the safety car takes over
+  else if(inc===2&&R.flag==='vsc'&&!lastLap&&C.length>2){who.flagged=2;callSC(R,lead,who)}
   // ---- active flag ----
   if(!R.flag){for(const c of C)c.flagCap=null;return}
   R.flagT+=dt;

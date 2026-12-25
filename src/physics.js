@@ -31,6 +31,10 @@ export const brakeDecel=v=>15+0.004*v*v;         // ~4.8 g from 320 km/h
 export const driveAccel=(v,pw=1,drag=1)=>Math.min(TRACTION,POWER*pw/Math.max(v,1))-DRAG*drag*v*v;
 export const steerMax=v=>0.35/(1+v/30);         // rad of front-wheel lock at full input
 
+// share of the lock that reaches the grip limit at this speed (a little over it): full input asks for this much. Without it a
+// key or a half-turned stick at 250 km/h asked for four times the grip, and the car snapped between straight and full turn
+export function steerSpan(c,sp,grip=c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip){return sp<8?1:Math.max(.12,Math.min(1,1.12*Math.atan(latGrip(sp)*grip*WB/(sp*sp))/steerMax(sp)))}
+
 // a place on the grid, backM metres behind the finish line (negative: ahead of it), exact between the 5 m track samples
 export function gridSpot(T,lane,backM){const u=-backM/T.step,i=Math.floor(u),f=u-i,a=T.M(i),b=T.M(i+1),p=T.pts[a],q=T.pts[b],n=T.nrm(a);
   return{x:p[0]+(q[0]-p[0])*f+n[0]*lane,y:p[1]+(q[1]-p[1])*f+n[1]*lane,z:T.elev[a]+(T.elev[b]-T.elev[a])*f,h:T.ang(a),idx:a,t:f,prog:i}}
@@ -59,8 +63,9 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
   if(c===R.player){   // player: rate-limited like turning a real wheel (keys no longer snap to full lock); back to centre faster
-    const d=steerIn-c.steer,back=Math.abs(steerIn)<Math.abs(c.steer)||steerIn*c.steer<0,mx=(back?5.5:2.6)*dt;
-    c.steer+=Math.max(-mx,Math.min(mx,d*Math.min(1,dt*14)))}
+    // the hands turn the wheel: they start and stop gently, and at speed only as far as the tyres can use (steerSpan)
+    const lk=steerSpan(c,sp,grip),to=Math.max(-lk,Math.min(lk,steerIn)),back=Math.abs(to)<Math.abs(c.steer)||to*c.steer<0,mx=(back?7.5:5)*lk;
+    c.sv=(c.sv||0)+(Math.max(-mx,Math.min(mx,(to-c.steer)*13))-(c.sv||0))*(1-Math.exp(-dt*26));c.steer+=c.sv*dt}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
@@ -86,7 +91,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
   if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
   const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;
-  const lim=T.walls?(pr.s>0?39:-39):T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
+  const lim=T.walls?(pr.s>0?T.wide:-T.wide):T.ground?(pr.s>0?T.ground.wallR[pr.i]-1.1:T.ground.wallL[pr.i]+1.1):pr.s>0?pr.wr+run-1:-(pr.wl+run-1);
   if(T.walls&&!c.inPit)hitWalls(c,T.walls);
   if(!c.inPit&&Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
@@ -102,7 +107,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     c.laps.push(lt);if(c.best===null||lt<c.best)c.best=lt;
     for(let k=0;k<3;k++)if(c.cur[k]!=null&&(c.bestSec[k]===null||c.cur[k]<c.bestSec[k]))c.bestSec[k]=c.cur[k];
     c.last=c.cur;c.cur=[];c.sec=0;c.secStart=R.raceT;c.lapStart=R.raceT;c.lap=lapNo;
-    if(c.lap>=R.laps&&!c.done){c.done=true;c.finT=R.raceT}}
+    if((c.lap>=R.laps||R.won)&&!c.done){c.done=true;c.finT=R.raceT;R.won=true}}   // once the winner is home, a lapped car finishes as it next crosses the line
   return vf;
 }
 

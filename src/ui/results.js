@@ -4,7 +4,7 @@ import{team}from'../data/teams.js';
 import{createPodium}from'./podium.js';
 import{raceRewards,profile,levelSpan}from'../rewards.js';
 import{cfg}from'../state.js';
-import{raceTime,finishTime,classify}from'../penalties.js';
+import{raceTime,finishTime,classify,lapsRun,lapGap}from'../penalties.js';
 let paidGen=-1,paid=null;
 let podium=null,shown=false;
 const hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
@@ -21,7 +21,7 @@ export function showResults(R){
   const pos=order.indexOf(p)+1;   // same order as the table, so the title and the table always agree
   const lead=order[0],v=Math.max(1,lead.prog/Math.max(1,R.raceT)),fin=!!p.done;
   const pn=c=>c.pen&&!c.dnf?` <small class="pen">+${c.pen}s</small>`:'';
-  const gap=c=>(c.dnf?'DNF':fin?(c===lead?fmt(finishTime(c,R)):'+'+(finishTime(c,R)-finishTime(lead,R)).toFixed(3)):c===lead?'Leader':'+'+((lead.prog-c.prog)/v).toFixed(1));
+  const gap=c=>(c.dnf?'DNF':fin?(c===lead?fmt(finishTime(c,R)):lapsRun(lead,R)>lapsRun(c,R)?lapGap(lead,c,R):'+'+(finishTime(c,R)-finishTime(lead,R)).toFixed(3)):c===lead?'Leader':'+'+((lead.prog-c.prog)/v).toFixed(1));
   const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);    // fastest lap of the race (purple)
   const grid=c=>R.cars.indexOf(c)+1;                                              // cars array is in grid order
   hideResults();shown=true;const gen=R.gen;   // 3D podium with the top three in their liveries behind the panels
@@ -57,12 +57,12 @@ export function showResults(R){
       <div class="rlv"><span>Level ${W.level}${W.levelUp?' <em>Level up!</em>':''}</span><i><u style="width:${(lvF*100).toFixed(1)}%"></u></i><small>${profile.xp-l0} / ${l1-l0} XP · ${profile.coins} coins</small></div></div>
       ${W.lines.map(l=>`<p><span>${esc(l.label)}</span><b>+${l.xp} XP</b><b class="cn">+${l.coins}</b></p>`).join('')}</div>`:out?'<p class="rnote">Finish the race to earn XP and coins.</p>':'';
   $('r-stats').innerHTML=`<div class="rph"><h3>Your race</h3><span>${esc(team(p.team).name)}</span></div>
-    <div class="rbig"><div class="pos"><b>${p.dnf?'DNF':'P'+pos}</b><p>Started ${ord(grid(p))}<br>${p.dnf?`<span style="color:#ff453a">Retired: ${({wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage'}[p.dnfWhy]||'Heavy damage').toLowerCase()}</span>`:d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p></div>
+    <div class="rbig"><div class="pos"><b>${p.dnf?'DNF':'P'+pos}</b><p>Started ${ord(grid(p))}<br>${p.dnf?`<span style="color:#ff453a">Retired: ${({wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage',stopped:'Car stopped on track',reversing:'Reversing on track',wrongway:'Driving the wrong way'}[p.dnfWhy]||'Heavy damage').toLowerCase()}</span>`:d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p></div>
       ${out?`<div><span>Reached</span><b>Lap ${Math.min(R.laps,Math.max(0,p.lap)+1)}<small>of ${R.laps}</small></b></div><div><span>Top speed</span><b>${Math.round((p.vmax||0)*3.6)}<small>km/h</small></b></div>`:`<div><span>Race time</span><b>${fmt(raceTime(p))}</b>${p.pen?`<small style="color:#ff9f0a">incl. ${p.pen}s penalty</small>`:''}</div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div>`}</div>${stew}${out?report:''}
     ${laps.length&&!out?`<div class="rsub">Lap times</div>
     <div class="rlaps">${laps.map((t,i)=>`<div class="${t===mn?'best':''}" style="--i:${i};height:${20+70*((t-mn*0.97)/(mx-mn*0.97||1))}%"><em>${fmt(t).replace(/^0:/,'')}</em><span>L${i+1}</span></div>`).join('')}</div>`:''}
     ${!out&&(p.bestSec||[]).some(x=>x!=null)?`<div class="rsub">Best sectors</div>
     <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>`:''}${rew}`;
   // last, so the 3D view can frame itself between the finished panels
-  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;const l=$('r-list'),me=l.querySelector('.mine');if(me)l.scrollTop=me.offsetTop-l.offsetTop-l.clientHeight/2;podium=createPodium($('end'),out?[look(p)]:order.filter(c=>!c.dnf).slice(0,3).map(look),{out,title:`${T.name} Grand Prix`.toUpperCase()})});
+  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;const l=$('r-list'),me=l.querySelector('.mine');if(me)l.scrollTop=me.offsetTop-l.offsetTop-l.clientHeight/2;podium=createPodium($('end'),out?[look(p)]:order.filter(c=>!c.dnf).slice(0,3).map(look),{out,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap})});
 }

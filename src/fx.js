@@ -216,8 +216,8 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
     if(dmg>1.1&&sp>4)emit('dsm',6+dmg*5,()=>{const[x,z]=wheel(-2.3,(R()-0.5)*0.6);puff(x,y+0.35,z,c.vx*0.2,0.6+R()*0.5,c.vy*0.2,1.8,0.4,2.6,0.32,0.22,0.22,0.24,0.8)});
     if(c.dmg&&c.dmg.fl>0.55&&sp>35)emit('fsp',(sp-30)*0.6,()=>{const[x,z]=wheel(-0.5+R()*1.6,(R()-0.5)*1.2);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.4+(R()-0.5)*4,0.4+R()*1.6,c.vy*0.4+(R()-0.5)*4,0.12+R()*0.18)});
     // launch wheelspin: thick white smoke from the rear tyres in the first seconds
-    if(race.state==='race'&&race.raceT<1.6&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,14*dryK,()=>{const[x,z]=wheel(-1.8,l);
-      puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,1.0+R()*0.9,0.5,2.4,0.3,0.9,0.9,0.92,0.5)});
+    if(race.state==='race'&&race.raceT-(race.goT||0)<.8&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,15*dryK,()=>{const[x,z]=wheel(-1.8,l);
+      puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,.45+R()*.4,.45,1.7,.27,.9,.9,.92,.5)});
     // heavy braking: light smoke from the fronts (lock-ups at the end of the long straights)
     const brk=c.ai?a<-32:(c.brakeIn||0)>0.85&&a<-25;
     if(brk&&sp>22)for(const l of[0.78,-0.78])emit('lk'+l,dryK*((c.ai?8:16)+sp*(c.ai?.3:1.1)),()=>{const[x,z]=wheel(1.7,l);

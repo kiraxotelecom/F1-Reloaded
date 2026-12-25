@@ -8,7 +8,7 @@ register('data:text/javascript,'+encodeURIComponent(`export async function resol
 const el=()=>new Proxy(function(){},{get:(t,k)=>k===Symbol.toPrimitive?()=>'':k==='style'?{}:el(),set:()=>true,apply:()=>el()});
 globalThis.localStorage={getItem:()=>'{}',setItem(){}};globalThis.location={search:''};globalThis.document={createElement:el,getElementById:el,addEventListener(){}};globalThis.window=globalThis;
 const{buildTrack,rotateStart}=await import(ROOT+'src/track/track.js'),{trackInfo}=await import(ROOT+'src/data/tracks.js'),{lineFrom,bounds}=await import(ROOT+'src/track/line.js'),{cornerSpeed,brakeAt}=await import(ROOT+'src/ai.js'),{driveAccel,MAXV}=await import(ROOT+'src/physics.js');
-const file=new URL(`../src/track/data/${id}.json`,import.meta.url),info=trackInfo(id),T=buildTrack(rotateStart(JSON.parse(fs.readFileSync(file)),info.startAt),info),{N,M}=T;
+const info=trackInfo(id),file=new URL(`../src/track/data/${info.data||id}.json`,import.meta.url),T=buildTrack(rotateStart(JSON.parse(fs.readFileSync(file)),info.startAt),info),{N,M}=T;
 const{lo,hi}=bounds(T),off=Float64Array.from(T.line.off,(o,i)=>Math.max(lo[i],Math.min(hi[i],o)));
 const vc=new Float64Array(N),v=new Float64Array(N);
 function lap(o){   // quasi-steady lap time (s) + a small price on sudden changes of curvature (jerky steering)

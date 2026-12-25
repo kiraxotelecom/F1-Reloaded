@@ -43,12 +43,15 @@ const _fw=new THREE.Vector3();const sunDir=new THREE.Vector3(0.4,0.8,0.3).normal
 let sunShade=true;   // floodlights come from all sides: no single hard shadow at night (the contact shadows stay)
 // night sky from a few colours by height (env.skyRamp: [sine of the elevation, r, g, b], linear); lamps: a ring of
 // floodlights for the reflections on the cars, over a lit track
-function rampSky(e,W,H,lamps){const D=new Uint16Array(W*H*4),Q=e.skyRamp,hf=THREE.DataUtils.toHalfFloat;
+function rampSky(e,W,H,lamps){const D=new Uint16Array(W*H*4),Q=e.skyRamp,G=e.skyGlow,hf=THREE.DataUtils.toHalfFloat;
   for(let j=0;j<H;j++){const el=((j+.5)/H-.5)*Math.PI,s=Math.sin(el);let k=0;while(k<Q.length-2&&s>Q[k+1][0])k++;const a=Q[k],b=Q[k+1],f=Math.max(0,Math.min(1,(s-a[0])/(b[0]-a[0]))),g=f*f*(3-2*f);
-    for(let i=0;i<W;i++){let c=[1,2,3].map(q=>a[q]+(b[q]-a[q])*g);if(lamps){if(s<-.03)c=[.16,.165,.175];const x=(i/W*14)%1,l=el>.36&&el<.5&&x>.32&&x<.68?26:0;c=c.map(v=>v+.03+l)}
+    for(let i=0;i<W;i++){let c=[1,2,3].map(q=>a[q]+(b[q]-a[q])*g);if(G){let d=Math.abs((i+.5)/W-G[0]);d=Math.min(d,1-d)/G[1];const w=Math.exp(-d*d)*Math.exp(-Math.max(0,s)*7);c=c.map((v,q)=>v+G[2][q]*w)}if(lamps){if(s<-.03)c=G?[.10,.085,.085]:[.16,.165,.175];const x=(i/W*14)%1,l=el>.36&&el<.5&&x>.32&&x<.68?26:0;c=c.map(v=>v+.03+l)}
       const o=(j*W+i)*4;for(let q=0;q<3;q++)D[o+q]=hf(c[q]);D[o+3]=hf(1)}}
   const t=new THREE.DataTexture(D,W,H,THREE.RGBAFormat,THREE.HalfFloatType);t.mapping=THREE.EquirectangularReflectionMapping;t.magFilter=t.minFilter=THREE.LinearFilter;t.wrapS=THREE.RepeatWrapping;t.needsUpdate=true;return t}
 // turn a sky picture (part of a full turn, to the right) so its sun stands where the circuit's sun is
+// a circuit's own light from the sky picture: grey: takes blue out of the shade; bounce: the ground below the horizon (sunlit sand)
+function toneSky(t,grey,bounce){if(!grey&&!bounce)return;const{data:D,width:W,height:H}=t.image,U=THREE.DataUtils,half=D instanceof Uint16Array,g=v=>half?U.fromHalfFloat(v):v,s=v=>half?U.toHalfFloat(Math.min(v,65000)):v;
+  for(let y=0;y<H;y++){const low=bounce?Math.min(1,Math.max(0,(y/H-.5)*40)):0;for(let x=0;x<W;x++){const i=(y*W+x)*4,c=[g(D[i]),g(D[i+1]),g(D[i+2])],l=c[0]*.3+c[1]*.6+c[2]*.1;for(let k=0;k<3;k++)D[i+k]=s((c[k]+(l-c[k])*(grey||0))*(1-low)+(low?bounce[k]*low:0))}}}
 function turnSky(t,k){if(!k)return;const{data:D,width:W,height:H}=t.image,q=Math.round(k*W)*4,n=W*4,row=new D.constructor(n);for(let y=0;y<H;y++){row.set(D.subarray(y*n,(y+1)*n));for(let i=0;i<n;i++)D[y*n+(i+q)%n]=row[i]}}
 // per-venue light, white balance, sky and haze (data/tracks.js env)
 let wxLook=null,lens=null,nightSky=null;
@@ -65,7 +68,7 @@ export function applyEnv(e){
     else if(e.skyHdr){   // HDR sky (real brightness: the sun disk blooms); lighting from a small copy with the sun clamped
       const L=new RGBELoader();L.setDataType(THREE.HalfFloatType);
       L.load(e.skyHdr,t=>{turnSky(t,e.skyTurn);t.mapping=THREE.EquirectangularReflectionMapping;skyTex=t;scene.background=t});
-      L.load(e.skyEnv||e.skyHdr,t=>{turnSky(t,e.skyTurn);t.mapping=THREE.EquirectangularReflectionMapping;const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv})}
+      L.load(e.skyEnv||e.skyHdr,t=>{turnSky(t,e.skyTurn);toneSky(t,e.skyGrey,e.skyBounce);t.mapping=THREE.EquirectangularReflectionMapping;const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();t.dispose();scene.environment=skyEnv})}
     else new THREE.TextureLoader().load(e.skyImg,t=>{t.mapping=THREE.EquirectangularReflectionMapping;t.colorSpace=THREE.SRGBColorSpace;skyTex=t;scene.background=t;
       const pm=new THREE.PMREMGenerator(renderer);skyEnv=pm.fromEquirectangular(t).texture;pm.dispose();scene.environment=skyEnv})}
   sunDir.copy(sun.position).normalize();hasSky=!!sky;sunShade=!e.night;applyShadow();

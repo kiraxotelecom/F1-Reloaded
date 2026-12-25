@@ -29,7 +29,8 @@ function text(g,t,x,y,w,h,c,al='center',f='900 S "Arial Black",Arial,sans-serif'
 
 // one sheet per team, 2048 x 640: sign (0-256), wall logo (256-640, left 768), painted box (256-640, right 1280)
 export const SHEET={w:2048,h:640,sign:[0,0,2048,256],wall:[0,256,768,384],box:[768,256,1280,384]};
-export async function teamSheet(id){const S=STYLE[id],[a,b,...e]=await Promise.all([S.logo?pic(S.logo):null,S.logo2?pic(S.logo2):null,...S.ends.map(n=>S.endLogo&&S.endLogo[n]?pic(S.endLogo[n]):null)]),A=a&&logo(a,S.tint),B=b&&logo(b,null);
+// swap: sponsor names to replace on this circuit's signs (track info adSwap)
+export async function teamSheet(id,swap){const S0=STYLE[id],S=swap?{...S0,ends:S0.ends.map(n=>swap[n]||n)}:S0,[a,b,...e]=await Promise.all([S.logo?pic(S.logo):null,S.logo2?pic(S.logo2):null,...S.ends.map(n=>S.endLogo&&S.endLogo[n]?pic(S.endLogo[n]):null)]),A=a&&logo(a,S.tint),B=b&&logo(b,null);
   const c=document.createElement('canvas');c.width=SHEET.w;c.height=SHEET.h;const g=c.getContext('2d');
   const back=(x,y,w,h)=>{const q=g.createLinearGradient(0,y,0,y+h);q.addColorStop(0,S.bg[0]);q.addColorStop(1,S.bg[1]);g.fillStyle=q;g.fillRect(x,y,w,h)};
   const sym=(x,y,w,h)=>S.mark?mark(g,S.mark,x,y,w,h,S.ink):A?fit(g,A,x,y,w,h):0;
@@ -104,7 +105,7 @@ export function buildGarage(id,F,K){const g=new THREE.Group();g.name='garage-'+i
   g.add(new THREE.Mesh(plane(SHEET.wall,[[1.35,2.5,14.6],[-1.25,2.5,14.6],[-1.25,1.2,14.6],[1.35,1.2,14.6]]),wl));
   // painted box, read from behind the car: text runs across the lane... laid out along it, top towards the garage
   const box=new THREE.Mesh(plane(SHEET.box,[[4,.02,1.35],[-4,.02,1.35],[-4,.02,-1.35],[4,.02,-1.35]]),pt);box.receiveShadow=true;box.renderOrder=1;g.add(box);
-  teamSheet(id).then(t=>{for(const m of[mt,wl,pt]){m.map=t;m.needsUpdate=true}mt.emissive.set(0xffffff);mt.emissiveMap=t;mt.emissiveIntensity=.32});
+  teamSheet(id,K.swap).then(t=>{for(const m of[mt,wl,pt]){m.map=t;m.needsUpdate=true}mt.emissive.set(0xffffff);mt.emissiveMap=t;mt.emissiveIntensity=.32});
   g.traverse(o=>{if(o.isMesh)o.userData.shadowSet=true});return{g,inside,lm,boom}}
 const LAMP=new THREE.CircleGeometry(.12,20);
 
@@ -120,7 +121,7 @@ export function buildStand(id,F,K){const g=new THREE.Group();g.name='stand-'+id;
   card(S,[[-w,t,1.06],[w,t,1.06],[w,d,1.06],[-w,d,1.06]]);card(S,[[w,t,-1.31],[-w,t,-1.31],[-w,d,-1.31],[w,d,-1.31]]);   // full sign, 8:1
   for(const s of[-1,1])card(SHEET.wall,[[s*3.222,1.95,s*.58-.08],[s*3.222,1.95,-s*.58-.08],[s*3.222,1.37,-s*.58-.08],[s*3.222,1.37,s*.58-.08]]);
   const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P,3));G.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));G.setIndex(I);G.computeVertexNormals();const sm=new THREE.MeshStandardMaterial({roughness:.5,side:THREE.DoubleSide}),sg=new THREE.Mesh(G,sm);sg.receiveShadow=true;g.add(sg);
-  teamSheet(id).then(x=>{sm.map=x;sm.emissive.set(0xffffff);sm.emissiveMap=x;sm.emissiveIntensity=.22;sm.needsUpdate=true});
+  teamSheet(id,K.swap).then(x=>{sm.map=x;sm.emissive.set(0xffffff);sm.emissiveMap=x;sm.emissiveIntensity=.22;sm.needsUpdate=true});
   g.traverse(o=>{if(o.isMesh)o.userData.shadowSet=true});return g}
 
 // the model's grey umbrellas, benches and cut-out people on the pit wall: whole pieces between the two walls are folded away

@@ -50,7 +50,8 @@ export function createNightSky(scene,e){
     update(dt,race,cam,cloud,H){
       if(S){S.position.copy(cam.position);const k=e.stars*(1-Math.min(1,cloud*1.6));S.visible=k>.02;S.material.uniforms.k.value=k;S.material.uniforms.px.value=Math.max(1,H/900)}
       if(!F)return;F.t+=dt;if(F.gen!==race.gen){F.gen=race.gen;F.on=false;F.q=[];F.n=0;for(let i=0;i<SPARKS;i++)F.a.tm.setX(i,-1e6);F.dirty=true}
-      if(!F.on&&(race.state==='race'||race.state==='end')&&race.cars.some(c=>c.done&&!c.dnf)){F.on=true;F.next=F.t}
+      if(!F.on&&(race.state==='race'||race.state==='end')&&race.player&&(race.player.done&&!race.player.dnf||race.state==='end'&&race.cars.some(c=>c.done&&!c.dnf)))   // never before the player is home: it would give the winner away
+        {F.on=true;F.next=F.t}
       F.P.visible=F.on;if(!F.on)return;
       if(F.t>=F.next){const n=F.n++<3?2:1;for(let i=0;i<n;i++)shell(cam);F.next=F.t+(F.n%9===0?.9:.2+R()*.32)}   // a volley, a breath, a volley
       for(let i=F.q.length-1;i>=0;i--)if(F.t>=F.q[i].at){const b=F.q.splice(i,1)[0];burst(b);this.onBurst&&this.onBurst(b.d)}

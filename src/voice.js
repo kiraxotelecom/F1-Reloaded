@@ -204,5 +204,5 @@ export function updateVoice(R,dt,paused){
     else if(P<=3){say('eng',[P===2?'eng_pod_01':'eng_pod_02'],3);say('com',['com_fin_04'],2)}
     else say('eng',[pick('eng_fin_02',P>N/2?'eng_fin_03':'eng_fin_01'),'eng_P'+P],3)}
   const winner=R.cars.find(c=>c.done&&c.finT!=null&&R.cars.every(o=>!o.done||o.finT>=c.finT));
-  if(winner&&winner!==p&&!S.winSaid){S.winSaid=true;say('com',[nameId(winner),'com_t_win'],2)}
+  if(p.done&&winner&&winner!==p&&!S.winSaid){S.winSaid=true;say('com',[nameId(winner),'com_t_win'],2)}
 }

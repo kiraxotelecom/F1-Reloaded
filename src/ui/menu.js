@@ -2,7 +2,7 @@
 // DOM screens in #menu; the main/driver/team screens share one 3D preview (ui/preview.js), disposed when the menus close.
 import{WEATHER,LONG}from'../conditions.js';
 import{padButtons}from'../input.js';
-import{cfg,saveCfg,playerDriver,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../state.js';
+import{cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps,AI_LEVELS,AI_AGGR}from'../state.js';
 import{profile,levelOf}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
@@ -35,7 +35,7 @@ const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring
 const CIRCUIT={
   albert_park:{t:14,r:'asia',st:1,i:'Fast, flowing lakeside layout on temporary roads around Albert Park in Melbourne.'},
   suzuka:{t:18,r:'asia',i:'Figure-of-eight classic: the Esses demand rhythm and 130R rewards pure commitment.'},
-  bahrain:{t:15,r:'me',i:'Desert circuit under lights: big stops, long straights and hard work for the rear tyres.'},
+  bahrain:{t:15,r:'me',i:'Desert circuit round the Sakhir tower: big stops, long straights and hard work for the rear tyres, by day or under the lights.'},
   silverstone:{t:18,r:'eu',i:'High-speed former airfield; Maggotts and Becketts is one of the fastest sequences of the year.'},
   spa:{t:19,r:'eu',i:'The longest lap of the year through the Ardennes: Eau Rouge, big climbs and changeable weather.'},
   hungaroring:{t:14,r:'eu',i:'Tight and twisty with few straights: overtaking is hard and track position is everything.'},
@@ -76,6 +76,8 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
 const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
   <div class="ttl"><h1>${title}</h1><p>${sub}</p></div><div class="hr">${right}</div></div>`;
+// real teams, or any driver in any car
+const MIXB='<button class="mixb" data-mix></button>';
 // main-menu entry: index, title, line shown when focused, optional tag (SOON / LOCKED)
 const mi=(i,title,sub,attr,tag='',cls='')=>`<button class="mi ${cls}" style="--i:${i}" ${attr}><i>0${i+1}</i><b>${title}</b>${tag?`<em>${tag}</em>`:'<span></span>'}<small>${sub}</small></button>`;
 const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
@@ -105,12 +107,12 @@ export function initMenu({onStart,onSettings}){
   <span class="r">F1 Reloaded · fan-made prototype</span></div>
  <div class="toast" id="m-toast"></div></section>
 <section class="scr fs" id="m-driver"><div class="mbg" id="pv-driver"></div><div class="mscrim"></div>
- <div class="shd">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid <em id="d-count"></em>')}</div>
+ <div class="shd">${hd('Driver selection','Quick race // <b>Select your driver</b> // 2026 grid <em id="d-count"></em>'+MIXB)}</div>
  <aside class="gpanel" id="d-info"></aside>
  <div class="sft"><div class="strip" id="d-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
  ${HINT('Switch driver')}</section>
 <section class="scr fs" id="m-team"><div class="mbg" id="pv-car"><div class="spin" id="t-load">Loading car</div></div><div class="mscrim"></div>
- <div class="shd">${hd('Team selection','Quick race // <b>Choose your car</b> // 2026 grid <em id="t-count"></em>')}</div>
+ <div class="shd">${hd('Team selection','Quick race // <b>Choose your car</b> // 2026 grid <em id="t-count"></em>'+MIXB)}</div>
  <aside class="gpanel" id="t-info"></aside>
  <div class="rot"><i></i>Drag to rotate · scroll to zoom</div>
  <div class="sft"><div class="strip" id="t-strip"></div><button class="bigc" data-cont>Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
@@ -143,7 +145,7 @@ export function initMenu({onStart,onSettings}){
   const S=cfg.setup;
   const drv=()=>playerDriver();
   let cur=null,pv=null,toastT=0,mapTok=0;
-  const teamIdx=()=>Math.max(0,TEAMS.findIndex(t=>t.id===cfg.team));
+  const teamIdx=()=>Math.max(0,TEAMS.findIndex(t=>t.id===playerTeam()));
   let trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track&&!t.soon));
   const FLOW=['main','driver','team','track','setup'];
   const preview=()=>pv||(pv=createPreview());
@@ -195,7 +197,7 @@ export function initMenu({onStart,onSettings}){
   function countUp(root){root.querySelectorAll('[data-to]').forEach(el=>{const to=+el.dataset.to,from=+(el.dataset.from||0),t0=performance.now();
     const step=now=>{const k=Math.min(1,(now-t0)/550),e=1-Math.pow(1-k,3);el.textContent=Math.round(from+(to-from)*e);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)})}
   let lastStats=null;
-  function paintDriver(load){const d=drv(),T=TEAMS.find(t=>t.id===d.team),[first,...rest]=d.name.split(' ');
+  function paintDriver(load){paintMix();const d=drv(),T=team(),[first,...rest]=d.name.split(' ');
     const pace=r100(60+(d.skill-0.9)/0.1*39),craft=r100(60+d.aggr*39),cons=r100(60+d.cons*39),car=Math.round((rating(T.pw)+rating(T.gr))/2),ovr=Math.round((pace*2+craft+cons)/4);
     const prev=lastStats||{pace:0,craft:0,cons:0,car:0,ovr:0};lastStats={pace,craft,cons,car,ovr};
     const bar=(n,k,v)=>`<div class="gbar"><span>${n}</span><b data-to="${v}" data-from="${prev[k]}">${prev[k]}</b><i><u style="width:${prev[k]}%" data-w="${v}"></u></i></div>`;
@@ -213,7 +215,7 @@ export function initMenu({onStart,onSettings}){
     const sb=root.querySelector(`[data-drv="${d.code}"]`);sb&&sb.scrollIntoView({inline:'center',block:'nearest'});
     root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(d));
     const c={helmet:hex(d.helmet),color:T.color,accent:T.accent,team:T.id,num:d.num,code:d.code};if(load)preview().showDriver($('pv-driver'),c);else pv&&pv.colours(c)}
-  function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
+  function selectDriver(code){if(code===cfg.driver)return;cfg.driver=code;if(!cfg.mix)cfg.team=DRIVERS.find(d=>d.code===code).team;saveCfg();paintDriver(false)}
   function cycleDriver(k){const i=DRIVERS.findIndex(x=>x.code===cfg.driver),n=DRIVERS[(i+k+DRIVERS.length)%DRIVERS.length];
     selectDriver(n.code);const b=root.querySelector(`[data-drv="${n.code}"]`);b&&b.focus({preventScroll:true})}
   // live preview: keyboard / gamepad focus on a driver card selects it after a short settle (holding an arrow skims through)
@@ -225,7 +227,7 @@ export function initMenu({onStart,onSettings}){
   // team
   $('t-strip').innerHTML=TEAMS.map((t,i)=>`<button class="dc tcd" data-team="${t.id}" style="--tc:${t.color};--i:${i}" aria-label="${esc(t.name)}"><img src="${logo(t.id)}" alt="" loading="lazy" decoding="async"><div><b>${esc(t.name)}</b><small>${esc(t.car.replace(/ \(.*\)/,''))}</small></div></button>`).join('');
   let lastTeam=null;
-  function paintTeam(){const T=team(),pw=rating(T.pw),gr=rating(T.gr),ds=DRIVERS.filter(d=>d.team===T.id);
+  function paintTeam(){paintMix();const T=team(),pw=rating(T.pw),gr=rating(T.gr),ds=DRIVERS.filter(d=>seatOf(d)===T.id);
     const pace=Math.round(ds.reduce((a,d)=>a+r100(60+(d.skill-0.9)/0.1*39),0)/Math.max(1,ds.length)),ovr=Math.round((pw+gr)/2);
     const prev=lastTeam||{pw:0,gr:0,pace:0,ovr:0};lastTeam={pw,gr,pace,ovr};
     const bar=(n,k,v)=>`<div class="gbar"><span>${n}</span><b data-to="${v}" data-from="${prev[k]}">${prev[k]}</b><i><u style="width:${prev[k]}%" data-w="${v}"></u></i></div>`;
@@ -241,12 +243,16 @@ export function initMenu({onStart,onSettings}){
     radarTo('t-r',[pw,gr,pace]);
     root.querySelectorAll('[data-team]').forEach(b=>b.classList.toggle('sel',b.dataset.team===T.id));
     const s=root.querySelector(`[data-team="${T.id}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
-  function selectTeam(id){if(id===cfg.team)return;cfg.team=id;if(drv().team!==id)cfg.driver=DRIVERS.find(d=>d.team===id).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
+  // the switch on both screens, with who changes seats
+  function paintMix(){const s=swapDriver(),sn=d=>esc(d.name.split(' ').slice(1).join(' '));root.querySelectorAll('[data-mix]').forEach(b=>{b.classList.toggle('on',!!cfg.mix);
+    b.innerHTML=`<b>Real teams</b><b>Mix</b><span>${!cfg.mix?'Drivers race for their own team':s?`${sn(drv())} swaps seats with ${sn(s)}`:'Any driver in any car'}</span>`})}
+  root.querySelectorAll('[data-mix]').forEach(b=>b.onclick=()=>{cfg.mix=!cfg.mix;cfg.team=drv().team;saveCfg();if(cur==='team'){paintTeam();showCar('pv-car','t-load','team')}else paintDriver(false)});
+  function selectTeam(id){if(id===playerTeam())return;cfg.team=id;if(!cfg.mix&&drv().team!==id)cfg.driver=DRIVERS.find(d=>d.team===id).code;saveCfg();paintTeam();showCar('pv-car','t-load','team')}
   function cycleTeam(k){const i=TEAMS.findIndex(t=>t.id===cfg.team),n=TEAMS[(i+k+TEAMS.length)%TEAMS.length];selectTeam(n.id);
     const b=root.querySelector(`[data-team="${n.id}"]`);b&&b.focus({preventScroll:true})}
   // track
   const maps=new Map();
-  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
+  const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${trackInfo(id)?.data||id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
   // draw a centreline into a canvas (fit with padding); sectors = colour S1/S2/S3 with a glow
   function drawMap(c,d,{pad=8,lw=2,sectors=null,glow=false}={}){
     const dpr=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight,x=c.getContext('2d');if(!w||!h)return;
@@ -316,7 +322,7 @@ export function initMenu({onStart,onSettings}){
     if(K.Y&&K.d.elev){const ex=K.X(i),ey=K.Y(K.d.elev[i]);y.strokeStyle='rgba(255,255,255,.5)';y.lineWidth=1;y.beginPath();y.moveTo(ex,0);y.lineTo(ex,K.eh);y.stroke();
       y.fillStyle='#fff';y.shadowColor='#ff3b2a';y.shadowBlur=10;y.beginPath();y.arc(ex,ey,4,0,7);y.fill();y.shadowBlur=0}}
   async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
-    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=(AIR[T.id]??24)-cool(),tod=e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon',trk=air+(cool()?2:e.sun[1]>20?12:4);
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,air=(AIR[T.id]??24)-cool(),tod=e.label||(e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon'),trk=air+(cool()?2:e.sun[1]>20?12:4);
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
     $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
@@ -342,7 +348,7 @@ export function initMenu({onStart,onSettings}){
     const pnl=$('k-info');pnl.style.animation='none';pnl.offsetWidth;pnl.style.animation='';
     if(T.soon){K=null;kPhoto(null);const c=$('k-map');c.getContext('2d').clearRect(0,0,c.width,c.height);const ee=$('k-elev');ee.getContext('2d').clearRect(0,0,ee.width,ee.height);$('k-elev-l').textContent='';return}
     const d=await mapData(T.id);if(my!==mapTok||!d)return;
-    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T);kPhoto(d.model?T.id:null)}
+    cfg.track=T.id;saveCfg();$('k-info').innerHTML=info(d);kSetup(d,T);kPhoto(d.model?T.data||T.id:null)}
   // aerial backdrop rendered from the circuit's own model (tools/render_circuit_card.py); two layers cross-fade
   let phA=0,phId=null;
   function kPhoto(id){if(id===phId)return;phId=id;const show=url=>{const nx=$('k-ph'+(phA^1)),cu=$('k-ph'+phA);if(url)nx.style.backgroundImage=`url(${url})`;

@@ -245,7 +245,7 @@ export function createPreview(){
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);
       stage();attach(el);
-      const key=teamId+opts.helmet+opts.suit;if(car&&key===carKey){token++;stage();onLoad&&onLoad(true);return}
+      const key=teamId+opts.code+opts.helmet+opts.suit;if(car&&key===carKey){token++;stage();onLoad&&onLoad(true);return}
       const my=++token;let m;
       try{m=await makeTeamCar(teamId,{hi:true,...opts})}catch(e){console.error(e);onLoad&&onLoad(false);return}
       if(my!==token||!scene)return;

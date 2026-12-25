@@ -1,5 +1,5 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
-import{mkCar,gridSpot,stepCar,collide,suspStep}from'./physics.js';
+import{mkCar,gridSpot,stepCar,steerSpan,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
@@ -44,9 +44,14 @@ export const race={track:null,state:'idle',cars:[],player:null,cdown:0,raceT:0,l
 // AI line-up for a grid of n cars (incl. the player): one per team first, then team-mates; the player's own driver is left out
 // the grid driver the player races as (cfg.driver); falls back to the first driver of cfg.team
 export const playerDriver=()=>DRIVERS.find(d=>d.code===cfg.driver)||DRIVERS.find(d=>d.team===cfg.team)||DRIVERS[0];
+// cars and drivers: real teams, or (cfg.mix) any driver in any car: the second driver of that team then takes the player's old
+// seat, so the grid keeps two cars per team
+export const playerTeam=()=>cfg.mix&&DRIVERS.some(d=>d.team===cfg.team)?cfg.team:playerDriver().team;
+export const swapDriver=()=>playerTeam()===playerDriver().team?null:DRIVERS.filter(d=>d.team===playerTeam()).at(-1);
+export const seatOf=d=>d===playerDriver()?playerTeam():d===swapDriver()?playerDriver().team:d.team;
 function aiLineup(n,skip){
   const first=[],second=[],seen=new Set();
-  for(const d of DRIVERS)if(d.code!==skip)(seen.has(d.team)?second:(seen.add(d.team),first)).push(d);
+  for(const d of DRIVERS)if(d.code!==skip){const t=seatOf(d),q={...d,team:t};(seen.has(t)?second:(seen.add(t),first)).push(q)}
   return[...first,...second].slice(0,Math.max(0,n-1));
 }
 
@@ -64,14 +69,14 @@ export function resetRace(track=race.track,again=false){
     // grid slots: the circuit's own painted boxes when known (info.grid: centre of slot 1 behind the line, gap between
     // consecutive slots, lane offset, pole side), else 8 m apart, alternating 2.8 m either side
     const G=track.info&&track.info.grid,lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),back=G?G.first+k*G.gap-(G.line||0):8+k*8;
-    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(D.team);Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
+    if(!e.ai){const c=mkCar(track,'YOU','#f2e91a',lane,back,false),D=playerDriver(),T=team(playerTeam());Object.assign(c,{code:D.code,nat:D.nat,name:D.name,team:T.id,pw:T.pw,gr:T.gr,helmet:D.helmet,suit:T.color,num:D.num,comp:(cfg.setup&&cfg.setup.tyre)||'mid',dmgK:1});return c}
     const c=mkCar(track,e.d.code,team(e.d.team).color,lane,back,true),T=team(e.d.team);
     Object.assign(c,{code:e.d.code,nat:e.d.nat,name:e.d.name,team:e.d.team,pw:T.pw,gr:T.gr,helmet:e.d.helmet,num:e.d.num,skill:e.d.skill,cons:e.d.cons,
       aggr:Math.min(1,(e.d.aggr??0.7)*(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).k),pace:(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).pace});
     if(track.info&&track.info.pit){c.plan=teamPlan(c);c.comp=c.plan.start}
     return c});
   const player=cars.find(c=>!c.ai);
-  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,goT:0,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
+  Object.assign(race,{track,player,cars,state:'count',...(()=>{const c=5+0.6+Math.random()*1.6;return{cdown:c,cd0:c}})(),intro:INTRO,raceT:0,goT:0,won:false,laps:raceLaps(track.info),finished:false,gen:race.gen+1});
   race.tyreScale=Math.min(1,race.laps/Math.max(1,(track.info&&track.info.laps)||race.laps));   // tyre life follows the race length
   race.pits=!!(track.info&&track.info.pit);   // pit stops exist here: tyres can wear through (punctures)
   resetFlags(race);resetPenalties(race);
@@ -124,7 +129,7 @@ export function updateRace(dt,ctl){
   if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
-  if(!p.done&&!brake){const b=autoBrake(p,R.track,cfg.assist);if(b){brake=b;gas=false;R.autoBrake=true}}
+  if(!p.done&&!p.pit){const b=autoBrake(p,R.track,cfg.assist);if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}
   // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
   // pull you back to the racing line; driving into the entry lane calls the stop for you
   const PI=R.track.info.pit;let toPit=false;
@@ -133,7 +138,8 @@ export function updateRace(dt,ctl){
     // on the right-hand side around the entry (turning in or about to): the assist leaves the steering to you
     if(d<=0&&d>-60&&(p.s||0)>2)toPit=true}
   if(p.pit)toPit=true;
-  if(!p.done&&!toPit&&cfg.sassist&&cfg.sassist!=='off')steer=assistSteer(p,R.track,steer,cfg.sassist,dt);
+  if(!p.done&&!p.dnf){const k=steerSpan(p,Math.hypot(p.vx,p.vy));   // full input = the most the tyres can use at this speed
+    steer=!toPit&&cfg.sassist&&cfg.sassist!=='off'?assistSteer(p,R.track,steer,cfg.sassist,dt,k):steer*k}
   slipstream(R);
   // battery deploy, two buttons (the player's own call):
   //  - Boost: hold anywhere on the lap, +8 % power, a full battery lasts ~10 s
@@ -174,13 +180,16 @@ export function updateRace(dt,ctl){
 // slipstream (5-45 m behind, roughly in line -> less drag) and overtake mode (within 1 s of the car ahead -> more power)
 // auto-braking (player only): brakes for corners when faster than the racing line's safe speed (the AI's speed profile).
 // The player's own brake always wins; while it brakes, the throttle is cut (on a phone GAS is held all the time).
-// low: only hard corners (safe speed < 65 m/s = 234 km/h), 60% brake, 8% + 2.5 m/s margin
-// medium: every corner, 70% brake, 4% + 1.5 m/s margin; high: full brake to the safe speed (the old "On")
-export const AUTO_BRAKE={low:{hard:65,mul:1.08,add:2.5,force:0.6},medium:{hard:Infinity,mul:1.04,add:1.5,force:0.7},high:{hard:Infinity,mul:1,add:1.5,force:1}};
+// It tops up a late or light brake of your own. Every level stops the car; they differ in when they step in:
+// low: hard corners only (safe speed < 65 m/s = 234 km/h), at the last moment, so late braking stays yours
+// medium: every corner, a little earlier; high: early, with a lift first and grip in hand for untidy lines
+export const AUTO_BRAKE={low:{hard:65,k:1,add:1.5,soft:2},medium:{hard:Infinity,k:.93,add:.8,soft:3,lift:.5},high:{hard:Infinity,k:.86,add:0,soft:3.5,lift:1.5}};
 export function autoBrake(p,T,level){
-  const L=AUTO_BRAKE[level];if(!L)return 0;   // also on grass: helps rejoin
-  const sp=Math.hypot(p.vx,p.vy),v=targetSpeed(T,p.idx,effGrip(p));   // on the grip you really have
-  return v<L.hard&&sp>v*L.mul+L.add?L.force:0;
+  const L=AUTO_BRAKE[level];if(!L)return null;   // also on grass: helps rejoin
+  const sp=Math.hypot(p.vx,p.vy),wide=T.line?Math.min(.08,.012*Math.max(0,Math.abs(p.s-T.line.off[p.idx])-1.5)):0;   // off the line the corner is tighter
+  const v=targetSpeed(T,p.idx,Math.round(effGrip(p)*(L.k-(level==='low'?0:wide))*50)/50);   // on the grip you really have
+  if(v>=L.hard)return null;const x=sp-v-L.add;
+  return x>0?{brake:Math.min(1,.25+x/L.soft)}:L.lift&&x>-L.lift?{brake:0}:null;
 }
 export function slipstream(R){
   const T=R.track,C=R.cars;
@@ -195,7 +204,7 @@ export function slipstream(R){
 export function restartGrid(R,order){const T=R.track,G=T.info&&T.info.grid;
   for(const c of R.cars)if(c.dnf||c.ghost){c.gone=true;c.x=c.y=1e6;c.vx=c.vy=0}
   order.forEach((c,k)=>{const lane=G?(k%2?-1:1)*G.side*G.lane:(k%2?2.8:-2.8),S=gridSpot(T,lane,G?G.first+k*G.gap-(G.line||0):8+k*8);
-    Object.assign(c,{...S,vx:0,vy:0,s:lane,prog:c.lap*T.N+S.prog,steer:0,spin:0,
+    Object.assign(c,{...S,vx:0,vy:0,s:lane,prog:c.lap*T.N+S.prog,steer:0,sv:0,spin:0,
       sec:0,cur:[],secStart:R.raceT,lapStart:R.raceT,pit:null,inPit:false,boxReq:false,nextComp:null,flagCap:null,stillT:0,flagged:0,off:false,yellow:false,flagPos:null,brain:null,er:1});
     if(c.zVis!=null)c.zVis=c.z});
   const cd=5+0.6+Math.random()*1.6;Object.assign(R,{state:'count',intro:0,form:null,cdown:cd,cd0:cd,restart:true,ylw:[0,0,0],ylwWho:[null,null,null],sc:null})}

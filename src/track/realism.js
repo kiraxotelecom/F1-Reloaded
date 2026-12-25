@@ -18,7 +18,8 @@ import{TURF,turfUniforms,patchTurf,buildBlades}from'./grass.js';
 const TEX='assets/tex/';
 // per-circuit material names in the model (found with tools in scratch: texture contact sheet + cross-section raycasts)
 const REAL={monza:{road:['logoansa_80'],kerb:['logoansa_85'],gravel:['logoansa_82'],turf:['logoansa'],trees:['logoansa_10','logoansa_20','logoansa_21','logoansa_22','logoansa_23','logoansa_25'],crowd:['logoansa_37','logoansa_38','logoansa_39']},
-  yas_marina:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'uae',grass:['grass'],asphalt:{day:[.084,.088,.093],night:[.056,.0555,.0545]}}};
+  yas_marina:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'uae',grass:['grass'],asphalt:{day:[.084,.088,.093],night:[.056,.0555,.0545]}},
+  bahrain:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'bahrain',grass:['grass'],asphalt:{day:[.073,.074,.076],night:[.041,.0415,.042]}}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 function patchGravel(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -183,7 +184,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const boards=buildBrakeBoards(T);root.parent.add(boards.group);own.push(boards);
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;
-  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,boards.group,gantry.group,paint&&paint.group,flags&&flags.group]));if(flags){root.parent.add(flags.group);own.push(flags)}
+  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,boards.group,gantry.group,paint&&paint.group,flags&&flags.group],US));if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{ground(mt){if(UT)patchTurf(mt,UT,true)},update(R){gantry.update(R);for(const u of upd)u.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

@@ -44,7 +44,7 @@ const COPY_FS=`varying vec2 vU;uniform sampler2D tex;void main(){gl_FragColor=te
 }`;
 
 // entries: [{helmet,color,accent,team,num,nat},...] for P1, P2, P3; {out:true}: just the player, who retired
-export function createPodium(host,entries,{out=false,title=''}={}){
+export function createPodium(host,entries,{out=false,title='',swap}={}){const ad=(d,...a)=>sponsorTexture(swap&&swap[d]||d,...a);
   const canvas=document.createElement('canvas');canvas.className='podium';host.prepend(canvas);
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;
@@ -81,11 +81,11 @@ export function createPodium(host,entries,{out=false,title=''}={}){
     const W=7.4,deck=add(new THREE.BoxGeometry(W,0.16,5),M(0x15171c,0.28,0.4),0,-0.08,-0.6);deck.receiveShadow=true;
     const carpet=add(new THREE.PlaneGeometry(4.9,2.4),M(0x7a0806,0.95,0),0,0.004,0.35);carpet.rotation.x=-Math.PI/2;carpet.receiveShadow=true;
     add(new THREE.BoxGeometry(W,1.6,0.1),M(0x0d0f13,0.5,0.3),0,-0.96,1.85);
-    ['kiravault_dark','mindstrike','lamara','shanix'].forEach((d,i)=>add(new THREE.PlaneGeometry(W/4-0.04,0.4),B({map:sponsorTexture(d,4.5),color:0xd0d0d0}),(i-1.5)*W/4,-0.36,1.91));
+    ['kiravault_dark','mindstrike','lamara','shanix'].forEach((d,i)=>add(new THREE.PlaneGeometry(W/4-0.04,0.4),B({map:ad(d,4.5),color:0xd0d0d0}),(i-1.5)*W/4,-0.36,1.91));
     add(new THREE.BoxGeometry(W,0.035,0.04),B({color:new THREE.Color(4,0.35,0.2)}),0,-0.1,1.9);
     // sponsor wall with a title screen on top, framed by a truss
     const WW=5.7,WZ=-1.75;add(new THREE.BoxGeometry(WW,4.35,0.12),M(0x0e1118,0.7,0.1),0,2.1,WZ).receiveShadow=true;
-    const D=['kiravault_dark','lamara','mindstrike','shanix','kiravault_light'],cell=new THREE.PlaneGeometry(1.06,0.265),mats=D.map(d=>M(0x6a6e78,0.8,0,{map:sponsorTexture(d,4)}));
+    const D=['kiravault_dark','lamara','mindstrike','shanix','kiravault_light'],cell=new THREE.PlaneGeometry(1.06,0.265),mats=D.map(d=>M(0x6a6e78,0.8,0,{map:ad(d,4)}));
     for(let r=0;r<8;r++)for(let c=0;c<5;c++)add(cell,mats[(c+r*2)%5],(c-2)*1.115,0.42+r*0.37,WZ+0.065);
     const scr=cv(2048,224,(g,w,h)=>{const q=g.createLinearGradient(0,0,w,0);q.addColorStop(0,'#5c0300');q.addColorStop(.5,'#e10600');q.addColorStop(1,'#5c0300');g.fillStyle=q;g.fillRect(0,0,w,h);
       g.fillStyle='rgba(0,0,0,.18)';for(let y=0;y<h;y+=6)g.fillRect(0,y,w,2);g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';let f=126;do g.font=`italic 900 ${f}px "Arial Black",Arial,sans-serif`;while(g.measureText(title).width>w-160&&(f-=4)>20);g.fillText(title,w/2,h/2+4)});
@@ -148,7 +148,7 @@ export function createPodium(host,entries,{out=false,title=''}={}){
     // tiered stand behind the wall: rows of fans, rails, roof with floodlights
     const R=19,PER=60,Y0=-0.75,conc=B({color:0x14161d});for(let r=0;r<R;r++)add(new THREE.BoxGeometry(46,0.5,1),conc,0,Y0-0.02+r*0.52,-6-r*0.95,bg);
     add(new THREE.PlaneGeometry(60,8),conc,0,-4.9,-5.5,bg);   // base of the stand, with trackside boards along it
-    for(let i=0;i<10;i++)add(new THREE.PlaneGeometry(4.3,0.85),B({map:sponsorTexture(['kiravault_dark','mindstrike','lamara','shanix'][i%4],5),color:0x8a8a8a}),(i-4.5)*4.5,-1.15,-5.4,bg);
+    for(let i=0;i<10;i++)add(new THREE.PlaneGeometry(4.3,0.85),B({map:ad(['kiravault_dark','mindstrike','lamara','shanix'][i%4],5),color:0x8a8a8a}),(i-4.5)*4.5,-1.15,-5.4,bg);
     const stand=fans(R*PER,bg,{up:0.45,key:V(0.62,0.55,0.52),amb:V(0.14,0.16,0.27),rim:V(0.5,0.6,1),dir:V(0.2,0.6,1)});
     for(let r=0,i=0;r<R;r++)for(let c=0;c<PER;c++,i++){o.position.set((c-PER/2)*0.62+rnd(-0.14,0.14)+(r%2)*0.3,Y0+r*0.52+rnd(-0.07,0.07),-6-r*0.95);o.rotation.y=rnd(-0.3,0.3);o.scale.setScalar(rnd(0.92,1.08));o.updateMatrix();stand.setMatrixAt(i,o.matrix)}
     add(new THREE.BoxGeometry(50,0.5,8),B({color:0x0b0d14}),0,13.6,-21,bg);

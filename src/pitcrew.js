@@ -48,7 +48,7 @@ function build(T,scene){
   const mid=frame(T,(I.box.from+I.box.to)/2,I.box.lat);S.ox=mid.x;S.oy=mid.y;S.oz=mid.z;S.root.position.set(mid.x,mid.y,mid.z);root.add(S.root);if(!S.blob)S.blob=blobs();root.add(S.blob);
   if(I.garages!==false)clearBays(T,scene,I,I.box.from,I.box.to);if(T.info.id==='monza')clearWall(T,scene,I,I.box.from,I.box.to);
   TEAMS.forEach((tm,k)=>{const u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),a=frame(T,u-6/T.step,I.box.lat),b=frame(T,u+6/T.step,I.box.lat),bp=boxPose(T,u);F.h=bp.h;F.slope=(b.y-a.y)/12;F.y=(a.y+b.y)/2;
-    const G=buildGarage(tm.id,F,S.kit);root.add(G.g);
+    S.kit.swap=T.info.adSwap;const G=buildGarage(tm.id,F,S.kit);root.add(G.g);
     const rn=i=>{const v=Math.sin((k*37+i)*12.9898)*43758.5453;return v-Math.floor(v)},crew={},eng=[];
     const make=(h,i,e)=>{const m=new Person(S,{team:k,eng:e,tone:rn(i+3),scale:.955+rn(i)*.075});m.home=h;m.goal(wx(F,h[0],h[1]),wz(F,h[0],h[1]),F.h+h[2]);m.y=wy(F,h[0])+.072;m.jump();m.set(pose(h[3]));return m};
     ROLES.forEach((r,i)=>crew[r]=make(HOME[i],i,0));ENG.forEach((h,i)=>eng.push(make(h,30+i,1)));

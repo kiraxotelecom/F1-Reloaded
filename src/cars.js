@@ -62,7 +62,7 @@ function slab31(g,x,y,h,col){g.save();g.translate(x,y);g.scale(h/100,h/100);g.fi
 const SHEETS={
   OCO:{team:'haas',mats:{   // this model has its numbers in the paint: 87 on the nose and on both sides of the engine cover
     decal:{W:2048,H:2048,draw(g){g.clearRect(352,764,144,84);slab31(g,364,773,67,'#e10600')}},
-    chasis:{W:1024,H:1024,draw(g){for(const x of[466,590]){const d=g.getImageData(x,13,29,55),p=d.data;for(let i=0;i<p.length;i+=4){const a=Math.max(p[i],p[i+1],p[i+2]);if(a>20&&a-Math.min(p[i],p[i+1],p[i+2])<26)p[i]=p[i+1]=p[i+2]=12}g.putImageData(d,x,13)}
+    chasis:{W:1024,H:1024,wipe(g){for(const x of[466,590]){const d=g.getImageData(x,13,29,55),p=d.data;for(let i=0;i<p.length;i+=4){const a=Math.max(p[i],p[i+1],p[i+2]);if(a>20&&a-Math.min(p[i],p[i+1],p[i+2])<26)p[i]=p[i+1]=p[i+2]=12}g.putImageData(d,x,13)}},draw(g){this.wipe(g);
       g.save();g.translate(492,18);g.rotate(Math.PI/2);slab31(g,0,0,25,'#a9a9a9');g.restore();g.save();g.translate(592.5,64);g.rotate(-Math.PI/2);slab31(g,0,0,25,'#a9a9a9');g.restore()}}}},
   BOR:{team:'audi',W:1024,H:1024,draw(g){   // names and a 5 in the weight and orange of the model's own 27
     g.clearRect(150,50,220,56);g.clearRect(640,50,384,56);g.clearRect(0,240,1024,784);const f=(w,s)=>`${w} ${s}px Montserrat,"Avenir Next",Arial,sans-serif`;g.textBaseline='alphabetic';g.textAlign='left';
@@ -101,12 +101,32 @@ const SHEETS={
     g.fillStyle='#e6e3e7';g.fillRect(346,624,333,334);g.fillRect(418,552,261,80);
     g.fillStyle='#de2027';[[1,0,3,1],[0,1,1,4],[0,2,4,1],[3,2,1,3],[0,4,4,1]].forEach(([x,y,w,h])=>g.fillRect(368+x*72,575+y*72,w*72,h*72))}},
 },sheets=new Map();
-function numberSheet(map,code,S=SHEETS[code]){if(sheets.has(code))return sheets.get(code);
+// a driver in another team's car (Mix): name and number in the same places, in that team's colours
+function fitNum(g,n,x,y,w,h,col,{lean=0,line=0,edge='#fff'}={}){g.save();g.font='900 200px "Arial Black",Arial,sans-serif';g.textAlign='left';g.textBaseline='alphabetic';const t=String(n),m=g.measureText(t),mw=m.actualBoundingBoxLeft+m.actualBoundingBoxRight,mh=m.actualBoundingBoxAscent+m.actualBoundingBoxDescent,
+    ky=h/mh,kx=Math.min(ky*1.15,(w-lean*h)/mw);g.transform(1,0,-lean,1,x+(w-lean*h-mw*kx)/2+lean*h,y);g.scale(kx,ky);if(line){g.strokeStyle=edge;g.lineWidth=line/ky*2;g.lineJoin='round';g.strokeText(t,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent)}g.fillStyle=col;g.fillText(t,m.actualBoundingBoxLeft,m.actualBoundingBoxAscent);g.restore()}
+const words=(g,t,x,y,w,font,col,al='center')=>{g.font=font;g.fillStyle=col;g.textAlign=al;g.textBaseline='alphabetic';g.fillText(t,x,y,w)};
+const GUEST={
+  mclaren:(n,U,I)=>({lift:1,W:512,H:512,draw(g){g.fillStyle='#191b1d';g.fillRect(0,0,512,512);g.fillStyle='#ff800a';g.fillRect(0,128,512,384);words(g,`${I}.${U}`,256,76,300,'700 66px Arial,sans-serif','#f4f5f6');fitNum(g,n,98,141,290,230,'#141517')}}),williams:(n,U)=>wilPlate(String(n),U),
+  haas:n=>({mats:{decal:{W:2048,H:2048,draw(g){g.clearRect(352,764,144,84);fitNum(g,n,364,773,119,67,'#e10600')}},
+    chasis:{W:1024,H:1024,draw(g){SHEETS.OCO.mats.chasis.wipe(g);for(const[x,y,r]of[[492,18,1],[592.5,64,-1]]){g.save();g.translate(x,y);g.rotate(r*Math.PI/2);fitNum(g,n,0,0,45,25,'#a9a9a9');g.restore()}}}}}),
+  audi:(n,U,I,F)=>({W:1024,H:1024,draw(g){g.clearRect(150,50,220,56);g.clearRect(640,50,384,56);g.clearRect(0,240,1024,784);const f=(w,s)=>`${w} ${s}px Montserrat,"Avenir Next",Arial,sans-serif`;
+    words(g,`${n} ${F}`,168,93,196,f(600,36),'#eef0f1','left');words(g,U,664,93,324,f(600,36),'#eef0f1','left');words(g,U,512,351,820,f(800,108),'#17181a');fitNum(g,n,300,452,424,392,'#e84600')}}),
+  racing_bulls:(n,U)=>({W:1024,H:512,draw(g){g.clearRect(0,0,1024,512);g.save();g.transform(1,0,-.3,1,27,0);words(g,U,405,91,292,'900 46px "Arial Black",Arial,sans-serif','#0f0e10','left');g.restore();fitNum(g,n,98,222,210,198,'#0000e8',{lean:.25});
+    g.fillStyle='#e8e8e8';g.beginPath();[[674,241],[933,241],[870,401],[611,401]].forEach(([a,b],i)=>g[i?'lineTo':'moveTo'](a,b));g.fill();fitNum(g,n,628,253,288,136,'#e60000',{lean:.39})}}),
+  cadillac:(n,U,I)=>({W:512,H:512,draw(g){g.fillStyle='#000';g.fillRect(0,0,512,512);words(g,`${I}.${U}`,256,78,330,'700 78px Montserrat,"Avenir Next",Arial,sans-serif','#e0e4e0');fitNum(g,n,118,142,252,229,'#e0e4e0')}}),
+  ferrari:(n,U,I,F)=>({lift:1,W:1024,H:1024,draw(g){g.clearRect(0,150,1024,874);g.clearRect(720,0,304,150);for(const x of[452,974]){words(g,F,x-6,224,250,'italic 700 50px Arial,sans-serif','#e1e6e2','right');words(g,U,x-14,275,250,'italic 700 50px Arial,sans-serif','#e1e6e2','right')}
+    fitNum(g,n,800,60,130,72,'#e1e6e2',{lean:.3});fitNum(g,n,196,500,620,376,'#e1e6e2',{lean:.3})}}),
+  mercedes:(n,U)=>({W:1024,H:512,draw(g){g.clearRect(0,0,560,512);g.clearRect(560,130,464,382);g.fillStyle='#0f1213';g.fillRect(690,24,286,78);words(g,U,257,94,430,'700 84px Arial,sans-serif','#eef0f1');words(g,U,776,82,160,'700 54px Arial,sans-serif','#eef0f1');
+    fitNum(g,n,868,30,100,64,'#eef0f1');fitNum(g,n,56,205,397,255,'#0f1213');fitNum(g,n,571,205,394,255,'#19d3c0')}}),
+  aston_martin:(n,U,I,F,C)=>({W:1024,H:1024,draw(g){g.clearRect(0,0,1024,130);g.clearRect(0,400,1024,540);const f=(w,s)=>`${w} ${s}px Optima,"Gill Sans",Candara,Arial,sans-serif`;words(g,F,323,38,200,f(400,37),'#e2e6e2','right');words(g,U,323,101,300,f(700,64),'#e2e6e2','right');words(g,C+n,673,83,248,f(700,80),'#e2e6e2','left');fitNum(g,n,290,455,440,420,'#cbe25a')}}),
+  red_bull:(n,U,I,F)=>({W:1024,H:1024,draw(g){g.clearRect(0,0,1024,1024);const f=(w,s)=>`${w} ${s}px "Arial Narrow",Arial,sans-serif`;words(g,`${I}.${U}`,316,172,568,f(700,108),'#b9b6ba','left');words(g,F,140,349,300,f(400,120),'#e2e6e2','left');words(g,U,470,349,415,f(700,120),'#e2e6e2','left');fitNum(g,n,312,562,400,384,'#de2027',{line:16,edge:'#e6e3e7'})}})},guests=new Map();
+function sheetFor(T,code){const D=DRIVERS.find(d=>d.code===code);if(!D||D.team===T.id)return SHEETS[code];const k=code+'@'+T.id;if(!guests.has(k)){const q=D.name.toUpperCase().split(' '),mk=GUEST[T.id];guests.set(k,mk?{...mk(D.num,q.slice(1).join(' '),q[0][0],q[0],code),team:T.id,key:k}:null)}return guests.get(k)}
+function numberSheet(map,code,S){if(sheets.has(code))return sheets.get(code);
   const c=document.createElement('canvas');c.width=S.W;c.height=S.H;const g=c.getContext('2d');g.drawImage(map.image,0,0,S.W,S.H);S.draw(g);
   const t=new THREE.CanvasTexture(c);t.flipY=map.flipY;t.colorSpace=map.colorSpace;t.wrapS=map.wrapS;t.wrapT=map.wrapT;t.anisotropy=8;sheets.set(code,t);return t}
-function ownNumber(T,m,code){const S=SHEETS[code];if(!S||S.team!==T.id)return;
+function ownNumber(T,m,code){const S=sheetFor(T,code);if(!S||S.team!==T.id)return;code=S.key||code;
   if(S.mats){m.traverse(o=>{const q=o.isMesh&&o.material.map&&S.mats[o.material.name];if(q){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code+o.material.name,q);c.needsUpdate=true}});return}
-  m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code);if(S.lift){c.polygonOffset=true;c.polygonOffsetFactor=-6;c.polygonOffsetUnits=-600}c.needsUpdate=true}})}
+  m.traverse(o=>{if(o.isMesh&&/number/i.test(o.material.name||'')&&o.material.map){const c=o.material=o.material.clone();c.map=numberSheet(c.map,code,S);if(S.key)c.side=THREE.FrontSide;if(S.lift){c.polygonOffset=true;c.polygonOffsetFactor=-6;c.polygonOffsetUnits=-600}c.needsUpdate=true}})}
 // liveries with their own parts (T.parts: assets/cars/livery/<livery>_parts.glb + .webp): the rear wing takes the place of the
 // base car's, the engine cover fin and barge boards lie on its bare carbon; and coloured wheel rings (T.rims: stops round the ring)
 const rims=new Map();
@@ -162,6 +182,7 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o;
     if(o.isMesh&&/cockpit_foam|headrest/i.test(o.material.name||''))o.userData.head=true});   // padding round the driver's head: hidden in the cockpit view like the helmet
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
+  setCamber(nodes,T.model);
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2; // glTF nose +z -> game +x
   const w=new THREE.Group();w.add(inner);
   // player (hi + arms): seated driver model, hands on the wheel; AI: helmet only (one draw call)
@@ -256,7 +277,7 @@ const ghostMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false});
 function makeGhost(u){const G={};for(const[k,n]of[...Object.entries(u.lo),['driver',u.driver]]){if(!n||k==='lod2'||!n.parent)continue;
     const c=n.clone(true);c.traverse(o=>{o.visible=true;if(o.isMesh){o.material=ghostMat;o.castShadow=true}});c.name='';c.visible=false;n.parent.add(c);G[k]=c}
   return G}
-export function ghostStep(u){const G=u.ghost;if(!G||u.lod!==0)return;for(const k in G){const h=u.hiNodes[k];if(!h)continue;G[k].visible=h.visible;if(k[2]==='e'&&k[1]==='h')G[k].rotation.y=h.rotation.y}}
+export function ghostStep(u){const G=u.ghost;if(!G||u.lod!==0)return;for(const k in G){const h=u.hiNodes[k];if(!h)continue;G[k].visible=h.visible;if(k[2]==='e'&&k[1]==='h')G[k].rotation.y=h.userData.yaw??h.rotation.y}}
 export function setLod(car,lod){
   const u=car.userData;if(!u.lo)u.lo=u.nodes;if(!u.lo||u.lod===lod)return;
   if(lod===0&&!u.hi)lod=1;if(u.lod===lod)return;u.lod=lod;
@@ -279,6 +300,7 @@ export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=nu
   hideBase(T,m);
   const nodes={};m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|body)$/.test(o.name))nodes[o.name]=o});
   for(const k of['wheel_FL','wheel_FR','wheel_RL','wheel_RR'])if(nodes[k])nodes[k].rotation.order='YXZ';
+  setCamber(nodes,T.model);
   const inner=new THREE.Group();inner.add(m);inner.rotation.y=Math.PI/2;inner.visible=false;w.add(inner);
   const d=await inCarDriver(w,helmet,suit,T.accent,code).catch(()=>null);if(d)d.visible=false;
   const u=w.userData;if(!u.lo)u.lo=u.nodes;Object.assign(u,{hi:true,hiRoot:inner,hiNodes:nodes,hiDriver:d});
@@ -287,11 +309,17 @@ export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=nu
   const cur=u.lod;u.lod=-1;setLod(w,cur);
 }
 
+// The front wheels are modelled leaning (camber, about 2.9 degrees; measured on each model's tread): turned round a level
+// axle they wobbled. Each wheel turns round its own axle. userData.cam: the axle's lean (rad), yaw: steering angle
+const CAMBER={red_bull:2.9,mercedes:2.9,ferrari:2.03,cadillac:2.87,aston_martin:2.9,audi:2.87};
+const _qy=new THREE.Quaternion(),_ax=new THREE.Vector3(),_up=new THREE.Vector3(0,1,0);
+const WN=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'];
+function setCamber(nodes,model){const c=(CAMBER[model]||0)*Math.PI/180;WN.forEach((k,i)=>{if(nodes[k])nodes[k].userData.cam=i===0?c:i===1?-c:0})}
 // spin: wheel angle (rad), steer: front-wheel angle (rad, + = right)
 export function animateWheels(car,spin,steer){
   const n=car.userData.nodes;if(!n)return;
-  for(const k of['wheel_FL','wheel_FR'])if(n[k]){n[k].rotation.y=-steer*(steer>0===(k==='wheel_FR')?1.07:.95);n[k].rotation.x=spin}
-  for(const k of['wheel_RL','wheel_RR'])if(n[k])n[k].rotation.x=spin;
+  for(let i=0;i<4;i++){const w=n[WN[i]];if(!w)continue;const c=w.userData.cam||0,yaw=i>1?0:-steer*(steer>0===(i===1)?1.07:.95);w.userData.yaw=yaw;
+    w.quaternion.setFromAxisAngle(_ax.set(Math.cos(c),Math.sin(c),0),spin);if(yaw)w.quaternion.premultiply(_qy.setFromAxisAngle(_up,yaw))}
 }
 
 export function fallbackCar(color){

@@ -154,6 +154,8 @@ const bars=(...c)=>(g,w,h)=>c.forEach((k,i)=>{g.fillStyle=k;g.fillRect(0,i*h/c.l
 const FLAGS={uae:[[.5,(g,w,h)=>{bars('#00732f','#f4f4f4','#101010')(g,w,h);g.fillStyle='#d8000f';g.fillRect(0,0,w*.27,h)}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#0b1f6e','#fff','MINDSTRIKE')],
   [.09,(g,w,h)=>{g.fillStyle='#d40000';g.fillRect(0,0,w,h);g.fillStyle='#ffd400';g.fillRect(0,h*.78,w,h*.09)}],[.08,(g,w,h)=>{g.fillStyle='#ff8000';g.fillRect(0,0,w,h)}],[.05,(g,w,h)=>{g.fillStyle='#e9e9e9';g.fillRect(0,0,w,h);g.fillStyle='#10a59b';g.fillRect(0,h*.4,w,h*.2)}],
   [.04,bars('#1e41ff','#0a1440')],[.04,(g,w,h)=>{for(let y=0;y<4;y++)for(let x=0;x<6;x++){g.fillStyle=(x+y)%2?'#111':'#f4f4f4';g.fillRect(x*w/6,y*h/4,w/6+1,h/4+1)}}]]};
+// Bahrain: white, five white points, red
+FLAGS.bahrain=[[.56,(g,w,h)=>{g.fillStyle='#c8102e';g.fillRect(0,0,w,h);g.fillStyle='#f6f6f6';g.fillRect(0,0,w*.27,h);g.beginPath();for(let i=0;i<5;i++){g.moveTo(w*.265,h*i/5);g.lineTo(w*.43,h*(i+.5)/5);g.lineTo(w*.265,h*(i+1)/5)}g.fill()}],[.1,word('#b3122a','#fff','KIRAVAULT')],[.09,word('#0b1f6e','#fff','MINDSTRIKE')],...FLAGS.uae.slice(3)];
 function standFlags(root,names,T,D){
   const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;
