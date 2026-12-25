@@ -4,13 +4,14 @@
 //  - overtaking under the VSC / safety car, or in a sector under a local yellow (player): 5 s (not for passing a car that is
 //    crippled, slow or has retired)
 //  - collisions (every driver): each contact is judged once. Blame comes from who was behind, who was alongside and who moved
-//    across in the last moments; with no clear fault it is a racing incident. The stewards then watch what it did to the other
+//    across in the last moments: a car that was behind and runs into the one ahead carries it, unless that one swerved in
+//    front of it on a straight; a car knocked off or into others by a hit is not blamed for it; with no clear fault it is a racing incident. The stewards then watch what it did to the other
 //    car for a few seconds: warning (light), 5 s (clear fault), 10 s (ended the other car's race); one step milder on lap 1.
 import{contacts}from'./physics.js';
 import{speedProfile,gapTo}from'./ai.js';
 
 export function resetPenalties(R){R.rcMsg=null;R.rcQ=[];R.incidents=[];R.decisions=[];R.trkT=-1;contacts.length=0;
-  for(const c of R.cars){c.pen=0;c.tlWarn=0;c.offT=0;c.onT=0;c.tlCounted=false;c.flagPos=null;c.trk=[];c.hitAt=null}}
+  for(const c of R.cars){c.pen=0;c.tlWarn=0;c.offT=0;c.onT=0;c.tlCounted=false;c.flagPos=null;c.trk=[];c.hits=[]}}
 
 // race control messages wait their turn: each stays up at least 2.6 s, those about the player go first, old news is dropped
 function rc(R,text,kind,mine=true){R.rcQ.push({text,kind,mine,at:R.raceT})}
@@ -28,9 +29,11 @@ function allOff(R,p){const T=R.track,G=T&&T.ground;if(!G)return true;
   for(const d of[-0.85,0.85]){const g=G.at(p.idx,p.t||0,(p.s||0)+d,T.step);if(!g||(g.kind!=='g'&&g.kind!=='s'))return false}return true}
 
 // ---------- collisions ----------
-const LOOK=0.7,WATCH=3.5,dmgSum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
+const LOOK=0.7,WATCH=3.5,SHOVE=1.2,dmgSum=c=>c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
 // where a car was (lateral position s, distance d) about LOOK seconds ago
 const past=(c,now)=>{let r=c.trk[0];for(const q of c.trk)if(q.t<=now-LOOK)r=q;return r||{s:c.s,d:c.prog+(c.t||0)}};
+// hit by a car that was behind it or by another one a moment ago (light touches count too)
+const shoved=(R,c,not,t=SHOVE)=>c.hits.some(h=>h.o!==not&&R.raceT-h.t<t);
 // who caused it: {by, on, why}, or null for a racing incident
 function blame(R,k){
   const T=R.track,{a,b}=k,g=gapTo(a,b,T),pa=past(a,R.raceT),pb=past(b,R.raceT);
@@ -38,16 +41,17 @@ function blame(R,k){
   const A={c:a,m:ma,spin:k.spinA,v:k.vA,ax:k.axA},B={c:b,m:mb,spin:k.spinB,v:k.vB,ax:k.axB};
   const back=g>=0?A:B,front=g>=0?B:A,to=(x,y,why)=>{
     // pushed into it by someone else a moment ago, or already spinning: not his doing
-    if(x.spin>0.5||(x.c.hitAt&&x.c.hitAt.o!==y.c&&R.raceT-x.c.hitAt.t<1.2))return null;
+    if(x.spin>0.5||shoved(R,x.c,y.c))return null;
     return{by:x.c,on:y.c,why}};
   let was=((pb.d-pa.d)%T.N+T.N)%T.N;if(was>T.N/2)was-=T.N;was*=T.step*(g>=0?1:-1);   // how far back the car behind was
   const sideWas=Math.abs(pb.s-pa.s),dist=Math.abs(g),zone=speedProfile(T,1).zone[front.c.idx];
-  if(dist>3.2){   // nose to tail
+  // nose to tail now, or the car behind was still wholly behind a moment ago: his to avoid
+  if(dist>3.2||was>5.3){
     if(front.spin>0.5||front.v<back.v*0.3)return null;                                  // ran into a car that was already in trouble
-    if(sideWas>1.9&&front.m>1.2&&back.m<front.m*0.5)return to(front,back,'MOVING ACROSS');   // the car ahead cut across his nose
+    const alongside=was<4.4,straight=zone===0&&Math.abs(T.curv[front.c.idx])<0.004;       // turning in with a car behind is no fault
+    if(sideWas>1.9&&front.m>1.2&&back.m<front.m*0.5&&(alongside||straight&&front.m>1.8&&back.v-front.v<8))return to(front,back,'MOVING ACROSS');   // the car ahead cut across his nose
     if(front.ax<-14&&zone===0&&front.v>30)return null;                                  // braked hard on a straight: shared
-    return to(back,front,'CAUSING A COLLISION')}
-  if(zone!==0&&was>4.8&&back.m>-0.3)return to(back,front,'DIVEBOMB');                      // was never alongside before the corner
+    return to(back,front,zone!==0&&was>4.8&&dist<=3.2?'DIVEBOMB':'CAUSING A COLLISION')}   // divebomb: was never alongside before the corner
   const hi=ma>=mb?A:B,lo=hi===A?B:A;
   if(hi.m>0.6&&hi.m>2.1*Math.max(0,lo.m))return to(hi,lo,hi===front?'MOVING ACROSS':'CAUSING A COLLISION');
   return null}
@@ -55,7 +59,6 @@ function blame(R,k){
 function open(R,k,forced){
   const{a,b}=k,p=R.player,last=R.incidents.find(i=>(i.a===a&&i.b===b||i.a===b&&i.b===a)&&(!i.done||R.raceT-i.t<8));
   const f=last?null:forced||blame(R,k);
-  a.hitAt={o:b,t:R.raceT};b.hitAt={o:a,t:R.raceT};
   if(last){last.imp=Math.max(last.imp,k.imp);return}   // still the same crash
   const I={a,b,t:R.raceT,imp:k.imp,f,lap1:Math.max(a.lap,b.lap)<=0,dmg0:f&&f.on===a?k.dmgA:k.dmgB,off:!!forced,spun:false,mine:a===p||b===p,shown:false};
   R.incidents.push(I);if(I.imp>=6||forced)investigate(R,I)}
@@ -83,6 +86,8 @@ const allOffWas=c=>c.trk.length&&c.trk[0].off;   // was already off about a seco
 
 function stewards(R){
   if(R.raceT-R.trkT>=0.1){R.trkT=R.raceT;for(const c of R.cars){if(c.gone)continue;c.trk.push({t:R.raceT,s:c.s||0,d:c.prog+(c.t||0),off:!!c.off});if(c.trk.length>11)c.trk.shift()}forcedOff(R)}
+  // first every hit of this moment, so a car pushed into the next one is known as pushed: the struck car only (the one ahead; side by side: both)
+  for(const{a,b}of contacts){const g=gapTo(a,b,R.track);for(const[x,y,d]of[[a,b,g],[b,a,-g]])if(d<3.2){x.hits.push({o:y,t:R.raceT});if(x.hits.length>6)x.hits.shift()}}
   for(const k of contacts){const{a,b}=k;
     if(k.imp<2.5||k.dnfA||k.dnfB||a.done||b.done||a.inPit||b.inPit||a.pit||b.pit)continue;open(R,k)}
   contacts.length=0;
@@ -110,7 +115,7 @@ export function updatePenalties(R,dt){
   wayward(R,p,dt,sp);if(p.dnf)return;
   // track limits: both sides' wheels off (grass / gravel under them, kerbs count as track) for 0.8 s at speed = one
   // excursion; back on track for 1 s before the next one can count
-  if(p.off&&allOff(R,p)&&sp>25&&R.raceT>8&&!R.flag){p.offT+=dt;p.onT=0;
+  if(p.off&&allOff(R,p)&&sp>25&&R.raceT>8&&!R.flag){if(!p.offT&&shoved(R,p,null,2.5))p.tlCounted=true;p.offT+=dt;p.onT=0;   // knocked off by another car: not his excursion
     if(p.offT>0.8&&!p.tlCounted){p.tlCounted=true;p.tlWarn++;
       if(p.tlWarn>=4){p.tlWarn=0;penalise(R,p,5,'TRACK LIMITS')}
       else{rc(R,p.tlWarn>=3?'TRACK LIMITS · BLACK AND WHITE FLAG':`TRACK LIMITS · WARNING ${p.tlWarn} OF 3`,'warn');p.tlNew=p.tlWarn}}}

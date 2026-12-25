@@ -2,6 +2,7 @@
 //  - monza: bowed white lattice arch on tapered pylons, tricolour ribbon
 //  - yas_marina: swept white portal under a diamond grid shell with light points, like the W Hotel
 //  - bahrain: two sandstone wind towers carrying a red beam with the flag's white serrated edge (five points, five lights)
+//  - marina_bay: double helix beam like the bridge on the bay, on two steel trees that light up at night
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
 import * as THREE from 'three';
@@ -110,11 +111,35 @@ function bahrain(K,own,{L,R,cx}){
   for(const s of[-1,1])K.box(red,.14,.7,.14,cx+s*2,7.3,.05);
   return[5.95,-.15,std(0x2a2320,.5,.3),white]}
 
-const GANTRY={monza,yas_marina:yas,bahrain};
+function marina(K,own,{L,R,cx}){
+  const steel=std(0xc4c9d0,.3,.7),white=std(0xeceef1,.35,.15),dark=std(0x23262c,.5,.4),conc=std(0x9a9a97,.9),leaf=std(0x1d4a24,.95),pink=lit(0xff2f8e,2.6),vio=lit(0x7a35ff,2.8),dot=lit(0xfff1d8,5);
+  const W=L-R,Y=9.75,H0=.98,TU=3.25,at=(u,ph,r,s=1)=>{const a=s*u*TU*Math.PI*2+ph;return V(R+u*W,Y+Math.cos(a)*r,Math.sin(a)*r)},n=132;
+  // the beam: two strands one way, one inside the other way round, tied together by struts and rings
+  for(const[ph,r,s,m,q]of[[0,H0,1,steel,.1],[Math.PI,H0,1,steel,.1],[.8,H0*.66,-1,white,.06],[.8+Math.PI,H0*.66,-1,white,.06]])K.tube(m,Array.from({length:n+1},(_,i)=>at(i/n,ph,r,s)),q,n*2);
+  for(let i=0;i<=52;i++){const u=i/52;K.rod(steel,at(u,0,H0),at(u,.8,H0*.66,-1),.028,5);K.rod(steel,at(u,Math.PI,H0),at(u,.8+Math.PI,H0*.66,-1),.028,5);if(i%2)for(const ph of[0,Math.PI]){const p=at(u,ph,H0+.11);K.add(dot,new THREE.OctahedronGeometry(.06),p.x,p.y,p.z)}}
+  for(let i=1;i<14;i++)K.add(white,new THREE.TorusGeometry(H0*.83,.03,5,28).rotateY(Math.PI/2),R+W*i/14,Y,0);
+  K.rod(dark,V(R,Y,0),V(L,Y,0),.09,8);
+  // the trees: a slim trunk that opens into a crown of steel ribs
+  for(const x of[R,L]){const top=12.1,rad=y=>.27+.16*Math.max(0,1-y/1.6)+1.75*Math.pow(Math.max(0,(y-7.2)/(top-7.2)),2.1),N=14,P=(k,y,g=0)=>{const a=k/N*Math.PI*2;return V(x+Math.cos(a)*(rad(y)+g),y,Math.sin(a)*(rad(y)+g))};
+    K.add(conc,new THREE.CylinderGeometry(.52,.6,.5,16),x,.25,0);K.add(white,new THREE.CylinderGeometry(.2,.24,10.6,12),x,5.6,0);
+    for(let k=0;k<N;k++){const pt=[];for(let i=0;i<=18;i++)pt.push(P(k,.45+(top-.45)*i/18));K.tube(k%2?pink:vio,pt,.027,30);
+      const e=P(k,top),f=a=>V(x+Math.cos((k+a)/N*Math.PI*2)*(rad(top)+.42),top+.22,Math.sin((k+a)/N*Math.PI*2)*(rad(top)+.42));K.rod(steel,e,f(-.42),.022,5);K.rod(steel,e,f(.42),.022,5);K.add(dot,new THREE.OctahedronGeometry(.055),e.x,e.y,e.z)}
+    for(const y of[2.4,4.4,6.4,8.4,9.8,10.9,11.7])K.add(steel,new THREE.TorusGeometry(rad(y)+.01,.03,5,32).rotateX(Math.PI/2),x,y,0);
+    for(let i=0;i<46;i++){const a=i*2.4,y=.8+(i*.137%1)*5.6;K.add(leaf,new THREE.IcosahedronGeometry(.1+.05*(i%3),0).scale(1,1.5,1),x+Math.cos(a)*.25,y,Math.sin(a)*.25)}
+    K.add(steel,new THREE.CylinderGeometry(H0+.12,H0+.12,.16,28).rotateZ(Math.PI/2),x+(x===L?-1:1)*.55,Y,0)}
+  // the board under the beam, in the flag's red and white
+  const bw=W*.56,BH=1.2,by=8.02,face=(a,b)=>art(own,bw,BH,(g,w,h)=>{g.fillStyle='#d3142b';g.fillRect(0,0,w,h);g.fillStyle='#f6f6f6';g.fillRect(0,h*.86,w,h*.14);
+      const m=(x)=>{g.fillStyle='#fff';g.beginPath();g.arc(x,h*.43,h*.25,0,7);g.fill();g.fillStyle='#d3142b';g.beginPath();g.arc(x+h*.1,h*.43,h*.23,0,7);g.fill();g.fillStyle='#fff';for(let i=0;i<5;i++){const q=i*1.2566-1.5708,cx_=x+h*.2+Math.cos(q)*h*.12,cy=h*.43+Math.sin(q)*h*.12;g.beginPath();for(let j=0;j<10;j++){const r=h*(j%2?.018:.045),t=j*.6283-1.5708;g[j?'lineTo':'moveTo'](cx_+Math.cos(t)*r,cy+Math.sin(t)*r)}g.fill()}};
+      m(h*.55);m(w-h*.75);words(g,a,w/2,h*.45,h*.56,'#fff','900',w*.5);words(g,b,w*.2,h*.45,h*.2,'#ffd9dc','900',w*.14);words(g,b,w*.8,h*.45,h*.2,'#ffd9dc','900',w*.14)},{emissiveIntensity:.5});
+  K.box(dark,bw+.2,BH+.18,.3,cx,by,0);K.add(face('KIRAVAULT','SINGAPORE'),new THREE.PlaneGeometry(bw,BH).rotateY(Math.PI),cx,by,-.17);K.add(face('MINDSTRIKE','SINGAPORE'),new THREE.PlaneGeometry(bw,BH),cx,by,.17);
+  for(const q of[-.42,-.14,.14,.42])K.rod(steel,V(cx+q*bw,by+BH/2,0),V(cx+q*bw,Y-.1,0),.05,6);
+  return[5.98,-.1,dark,steel]}
+
+const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];
-  const q=T.info.grid&&T.info.grid.foot||2.6,L=T.wl[s]+q,R=-(T.wr[s]+q),cx=(L+R)/2,[y,z,body,trim]=GANTRY[id](K,own,{L,R,cx}),set=lights(K,own,g,cx,y,z,body,trim);K.build(g);
+  const q=T.info.grid&&T.info.grid.foot||2.6,L=T.wl[s]+q,R=-(T.wr[s]+(T.info.grid&&T.info.grid.footR||q)),cx=(L+R)/2,[y,z,body,trim]=GANTRY[id](K,own,{L,R,cx}),set=lights(K,own,g,cx,y,z,body,trim);K.build(g);
   g.position.set(p[0],y0,p[1]);g.rotation.y=-a+Math.PI/2;
   return{group:g,update(R){let n=0;if(R.state==='count'&&!(R.intro>0)){n=Math.max(0,Math.min(5,Math.ceil((3.2-R.cdown)/.56)));if(R.cdown<=.25)n=0}set(n)},set,
     dispose(){own.forEach(t=>t.dispose())}}}

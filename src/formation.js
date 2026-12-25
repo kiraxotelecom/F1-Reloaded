@@ -59,6 +59,20 @@ const SHOTS={monza:[
   {id:'pitin',t:4.2,only:'wet',at:972,who:'sc',cam:'pan',pos:[1012,-5,7],w:16,name:'Safety car in'},
   {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-106,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1012,-5,7],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ marina_bay:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[24,-9,12.5],to:[16,-7.5,3],look:[[11,0,0],[5,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[40,-7.4,1.3],w:10,name:'Lights out next time round'},
+  {id:'t1',t:4.8,at:64,who:'lead',cam:'pan',pos:[87,8,7.5],w:14,name:'Turn 1'},
+  {id:'weave',t:6,at:262,who:'lead',cam:'heli',from:[19,-2.6,2.3],to:[9.5,2.5,.85],look:[-3,0,.9],fov:[31,38],name:'Raffles Boulevard'},
+  {id:'t7',t:4.8,at:338,who:'mid',cam:'pan',pos:[356,13,7],w:14,name:'Turn 7'},
+  {id:'tail',t:4.8,at:478,who:'sc',cam:'pan',pos:[505,-6,6],w:14,name:'The Padang'},
+  {id:'ride',t:5.5,at:572,who:'player',cam:'ride',from:[4.5,-4,.5],to:[5,-3.6,.42],look:[.2,-.35,1.02],fov:[50,45],tilt:.11,name:'Anderson Bridge'},
+  {id:'bay',t:5.5,at:785,who:'mid',cam:'heli',from:[-26,-6,9],to:[-9,-5.4,3],look:[8,3,2.4],fov:[52,50],name:'Marina Bay'},
+  {id:'drone',t:8,at:898,who:'mid',again:1,cam:'fly',path:[[944,13,17],[938,9,11],[932,5,6]],look:[[900,-10,13],[904,-8,10],[908,-4,5]],fov:[66,56],name:'Singapore Flyer'},
+  {id:'pitin',t:4.2,only:'wet',at:912,who:'sc',cam:'pan',pos:[930,10,6.5],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-7,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[21.4,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-61,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[930,10,6.5],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 

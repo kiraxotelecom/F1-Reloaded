@@ -35,6 +35,19 @@ function gulf(c,k){const g=new THREE.Group(),au=c.M([0xf2b440,0xd9b060,0xc98a4a]
 function yas(c,k){const g=new THREE.Group(),H=.6,ag=c.M([0xe9ecf2,0xdfe4ec,0xd9c2b0][k],.13,1,{envMapIntensity:2.1}),au=c.M([0xffb930,0xe8c070,0xd98848][k],.2,1,{side:THREE.BackSide,envMapIntensity:2.2}),dark=c.M(0x101216,.2,.6),f=(v,b)=>{const a=b*T2,w=Math.max(0,v-.36)/.64,r=(v<.36?.03+.046*Math.pow(1-v/.36,1.6):.03+.098*Math.pow(w,1.35)),fl=1+(.05+.16*w)*Math.cos(a*9),lob=1+.24*w*Math.cos(a*3+.5),t=v*2.6;return[Math.cos(a+t)*r*fl*lob,.03+v*H*(1+.10*w*w*Math.cos(a*3+.5)),Math.sin(a+t)*r*fl*lob]};
   const G=surf(64,216,f);c.add(G,ag,0,0,0,g);c.add(G,au,0,0,0,g);ag.side=THREE.FrontSide;lathe(c,g,dark,[[0,0],[.09,0],[.092,.01],[.092,.026],[.084,.034],[0,.034]]);lathe(c,g,c.M(METAL[k],.18,1,{envMapIntensity:2}),[[.0925,.013],[.0935,.018],[.0925,.023]]);return{g,hw:.066,foot:.18,H:H+.05}}
 
+// Singapore: two tall curved blades, silver outside and gold inside, rising from a black ringed foot and leaning in at the points
+function lion(c,k){const g=new THREE.Group(),H=.62,ag=c.M([0xe6e9ef,0xd6dbe4,0xd8b79c][k],.13,1,{envMapIntensity:2.1}),au=c.M([0xffb52c,0xe6bd68,0xd08a4a][k],.18,1,{envMapIntensity:2.3,side:THREE.BackSide}),line=c.M([0xffb52c,0xffc860,0xf0a868][k],.2,1,{envMapIntensity:2.3,side:THREE.DoubleSide}),dark=c.M(0x0d0f13,.22,.6);
+  const r=v=>{if(v<.7){const q=v/.7;return .037+.071*Math.pow(q*q*(3-2*q),1.15)}return .108-.060*Math.pow((v-.7)/.3,1.7)},hw=v=>v<.26?1:Math.pow(Math.max(0,1-(v-.26)/.74),.72);
+  // o: metres off the skin; b: -1..1 across the blade
+  const at=(s,v,b,o=0)=>{const a=(s>0?0:Math.PI)+b*hw(v)*Math.PI/2+v*.22,q=r(v)+o,y=.07+v*H*(s>0?1:.965);return[Math.cos(a)*q,y,Math.sin(a)*q*.86]};
+  const own=(G,...m)=>{G.computeVertexNormals();for(const x of m)c.add(G,x,0,0,0,g)};
+  for(const s of[1,-1]){own(surf(72,40,(v,b)=>at(s,v*.999,b*2-1)),ag,au);
+    // a bright bevel along both edges, and three flames cut in gold
+    for(const e of[-1,1])own(surf(60,3,(v,b)=>{const w=.30+v*.695;return at(s,w,e*(1-.05*b),.0012-.0024*b)}),line);
+    for(let i=0;i<3;i++)own(surf(30,6,(v,b)=>{const w=.20+i*.085+v*.24,m=-.62+i*.10+v*(.78+i*.05),t=.085*Math.sin(Math.PI*v)**.8;return at(s,w,m+(b-.5)*2*t,.0009)}),line)}
+  lathe(c,g,dark,[[0,0],[.074,0],[.076,.008],[.070,.016],[.050,.018],[.048,.026],[.052,.030],[.052,.038],[.047,.041],[.047,.047],[.051,.050],[.051,.058],[.046,.061],[.046,.068],[.049,.072],[.048,.092],[.041,.098]]);lathe(c,g,c.M(METAL[k],.18,1,{envMapIntensity:2}),[[.0765,.003],[.0775,.006],[.0765,.009]]);
+  return{g,hw:.062,foot:.2,H:H+.07}}
+
 // ---- walls
 const cells=(c,n,m,w,h,f)=>{for(let r=0;r<n;r++)for(let q=0;q<m;q++)f(r,q,(q-(m-1)/2)*w,h*(r+.5))};
 const brand=(c,bg,fg,t)=>c.cv(512,200,(x,W,H)=>{x.fillStyle=bg;x.fillRect(0,0,W,H);x.fillStyle=fg;x.textAlign='center';x.textBaseline='middle';let s=74;do x.font=`700 ${s}px ${FONT}`;while(x.measureText(t).width>W*.84&&(s-=3)>20);x.fillText(t,W/2,H*.54)});
@@ -50,6 +63,11 @@ function rail(c,P,n,H,mesh){const st=c.M(0xc9ced4,.25,.95),V3=(a,y)=>{const[x,z]
 // white names on the dark front of the stage
 const fascia=(c,names,bg='#23252a',W=4096,H=256)=>c.cv(W,H,(x,w,h)=>{x.fillStyle=bg;x.fillRect(0,0,w,h);x.fillStyle='#f3f4f6';x.textAlign='center';x.textBaseline='middle';names.forEach((t,i)=>{fit(x,t,h*.34,w/names.length*.66,z=>`700 ${z}px ${FONT}`);x.fillText(t,(i+.5)*w/names.length,h*(h>400?.36:.53))})});
 const NAMES=['KIRAVAULT',"LA' MARA",'MINDSTRIKE','KIRAVAULT','MINDSTRIKE',"LA' MARA",'KIRAVAULT'];
+
+// fireworks behind the stage: [x, y, colour] of each, one after the other
+const works=(L,far=-34)=>(c,bg)=>{const R=rr(3);
+      const F=L.map(([x,y,col],i)=>{const n=90,p=new Float32Array(n*3),g=new THREE.BufferGeometry(),d=[];for(let k=0;k<n;k++){const a=R()*T2,z=R()*2-1,s=Math.sqrt(1-z*z)*(.75+R()*.25);d.push([Math.cos(a)*s,Math.sin(a)*s,z*.4])}g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=c.keep(new THREE.PointsMaterial({color:new THREE.Color(col).multiplyScalar(9),size:.26,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})),o=new THREE.Points(c.keep(g),m);o.frustumCulled=false;o.position.set(x,y,far);bg.add(o);return{g,p,d,m,o,ph:i*.83,x,y}});
+      c.ticks.push(()=>{const T=c.now();for(const f of F){const u=((T+f.ph)%4.2)/2.2;f.o.visible=u<1;if(u>=1)continue;const r=4.2*(1-Math.exp(-3.2*u));f.d.forEach((q,k)=>{f.p[k*3]=q[0]*r;f.p[k*3+1]=q[1]*r-1.6*u*u;f.p[k*3+2]=q[2]*r});f.g.attributes.position.needsUpdate=true;f.m.opacity=Math.pow(1-u,1.3)}})};
 
 export const PODIUM={
   monza:{trophy:italy,name:"GRAN PREMIO D'ITALIA",brands:['mindstrike','kiravault_dark','lamara','kiravault_light'],day:true,
@@ -120,7 +138,28 @@ export const PODIUM={
     frame(){},
     plate:{y:4.6,k:1.1,n:0,flash:0},
     // fireworks over the hotel
-    back(c,bg){const R=rr(3);
-      const F=[[-11,9.5,0xffc35a],[9,10.5,0xd9b8ff],[-14,11,0xffffff],[14,9.5,0x7fe0ff],[-8,10.5,0xff8a5a]].map(([x,y,col],i)=>{const n=90,p=new Float32Array(n*3),g=new THREE.BufferGeometry(),d=[];for(let k=0;k<n;k++){const a=R()*T2,z=R()*2-1,s=Math.sqrt(1-z*z)*(.75+R()*.25);d.push([Math.cos(a)*s,Math.sin(a)*s,z*.4])}g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=c.keep(new THREE.PointsMaterial({color:new THREE.Color(col).multiplyScalar(9),size:.26,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending})),o=new THREE.Points(c.keep(g),m);o.frustumCulled=false;o.position.set(x,y,-34);bg.add(o);return{g,p,d,m,o,ph:i*.83,x,y}});
-      c.ticks.push(()=>{const T=c.now();for(const f of F){const u=((T+f.ph)%4.2)/2.2;f.o.visible=u<1;if(u>=1)continue;const r=4.2*(1-Math.exp(-3.2*u));f.d.forEach((q,k)=>{f.p[k*3]=q[0]*r;f.p[k*3+1]=q[1]*r-1.6*u*u;f.p[k*3+2]=q[2]*r});f.g.attributes.position.needsUpdate=true;f.m.opacity=Math.pow(1-u,1.3)}})}}
+    back:works([[-11,9.5,0xffc35a],[9,10.5,0xd9b8ff],[-14,11,0xffffff],[14,9.5,0x7fe0ff],[-8,10.5,0xff8a5a]])},
+
+  marina_bay:{trophy:lion,name:'SINGAPORE GRAND PRIX',brands:['kiravault_dark','lamara','mindstrike','kiravault_light'],
+    hemi:[0xcfe0ff,0x141a30,.75],key:[0xfff4ea,38],fill:1.1,rims:[[0x4a86ff,46],[0xff5a4a,30]],env:.6,deck:0x0d1018,carpet:0x142a78,
+    lip:[.3,.75,3],title:['#0a1c6a','#1f49e0','#0a1c6a','#ffffff'],confetti:['#e8112d','#ffffff','#ffc82e','#ffffff','#2f62ff'],
+    step:{bg:['#1b3fc4','#0c1f78'],num:'#ffffff',draw(x,w,h){const y=h*.82;for(const[col,o,l]of[['#ffffff',0,15],['#ffc82e',17,15]]){x.strokeStyle=col;x.lineWidth=l;x.beginPath();x.moveTo(-9,y+o);x.bezierCurveTo(w*.3,y+o-h*.16,w*.65,y+o+h*.14,w+9,y+o-h*.05);x.stroke()}}},side:0x0c1f78,top:0x142a78,
+    shirts:['#e8112d','#f1efe9','#1f1f24','#0b1f6e','#ff7a14','#e9e9ea','#c4161c','#0a9a9c','#2b2b33','#ffc82e'],flags:['#e8112d','#f4f4f4','#ffc82e'],tri:['#e8112d','#f4f4f4','#ffc82e'],
+    // a deep blue screen with the painted waves of the first corner, a red rim of light, and a row of paper lanterns over it
+    top:4.92,hi:5.0,nolamps:true,led:{y:4.25,z:-1.67,w:1.12,h:.7},
+    wall(c,W,Z){const H=4.85,t=c.cv(2048,Math.round(2048*H/W),(x,w,h)=>{const m=w/W,q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#101f6a');q.addColorStop(.55,'#1735a8');q.addColorStop(1,'#0b1a62');x.fillStyle=q;x.fillRect(0,0,w,h);
+        for(const s of[0,1]){const X=v=>s?w-v*m:v*m;[['#ffffff',0,.16],['#ffc82e',.24,.17],['#ffffff',.49,.06]].forEach(([k,o,l])=>{x.strokeStyle=k;x.lineWidth=l*m;x.beginPath();x.moveTo(X(-.1),h-(3.7-o)*m);x.bezierCurveTo(X(.85-o*.5),h-(3.1-o)*m,X(.05+o*.2),h-(1.9-o)*m,X(1.05-o*.4),h-(.9-o*.5)*m);x.bezierCurveTo(X(1.3-o*.3),h-.5*m,X(1.5-o*.4),h-.2*m,X(1.55-o*.3),h+.1*m);x.stroke()})}
+        const y=h-3.52*m,F=z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`;x.textBaseline='middle';x.textAlign='center';x.fillStyle='#fff';fit(x,'SINGAPORE',.36*m,2.7*m,F);x.fillText('SINGAPORE',w/2,y-.05*m);x.fillStyle='#ffc82e';x.font=`700 ${.14*m}px ${FONT}`;x.fillText('GRAND PRIX  '+new Date().getFullYear()+'  ·  MARINA BAY',w/2,y+.24*m);
+        for(let r=0;r<6;r++)for(let i=-2;i<=2;i++){const X=w/2+(i+(r%2?.5:0))*1.02*m,Y=h-(2.88-r*.42)*m,g=(i+r+8)%2;if(Math.abs(X-w/2)>1.75*m)continue;fit(x,g?'KIRAVAULT':"LA' MARA",.15*m,.74*m,z=>`800 ${z}px ${FONT}`);x.fillStyle=g?'#ffffff':'#ffc82e';x.fillText(g?'KIRAVAULT':"LA' MARA",X,Y)}
+        lcd(x,w,h)});c.add(new THREE.BoxGeometry(W+.1,H+.08,.12),c.M(0x0c1022,.5,.3),0,H/2-.05,Z).receiveShadow=true;c.add(new THREE.PlaneGeometry(W,H),c.B({map:t,color:0xd8d8d8}),0,H/2-.05,Z+.064);
+      const red=c.B({color:new THREE.Color(1.5,.012,.03)});c.add(new THREE.BoxGeometry(W+.1,.035,.05),red,0,H-.01,Z+.06);for(const s of[-1,1])c.add(new THREE.BoxGeometry(.035,H,.05),red,s*(W/2+.04),H/2-.04,Z+.06);
+      const wire=c.M(0x20242c,.5,.5),paper=[c.B({color:new THREE.Color(1.15,.24,.05)}),c.B({color:new THREE.Color(.95,.80,.58)})],cap=c.M(0x2a1a10,.6,.2),n=13;c.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...Array(n*2+1)].map((_,i)=>{const u=i/(n*2)*2-1;return new THREE.Vector3(u*(W/2+.3),H+.46-.10*Math.abs(Math.sin(i*Math.PI/2)),Z+.35)})),90,.006,6),wire);
+      for(let i=0;i<n;i++){const X=((i+.5)/n*2-1)*(W/2+.3),b=c.add(new THREE.SphereGeometry(.13,20,14),paper[i%2],X,H+.2,Z+.35);b.scale.y=.86;for(const y of[.115,-.115])c.add(new THREE.CylinderGeometry(.04,.04,.02,12),cap,X,H+.2+y,Z+.35)}},
+    frame(){},
+    stage(c){const E=(a,k=1)=>[Math.sin(a)*4.1*k,-1.5+Math.cos(a)*3.35*k],ds=c.M(0x1c2436,.3,.35,{side:THREE.DoubleSide});c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*T2,v+1e-3);return[x,0,z]}),ds).receiveShadow=true;
+      c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.7);return[x,-.62+v*.6,z]}),c.B({map:fascia(c,[...NAMES,...NAMES.slice(1,3)],'#101f6a',4096,300),color:0xdcdcdc,side:THREE.DoubleSide}));for(const[y,k]of[[-.02,1.004],[-.66,1.01]])c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.8,k);return[x,y+v*.035,z]}),c.B({color:new THREE.Color(...(k>1.005?[3,1.9,.25]:[3,.12,.16])),side:THREE.DoubleSide}));
+      rail(c,a=>E(a*1.2,.985),10,.74,false)},
+    plate:{y:4.6,k:1.9,n:0,flash:0},
+    // red and gold fireworks over the bay
+    back:works([[-9.5,7.6,0xff5a3a],[8.5,8.2,0xffb43a],[-12.5,8.8,0xff3a4a],[12,7.4,0xffd27a],[-7.5,9.4,0xffe2c0]],-29)}
 };

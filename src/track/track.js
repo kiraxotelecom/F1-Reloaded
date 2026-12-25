@@ -140,7 +140,7 @@ export function buildTrack(d,info){
   const kerb=pts.map((_,i)=>{let m=0;for(let k=-4;k<=4;k++)m=Math.max(m,Math.abs(curv[M(i+k)]));return m>KERB_CURV});
   const sectorAt=f=>f<info.sectors[0]?0:f<info.sectors[1]?1:2;
   const pit=new Uint8Array(N);for(let k=PIT.from;k<PIT.to;k++)pit[M(k)]=1; // pit building beside the main straight
-  const T={kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
+  const T={kerbPaths:d.kerbPaths,kerb,kerbW:KERB,pit,pitSide:PIT.side,pitWall:PIT.wall,id:d.id,name:info.name,info,step,TW:12,pts,N,M,seg,total,ang,nrm,curv,wl,wr,elev,bounds,project,sectorAt,runoff:RUNOFF,model:d.model||null};
   if(d.walls&&d.walls.length)T.walls=makeWalls(d.walls);
   T.wide=d.prof&&d.prof.n>45?-d.prof.off0-1:39;   // how far from the centre line a car can get (the scanned ground ends there)
   if(d.prof&&MODEL_PAVE[d.id]){const P=d.prof,t=P.t.split('');T.pave=[];
@@ -179,7 +179,7 @@ export function buildTrack(d,info){
 // a pit exit that leaves the track's side (Yas Marina: a tunnel under the road): points [x, z, height] every 2 m, with the
 // speed a car can do at each (d: metres along it)
 function exitLane(P,I){const n=P.length,L=[0],v=[];for(let k=1;k<n;k++)L.push(L[k-1]+Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]));
-  const hd=k=>{const a=P[Math.max(0,k-2)],b=P[Math.min(n-1,k+2)];return Math.atan2(b[1]-a[1],b[0]-a[0])};let deep=0;for(let k=0;k<n;k++)if(P[k][2]<-1)deep=k;
+  const hd=k=>{const a=P[Math.max(0,k-2)],b=P[Math.min(n-1,k+2)];return Math.atan2(b[1]-a[1],b[0]-a[0])};let deep=0;for(let k=0;k<n;k++)if(P[k][2]<-1)deep=k;if(I&&I.slow)deep=I.slow/2;
   for(let k=0;k<n;k++){const a=Math.max(0,k-3),b=Math.min(n-1,k+3),c=Math.abs(wrapA(hd(b)-hd(a)))/(L[b]-L[a]);v.push(Math.min(k<deep?I.speed:70,Math.sqrt(12/Math.max(c,1e-4))))}
   for(let k=1;k<n;k++)v[k]=Math.min(v[k],Math.sqrt(v[k-1]**2+2*8*(L[k]-L[k-1])));for(let k=n-2;k>=0;k--)v[k]=Math.min(v[k],Math.sqrt(v[k+1]**2+2*8*(L[k+1]-L[k])));
   let time=0;for(let k=1;k<n;k++)time+=2*(L[k]-L[k-1])/(v[k]+v[k-1]);

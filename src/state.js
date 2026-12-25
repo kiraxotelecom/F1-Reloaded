@@ -138,8 +138,8 @@ export function updateRace(dt,ctl){
   const PI=R.track.info.pit;let toPit=false;
   if(PI&&!p.pit&&!p.done&&!p.dnf){const e=PI.take??PI.path[0][0];let d=e-p.idx;if(d>R.track.N/2)d-=R.track.N;if(d<-R.track.N/2)d+=R.track.N;
     toPit=p.boxReq&&d>-2&&d<10;   // only after Parabolica: the last ~50 m before the pit takes over
-    // on the right-hand side around the entry (turning in or about to): the assist leaves the steering to you
-    if(d<=0&&d>-60&&(p.s||0)>2)toPit=true}
+    // on the pit's side around the entry (turning in or about to): the assist leaves the steering to you
+    if(d<=0&&d>-60&&(p.s||0)*Math.sign(PI.box.lat)>2)toPit=true}
   if(p.pit)toPit=true;
   if(!p.done&&!p.dnf){const k=steerSpan(p,Math.hypot(p.vx,p.vy));   // full input = the most the tyres can use at this speed
     steer=!toPit&&cfg.sassist&&cfg.sassist!=='off'?assistSteer(p,R.track,steer,cfg.sassist,dt,k):steer*k}

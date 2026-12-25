@@ -44,6 +44,12 @@ function alongLine(T,opt){const FE=fineEdge(T),L=FE.length,SUB=L/T.N,cum=cumOf(T
     // the foot stands on the tarmac
     const y=pts.map((p,i)=>{const q=n[i];for(const d of[-.16,-.3,-.5]){const b=opt.top0(p[0]+q[0]*d,p[2]+q[1]*d,p[1]);if(b!=null)return b}return p[1]}),Y=even(y,9);
     pts.forEach((p,i)=>p[1]=Y[i]);const at=u=>cum[T.M(Math.round(u))];return{sd,a0:at(u0),a1:at(u1),pts,n}})}
+// kerbs given as curves of their own in the circuit's data (kerbPaths): both sides of the island between road and pit lane.
+// side: which way it rises, 1 = to the right of its direction. They begin and end in a point
+const free=T=>(T.kerbPaths||[]).map(({side,u,p})=>{const c=[];for(let i=0;i<p.length;i+=3)c.push(p.slice(i,i+3));
+  const pts=[c[0]];let left=ROW;for(let i=1;i<c.length;i++){let a=c[i-1];const q=c[i];let d=Math.hypot(q[0]-a[0],q[2]-a[2]);while(d>=left){const f=left/d;a=a.map((v,k)=>v+(q[k]-v)*f);pts.push(a);d-=left;left=ROW}left-=d}
+  const n=pts.map((_,i)=>{const a=pts[Math.max(0,i-10)],b=pts[Math.min(pts.length-1,i+10)],dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1;return[-dz/l*side,dx/l*side,dx/l,dz/l]}),cum=cumOf(T);
+  return{sd:side,a0:cum[T.M(Math.round(u[0]))],a1:cum[T.M(Math.round(u[1]))],pts,n,point:true}});
 const even=(a,r)=>a.map((_,i)=>{let t=0,m=0;for(let k=Math.max(0,i-r);k<=Math.min(a.length-1,i+r);k++){t+=a[k];m++}return t/m});
 // how much each column of the profile has to be raised to stay over the turf or tarmac behind the line: [column][row]
 function rises(e,cols,len,opt){const L=cols.map(([w,h])=>{if(w<.05||w>1.4)return e.pts.map(()=>0);
@@ -57,7 +63,7 @@ function geo(S){const g=new THREE.BufferGeometry();g.setAttribute('position',new
 // opt: green false = no painted strip behind, saus false = no sausage kerbs, bank = follows a banked corner across its width
 export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
   const OFF=opt.along?0:opt.tri?.03:.22;   // metres it lies over the road edge (Monza: outside the painted white line)
-  const E=opt.along?alongLine(T,opt):edges(T,srcMeshes,attrs),g=new THREE.Group(),own=[];g.name='kerbs';const mt=kerbMaterial(U,opt.tri);own.push(mt);
+  const E=[...(opt.along?alongLine(T,opt):edges(T,srcMeshes,attrs)),...free(T)],g=new THREE.Group(),own=[];g.name='kerbs';const mt=kerbMaterial(U,opt.tri);own.push(mt);
   const cum=cumOf(T),at=a=>{let lo=0,hi=T.N-1;while(lo<hi){const m=(lo+hi+1)>>1;if(cum[m]<=a)lo=m;else hi=m-1}return lo};
   const hash=new Map(),C=2,sausages=[];
   for(const e of E){const N=e.pts.length,S=strip(),len=N*ROW,blk=len/Math.max(2,Math.round(len/(opt.along?1.9:1.1)));
@@ -65,11 +71,11 @@ export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
     let cur=0;for(let i=at(e.a0);i<=at(e.a1);i++)if(Math.abs(T.curv[i])>Math.abs(cur))cur=T.curv[i];
     const apex=Math.abs(cur)>.0085&&Math.sign(cur)===e.sd,green=!apex&&opt.green!==false;
     const cols=green?[...PROF.slice(0,-1),[1.40,.012],[2.35,.004],[2.42,-.05]]:PROF.slice();if(opt.tri)cols.unshift([-.02,-.11]);if(opt.along)cols[cols.length-1]=[1.42,-.16];const K=cols.length;e.apex=apex;const up=e.up=opt.along?rises(e,cols,len,opt):null;
-    for(let i=0;i<N;i++){const p=e.pts[i],q=e.n[i],a=i*ROW,tp=Math.min(1,a/1.6,(len-a)/1.6),tw=opt.along?wide(a,len):1,rb=ribAt(a);let tilt=0;
+    for(let i=0;i<N;i++){const p=e.pts[i],q=e.n[i],a=i*ROW,tp=Math.min(1,a/1.6,(len-a)/1.6),tw=opt.along||e.point?wide(a,len):1,rb=ribAt(a);let tilt=0;
       if(opt.bank){const k=T.M(at(e.a0+(e.a1-e.a0)*i/N)),b=T.pts[k],m=T.nrm(k),s=(p[0]-b[0])*m[0]+(p[2]-b[1])*m[1];tilt=T.ground.heightAt(k,s+e.sd)-T.ground.heightAt(k,s)}
       for(let c=0;c<K;c++){const[w,h]=cols[c];const x=p[0]+q[0]*(w*tw-OFF),z=p[2]+q[1]*(w*tw-OFF);   // 22 cm over the road edge: no gap
         S.pos.push(x,p[1]+(up?up[c][i]:tilt*(w*tw-OFF))+.012+(w<W?h+RH*rb*ribW(w):h)*tp-(1-tp)*.012*(w>1.2),z);S.kp.push(a/blk,w,rb,apex?1:0)}
-      const key=Math.floor(p[0]/C)+','+Math.floor(p[2]/C);(hash.get(key)||hash.set(key,[]).get(key)).push([p[0],p[2],q[0],q[1],a,len])}
+      const key=Math.floor(p[0]/C)+','+Math.floor(p[2]/C);(hash.get(key)||hash.set(key,[]).get(key)).push([p[0],p[2],q[0],q[1],a,len,0,e.point])}
     for(let i=0;i<N-1;i++)for(let c=0;c<K-1;c++){const A=i*K+c,B=A+K;if(e.sd>0)S.idx.push(A,A+1,B,A+1,B+1,B);else S.idx.push(A,B,A+1,A+1,B,B+1)}
     const G=geo(S),nr=G.attributes.normal;let down=0;for(let k=0;k<nr.count;k++)if(nr.getY(k)<0)down++;
     if(down>nr.count/2){const ix=G.index.array;for(let k=0;k<ix.length;k+=3){const t=ix[k+1];ix[k+1]=ix[k+2];ix[k+2]=t}G.computeVertexNormals()}
@@ -87,7 +93,7 @@ export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
     if(down>nr.count/2){const ix=G.index.array;for(let k=0;k<ix.length;k+=3){const t=ix[k+1];ix[k+1]=ix[k+2];ix[k+2]=t}G.computeVertexNormals()}
     const m=new THREE.Mesh(G,mt);m.castShadow=m.receiveShadow=true;m.userData.shadowSet=true;m.name='sausage kerbs';g.add(m);own.push(G)}
   T.__kerb=(x,z)=>{const gx=Math.floor(x/C),gz=Math.floor(z/C);let b=null,bd=.12;
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of hash.get((gx+i)+','+(gz+j))||[]){const dx=x-o[0],dz=z-o[1],w=(dx*o[2]+dz*o[3]+OFF)/(opt.along?wide(o[4],o[5]):1);if(w<0||w>2)continue;const al=Math.abs(dx*-o[3]+dz*o[2]);if(al<bd){bd=al;b=[w,o]}}
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of hash.get((gx+i)+','+(gz+j))||[]){const dx=x-o[0],dz=z-o[1],w=(dx*o[2]+dz*o[3]+OFF)/(opt.along||o[7]?wide(o[4],o[5]):1);if(w<0||w>2)continue;const al=Math.abs(dx*-o[3]+dz*o[2]);if(al<bd){bd=al;b=[w,o]}}
     if(!b)return null;const[w,o]=b,tp=Math.min(1,o[4]/1.6,(o[5]-o[4])/1.6);
     if(w>W){const d=Math.abs(w-SAUS.off)/(SAUS.w/2+.12);return o[6]&&d<1?{h:SAUS.h*Math.sqrt(1-d*d),w,s:1}:null}
     return{h:Math.max(0,(profile(w)+RH*ribAt(o[4])*ribW(w))*tp),w,s:0}};

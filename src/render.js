@@ -424,7 +424,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   }
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
-  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night);   // clouds, rain, spray (weather.js)
+  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night,race.track.info.env.wetHaze);   // clouds, rain, spray (weather.js)
    if(wxLook)wxLook.update(rdt,on?{rain:W.rain,cloud:W.cloud,wet:visWet(W.line)*.75+visWet(W.wet)*.25}:{rain:0,cloud:0,wet:0},cars,camera,quality.level)}
   if(nightSky)nightSky.update(rdt,race,camera,race.wx&&race.wx.mode!=='dry'?race.wx.cloud:0,view.H*view.DPR);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);

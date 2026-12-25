@@ -16,6 +16,8 @@ export function pickCompound(R,c){const wx=(R.wx&&weatherCall(R,c))||tyreFor(R,c
   
   for(const k of['soft','mid','hard'])if(COMPOUND[k].life*(R.tyreScale||1)*k0>=left)return k;return 'hard'}
 
+// the side of the track the pit lane is on: 1 right, -1 left (Marina Bay)
+export const pitSide=T=>Math.sign(T.info.pit.box.lat);
 export function boxOf(T,c){const B=T.info.pit.box,i=Math.max(0,TEAMS.findIndex(t=>t.id===c.team));return B.from+(B.to-B.from)*(i+0.5)/TEAMS.length}
 
 // The box: the car leaves the fast lane PARK_IN metres before its garage and stops in its box in front of the garage,
@@ -54,7 +56,7 @@ export function pitControl(c,R,dt){
     // info.pit.own, deep in the lane, so running wide out of the last corner is not a pit stop. To its box if the car can
     // still stop there, else straight through and out. Not along the exit
     const at=c.ai?I.path[0][0]:I.take??I.path[0][0];
-    const inLane=u>=(c.boxReq||c.ai?at:I.own??at)&&u<I.box.to&&pitLat(T,u)>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
+    const inLane=u>=(c.boxReq||c.ai?at:I.own??at)&&u<I.box.to&&Math.abs(pitLat(T,u))>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
     if(!c.done&&!c.dnf&&((c.boxReq&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
       const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN;c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
       if(!c.ai)c.pit.from={u,ds:(c.s||0)-pitLat(T,u),L:Math.max(6,I.limit[0]-3-u)};   // ease across from where the car is
@@ -88,7 +90,8 @@ c.inPit=true;c.boxReq=false;
   if(P.phase==='tunnel'){const X=T.pitExit,q0=X.at(P.d);P.v+=Math.max(-14*dt,Math.min(9*dt,q0.v-P.v));P.d+=P.v*dt;const q=X.at(P.d),f=Math.min(1,(P.d-P.d0)/25),k=P.off*(1-f*f*(3-2*f)),h0=c.h;
     c.x=q.x-Math.sin(q.h)*k;c.y=q.y+Math.cos(q.h)*k;let dh=q.h-h0;while(dh>Math.PI)dh-=2*Math.PI;while(dh<-Math.PI)dh+=2*Math.PI;c.h=h0+dh*Math.min(1,dt*12);c.vx=Math.cos(q.h)*P.v;c.vy=Math.sin(q.h)*P.v;c.steer=0;
     const pr=T.project(c.x,c.y,c.idx);let di=pr.i-c.idx;if(di<-T.N/2)di+=T.N;else if(di>T.N/2)di-=T.N;c.idx=pr.i;c.prog+=di;c.s=pr.s;c.t=pr.t;c.z=q.z;c._rp=Math.atan(q.slope);c.pitch=c._rp;c.surf='p';c.off=false;
-    if(P.d>=X.len-.5){c.pit=null;c.inPit=false;c.nextComp=null}
+    if(P.d>=X.len-.5||(!c.ai&&I.give&&u>=I.give)){   // give: the player drives again as soon as the lane opens onto the track
+c.pit=null;c.inPit=false;c.nextComp=null}
     return{script:true}}
   // ---- driven: down the fast lane to the box (or out to the exit) ----
   const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,F=P.from,ft=F?Math.min(1,(ua-F.u)/F.L):1,lat=pitLat(T,ua)+(F?F.ds*(1-ft*ft*(3-2*ft)):0);

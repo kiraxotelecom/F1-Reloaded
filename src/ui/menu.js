@@ -41,7 +41,7 @@ const CIRCUIT={
   hungaroring:{t:14,r:'eu',i:'Tight and twisty with few straights: overtaking is hard and track position is everything.'},
   zandvoort:{t:14,r:'eu',i:'Narrow rollercoaster through the seaside dunes, with steeply banked corners.'},
   monza:{t:11,r:'eu',i:'The Temple of Speed: low downforce, long straights and heavy braking into the chicanes.'},
-  marina_bay:{t:19,r:'asia',st:1,i:'Night race on the streets of Singapore: walls everywhere, heat and humidity.'},
+  marina_bay:{t:19,r:'asia',st:1,i:'The night race on the streets of Singapore, under the big wheel: walls everywhere, heat and humidity.'},
   cota:{t:20,r:'am',i:'Steep uphill Turn 1 and a fast, sweeping first sector in Austin, Texas.'},
   yas_marina:{t:16,r:'me',i:'Season finale round the marina and under the hotel: two long straights and a slow last sector, by day or under the lights.'},
   nurburgring:{t:15,r:'eu',i:'Modern Grand Prix circuit in the Eifel hills: wide, cool and often wet.'},

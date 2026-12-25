@@ -92,7 +92,7 @@ function endFlag(R){const was=R.flag;R.flag=null;if(!(R.sc&&R.sc.phase==='pitin'
 // entry, drives down the pit lane at the limiter and parks at the end of the box row. Track positions are 'u': track
 // samples unwrapped past the line (as in info.pit.path).
 // where it stands when it isn't out: past the last box, beside the fast lane (no box and no exiting car needs that spot)
-export const scPark=T=>{const I=T.info.pit;return{u:I.box.to+5,lat:I.box.lat-1.6}};
+export const scPark=T=>{const I=T.info.pit;return{u:I.box.to+5,lat:I.box.lat-1.6*Math.sign(I.box.lat)}};
 const _e=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 const outLat=T=>{const P=scPark(T);return u=>P.lat+(pitLat(T,u)-P.lat)*_e((u-P.u)/11)},inLat=T=>{const P=scPark(T);return u=>pitLat(T,u)+(P.lat-pitLat(T,u))*_e((u-P.u+5.5)/5.2)};
 export function parkSafetyCar(T,S){const P=scPark(T);S.v=0;place(S,T,P.u,P.lat);return S}

@@ -27,12 +27,16 @@ const ART_N={gain:[.62,.60,.58]},NIGHT_BH={seats:{gain:[.6,.6,.6]},frond:{c:[.62
 // dusk: the night look with the sky still giving light, and the Sakhir tower lit blue
 const DUSK_BH={...NIGHT_BH,grass:{dim:[.68,.58,.56]},blades:{dim:[.68,.58,.56]},ground:{dune:[.36,.265,.185]},sand:{dune:[.34,.25,.175]},concrete:{c:[.29,.265,.255],wall:1},crown:{c:[.42,.37,.34],glow:.55},tower_ring:{c:[.09,.14,.42],e:[.03,.10,.62],glow:.7},tower_glass:{glass:.6},tower_dot:{c:[.3,.45,1],e:[.25,.45,1]}};
 const LOOK={yas_marina:{day:DAY,night:NIGHT,dusk:DUSK,palms:true,haze:true,walls:true,city:true,mirror:true},bahrain:{day:DAY_BH,night:NIGHT_BH,dusk:DUSK_BH,infield:.32,palms:true,haze:true,layer:{grass:1}}};
+// Singapore: grey concrete streets, blue-white-yellow paint; the city is lit as built. Low lamps on trusses along the track
+const NIGHT_SG={bay_rooms:{r:.9,env:.08,gain:[.55,.55,.6],glow:2.7},bay_rooms_garden:{r:.9,env:.08,gain:[.45,.42,.4],glow:3.4},bay_floor:{r:1,env:.05},bay_fin:{r:.8,env:.15},wheel_column:{c:[.06,.058,.072],glow:.042,env:.3},wheel_cabin:{env:.3},seats:{gain:[.6,.6,.62]},boards:{back:1},grass:{dim:[.40,.44,.40]},blades:{dim:[.40,.44,.40]},frond:{c:[.62,.62,.62]},water:{water:1},concrete:{wall:.7},ground:{gain:[.55,.56,.55]},service:{c:[.040,.0404,.0412],grain:.6,env:.2},manhole:{c:[.011,.011,.0115],r:.9,env:.2},road:{env:.2},line:{r:.9,env:.2},line_yellow:{r:.9,env:.2},runoff_navy:{r:.95,env:.2},runoff_dark:{r:.95,env:.2},runoff_grey:{r:.95,env:.2},runoff_blue:{r:.95,env:.2},runoff_yellow:{r:.95,env:.2},runoff_green:{r:.95,env:.2},runoff_white:{r:.95,env:.2},art_wave:{r:.95,env:.2},sign_red:{c:[.20,.003,.004],e:[.62,.004,.007],glow:1},sign_blue:{c:[.006,.016,.16],e:[.006,.028,.42],glow:1}};
+const DUSK_SG={...NIGHT_SG,wheel_column:{c:[.34,.32,.36],glow:.06},wheel_steel:{c:[.26,.25,.28]},grass:{dim:[.62,.60,.56]},blades:{dim:[.62,.60,.56]},ground:{gain:[.9,.86,.88]}};
+LOOK.marina_bay={night:NIGHT_SG,day:NIGHT_SG,dusk:DUSK_SG,infield:.16,palms:true,haze:true,walls:true,lampH:10.4,lampR:62,dryGloss:.72,street:'streetlamp',bay:[-350,4,100,520],show:{wheel:{at:[345,90,-150],n:[-.613,-.79],r:73.2,c:[.46,.22,1]},beamC:[.30,.42,1],beams:[[20,209,589,-.55,.35,620],[24,209,578,-.15,-.10,700],[77,209,488,-.30,.12,720],[80,209,480,.25,-.30,660],[110,209,382,-.10,.20,700],[112,209,372,.50,-.45,600]]},layer:{ground:-6,grass:-4,contact:3,street_marks:3,line_yellow:2,manhole:2}};
 const LAYER={sand:-3,ground:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1,runoff_sand:1,service:1,art_tri:1,art_swirl:1,art_gold:1,art_multi:1,art_red:1,art_calli:1,art_script:1};
 const FL=1.6;   // brightest value the light map can hold
 
 // lamp light on the ground, 1 = the usual level on the track
 // infield: the lamps light the track up to its barriers, the land behind them gets only this share
-function floodMap(T,infield){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.miny-pad,W=Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad,c=W/S,E=new Float32Array(S*S),A=new Float32Array(S*S),R=130,h=26;
+function floodMap(T,infield,h=26,R=130,posts=null){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.miny-pad,W=Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad,c=W/S,E=new Float32Array(S*S),A=new Float32Array(S*S);
   for(const[x,z,ax,az,k]of T.model.masts||[]){const L=Math.hypot(ax-x,az-z,h),dx=(ax-x)/L,dz=(az-z)/L,dy=h/L;
     for(let j=Math.max(0,(z-R-z0)/c|0);j<Math.min(S,(z+R-z0)/c);j++)for(let i=Math.max(0,(x-R-x0)/c|0);i<Math.min(S,(x+R-x0)/c);i++){const px=x0+(i+.5)*c-x,pz=z0+(j+.5)*c-z,d2=px*px+pz*pz+h*h,d=Math.sqrt(d2);if(d2>R*R)continue;
       const cs=(px*dx+pz*dz+h*dy)/d,q=Math.max(0,Math.min(1,(cs-.42)/.4));E[j*S+i]+=k*q*q*(3-2*q)*h/(d2*d)*1e3}}
@@ -40,7 +44,10 @@ function floodMap(T,infield){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.m
   const on=T.pts.map(p=>E[cell(p[0],p[1])]).sort((a,b)=>a-b),mid=on[on.length>>1]||1,r=Math.ceil((infield?74:46)/c);
   T.pts.forEach((p,n)=>{const i0=(p[0]-x0)/c|0,j0=(p[1]-z0)/c|0,far=infield?Math.min(74,Math.max(T.ground.wallR[n],-T.ground.wallL[n])+13):46,soft=infield?15:34;for(let j=j0-r;j<=j0+r;j++)for(let i=i0-r;i<=i0+r;i++){if(i<0||j<0||i>=S||j>=S)continue;const d=Math.hypot(x0+(i+.5)*c-p[0],z0+(j+.5)*c-p[1]),v=Math.max(0,Math.min(1,(far-d)/soft));if(v>A[j*S+i])A[j*S+i]=v}});
   const D=new Uint8Array(S*S);for(let k=0;k<D.length;k++){const e=E[k]/mid,q=e/(1+.35*e)*1.35*(infield?infield+(1-infield)*A[k]:1);D[k]=255*Math.min(1,Math.max(q,.82*A[k])/FL)}
-  const t=new THREE.DataTexture(D,S,S,THREE.RedFormat);t.magFilter=t.minFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;
+  // street lamps (city circuits): second channel, a warm pool of light under each and a trace of city light everywhere
+  let W2=null;if(posts){const q=Math.ceil(34/c);W2=new Uint8Array(S*S*2);const P=new Float32Array(S*S).fill(.13);for(const[x,,z]of posts){const i0=(x-x0)/c|0,j0=(z-z0)/c|0;for(let j=j0-q;j<=j0+q;j++)for(let i=i0-q;i<=i0+q;i++){if(i<0||j<0||i>=S||j>=S)continue;const d=((x0+(i+.5)*c-x)**2+(z0+(j+.5)*c-z)**2)/110;P[j*S+i]+=.62/(1+d)**1.5}}
+    for(let k=0;k<D.length;k++){W2[k*2]=D[k];W2[k*2+1]=255*Math.min(1,P[k]*(1-.85*A[k])/FL)}}
+  const t=new THREE.DataTexture(W2||D,S,S,W2?THREE.RGFormat:THREE.RedFormat);t.magFilter=t.minFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;
   return{t,box:new THREE.Vector3(x0,z0,1/W)}}
 // hilly circuits (model.relief): height of the ground over the same square, from the nearest piece of track
 function reliefMap(T,box){const S=96,c=1/box.z/S,H=new Float32Array(S*S);for(let j=0;j<S;j++)for(let i=0;i<S;i++){const x=box.x+(i+.5)*c,z=box.y+(j+.5)*c;let w=0,h=0;for(let k=0;k<T.N;k+=3){const p=T.pts[k],d=(p[0]-x)**2+(p[1]-z)**2+30,q=1/(d*d);w+=q;h+=q*T.elev[k]}H[j*S+i]=h/w}
@@ -49,8 +56,8 @@ function reliefMap(T,box){const S=96,c=1/box.z/S,H=new Float32Array(S*S);for(let
 // glossy night (env.gloss): the floodlight masts mirrored in the asphalt, the painted run-off, the kerbs and the walls, as long
 // streaks towards the viewer. The masts nearest to the camera are handed to every surface once per picture
 const NM=6,SHINY=/^(road|runoff_(?!sand)|service|street|line|art_)|kerb/i;
-function lampSpec(T,k){const M=(T.model.masts||[]).map(([x,z,,,w])=>{let y=0,b=1e9;for(let i=0;i<T.N;i+=4){const p=T.pts[i],d=(p[0]-x)**2+(p[1]-z)**2;if(d<b){b=d;y=T.elev[i]}}return[x,y+25,z,w]}),V=Array.from({length:NM},()=>new THREE.Vector4()),dir=new THREE.Vector3();let fr=-1,cid=-1;
-  return{u:{sM:{value:V},sK:{value:k}},tick(r,s,cam){const f=r.info.render.frame;if(f===fr&&cam.id===cid)return;fr=f;cid=cam.id;cam.getWorldDirection(dir);const p=cam.position,L=[];
+function lampSpec(T,k,h=25,wet=null,dry=0){const M=(T.model.masts||[]).map(([x,z,,,w])=>{let y=0,b=1e9;for(let i=0;i<T.N;i+=4){const p=T.pts[i],d=(p[0]-x)**2+(p[1]-z)**2;if(d<b){b=d;y=T.elev[i]}}return[x,y+h,z,w]}),V=Array.from({length:NM},()=>new THREE.Vector4()),dir=new THREE.Vector3();let fr=-1,cid=-1;
+  const u={sM:{value:V},sK:{value:k}};return{u,tick(r,s,cam){if(wet)u.sK.value=k*(dry+(1-dry)*wet.value);const f=r.info.render.frame;if(f===fr&&cam.id===cid)return;fr=f;cid=cam.id;cam.getWorldDirection(dir);const p=cam.position,L=[];
     for(const m of M){const dx=m[0]-p.x,dz=m[2]-p.z,d=Math.hypot(dx,dz);if(d>420||(dx*dir.x+dz*dir.z)<d*.35)continue;L.push([d,m])}L.sort((a,b)=>a[0]-b[0]);const end=L.length>NM?L[NM][0]:420;
     for(let i=0;i<NM;i++){const q=L[i];if(q)V[i].set(q[1][0],q[1][1],q[1][2],q[1][3]*Math.min(1,(end-q[0])/50));else V[i].set(0,1e4,0,0)}}}}
 const SPEC=(rg,bump,k='1.')=>`#include <lights_fragment_end>
@@ -60,8 +67,8 @@ const SPEC=(rg,bump,k='1.')=>`#include <lights_fragment_end>
    reflectedLight.directSpecular+=vec3(1.,.965,.90)*min(sp*sK*${k},7.);}`;
 function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||mt.userData.kerb||mt.name==='water');const hill=night&&U.flood.fRel;
   const own=Object.prototype.hasOwnProperty.call(mt,'customProgramCacheKey'),was=own?mt.customProgramCacheKey:null,prev=own||Object.prototype.hasOwnProperty.call(mt,'onBeforeCompile')?mt.onBeforeCompile:null,grain=GRAIN[mt.name]&&U.aCol;
-  const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;const wat=o.water&&U.sand;const dune=o.dune&&U.sand,wall=o.wall&&U.rel,glass=o.glass,back=o.back,leaf=mt.name==='frond'&&mt.userData.palm;if(!night&&!G&&!grain&&!dune&&!wall&&!glass&&!back&&!leaf&&!wat&&!o.dim)return;
-  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm}:{});const hot=wat&&night&&U.hot;
+  const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;const wat=o.water&&U.sand;const dune=o.dune&&U.sand,wall=o.wall&&U.rel,glass=o.glass,back=o.back,leaf=mt.name==='leafy'||mt.name==='frond'&&mt.userData.palm;if(!night&&!G&&!grain&&!dune&&!wall&&!glass&&!back&&!leaf&&!wat&&!o.dim)return;
+  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm}:{});const hot=wat&&night&&U.hot,bay=wat&&night&&U.bay;if(bay)Object.assign(sh.uniforms,U.bay.u);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFW;').replace('#include <project_vertex>','#include <project_vertex>\n{vec4 fw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfw=instanceMatrix*fw;\n#endif\nvFW=(modelMatrix*fw).xyz;}');
     let f=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vFW;${night?'uniform sampler2D fMap;uniform vec3 fBox,fAmb;uniform float fWet;'+(hill?'uniform sampler2D fRel;uniform vec2 fSpan;':'')+(shine?`uniform vec4 sM[${NM}];uniform float sK;`:''):''}${grain?'uniform sampler2D gA,gN;uniform float gV,gW;':''}${G?'uniform vec3 vGain,vAdd;':''}`);
     if(G)f=f.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=diffuseColor.rgb*vGain+vAdd;');
@@ -72,16 +79,17 @@ function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||m
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 tn=texture2D(gN,vFW.xz/1.6).xyz*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*GN*(1.-gW),0.,-tn.y*GN*(1.-gW),0.)).xyz);}'.replace(/GN/g,(.45*(o.grain??1)).toFixed(3)));
     f=extras(f,{dune,wall:wall&&o.wall,glass,back,leaf,wat});
     if(night)f=f.replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
-  vec2 fq=(vFW.xz-fBox.xy)*fBox.z;float fy=vFW.y${hill?'-(fSpan.x+fSpan.y*texture2D(fRel,fq).r)':''};float floodK=texture2D(fMap,fq).r*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(${hill?'11.,25.':'16.,44.'},fy)*.9)*smoothstep(${hill?'-16.,-8.':'-6.,-1.'},fy);`)
-      .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color*=floodK;'))
+  vec2 fq=(vFW.xz-fBox.xy)*fBox.z;float fy=vFW.y${hill?'-(fSpan.x+fSpan.y*texture2D(fRel,fq).r)':''};float floodK=texture2D(fMap,fq).r*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(${hill?'11.,25.':'16.,44.'},fy)*.9)*smoothstep(${hill?'-16.,-8.':'-6.,-1.'},fy);${U.street?`vec3 streetK=vec3(1.,.63,.33)*(texture2D(fMap,fq).g*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(7.,22.,fy)));`:''}`)
+      .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color*=floodK'+(U.street?'+streetK':'')+';'))
       // wet ground at night: it mirrors the dark sky and a trace of the lamps; the reflection map's own lamps (for the cars) made white patches
-      .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\nirradiance+=fAmb*floodK;\n#endif\n#if defined( RE_IndirectSpecular )\n{float up=smoothstep(.85,.98,inverseTransformDirection(normal,viewMatrix).y)*smoothstep(.02,.3,fWet);radiance=mix(radiance,radiance*.07+vec3(.012,.017,.034),up);}\n#endif'.replace('radiance*.07',U.lamps?'min(radiance*.07,vec3(.01))':'radiance*.07'));
+      .replace('#include <lights_fragment_maps>','#include <lights_fragment_maps>\n#if defined( RE_IndirectDiffuse )\nirradiance+=fAmb*(floodK+STREET);\n#endif\n#if defined( RE_IndirectSpecular )\n{float up=smoothstep(.85,.98,inverseTransformDirection(normal,viewMatrix).y)*smoothstep(.02,.3,fWet);radiance=mix(radiance,radiance*.07+vec3(.012,.017,.034),up);}\n#endif'.replace('+STREET',U.street?'+streetK':'').replace('radiance*.07',U.lamps?'min(radiance*.07,vec3(.01))':'radiance*.07'));
     // the lit hotel mirrored in the harbour, broken up by the waves
     if(hot)f=f.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   {vec3 V=normalize(vFW-cameraPosition),wN=inverseTransformDirection(normal,viewMatrix);wN=normalize(vec3(wN.x*.8,wN.y,wN.z*.8));vec3 R=reflect(V,wN),C=vec3(165.,29.,268.)-vFW;float t=dot(C.xz,R.xz)/max(dot(R.xz,R.xz),1e-3);vec3 d=abs(R*t-C)/vec3(140.,17.,58.);float k=t>0.?(1.-smoothstep(.55,1.35,d.x))*(1.-smoothstep(.2,1.7,d.y))*(1.-smoothstep(.6,1.6,d.z)):0.;float nv=1.-max(dot(-V,wN),0.);totalEmissiveRadiance+=vec3(.46,.27,1.)*k*(.05+.95*pow(nv,5.))*.8;}`);
+    if(bay)f=f.replace('#include <common>','#include <common>\nuniform samplerCube bMap;uniform vec4 bAt;').replace('#include <emissivemap_fragment>',BAY).replace('#include <lights_fragment_end>','radiance=vec3(0.);\n#include <lights_fragment_end>');
     if(shine)f=f.replace('#include <lights_fragment_end>',mt.name==='water'?SPEC('.24','1.','2.6'):SPEC('.37','.5'));
     sh.fragmentShader=f};
-  const key=(night?hill?'H':'N':'D')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
+  const key=(night?hill?'H':'N':'D')+(U.street?'c':'')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':U.bay?'b':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
 
 // Bahrain's surfaces. dune: wind-blown sand (fine grain, ripples, stony patches, pale yellow) in place of the blurred aerial
 // picture; wall: shade and dust where a wall meets the ground, faint rain streaks; glass: dark panes mirror the sky; back:
@@ -140,6 +148,26 @@ function hazeDome(own){const g=new THREE.CylinderGeometry(1,1,1.2,24,8,true),m=n
     fragmentShader:'uniform vec3 hc;uniform vec2 ht;varying float vE;void main(){float a=ht.y*exp(-max(vE,0.)/ht.x*4.6);gl_FragColor=vec4(hc,a);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'});
   const o=new THREE.Mesh(g,m);o.name='haze';o.frustumCulled=false;o.renderOrder=-5;o.onBeforeRender=(r,s)=>{if(s.fog)m.uniforms.hc.value.copy(s.fog.color)};own.push(g,m);return o}
 
+// the lit skyline mirrored in a bay: one picture all round, taken from the middle of the water the first time the circuit is
+// drawn (at: x, height, z of that place and the distance to the shore); the water bends and stretches it with its waves
+function bayMirror(at,own){const rt=new THREE.WebGLCubeRenderTarget(512,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),cc=new THREE.CubeCamera(2,5000,rt);cc.position.set(at[0],at[1],at[2]);cc.updateMatrixWorld(true);own.push(rt);let done=false;
+  return{u:{bMap:{value:rt.texture},bAt:{value:new THREE.Vector4(...at)}},shoot(r,s,water){if(done)return;done=true;const v=water.visible,a=r.shadowMap.autoUpdate,x=r.info.autoReset;water.visible=false;r.shadowMap.autoUpdate=false;cc.update(r,s);water.visible=v;r.shadowMap.autoUpdate=a;r.info.autoReset=x}}}
+const BAY=`#include <emissivemap_fragment>
+  {vec3 bV=normalize(vFW-cameraPosition),bN=inverseTransformDirection(normal,viewMatrix);bN=normalize(vec3(bN.x*.55,bN.y,bN.z*.55));vec3 bR=reflect(bV,bN);bR.y=abs(bR.y);vec2 q=vFW.xz-bAt.xz,d=normalize(bR.xz+1e-5);float b=dot(q,d),t=-b+sqrt(max(b*b-dot(q,q)+bAt.w*bAt.w,1.));
+   float up=bR.y/max(length(bR.xz),.02)*max(t,60.);vec3 C=vec3(0.);for(int i=0;i<6;i++){float k=.30+float(i)*.34;C+=min(textureLod(bMap,vec3(q.x+d.x*t,up*k+1.,q.y+d.y*t),1.5+float(i)*.35).rgb,vec3(3.));}
+   float nv=max(dot(-bV,bN),0.);totalEmissiveRadiance+=C/6.*(.05+.95*pow(1.-nv,4.))*1.25*(1.-smoothstep(bAt.w*.8,bAt.w*1.25,length(q)));}`;
+
+// night show (LOOK.show): soft light round a lit wheel {at,n,r}, and slow light beams into the sky [x,y,z, lean x, lean z, length]
+function nightShow(o,k,own){const g=new THREE.Group();g.name='show';const add=(geo,mt)=>{const m=new THREE.Mesh(geo,mt);m.frustumCulled=false;m.renderOrder=4;g.add(m);own.push(geo,mt);return m},base={transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,fog:false};
+  const end='\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}';
+  if(o.wheel){const w=o.wheel,m=add(new THREE.RingGeometry(w.r-11,w.r+13,96,1),new THREE.ShaderMaterial({...base,uniforms:{R:{value:w.r},c:{value:new THREE.Color(...w.c)},k:{value:k}},vertexShader:'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'uniform float R,k;uniform vec3 c;varying vec2 q;void main(){float d=length(q)-R,e=d<0.?d/10.:d/12.,f=max(1.-abs(e),0.);gl_FragColor=vec4(c*k*(f*f*f*.42+exp(-d*d/5.)*.35),1.);'+end}));m.position.set(...w.at);m.lookAt(w.at[0]+w.n[0],w.at[1],w.at[2]+w.n[1])}
+  if(o.beams){const P=[],D=[],S=[],I=[];o.beams.forEach((b,i)=>{for(const t of[0,1])for(const s of[-1,1]){P.push(b[0],b[1],b[2]);D.push(b[3],b[4],b[5]);S.push(s,t,i)}const v=i*4;I.push(v,v+1,v+2,v+2,v+1,v+3)});
+    const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(P,3));geo.setAttribute('dir',new THREE.Float32BufferAttribute(D,3));geo.setAttribute('st',new THREE.Float32BufferAttribute(S,3));geo.setIndex(I);
+    const mt=new THREE.ShaderMaterial({...base,uniforms:{t:{value:0},k:{value:k},c:{value:new THREE.Color(...o.beamC)}},vertexShader:'attribute vec3 dir,st;uniform float t;varying vec2 q;void main(){float w=t*.11+st.z*1.7;vec3 d=normalize(vec3(dir.x+sin(w)*.16,1.,dir.y+cos(w*.83)*.16)),a=position,b=a+d*dir.z*st.y,v=normalize(cross(d,cameraPosition-b));q=st.xy;gl_Position=projectionMatrix*viewMatrix*vec4(b+v*st.x*(1.6+st.y*15.),1.);}',
+      fragmentShader:'uniform vec3 c;uniform float k;varying vec2 q;void main(){float e=1.-q.x*q.x,f=pow(1.-q.y,1.7);gl_FragColor=vec4(c*k*e*e*f*.30,1.);'+end});add(geo,mt).onBeforeRender=()=>{mt.uniforms.t.value=performance.now()/1000%3600}}
+  return g}
+
 // copies of one thing, in blocks of ground so far ones are skipped
 // palms well away from the track get the light version, where the model does not already do so
 function farPalms(root,T){const I=T.model.inst;if(I.palm_far||!I.palm)return I;const node=root.children.find(o=>/^palm\d*$/.test(o.name));if(!node)return I;const far=node.clone();far.name='palm_far';root.add(far);
@@ -152,25 +180,27 @@ function copies(root,inst){const g=new THREE.Group();g.name='copies';const q=new
 
 // group: the circuit's root; UA: the asphalt pictures (realism.js); extra: other groups whose materials take the lamp light
 export function dressVenue(T,root,UA,extra=[],US=null){
-  const night=!!T.info.env.night,own=[],LK=LOOK[T.id]||LOOK.yas_marina,fm=night?floodMap(T,LK.infield):null,U={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet,flood:night?{fMap:{value:fm.t},fBox:{value:fm.box},fAmb:{value:new THREE.Color(...(T.info.env.floodAmb||[.5,.52,.56]))}}:{}};if(fm)own.push(fm.t);
+  const night=!!T.info.env.night,own=[],LK=LOOK[T.id]||LOOK.yas_marina,fm=night?floodMap(T,LK.infield,LK.lampH,LK.lampR,LK.street&&[...T.model.inst[LK.street],...(T.model.glow||[]).map(q=>[q[0],0,q[1]])]):null,U={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet,flood:night?{fMap:{value:fm.t},fBox:{value:fm.box},fAmb:{value:new THREE.Color(...(T.info.env.floodAmb||[.5,.52,.56]))}}:{}};if(fm)own.push(fm.t);
   if(fm&&T.model.relief){const R=reliefMap(T,fm.box);U.flood.fRel={value:R.t};U.flood.fSpan={value:new THREE.Vector2(R.lo,R.span)};own.push(R.t)}
-  U.tm={value:0};U.hot=night&&LK.mirror;if(night&&T.info.env.gloss)U.lamps=lampSpec(T,T.info.env.gloss);
+  U.tm={value:0};U.street=night&&!!LK.street;U.hot=night&&LK.mirror;if(night&&LK.bay)U.bay=bayMirror(LK.bay,own);if(night&&T.info.env.gloss)U.lamps=lampSpec(T,T.info.env.gloss,LK.lampH,LK.dryGloss!=null&&UA.aWet,LK.dryGloss);
   if(LK.haze&&US){U.sand={sCol:US.sCol,sNrm:US.sNrm,sAvg:US.sAvg};
     if(T.model.relief||LK.walls){const b=T.bounds,pad=220,x0=b.minx-pad,z0=b.miny-pad,box=fm?fm.box:new THREE.Vector3(x0,z0,1/(Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad)),R=U.flood.fRel?{t:U.flood.fRel.value,lo:U.flood.fSpan.value.x,span:U.flood.fSpan.value.y}:reliefMap(T,box);
       U.rel={rMap:{value:R.t},rBox:{value:box},rSpan:{value:new THREE.Vector2(R.lo,R.span)}};if(!U.flood.fRel)own.push(R.t)}
     if(!night)root.add(hazeDome(own))}
+  if(night&&LK.show)root.add(nightShow(LK.show,tod.v==='dusk'?.45:1,own));
   const inst=LK.palms?farPalms(root,T):T.model.inst;if(LK.palms)betterPalms(root,own);
   root.add(copies(root,inst));const done=new Set();
-  const dress=o=>{if(!o.isMesh)return;const m=o.material;if(!m.isMeshStandardMaterial)return;if(U.lamps&&!Object.hasOwn(o,'onBeforeRender'))o.onBeforeRender=U.lamps.tick;if(m.name==='water'){const f=U.lamps&&U.lamps.tick;o.onBeforeRender=(...a)=>{U.tm.value=performance.now()/1000%3600;f&&f(...a)}}const n=m.name,L=LK.layer?.[n]??LAYER[n],d=(night?LK[tod.v]||LK.night:LK.day)[n]||{};if(d.hide)o.visible=false;
+  const dress=o=>{if(!o.isMesh)return;const m=o.material;if(!m.isMeshStandardMaterial)return;if(U.lamps&&!Object.hasOwn(o,'onBeforeRender'))o.onBeforeRender=U.lamps.tick;if(m.name==='water'){const f=U.lamps&&U.lamps.tick;o.onBeforeRender=(...a)=>{U.tm.value=performance.now()/1000%3600;U.bay&&U.bay.shoot(a[0],a[1],o);f&&f(...a)}}const n=m.name,L=LK.layer?.[n]??LAYER[n],d=(night?LK[tod.v]||LK.night:LK.day)[n]||{};if(d.hide)o.visible=false;
     o.receiveShadow=true;if(night||L!=null||/^(fence|led_panes|water|hotel_rooms|hotel_fin|hotel_rail|yas_(rail|boxes|glass|led|screen|paint|emblem|flag)|tent_rim|tower_rim|shell_bars|pod_.*)$/.test(n))o.castShadow=false;else if(!T.model.road.includes(o.name))o.castShadow=o.castShadow!==false&&!(LK.palms&&o.parent?.name==='copies'&&o.userData.far);
     if(done.has(m))return;done.add(m);
     if(!night||d.glow!=null)m.emissiveIntensity=d.glow||0;{if(d.flat){m.map=null;m.emissiveMap=null}if(d.c)m.color.setRGB(...d.c);if(d.e){m.emissive.setRGB(...d.e);m.emissiveMap=null}if(d.tint)m.emissive.setRGB(...d.tint);if(d.r!=null)m.roughness=d.r;if(d.a!=null)m.opacity=d.a;if(d.env!=null)m.envMapIntensity=d.env}
     if(L!=null){m.polygonOffset=true;m.polygonOffsetFactor=-L;m.polygonOffsetUnits=-4*L}
     if(night&&n==='water'){m.envMapIntensity=.01;m.emissive.setRGB(.003,.010,.019);m.emissiveIntensity=1}   // the reflection map's lamps are for the cars: on flat water they were white squares
     if(n==='city'&&LK.city){const[a,b]=cityPics();m.map=a;m.emissiveMap=b;m.roughness=.75;own.push(a,b)}
-    if(n==='frond'){m.transparent=false;m.depthWrite=true;m.alphaTest=.4;m.polygonOffset=false;m.side=THREE.DoubleSide}
+    if(n==='frond'||n==='leafy'){m.transparent=false;m.depthWrite=true;m.alphaTest=.4;m.polygonOffset=false;m.side=THREE.DoubleSide}
+    if(n==='contact'){m.transparent=true;m.alphaTest=0;m.depthWrite=false;m.color.setRGB(0,0,0);m.roughness=1;m.envMapIntensity=0;o.renderOrder=1}   // soft shadows at the foot of walls, trees and pillars
     if(n==='fence'||n==='led_panes')m.polygonOffset=false;
-    if(m.map)m.map.anisotropy=8;
+    if(m.map)m.map.anisotropy=8;if(m.emissiveMap&&/^(bay_|skypark)/.test(n))m.emissiveMap.anisotropy=8;
     patch(m,d,U,night)};
   root.traverse(dress);for(const g of extra)g&&g.traverse(dress);
   return{dispose(){own.forEach(o=>o.dispose())}}}

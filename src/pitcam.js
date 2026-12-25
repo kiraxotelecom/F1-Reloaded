@@ -1,7 +1,7 @@
 // TV cameras for the player's own pit stop: the pit drives the car, so the view cuts between angles by itself.
 // The player's driving camera comes back BACK metres before the pit hands the car over.
 // The camera button steps through VIEWS (for this stop only, the saved driving camera is not changed).
-import{boxPose}from'./pit.js';
+import{boxPose,pitSide}from'./pit.js';
 const BACK=38,VIEWS=['auto','drive','side','high','wheel'];
 let car=null,view=0;
 export const pitCam={shot:null,next(p){if(!p||!p.pit)return false;view=(view+1)%VIEWS.length;return true}};
@@ -27,9 +27,9 @@ export function pitShot(p,race,camera){
   else if(P.phase==='pull')s='leave';
   else s=u<P.boxU?'lane':-d<75?'leave':-d<190?'exit':'rear';
   if(s==='leave'&&-d>34)s='exit';
-  const B=BOX[s],q=B||RIDE[s],o=B?boxPose(T,P.boxU):p,y=B?T.elev[T.M(Math.round(P.boxU))]:(p.zVis??p.z),c=Math.cos(o.h),n=Math.sin(o.h);
-  camera.position.set(o.x+c*q[0]-n*q[1],y+q[2],o.y+n*q[0]+c*q[1]);
+  const B=BOX[s],q=B||RIDE[s],o=B?boxPose(T,P.boxU):p,y=B?T.elev[T.M(Math.round(P.boxU))]:(p.zVis??p.z),c=Math.cos(o.h),n=Math.sin(o.h)*pitSide(T),cz=c*pitSide(T),nx=Math.sin(o.h);
+  camera.position.set(o.x+c*q[0]-n*q[1],y+q[2],o.y+nx*q[0]+cz*q[1]);
   // arriving and leaving: the fixed cameras follow the car
-  if(s==='arrive'||s==='leave')camera.lookAt(p.x,(p.zVis??p.z)+q[5],p.y);else camera.lookAt(o.x+c*q[3]-n*q[4],y+q[5],o.y+n*q[3]+c*q[4]);
+  if(s==='arrive'||s==='leave')camera.lookAt(p.x,(p.zVis??p.z)+q[5],p.y);else camera.lookAt(o.x+c*q[3]-n*q[4],y+q[5],o.y+nx*q[3]+cz*q[4]);
   // and zoom, so a far car still fills the picture
   camera.fov=s==='arrive'||s==='leave'?Math.max(17,Math.min(q[6],2*Math.atan(4.6/camera.position.distanceTo({x:p.x,y,z:p.y}))*57.3)):q[6];pitCam.shot=s;return true}

@@ -92,11 +92,12 @@ export function garageMaterial(id,K){const m=new THREE.MeshBasicMaterial({color:
         #include <opaque_fragment>`)};m.customProgramCacheKey=()=>'garage1';return m}
 
 // one team's place: F = its box frame {x,y,z,h, slope}
-export function buildGarage(id,F,K){const g=new THREE.Group();g.name='garage-'+id;g.position.set(F.x,F.y,F.z);g.rotation.order='YZX';g.rotation.y=-F.h;g.rotation.z=Math.atan(F.slope||0);
+// left: the pit lane is on the left of the track, the garage frame points against the cars
+export function buildGarage(id,F,K,left){const g=new THREE.Group();g.name='garage-'+id;g.position.set(F.x,F.y,F.z);g.rotation.order='YZX';g.rotation.y=-F.h;g.rotation.z=Math.atan(F.slope||0);
   const inside=new THREE.Mesh(K.geo.garage,garageMaterial(id,K));inside.userData.shadowSet=true;inside.position.y=.06;inside.onBeforeRender=(r,s,cam)=>{const e=inside.material.userData.eye.value.copy(cam.position);inside.worldToLocal(e)};g.add(inside);
-  const boom=new THREE.Mesh(K.geo.boom,gearMaterial(id));boom.castShadow=true;boom.receiveShadow=true;g.add(boom);
+  const boom=new THREE.Mesh(K.geo.boom,gearMaterial(id));boom.castShadow=true;boom.receiveShadow=true;if(left){boom.scale.x=-1;boom.material.side=THREE.DoubleSide}g.add(boom);
   // lamps for the driver: red while the car is being worked on, green at the release
-  const lm=[];for(const z of[-.3,0,.3]){const m=new THREE.MeshBasicMaterial({color:0x140404}),b=new THREE.Mesh(LAMP,m);b.rotation.y=-Math.PI/2;b.position.set(3.845,2.23,.05+z);g.add(b);lm.push(m)}
+  const lm=[];for(const z of[-.3,0,.3]){const m=new THREE.MeshBasicMaterial({color:0x140404}),b=new THREE.Mesh(LAMP,m);b.rotation.y=left?Math.PI/2:-Math.PI/2;b.position.set(left?-3.845:3.845,2.23,.05+z);g.add(b);lm.push(m)}
   const u=(r,x,y)=>[(r[0]+x*r[2])/SHEET.w,1-(r[1]+y*r[3])/SHEET.h],plane=(r,P)=>{const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.Float32BufferAttribute(P.flat(),3));G.setAttribute('uv',new THREE.Float32BufferAttribute([u(r,0,0),u(r,1,0),u(r,1,1),u(r,0,1)].flat(),2));G.setIndex([0,2,1,0,3,2]);G.computeVertexNormals();return G};
   const mt=new THREE.MeshStandardMaterial({roughness:.5,side:THREE.DoubleSide}),wl=new THREE.MeshBasicMaterial({color:0x9a9a9a,side:THREE.DoubleSide}),pt=new THREE.MeshStandardMaterial({roughness:.8,transparent:true,alphaTest:.02,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-6});
   // seen from the lane (looking to +z) the viewer's left is +x
@@ -104,7 +105,7 @@ export function buildGarage(id,F,K){const g=new THREE.Group();g.name='garage-'+i
   const rim=new THREE.Mesh(new THREE.BoxGeometry(14.86,y1-y0+.06,.24),new THREE.MeshStandardMaterial({color:0x16181c,roughness:.5}));rim.position.set(0,(y0+y1)/2,z+.125);rim.castShadow=true;g.add(rim);
   g.add(new THREE.Mesh(plane(SHEET.wall,[[1.35,2.5,14.6],[-1.25,2.5,14.6],[-1.25,1.2,14.6],[1.35,1.2,14.6]]),wl));
   // painted box, read from behind the car: text runs across the lane... laid out along it, top towards the garage
-  const box=new THREE.Mesh(plane(SHEET.box,[[4,.02,1.35],[-4,.02,1.35],[-4,.02,-1.35],[4,.02,-1.35]]),pt);box.receiveShadow=true;box.renderOrder=1;g.add(box);
+  const box=new THREE.Mesh(plane(SHEET.box,[[4,.02,1.35],[-4,.02,1.35],[-4,.02,-1.35],[4,.02,-1.35]]),pt);box.receiveShadow=true;box.renderOrder=1;if(left)box.rotation.y=Math.PI;g.add(box);
   teamSheet(id,K.swap).then(t=>{for(const m of[mt,wl,pt]){m.map=t;m.needsUpdate=true}mt.emissive.set(0xffffff);mt.emissiveMap=t;mt.emissiveIntensity=.32});
   g.traverse(o=>{if(o.isMesh)o.userData.shadowSet=true});return{g,inside,lm,boom}}
 const LAMP=new THREE.CircleGeometry(.12,20);

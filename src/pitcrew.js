@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import{TEAMS}from'./data/teams.js';
 import{KITS}from'./data/looks.js';
-import{boxOf,boxPose}from'./pit.js';
+import{boxOf,boxPose,pitSide}from'./pit.js';
 import{loadCrew,Person,pose,stepPerson,solve,drawCrew,MAX_PEOPLE}from'./crew.js';
 import{garageKit,buildGarage,buildStand,clearWall,gearMaterial,clearBays,STYLE}from'./garage.js';
 import{wheelUniforms,ownTyre,setTyre}from'./wheels.js';
@@ -20,6 +20,7 @@ const palette=id=>{const K=KITS[KIT[id]],h=HELMET[id];return[K.gloves[0],K.boots
 const WHEELS=[['wheel_FL',1.72,-1],['wheel_FR',1.72,1],['wheel_RL',-1.8,-1],['wheel_RR',-1.8,1]],RW=.36;   // car frame: x forward, z right
 const HP=Math.PI/2,PI=Math.PI,ez=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)},mix=(a,b,k)=>a+(b-a)*k;
 
+let gs=1;   // side of the pit lane: 1 right, -1 left
 let S=null,loading=null,root=null,forTrack=null,teams=[],last=0,failed=0;
 function frame(T,u,lat){const i0=Math.floor(u),f=u-i0,i=T.M(i0),a=T.pts[i],b=T.pts[T.M(i0+1)],n=T.nrm(i);
   const x=a[0]+(b[0]-a[0])*f+n[0]*lat,z=a[1]+(b[1]-a[1])*f+n[1]*lat,y=(T.__surfY&&T.__surfY(x,z,T.elev[i]))??T.elev[i];return{x,y,z,h:T.ang(i)}}
@@ -44,17 +45,18 @@ function tubeHose(col){const N=14,R=5,g=new THREE.BufferGeometry(),p=new Float32
   m.userData.set=(A,B,sag)=>{for(let i=0;i<=N;i++){const t=i/N,x=mix(A[0],B[0],t),z=mix(A[2],B[2],t),y=mix(A[1],B[1],1-(1-t)*(1-t))-sag*4*t*(1-t)*.5,dx=B[0]-A[0],dz=B[2]-A[2],L=Math.hypot(dx,dz)||1;for(let j=0;j<R;j++){const a=j/R*6.2832,c=Math.cos(a),s=Math.sin(a),k=(i*R+j)*3,nx=-dz/L*c+dx/L*s*.7,nz=dx/L*c+dz/L*s*.7,ny=s*.7;n[k]=nx;n[k+1]=ny;n[k+2]=nz;p[k]=x+nx*.014;p[k+1]=y+ny*.014;p[k+2]=z+nz*.014}}g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=true};return m}
 
 function build(T,scene){
-  root=new THREE.Group();root.name='pit-crew';scene.add(root);teams=[];const I=T.info.pit,ids=TEAMS.map(t=>t.id);S.people.length=0;
+  root=new THREE.Group();root.name='pit-crew';scene.add(root);teams=[];const I=T.info.pit,ids=TEAMS.map(t=>t.id);gs=pitSide(T);S.people.length=0;
   const mid=frame(T,(I.box.from+I.box.to)/2,I.box.lat);S.ox=mid.x;S.oy=mid.y;S.oz=mid.z;S.root.position.set(mid.x,mid.y,mid.z);root.add(S.root);if(!S.blob)S.blob=blobs();root.add(S.blob);
   if(I.garages!==false)clearBays(T,scene,I,I.box.from,I.box.to);if(T.info.id==='monza')clearWall(T,scene,I,I.box.from,I.box.to);
-  TEAMS.forEach((tm,k)=>{const u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),a=frame(T,u-6/T.step,I.box.lat),b=frame(T,u+6/T.step,I.box.lat),bp=boxPose(T,u);F.h=bp.h;F.slope=(b.y-a.y)/12;F.y=(a.y+b.y)/2;
-    S.kit.swap=T.info.adSwap;const G=buildGarage(tm.id,F,S.kit);root.add(G.g);
+  TEAMS.forEach((tm,k)=>{const u=boxOf(T,{team:tm.id}),F=frame(T,u,I.box.lat),a=frame(T,u-6/T.step,I.box.lat),b=frame(T,u+6/T.step,I.box.lat),bp=boxPose(T,u);F.h=bp.h;F.slope=(b.y-a.y)/12;F.y=(a.y+b.y)/2;const Fc=gs<0?{...F}:F;if(gs<0){F.h+=PI;F.slope=-F.slope}   // Fc: the car's own frame; F: the garage's, z towards the garage
+    
+    S.kit.swap=T.info.adSwap;const G=buildGarage(tm.id,F,S.kit,gs<0);root.add(G.g);
     const rn=i=>{const v=Math.sin((k*37+i)*12.9898)*43758.5453;return v-Math.floor(v)},crew={},eng=[];
     const make=(h,i,e)=>{const m=new Person(S,{team:k,eng:e,tone:rn(i+3),scale:.955+rn(i)*.075});m.home=h;m.goal(wx(F,h[0],h[1]),wz(F,h[0],h[1]),F.h+h[2]);m.y=wy(F,h[0])+.072;m.jump();m.set(pose(h[3]));return m};
     ROLES.forEach((r,i)=>crew[r]=make(HOME[i],i,0));ENG.forEach((h,i)=>eng.push(make(h,30+i,1)));
     let W=null;if(T.info.id==='monza'||I.stands){W={...frame(T,u,I.stands||WLAT),h:F.h,slope:F.slope};W.y=T.elev[T.M(Math.round(u))]+.11;const g=buildStand(tm.id,W,S.kit);root.add(g);
       W.g=g;W.p=WALL.map((h,i)=>{const m=new Person(S,{team:k,eng:1,tone:rn(i+53),scale:.955+rn(i+60)*.075,look:.3});m.goal(wx(W,h[0],h[1]),wz(W,h[0],h[1]),W.h+h[2]);m.y=wy(W,h[0])+.35;m.jump();m.set(pose(h[3]));m.wall=true;return m})}
-    teams.push({id:tm.id,k,F,F0:F,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null})});
+    teams.push({id:tm.id,k,F:Fc,F0:F,Fc,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null})});
 }
 
 // the tools and wheels of one team's stop, made when it first needs them
@@ -77,9 +79,9 @@ const _a=[0,0,0],_b=[0,0,0];
 function runStop(t,now,dt,camd){
   const c=t.car,P=c&&c.pit,ph=P?P.phase:'gone',C=t.crew,R=gearOf(t);wheelCopies(t,t.mesh);R.g.visible=true;
   // stopped: work where the car really is
-  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.oldC=c.comp;t.F=t.F0;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;for(const r of ROLES)C[r].stepped=false}
-  if(ph==='in'){t.F=t.F0;t.wing=c.dmg&&c.dmg.fw>=.25;t.done=false}
-  if(ph==='box'&&P.t<.1)t.F={x:c.x,y:t.F0.y,z:c.y,h:c.h,slope:t.F0.slope};
+  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.oldC=c.comp;t.F=t.Fc;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;for(const r of ROLES)C[r].stepped=false}
+  if(ph==='in'){t.F=t.Fc;t.wing=c.dmg&&c.dmg.fw>=.25;t.done=false}
+  if(ph==='box'&&P.t<.1)t.F={x:c.x,y:t.Fc.y,z:c.y,h:c.h,slope:t.Fc.slope};
   const F=t.F,rem=ph==='park'?P.C.len-P.d:99,D=ph==='box'?P.dur:2.3,st=ph==='box'?Math.min(P.t,D):ph==='pull'||ph==='out'||ph==='gone'?99:-1,q=Math.min(1.12,(t.wing?2.3:D)/2.3),out=st>=99;
   if(out&&!t.done){t.done=true;t.doneAt=now}
   if(t.oldC)setTyre(R.uOld,t.oldC);if(c&&!out)setTyre(R.uNew,c.nextComp||c.comp);   // old set away in its colour, new set in its own
@@ -89,12 +91,12 @@ function runStop(t,now,dt,camd){
   const up=t.wing?1:1,fUp=out?0:ez(.10,.30,st)*(1-ez(D-.34,D-.22,st))*up,rUp=out?0:ez(.30,.48,st)*(1-ez(D-.40,D-.28,st));
   if(c&&ph==='box'){c.jackF=fUp*.075;c.jackR=rUp*.075}else if(c)c.jackF=c.jackR=0;
   const lift=(x)=>mix(rUp,fUp,Math.max(0,Math.min(1,(x+2.5)/5)))*.075;
-  {const m=go('jf',out?4.6:4.32,out?2.5:t.wing&&st>.2?0:0,out?-2.4:PI,out?5:4),J=R.jf,h=mix(.10,-.24,fUp);m.k=16;
-    if(out){m.set(pose('stand'));placed(J,mix(2.62,4.0,ez(0,.35,(now-t.doneAt)/1000)),0,mix(0,2.75,ez(0,.35,(now-t.doneAt)/1000)),PI+.5);J.rotation.z=0}
+  {const m=go('jf',out?4.6:4.32,out?2.5*gs:0,out?-2.4*gs:PI,out?5:4),J=R.jf,h=mix(.10,-.24,fUp);m.k=16;
+    if(out){m.set(pose('stand'));placed(J,mix(2.62,4.0,ez(0,.35,(now-t.doneAt)/1000)),0,gs*mix(0,2.75,ez(0,.35,(now-t.doneAt)/1000)),PI+.5*gs);J.rotation.z=0}
     else{placed(J,2.62,0,0,PI);J.rotation.z=-h*.5;m.set(pose('ready',{hy:mix(.93,.80,fUp),ln:mix(.30,.62,fUp),hp:-.15}));if(there(m)){const y=mix(.99,.62,fUp);m.hands(W(3.88,y,.2),W(3.88,y,-.2))}}}
-  {const m=C.jr,J=R.jr,inn=ph==='box'||rem<.5;go('jr',out?-4.7:inn?-4.35:-4.5,out?1.9:inn?0:2.0,out?-.6:0,5);m.k=16;const x=m.x,z=m.z,l=m.local(...W(-2.62,0,0));
-    if(out){m.set(pose('stand'));const k=ez(0,.4,(now-t.doneAt)/1000);placed(J,mix(-2.62,-3.2,k),0,mix(0,1.9,k),.3*k);J.rotation.z=0}
-    else{const k=inn&&there(m)?1:0;t.jrK=(t.jrK||0)+((k?1:0)-(t.jrK||0))*Math.min(1,dt*14);const g=t.jrK,h=mix(.10,-.24,rUp);placed(J,mix(-3.0,-2.62,g),0,mix(1.95,0,inn?ez(0,.8,g+.25):0),0);J.rotation.z=-h*.5;m.set(pose('ready',{hy:mix(.93,.80,rUp),ln:mix(.30,.62,rUp),hp:-.15}));
+  {const m=C.jr,J=R.jr,inn=ph==='box'||rem<.5;go('jr',out?-4.7:inn?-4.35:-4.5,gs*(out?1.9:inn?0:2.0),out?-.6*gs:0,5);m.k=16;const x=m.x,z=m.z,l=m.local(...W(-2.62,0,0));
+    if(out){m.set(pose('stand'));const k=ez(0,.4,(now-t.doneAt)/1000);placed(J,mix(-2.62,-3.2,k),0,gs*mix(0,1.9,k),.3*k*gs);J.rotation.z=0}
+    else{const k=inn&&there(m)?1:0;t.jrK=(t.jrK||0)+((k?1:0)-(t.jrK||0))*Math.min(1,dt*14);const g=t.jrK,h=mix(.10,-.24,rUp);placed(J,mix(-3.0,-2.62,g),0,gs*mix(1.95,0,inn?ez(0,.8,g+.25):0),0);J.rotation.z=-h*.5;m.set(pose('ready',{hy:mix(.93,.80,rUp),ln:mix(.30,.62,rUp),hp:-.15}));
       if(there(m)&&inn){const y=mix(.99,.62,rUp);m.hands(W(-3.88,y,-.2),W(-3.88,y,.2))}}}
   // the four corners
   for(let i=0;i<4;i++){const[name,hx0,sd]=WHEELS[i],hub=R.hub[i],hx=hub[0],hy=hub[1],hz=hub[2],late=i>1?.14:.02,T1=(.36+late)*q,T2=(.72+late)*q,T3=(1.08+late)*q,T4=(1.42+late)*q,gun=C['g'+i],off=C['f'+i],on=C['n'+i],oldW=R.old[i],newW=R.fresh[i],face=sd>0?-HP:HP,ly=lift(hx);
@@ -121,17 +123,17 @@ function runStop(t,now,dt,camd){
   // front wing: flap tweak in a normal stop, a new wing when it is broken
   {const wa=R.wingAt||[2.3,.2,0],wv=t.wing&&!out,a=ez(.9,1.7,st),b=ez(D-2.6,D-1.4,st),nodes=wheelNodes(t.mesh,'wing_front');
     if(t.wing&&ph==='box')for(const n of nodes)n.visible=st>=D-1.2||(st<.9&&!(c.dmg.fw>=.85));
-    if(R.oldWing){const vis=wv&&st>=.9&&st<D&&!(c.dmg&&c.dmg.fw>=.85);R.oldWing.visible=!!vis||(out&&t.wing&&!t.lostWing);if(vis||out)placed(R.oldWing,wa[0]+1.0*a,wa[1]+lift(2)+.25*a*(1-a)*2,wa[2]-2.3*a)}
+    if(R.oldWing){const vis=wv&&st>=.9&&st<D&&!(c.dmg&&c.dmg.fw>=.85);R.oldWing.visible=!!vis||(out&&t.wing&&!t.lostWing);if(vis||out)placed(R.oldWing,wa[0]+1.0*a,wa[1]+lift(2)+.25*a*(1-a)*2,wa[2]-2.3*a*gs)}
     if(ph==='box')t.lostWing=c.dmg&&c.dmg.fw>=.85;
-    const NW=R.newWing,nx=wa[0]+1.2*(1-b),ny=mix(.62,lift(2),b),nz=3.1*(1-ez(D-2.7,D-1.8,st));if(NW){NW.visible=wv&&ph!=='gone'&&st<D-1.2;if(NW.visible)placed(NW,nx,wa[1]+ny,wa[2]+nz)}
+    const NW=R.newWing,nx=wa[0]+1.2*(1-b),ny=mix(.62,lift(2),b),nz=3.1*gs*(1-ez(D-2.7,D-1.8,st));if(NW){NW.visible=wv&&ph!=='gone'&&st<D-1.2;if(NW.visible)placed(NW,nx,wa[1]+ny,wa[2]+nz)}
     // the new wing is brought by the release man and the man with the extinguisher
     if(wv&&st<D-1.1)for(const[r,s]of[['rel',1],['ext',-1]]){const m=go(r,nx+.42,nz+s*.80,PI+s*.35,3.6);m.side=1;m.k=14;m.set(pose('ready',{hy:mix(.93,.72,b),ln:mix(.2,.6,b)}));if(there(m))m.hands(W(nx+.02,wa[1]+ny+.02,nz+s*.62),W(nx+.02,wa[1]+ny+.02,nz+s*.92))}
     for(const[r,s]of[['wl',-1],['wr',1]]){let x=2.72,z=s*1.62,yaw=s>0?-HP-.35:HP+.35,p='kneel';const m=C[r];m.k=14;
       if(out)go(r,3.1,s*2.6,s>0?-HP:HP,4).set(pose('stand'));
       else if(!t.wing){go(r,x,z,yaw,4.2);const w=st>.25&&st<1.35*q;m.set(pose('kneel',{hp:-.1}));if(there(m)&&ph==='box')m.hands(W(2.42,.30+(w?Math.sin(now*.02+s)*.012:0),s*.98),W(2.50,.34,s*1.06))}
-      else{const on=!(c.dmg&&c.dmg.fw>=.85),old=on&&st>.5&&st<1.9,far=on&&st>.5,q0=old?[wa[0]+a,wa[2]-2.3*a]:far?[wa[0]+1,wa[2]-2.3]:[2.5,0];go(r,q0[0]+(far?.5:.3),q0[1]+s*(far?.72:1.62),far?PI:yaw,3.6);m.side=1;m.set(pose(old?'ready':far?'stand':'kneel',old?{ln:.45,hy:.82}:{}));if(old){const y=wa[1]+.05+.5*a*(1-a);m.hands(W(q0[0]+.05,y,q0[1]+s*.62),W(q0[0]+.05,y,q0[1]+s*.86))}}}}
+      else{const on=!(c.dmg&&c.dmg.fw>=.85),old=on&&st>.5&&st<1.9,far=on&&st>.5,q0=old?[wa[0]+a,wa[2]-2.3*a*gs]:far?[wa[0]+1,wa[2]-2.3*gs]:[2.5,0];go(r,q0[0]+(far?.5:.3),q0[1]+s*(far?.72:1.62),far?PI:yaw,3.6);m.side=1;m.set(pose(old?'ready':far?'stand':'kneel',old?{ln:.45,hy:.82}:{}));if(old){const y=wa[1]+.05+.5*a*(1-a);m.hands(W(q0[0]+.05,y,q0[1]+s*.62),W(q0[0]+.05,y,q0[1]+s*.86))}}}}
   // release man with the button, man with the extinguisher
-  if(!t.wing||out||st>=D-1.1){go('rel',4.55,2.35,PI+.42,3.6).set(pose('hold',out?{}:{ax:.34,ay:1.22,az:-.06,bx:.33,by:1.2,bz:.07,hp:.0}));go('ext',t.wing?3.5:-3.4,t.wing?-2.6:3.15,t.wing?HP:-HP+.35,3).set(pose('hips'))}
+  if(!t.wing||out||st>=D-1.1){go('rel',4.55,2.35*gs,PI+.42*gs,3.6).set(pose('hold',out?{}:{ax:.34,ay:1.22,az:-.06,bx:.33,by:1.2,bz:.07,hp:.0}));go('ext',t.wing?3.5:-3.4,(t.wing?-2.6:3.15)*gs,(t.wing?HP:-HP+.35)*gs,3).set(pose('hips'))}
   // the car has gone: they relax, each in his own way, and look after it
   if(out)for(const r of ROLES){const m=C[r],v=m.seed%1,f=(m.seed*7)%1;if(r[0]==='f'&&now-t.doneAt<900)continue;m.k=6;m.set(pose(v<.3?'hips':v<.5?'back':v<.68?'fold':'stand',{fx:f*.12-.06,gx:.06-f*.12,ln:.02+f*.06}));m.set({hw:Math.max(-.7,Math.min(.7,-Math.sign(Math.sin(m.th-F.h))*.55*f))});m.th+=(f-.5)*.6}
   // lamps
@@ -142,7 +144,7 @@ function carry(t){const R=t.gear;if(!R)return;const b=t.G.g;
   R.fresh.forEach(w=>{const m=w&&w.userData.carry;if(!m||!w.visible)return;const c=Math.cos(m.h),s=Math.sin(m.h);w.position.set(m.x+c*.46,m.y+.96+Math.abs(Math.cos(m.ph))*.03,m.z+s*.46);w.rotation.set(0,-(m.h-PI),0);m.hands([w.position.x-c*.2+s*.18,w.position.y-.05,w.position.z-s*.2-c*.18],[w.position.x-c*.2-s*.18,w.position.y-.05,w.position.z-s*.2+c*.18])});
   R.old.forEach(w=>{const m=w&&w.userData.carry;if(!m||!w.visible)return;const c=Math.cos(m.h),s=Math.sin(m.h);w.position.set(m.x+c*.46,m.y+.92,m.z+s*.46);w.rotation.set(0,-m.h,0);m.hands([w.position.x-c*.2+s*.18,w.position.y-.05,w.position.z-s*.2-c*.18],[w.position.x-c*.2-s*.18,w.position.y-.05,w.position.z-s*.2+c*.18])});
   R.guns.forEach((g,i)=>{const m=t.crew['g'+i];if(g.userData.held){g.position.set(m.hand[1][0],m.hand[1][1]-.02,m.hand[1][2]);g.rotation.set(0,-m.h,-.35)}
-    const F=t.F0,x=WHEELS[i][1]>0?1.76:-1.76,A=[wx(F,x,.05),wy(F,x)+2.60,wz(F,x,.05)],h=g.rotation.y,B=[g.position.x-Math.cos(h)*.02,g.position.y-.1,g.position.z+Math.sin(h)*.02];const d=Math.hypot(A[0]-B[0],A[2]-B[2]);R.hoses[i].visible=d<5;if(d<5)R.hoses[i].userData.set(B,A,.35)})}
+    const F=t.F0,x=WHEELS[i][1]*gs>0?1.76:-1.76,A=[wx(F,x,.05),wy(F,x)+2.60,wz(F,x,.05)],h=g.rotation.y,B=[g.position.x-Math.cos(h)*.02,g.position.y-.1,g.position.z+Math.sin(h)*.02];const d=Math.hypot(A[0]-B[0],A[2]-B[2]);R.hoses[i].visible=d<5;if(d<5)R.hoses[i].userData.set(B,A,.35)})}
 
 function goHome(t,first){for(const r of ROLES){const m=t.crew[r],h=m.home;m.side=0;m.goal(wx(t.F0,h[0],h[1]),wz(t.F0,h[0],h[1]),t.F0.h+h[2],1.5+(m.seed%1)*.35);m.k=7}}
 function atHome(t,dt,now){let all=true;for(const r of ROLES){const m=t.crew[r],d=(m.tx-m.x)**2+(m.tz-m.z)**2,near=d<.3;m.y+=(wy(t.F0,m.home[0])+.072-m.y)*Math.min(1,dt*4);m.set(pose(near?m.home[3]:'stand'));if(!near)all=false}return all}
