@@ -62,16 +62,17 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(vf>WP.vmax)vf=Math.max(WP.vmax,vf-12*dt);   // a flat / missing wheel: the car can't go faster than this
   vf=Math.max(-REV_MAX,Math.min(MAXV*1.08,vf));
   // steering -> yaw rate, limited by available grip
-  if(c===R.player){   // player: rate-limited like turning a real wheel (keys no longer snap to full lock); back to centre faster
-    // the hands turn the wheel: they start and stop gently, and at speed only as far as the tyres can use (steerSpan)
-    const lk=steerSpan(c,sp,grip),to=Math.max(-lk,Math.min(lk,steerIn)),back=Math.abs(to)<Math.abs(c.steer)||to*c.steer<0,mx=(back?7.5:5)*lk;
-    c.sv=(c.sv||0)+(Math.max(-mx,Math.min(mx,(to-c.steer)*13))-(c.sv||0))*(1-Math.exp(-dt*26));c.steer+=c.sv*dt}
+  if(c===R.player){   // the player's hands: they start, build up and stop gently, never swing past where they are going, and at speed
+    // turn only as far as the tyres can use (steerSpan). Straightening up is a little quicker than turning in
+    const lk=steerSpan(c,sp,grip),to=Math.max(-lk,Math.min(lk,steerIn)),k=Math.abs(to)<Math.abs(c.steer)||to*c.steer<0?15:12.5;
+    c.sv=((c.sv||0)+(to-c.steer)*k*k*dt)/(1+2*k*dt);c.steer+=c.sv*dt}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
   const wmax=latGrip(sp)*grip/Math.max(sp,1);
   // c.load: cornering demand / grip (>1 = the tyres are past the limit and scrubbing); sfx.js uses it for the squeal
   c.load=Math.abs(w)/Math.max(wmax,1e-3);
-  w=Math.max(-wmax,Math.min(wmax,w));
+  if(c===R.player){const x=c.load;w=Math.sign(w)*wmax*(x<.84?x:.84+.16*Math.tanh((x-.84)/.16))}   // the tyres run out of grip softly, not at a sharp edge
+  else w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
   if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
   wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S,R);

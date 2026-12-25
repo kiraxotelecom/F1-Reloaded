@@ -131,6 +131,12 @@ export function buildMonza(T,root,D){const own=[],G=new THREE.Group();G.name='mo
   for(const[name,u,a,b]of[['arch',106,-T.wl[106]-4.6,T.wr[106]+4.6],['arch_pit',1114,-12.2,10.8]])site(name,S=>{const y0=6.4,y1=9,d=.22,q=(l,h,s)=>P(u+s*d,l,h),n=(b-a)/2;for(const s of[-1,1])for(let i=0;i<2;i++){const l0=a+n*i,l1=l0+n;S.ms.quad(q(l0,y0,s),q(l1,y0,s),q(l1,y1,s),q(l0,y1,s),...(s<0?[[0,0],[1,0],[1,1],[0,1]]:[[1,0],[0,0],[0,1],[1,1]]))}
     for(const h of[y0,y1])S.dark.quad(q(a,h,-1),q(b,h,-1),q(b,h,1),q(a,h,1));for(const l of[a,b]){for(const s of[-1,1])S.dark.bar([q(l,-.4,s*1.6),q(l,y1,s*1.6)],.24,.2,6);for(let h=.6;h<y0;h+=1.4)S.dark.bar([q(l,h,-1.6),q(l,h+1.2,1.6)],.07,.07,4)}});
 
+  // ---- the model's plain gantries get their boards, on both faces: sample, bottom, top, then left and right end of the face
+  // towards the cars and of the one behind it [metres past the sample, metres from the centreline]
+  for(const[u,y0,y1,b,...e]of[[176,6.2,9,'kvr',[4.01,-12.7],[4.23,11.9],[5.24,-12.7],[5.46,11.9]],[401,6.46,9.33,'lmk',[.7,-10.7],[.32,14.9],[2.04,-10.7],[1.54,14.9]],[546,6.88,9.86,'kvn',[1.21,-15.3],[.86,12.3],[2.55,-15.3],[2.17,12.3]],[706,6.98,9.64,'msk',[1.38,-12.3],[.34,11.2],[2.74,-12.3],[1.64,11.2]],[893,7.05,10,'kvw',[2.05,-12.8],[2.03,11.8],[4.08,-12.8],[4.05,11.8]]])site('gantry'+u,S=>{
+    const c=T.pts[u],n=T.nrm(u),q=T.pts[T.M(u+1)],s=Math.sign((q[0]-c[0])*-n[1]+(q[1]-c[1])*n[0])||1,at=(p,o,y)=>[c[0]+n[0]*p[1]-n[1]*s*(p[0]+o),T.elev[u]+y,c[1]+n[1]*p[1]+n[0]*s*(p[0]+o)],mid=(A,B)=>[(A[0]+B[0])/2,(A[1]+B[1])/2];
+    for(const[A,B,o,f]of[[e[0],e[1],-.09,1],[e[2],e[3],.09,0]])for(const[C,D]of[[A,mid(A,B)],[mid(A,B),B]])S[b].quad(at(C,o,y0),at(D,o,y0),at(D,o,y1),at(C,o,y1),...(f?[[0,0],[1,0],[1,1],[0,1]]:[[1,0],[0,0],[0,1],[1,1]]))});
+
   // ---- boards along the barriers: they follow the barrier wherever it is smooth
   const wall=(u,s)=>{const p=T.pts[T.M(u)],n=T.nrm(T.M(u));return T.walls.rayDist(p[0],p[1],n[0]*s,n[1]*s,34,T.elev[T.M(u)])};
   const along=(u0,u1,s,brands,every=3)=>site('boards'+u0+(s<0?'l':'r'),S=>{const Q=[];for(let u=u0;u<=u1;u++){const d=wall(u,s);Q.push(d>33.5?null:d-.16)}
