@@ -15,6 +15,7 @@ import{visWet}from'./conditions.js';
 import{updatePitCrew,crewLoading,crewNodes}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
 import{formShot}from'./formation.js';
+import{drawFx}from'./setupfx.js';
 import{startU}from'./data/tracks.js';
 import{parkSafetyCar}from'./raceflags.js';
 import{EffectComposer}from'../lib/addons/postprocessing/EffectComposer.js';
@@ -143,6 +144,10 @@ export function resize(){
 // mirrored (flipped quad) into the top-centre strip of the main canvas. Off on Low quality.
 export const mirror={on:true,rect:null};
 export const photo={cam:null};
+// turn a wing about the axis across the car, round its own middle
+const _tb=new THREE.Box3(),_tv=new THREE.Vector3(),_tq=new THREE.Quaternion();
+function tilt(car,w,a){if(!w)return;let T=w.userData.tilt;if(!T){w.updateWorldMatrix(true,true);w.parent.updateWorldMatrix(true,false);T=w.userData.tilt={q:w.quaternion.clone(),p:w.position.clone(),c:w.parent.worldToLocal(_tb.setFromObject(w).getCenter(new THREE.Vector3())),ax:new THREE.Vector3(0,0,1).applyQuaternion(car.getWorldQuaternion(_tq)).applyQuaternion(w.parent.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize()}}
+  _tq.setFromAxisAngle(T.ax,a);w.quaternion.copy(T.q).premultiply(_tq);w.position.copy(_tv.copy(T.p).sub(T.c).applyQuaternion(_tq).add(T.c))}
 const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
 const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
 const mirrorRain={value:0};
@@ -290,7 +295,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // suspension heave; the physics ground's few-cm bumps no longer show as bouncing or lifting
     let zb=c.zs??c.z;const T=race.track;
     let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
-    if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
+    if(c.floor!=null){zb=c.zSurf=c._rb=c.floor;c._ro=0;c._rs=null;roadP=roadR=0}   // in the garage
+    else if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
       for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){let y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null&&Math.abs(y-c.z)>1)y=null;Y.push(y);if(y!=null){sum+=y;n++}}   // another road far above / below (an underpass, a bridge) is not this one
       // road height under the tyres, lightly smoothed (~0.06 s): the circuit mesh is stepped, and snapping to it every frame
       // bobbed the car ~1 cm a frame on smooth tarmac; the suspension heave (kerbs, bumps) is added on top, unsmoothed
@@ -337,7 +343,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.jackF||c.jackR){zb+=(c.jackF+c.jackR)/2;c.pv=(c.pv||0)+(c.jackF-c.jackR)/5}   // on the jacks in the pits (pitcrew.js)
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
-    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);if(T&&T.info.hills){cs.position.x-=Math.cos(c.h)*.27;cs.position.z-=Math.sin(c.h)*.27;cs.position.y-=.27*roadP;cs.rotation.order='YZX';cs.rotation.set(roadR,-c.h,roadP)}cs.visible=!c.gone&&!((c.fade||0)>0.25);
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);if(T&&T.info.hills){cs.position.x-=Math.cos(c.h)*.27;cs.position.z-=Math.sin(c.h)*.27;cs.position.y-=.27*roadP;cs.rotation.order='YZX';cs.rotation.set(roadR,-c.h,roadP)}cs.visible=!c.gone&&!((c.fade||0)>0.25)&&!(c.pit&&c.pit.phase==='garage');
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
     if(c.hitFx&&c.paintOf!==m){c.paintOf=m;c.paint=liveryOf(u.lo||u.nodes)}
@@ -363,6 +369,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
       for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w)continue;
         if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}const on=!gone&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on}}
+    // the player's wings stand as steep as the setup says (more than in reality, so that it shows)
+    if(c.wg!=null){c._wg=c._wg==null?c.wg:c._wg+(c.wg-c._wg)*(1-Math.exp(-rdt*5));if(Math.abs(c._wg)>.01||u.tilted){u.tilted=true;for(const set of[u.lo||u.nodes,u.hiNodes])if(set){tilt(m,set.wing_front,-c._wg*.011);tilt(m,set.wing_rear,-c._wg*.026)}}}
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
     c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
     {const U=u.wu||(u.wu=wheelUniforms()),P=c.pit;   // sidewall colour: the compound on the car (in the box: the new set, once the old wheels are off)
@@ -385,7 +393,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // cockpit: the eye is inside the player's helmet, so hide the head (else its shell slides across the view when the car tilts)
     const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
-    if(mode!==3)cockpitFill.intensity=0;
+    if(mode!==3){const g=race.sess&&p.pit&&(p.pit.phase==='garage'||p.pit.phase==='back'||p.pit.phase==='leave')&&p.floor!=null;cockpitFill.intensity=g?30:0;cockpitFill.distance=g?9:1.8;cockpitFill.decay=g?1.5:2;if(g)cockpitFill.position.set(p.x+Math.cos(p.h)*2,p.floor+2.6,p.y+Math.sin(p.h)*2)}   // in its garage the player's car stands under a bright lamp
+    else{cockpitFill.distance=1.8;cockpitFill.decay=2}
     const hillP=race.track&&race.track.info.hills?p._rp||0:0;   // the slope of the road itself: the head and the cameras go up and down the hill with the car
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
@@ -427,6 +436,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(photo.cam)photo.cam(camera);
     camera.updateProjectionMatrix();
   }
+  if(p&&race.sess)drawFx(scene,p,cfg.setup,rdt);   // the garage: what the setup does, shown on the car
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
   {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night,race.track.info.env.wetHaze,race.track.info.env.rain);   // clouds, rain, spray (weather.js)

@@ -1,6 +1,7 @@
 // Menu 3D preview: one small WebGL renderer for the driver and car screens, created when the menus open and
 // fully disposed (context released) when they close. Car GLBs are shared with the race (cars.js cache): never dispose their
 // geometry/materials here, only what this file creates.
+import{dressWheels,wheelUniforms,setTyre}from'../wheels.js';
 import * as THREE from 'three';
 import{RoomEnvironment}from'../../lib/addons/environments/RoomEnvironment.js';
 import{loadFigure,loadDriver}from'./livery.js';
@@ -226,7 +227,10 @@ export function createPreview(){
     if(car){const d=car.userData.driver;if(d)d.visible=false;car.traverse(o=>{if(o.name==='hands')o.visible=false})}   // showroom car: no seated driver in the menus
     h?scene.add(pool):scene.remove(pool);
     if(mode==='car'){if(h)table.rotation.y=HERO_CAR;else if(!still)yaw=table.rotation.y}}
+  // race setup: the car wears the chosen tyres; on the other screens the red band it always had
+  let comp='',wU=null;const wear=()=>{const N=car&&car.userData.nodes;if(!N||(!still&&!wU))return;if(!car.userData.wU){if(!still)return;car.userData.wU=wU=wheelUniforms();dressWheels(N,wU,false)}setTyre(car.userData.wU,still&&comp||'soft')};
   return{
+    tyre(c){comp=c;wear()},
     showDriver(el,c){mode='driver';hero=false;still=false;backdrop(false);scene.remove(showKey,carRim);addEventListener('pointermove',onMove);scene.add(table,pool,teamLight,holo);teamLight.position.set(-1.2,3.0,-2.0);teamLight.target.position.set(0,1.3,0);table.rotation.y=0;if(car)car.visible=false;   // driver on the dark plinth, car hidden
       teamLight.intensity=55;pool.material.opacity=0.45;
       figure.position.set(0,0.025,0);figure.rotation.set(0,0,0);scene.add(figMats?figure:bust);this.colours(c);
@@ -245,11 +249,11 @@ export function createPreview(){
       hero?scene.remove(teamLight):(scene.add(teamLight),teamLight.position.set(-3,4.2,-3.5),teamLight.target.position.set(0,0.4,0));
       addEventListener('pointermove',onMove);
       stage();attach(el);
-      const key=teamId+opts.code+opts.helmet+opts.suit;if(car&&key===carKey){token++;stage();onLoad&&onLoad(true);return}
+      const key=teamId+opts.code+opts.helmet+opts.suit;if(car&&key===carKey){token++;stage();wear();onLoad&&onLoad(true);return}
       const my=++token;let m;
       try{m=await makeTeamCar(teamId,{hi:true,...opts})}catch(e){console.error(e);onLoad&&onLoad(false);return}
       if(my!==token||!scene)return;
-      const old=car;if(old){table.remove(old);freeCar(old)}car=m;carKey=key;car.position.y=0.06;car.visible=mode==='car';table.add(car);stage();
+      const old=car;if(old){table.remove(old);freeCar(old)}car=m;carKey=key;car.position.y=0.06;car.visible=mode==='car';table.add(car);wear();stage();
       if(!hero)pulse=1;onLoad&&onLoad(true)},
     drag(dx){yaw+=dx*0.008;vel=dx*0.008*60*0.5;holdUntil=performance.now()+2500},
     grab(on){dragging=on;if(on)vel=0;holdUntil=performance.now()+2500},

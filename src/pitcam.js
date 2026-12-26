@@ -2,6 +2,7 @@
 // The player's driving camera comes back BACK metres before the pit hands the car over.
 // The camera button steps through VIEWS (for this stop only, the saved driving camera is not changed).
 import{boxPose,pitSide}from'./pit.js';
+import{setupFx}from'./setupfx.js';
 const BACK=38,VIEWS=['auto','drive','side','high','wheel'];
 let car=null,view=0;
 export const pitCam={shot:null,next(p){if(!p||!p.pit)return false;view=(view+1)%VIEWS.length;return true}};
@@ -12,11 +13,23 @@ const BOX={arrive:[13,-5.2,2.3,-2,0,.7,46],side:[1.2,-6.3,2.5,0,.6,.6,54],wheel:
 // moving with the car, same order
 const RIDE={front:[7.6,-2.2,1.35,0,0,.6,46],exit:[8,3.2,1.3,0,0,.6,46],lane:[-9.5,-3.4,3.7,7,1.2,.5,56],rear:[-6.4,2.6,1.5,5,-.2,.8,56]};
 
+// the garage (practice and qualifying), in its own frame: x along the lane, z inwards. [camera x, height, z, target x, height, z, fov]
+const GAR={garage:[.55,1.32,4.3,2.55,.62,8.6,54],stop:[-3.4,1.7,-4.6,0,.5,0,46],back:[-2.6,1.55,-3.4,0,.5,0,50],leave:[-1.6,1.15,-1.4,0,.5,0,56]};
+// while the player changes the setup the camera moves to that part of the car
+const PART={wing:[-.1,1.7,5.0,2.75,.62,8.4,56],bb:[1.0,1.0,5.2,2.75,.45,7.7,50],aero:[.3,1.55,4.9,2.8,.5,8.5,52]};
+let gT=0,gPh='',gC=null,gL=0;
+function garageShot(p,P,T,camera){const G=[...GAR[P.phase]],s=pitSide(T),o=boxPose(T,P.boxU),h=o.h+(s<0?Math.PI:0),c=Math.cos(h),n=Math.sin(h),y=P.gz??T.elev[T.M(Math.round(P.boxU))],now=performance.now();if(gPh!==P.phase){gPh=P.phase;gT=now;gC=null}
+  const at=(x,z)=>[o.x+c*x-n*z,o.y+n*x+c*z];
+  if(P.phase==='garage'){const to=PART[setupFx.on()]||GAR.garage,e=1-Math.exp(-Math.min(.1,(now-gL)/1000)*3.2);gL=now;gC=gC?gC.map((v,i)=>v+(to[i]-v)*e):[...to];for(let i=0;i<7;i++)G[i]=gC[i];const t=(now-gT)/1000,a=Math.sin(t*.16)*.28,b=Math.sin(t*.11+1)*.12,q=at(G[0]+a,G[2]-b*.5),l=at(G[3],G[5]);camera.position.set(q[0],y+G[1]+b*.5,q[1]);camera.lookAt(l[0],y+G[4],l[1])}
+  else{const q=at(G[0],G[2]);camera.position.set(q[0],y+G[1],q[1]);camera.lookAt(p.x,(p.zVis??p.z)+G[4],p.y)}
+  camera.fov=G[6];pitCam.shot=P.phase}
+
 // places the camera for this frame; false = use the driving camera
 export function pitShot(p,race,camera){
   const P=p&&p.pit,T=race.track,I=T&&T.info.pit;pitCam.shot=null;
   if(!P||!I||race.state!=='race'){car=null;return false}
   if(car!==P){car=P;view=0}
+  if(race.sess&&GAR[P.phase]&&(P.phase!=='leave'||P.d<P.C.len-4)){garageShot(p,P,T,camera);return true}
   let u=p.idx+(p.t||0);while(u<I.path[0][0]-T.N/2)u+=T.N;
   if(P.phase==='out'&&(I.limit[1]-u)*T.step<BACK)return false;
   const V=VIEWS[view],d=(P.boxU-u)*T.step;let s;

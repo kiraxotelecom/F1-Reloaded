@@ -14,8 +14,8 @@ export function resetPenalties(R){R.rcMsg=null;R.rcQ=[];R.incidents=[];R.decisio
   for(const c of R.cars){c.pen=0;c.tlWarn=0;c.offT=0;c.onT=0;c.tlCounted=false;c.flagPos=null;c.trk=[];c.hits=[]}}
 
 // race control messages wait their turn: each stays up at least 2.6 s, those about the player go first, old news is dropped
-function rc(R,text,kind,mine=true){R.rcQ.push({text,kind,mine,at:R.raceT})}
-function pumpMessages(R){const now=performance.now(),Q=R.rcQ;if(!Q.length)return;
+export function rc(R,text,kind,mine=true){R.rcQ.push({text,kind,mine,at:R.raceT})}
+export function pumpMessages(R){const now=performance.now(),Q=R.rcQ;if(!Q.length)return;
   const cur=R.rcMsg;if(cur&&now-cur.t<(cur.mine||!Q.some(m=>m.mine)?2600:900))return;
   for(let i=Q.length-1;i>=0;i--)if(!Q[i].mine&&R.raceT-Q[i].at>12)Q.splice(i,1);
   let k=Q.findIndex(m=>m.mine);if(k<0)k=0;const m=Q.splice(k,1)[0];if(m)R.rcMsg={...m,t:now}}
@@ -25,7 +25,7 @@ function decide(R,c,o,sec,why,kind){R.decisions.push({lap:Math.min(R.laps,Math.m
 function penalise(R,c,sec,why){decide(R,c,null,sec,why,'pen');rc(R,`${sec} SEC TIME PENALTY · ${why}`,'pen')}
 
 // the ground under both sides' tyres (~0.85 m either side of the car's centre line) is off the track
-function allOff(R,p){const T=R.track,G=T&&T.ground;if(!G)return true;
+export function allOff(R,p){const T=R.track,G=T&&T.ground;if(!G)return true;
   for(const d of[-0.85,0.85]){const g=G.at(p.idx,p.t||0,(p.s||0)+d,T.step);if(!g||(g.kind!=='g'&&g.kind!=='s'))return false}return true}
 
 // ---------- collisions ----------

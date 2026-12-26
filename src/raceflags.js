@@ -138,7 +138,7 @@ export function applyCap(c,ctl){
 // R.ylwWho[k] = the car that brought it out; R.clearT = race time of the last 'track cleared'. Each car gets c.yellow
 // (it is in a yellow sector: no overtaking, the AI lifts a little).
 export const sectorOf=(T,i)=>{const f=i/T.N,s=(T.info&&T.info.sectors)||[0.33,0.66];return f<s[0]?0:f<s[1]?1:2};
-function yellows(R,dt){const T=R.track,hot=[null,null,null];
+export function yellows(R,dt){const T=R.track,hot=[null,null,null];
   // under the VSC / safety car / red flag the whole lap is neutralised: no local yellows (and no 'track cleared')
   if(R.flag){R.ylw.fill(0);R.ylwWho.fill(null);for(const c of R.cars)c.yellow=false;return}
   // (not in the first seconds after a start or restart: cars are still getting away)

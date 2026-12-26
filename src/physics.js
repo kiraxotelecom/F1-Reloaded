@@ -31,6 +31,12 @@ export const brakeDecel=v=>15+0.004*v*v;         // ~4.8 g from 320 km/h
 export const driveAccel=(v,pw=1,drag=1)=>Math.min(TRACTION,POWER*pw/Math.max(v,1))-DRAG*drag*v*v;
 export const steerMax=v=>0.35/(1+v/30);         // rad of front-wheel lock at full input
 
+// the player's setup (wing 1-11, brake bias, aero balance) as small factors on the car; the balanced one (6 / 56 / 50) is null: the car as it always was
+//  wing: more = grip that grows with speed, and drag; bias: to the front = straighter, longer-lasting stops but less turn-in on the
+//  brakes, far from 56 the stopping distance grows; aero: to the front = quicker steering and grip off the throttle, less traction out of corners
+export function handling(s){const w=((s&&s.wing)??6)-6,b=((s&&s.bb)??56)-56,a=(((s&&s.aero)??50)-50)/10;if(!w&&!b&&!a)return null;
+  return{gv:.008*w,drag:1+.03*w,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a,off:1+.011*a,trac:1-.012*a,on:1-.011*a}}
+const V0=35*35;
 // share of the lock that reaches the grip limit at this speed (a little over it): full input asks for this much. Without it a
 // key or a half-turned stick at 250 km/h asked for four times the grip, and the car snapped between straight and full turn
 export function steerSpan(c,sp,grip=c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip){return sp<8?1:Math.max(.12,Math.min(1,1.12*Math.atan(latGrip(sp)*grip*WB/(sp*sp))/steerMax(sp)))}
@@ -50,13 +56,13 @@ export function mkCar(T,name,color,lane,backM,ai){
 export function stepCar(c,dt,steerIn,gas,brake,R){
   const T=R.track,fx=Math.cos(c.h),fy=Math.sin(c.h);
   let vf=c.vx*fx+c.vy*fy,vl=-c.vx*fy+c.vy*fx;
-  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),WP=wheelPenalty(c),grip=S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip,dragF=c.tow?0.72:1;
+  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),WP=wheelPenalty(c),H=c.su,grip=H?S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip*(1+H.gv*(2*vf*vf/(vf*vf+V0)-.2)):S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip,dragF=H?(c.tow?0.72:1)*H.drag:c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
-  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?(c.boostK||OVERTAKE):1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
+  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?(c.boostK||OVERTAKE):1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(H?H.trac:1)*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
   const bk=brake===true?1:+brake||0;                            // brake: true = full, 0..1 = partial (auto-braking)
-  if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*grip*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
+  if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*(H?grip*H.brk:grip)*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
   vf+=a*dt;if(!gv&&!bk&&Math.abs(vf)<0.3)vf=0;
   if(vf>WP.vmax)vf=Math.max(WP.vmax,vf-12*dt);   // a flat / missing wheel: the car can't go faster than this
@@ -64,11 +70,11 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   // steering -> yaw rate, limited by available grip
   if(c===R.player){   // the player's hands: they start, build up and stop gently, never swing past where they are going, and at speed
     // turn only as far as the tyres can use (steerSpan). Straightening up is a little quicker than turning in
-    const lk=steerSpan(c,sp,grip),to=Math.max(-lk,Math.min(lk,steerIn)),k=Math.abs(to)<Math.abs(c.steer)||to*c.steer<0?15:12.5;
+    const lk=steerSpan(c,sp,grip),to=Math.max(-lk,Math.min(lk,steerIn)),k=(Math.abs(to)<Math.abs(c.steer)||to*c.steer<0?15:12.5)*(H?H.turn:1);
     c.sv=((c.sv||0)+(to-c.steer)*k*k*dt)/(1+2*k*dt);c.steer+=c.sv*dt}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
-  const wmax=latGrip(sp)*grip/Math.max(sp,1);
+  const wmax=latGrip(sp)*(H?grip*(bk?H.trail*H.off:gv?H.on:H.off):grip)/Math.max(sp,1);
   // c.load: cornering demand / grip (>1 = the tyres are past the limit and scrubbing); sfx.js uses it for the squeal
   c.load=Math.abs(w)/Math.max(wmax,1e-3);
   if(c===R.player){const x=c.load;w=Math.sign(w)*wmax*(x<.84?x:.84+.16*Math.tanh((x-.84)/.16))}   // the tyres run out of grip softly, not at a sharp edge

@@ -14,6 +14,7 @@ import{RED}from'./raceflags.js';
 import{raceTime,finishTime,classify,lapsRun,lapGap}from'./penalties.js';
 import{onRadio,radioLevel}from'./voice.js';
 import{trackWord}from'./conditions.js';
+import{order as qOrder}from'./session.js';
 const PADK=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick','D-pad ↑','D-pad ↓','D-pad ←','D-pad →','Home'];
 
 export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)}
@@ -36,11 +37,11 @@ const cls=(e,c,on)=>{if(e.classList.contains(c)!==!!on)e.classList.toggle(c,!!on
 
 function build(){
   const h=document.createElement('div');h.id='hud';
-  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b>RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div><div class="h-pitf" id="h-pitf"></div></aside>
+  h.innerHTML=`<aside class="h-tower" id="h-towr"><div class="h-th"><b id="h-kind">RACE</b><span id="h-trk"></span></div><div class="h-flagb" id="h-flagb"><i>FIA</i><b id="h-flagt"></b></div><div class="h-rcm" id="h-rcm"><i>RACE CONTROL</i><b id="h-rcmt"></b></div><div id="h-rows"></div><div class="h-pitf" id="h-pitf"></div></aside>
   <div class="h-mirror" id="h-mirror"><svg viewBox="0 0 1000 200" preserveAspectRatio="none"><defs><linearGradient id="mgRim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aab2bd"/><stop offset=".35" stop-color="#4a5059"/><stop offset="1" stop-color="#23262b"/></linearGradient><linearGradient id="mgBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f35"/><stop offset=".5" stop-color="#131518"/><stop offset="1" stop-color="#090a0c"/></linearGradient><linearGradient id="mgGlass" gradientUnits="userSpaceOnUse" x1="180" y1="0" x2="330" y2="220"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".3" stop-color="#fff" stop-opacity=".10"/><stop offset=".48" stop-color="#fff" stop-opacity=".04"/><stop offset=".49" stop-color="#fff" stop-opacity="0"/></linearGradient></defs><path class="n0" d="${MPATH}"/><path class="n1" d="${MPATH}"/><path class="n2" d="${MPATH}"/></svg></div>
-  <div class="h-lapp"><div class="h-lh"><span>LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
+  <div class="h-lapp"><div class="h-lh"><span id="h-lapw">LAP</span><b><em id="h-lapn">1</em> / <small id="h-lapt">3</small></b></div>
    <div class="h-sec">${[0,1,2].map(k=>`<div id="h-s${k}"><span>${k+1}</span><b>--.---</b></div>`).join('')}</div>
-   <div class="h-lr"><span>Current:</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best:</span><b id="h-best">--:--.---</b><i id="h-delta"></i></div><b id="h-last" hidden></b><b id="h-pos" hidden></b><b id="h-of" hidden></b><b id="h-lap" hidden></b>
+   <div class="h-lr"><span>Current:</span><b id="h-lt">0:00.000</b></div><div class="h-lr"><span>Best:</span><b id="h-best">--:--.---</b><i id="h-delta"></i></div><div class="h-lr qln"><span id="h-needl"></span><b id="h-need"></b></div><b id="h-last" hidden></b><b id="h-pos" hidden></b><b id="h-of" hidden></b><b id="h-lap" hidden></b>
    <div class="h-wx" id="h-wx"><b></b><span></span><i></i></div></div>
   <div class="h-map"><canvas id="h-mapc"></canvas><span id="h-mapn"></span></div>
   <div class="h-dash"><svg class="h-arc" viewBox="0 0 340 170"><defs><mask id="h-am"><path id="h-amp" d="${ARC}" stroke="#fff" stroke-width="20" fill="none" pathLength="1000" stroke-dasharray="0 1000"/></mask></defs>
@@ -102,8 +103,9 @@ export function drawHud(ctx,view,R){
   const now=performance.now();
   if(raceGen!==R.gen){raceGen=R.gen;el.btk.__v=0;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
   // lap / timing
-  const lap=Math.min(p.lap+1,R.laps);set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());
-  const lt=live?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
+  const lap=Math.min(p.lap+1,R.laps),SS=R.sess;cls(el.hud,'sess',!!SS);if(SS){const k=(SS.flag?0:Math.ceil(SS.left));set(el.lapn,p.q.best?'P'+(sessOrder(R).indexOf(p)+1):'–');set(el.lapt,String(R.cars.length));set(el.trk,SS.flag?'FLAG':`${k/60|0}:${String(k%60).padStart(2,'0')}`);set(el.kind,SS.id);set(el.lapw,'POS');const cut=SS.cut&&sessOrder(R)[SS.cut-1];set(el.need,cut?cut.q.best?fmt(cut.q.best):'No time yet':fmt(sessOrder(R)[0].q.best));set(el.needl,cut?'To go through':'Fastest')}
+  else{set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());set(el.kind,'RACE');set(el.lapw,'LAP')}
+  const lt=live&&!(SS&&p.inPit)?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
   const lastT=p.laps&&p.laps.length?p.laps[p.laps.length-1]:null;set(el.last,fmt(lastT));set(el.best,fmt(p.best));
   // mirror frame follows the render rect (render.js)
   const mr=mirror.rect,mon=!!mr&&mirror.on&&!mirror.tv&&quality.level!=='low';if(mr&&el.mirror.__r!==mr){el.mirror.__r=mr;Object.assign(el.mirror.style,{left:mr.x+'px',top:mr.y+'px',width:mr.w+'px',height:mr.h+'px'})}cls(el.mirror,'on',mon);
@@ -136,7 +138,7 @@ export function drawHud(ctx,view,R){
     const ahead=Math.ceil(sp*0.8/(T.total/T.N));let brakeSoon=false;for(let k=0;k<=ahead&&!brakeSoon;k++)brakeSoon=P.zone[T.M(p.idx+k)]===2;
     guide=sp>v+1.5?'r':brakeSoon||(P.zone[p.idx]===1&&sp>v*0.95)?'y':'g'}
   if(el.dash.__g!==guide){el.dash.__g=guide;el.dash.dataset.guide=guide}
-  const pos=position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
+  const pos=R.sess?sessOrder(R).indexOf(p)+1:position(p);set(el.pos,'P'+pos);set(el.of,'/'+R.cars.length);
   const th=p.gasIn||0,bk=p.brakeIn||0;el.thr.style.width=th*100+'%';el.brk.style.width=bk*100+'%';set(el.thrv,Math.round(th*100)+'%');set(el.brkv,Math.round(bk*100)+'%');
   // battery meter (Monoposto-style): ten cells that empty as Boost / Overtake deploy and refill under braking; the mode
   // label says what the battery is doing: BOOST, OVERTAKE, OVERTAKE READY (within 1 s, button not held), CHARGING, EMPTY
@@ -169,14 +171,15 @@ export function drawHud(ctx,view,R){
     else if(ys.length){fl='YELLOW FLAG · SECTOR'+(ys.length>1?'S ':' ')+ys.map(k=>k+1).join(' & ');fk='fl-ly'}
     else if(R.state==='race'&&R.raceT-(R.clearT??-1e9)<4){fl='TRACK CLEARED';fk='fl-g'}
     const rcm=R.rcMsg&&now-R.rcMsg.t<6000?R.rcMsg:null;
-    const cl='h-tower'+(fk?' '+fk:'')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
+    const cl='h-tower'+(R.sess?' q':'')+(fk?' '+fk:'')+(rcm?' rc-'+rcm.kind:'');if(el.towr.className!==cl)el.towr.className=cl;set(el.flagt,fl);set(el.rcmt,rcm?rcm.text:'')}
   if(p.pitDone&&!p.pitDoneShown){p.pitDoneShown=p.pitDone;banner(`Pit stop · ${p.pitDone.t.toFixed(1)} s`,`${(TYRE[p.pitDone.comp]||TYRE.mid)[1]} tyres${p.pitDone.wing?' + new front wing':''} fitted`,'')}
   if(p.pitDone!==p.pitDoneShown)p.pitDoneShown=null;
   const NM={soft:'Softs',mid:'Mediums',hard:'Hards',inter:'Inters',wet:'Wets'};
-  const stat=p.pit&&p.pit.phase==='box'&&p.pit.hold?[`Serving ${p.pit.hold} s penalty · ${Math.ceil(-p.pit.t)}`,'yel']:p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
+  const stat=p.pit&&p.pit.phase==='box'&&p.pit.hold?[`Serving ${p.pit.hold} s penalty · ${Math.ceil(-p.pit.t)}`,'yel']:p.inPit?['Pit limiter · 80 km/h','blu']:R.flag==='red'?['Red flag · slow down','red']:p.boxReq?['Box requested · '+(R.sess?'back to the garage':NM[p.nextComp]||'new tyres'),'blu']:R.flag==='sc'?['Safety car','yel']:R.flag==='vsc'?['Virtual safety car','yel']:p.yellow?['Yellow flag · no overtaking','yel']:p.off?['Track limits','yel']:R.sess&&R.sess.flag?['Session over','gry']:R.sess&&p.q.del?['Lap deleted','yel']:R.sess&&p.q.kind==='out'?['Out lap','blu']:R.sess&&p.q.clean?['Timed lap','blu']:R.autoBrake?['Brake assist','red']:p.boost?[p.boostMode==='ot'?'Overtake':'Boost','blu']:p.tow?['Slipstream','gry']:null;
   set(el.stat,stat?stat[0]+(stat[1]==='blu'||stat[1]==='gry'?' // active':''):'');el.stat.className='h-stat'+(stat?' on '+stat[1]:'');
   // timing tower (5 Hz)
-  if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
+  if(R.sess){if(now-lastTower>200){lastTower=now;sessTower(R,p)}}
+  else if(now-lastTower>200){lastTower=now;const ord=[...R.cars].sort((a,b)=>b.prog-a.prog),lead=ord[0],v=Math.max(30,Math.hypot(lead.vx,lead.vy)),step=R.track.total/R.track.N;
     ord.sort((a,b)=>(a.dnf?1:0)-(b.dnf?1:0));   // retired cars at the bottom
     // every car (F1 TV shows the whole field); compact rows for a big grid
     el.rows.classList.toggle('dense',ord.length>12);
@@ -186,19 +189,20 @@ export function drawHud(ctx,view,R){
       return`<div class="${c===p?'you':''}${c.dnf?' ret':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/round/${c.team}.webp" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${st[0]}">${st[1]}</em>${c.dnf?'<u></u>':tyreDot(c.comp)}${c.pen&&!c.dnf?`<s class="${c.pit&&c.pit.phase==='box'&&c.pit.hold?'srv':''}">+${c.pen}s</s>`:''}</div>`}).join('')
     const f=R.pitFeed&&now-R.pitFeed.t<8000?R.pitFeed:null;const ph=f?`<i>PIT STOP</i><span>${f.code}</span>${tyreDot(f.from)}<em>→</em>${tyreDot(f.to)}<b>${f.dur.toFixed(1)}s</b>`:'';if(el.pitf.__v!==ph){el.pitf.__v=ph;el.pitf.innerHTML=ph}cls(el.pitf,'on',!!f)}
   // start lights: five pairs light up, then all out = go
-  const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&R.raceT<0.8));
+  const cd=R.state==='count'&&!(R.intro>0);cls(el.lights,'on',cd||(R.state==='race'&&!R.sess&&R.raceT<0.8));
   if(cd){const n=Math.max(0,Math.min(5,Math.floor((R.cd0??5.6)-R.cdown)));el.lightsDots.forEach((d,i)=>cls(d,'lit',i<n&&R.cdown>0))}
   else el.lightsDots.forEach(d=>cls(d,'lit',false));
   // banners
-  if(R.state==='race'){if(lastLap!==p.lap){if(lastLap>=0&&p.lap<R.laps)banner(p.lap===R.laps-1?'Final lap':`Lap ${p.lap+1}`,`${R.laps-p.lap} to go`,p.lap===R.laps-1?'fin':'');lastLap=p.lap}
-    if(p.best!=null&&p.best!==lastBest){const fastest=R.cars.every(c=>c===p||c.best==null||p.best<=c.best);if(lastBest!==null||p.laps.length===1)banner(fastest?'Fastest lap':'Personal best',fmt(p.best),fastest?'pur':'grn');lastBest=p.best}
+  if(R.state==='race'){if(R.sess)lastLap=p.lap;else if(lastLap!==p.lap){if(lastLap>=0&&p.lap<R.laps)banner(p.lap===R.laps-1?'Final lap':`Lap ${p.lap+1}`,`${R.laps-p.lap} to go`,p.lap===R.laps-1?'fin':'');lastLap=p.lap}
+    if(R.sess){const N=R.sess.news;for(const n of N)if(n.c===p&&!n.seen){n.seen=true;banner(n.pos===1?'Fastest lap':`P${n.pos}`,fmt(n.t),n.pos===1?'pur':'grn')}}
+    else if(p.best!=null&&p.best!==lastBest){const fastest=R.cars.every(c=>c===p||c.best==null||p.best<=c.best);if(lastBest!==null||p.laps.length===1)banner(fastest?'Fastest lap':'Personal best',fmt(p.best),fastest?'pur':'grn');lastBest=p.best}
   }
-  if(R.state==='race'&&R.raceT<0.05&&R.raceT>0)banner('Lights out','Go!','red');
-  if(R.state==='race'&&el.__st==='count'&&R.raceT>1)banner('Race restart',`Lap ${R.restartLap||''}`,'red');el.__st=R.state;
+  if(R.state==='race'&&!R.sess&&R.raceT<0.05&&R.raceT>0)banner('Lights out','Go!','red');
+  if(R.state==='race'&&!R.sess&&el.__st==='count'&&R.raceT>1)banner('Race restart',`Lap ${R.restartLap||''}`,'red');el.__st=R.state;
   if(el.banner.classList.contains('on')&&now-bannerT>2200)el.banner.classList.remove('on');
   // name tags over nearby cars in view: "pos | SURNAME" in team colour (positions from the camera each frame)
-  const tags=[];if(live&&!(R.state==='end'&&p.done)){const ord=[...R.cars].sort((a,b)=>b.prog-a.prog);
-    for(const c of R.cars){if(c===p)continue;const d=Math.hypot(c.x-p.x,c.y-p.y);if(d>45)continue;
+  const tags=[];if(live&&!(R.state==='end'&&p.done)){const ord=R.sess?sessOrder(R):[...R.cars].sort((a,b)=>b.prog-a.prog);
+    for(const c of R.cars){if(c===p||(R.sess&&(c.inPit||p.inPit)))continue;const d=Math.hypot(c.x-p.x,c.y-p.y);if(d>45)continue;
       _p.set(c.x,(c.zVis??c.z??0)+1.55,c.y).project(camera);if(_p.z>1||_p.z<-1||Math.abs(_p.x)>1.05||Math.abs(_p.y)>1.05)continue;
       tags.push({c,d,x:(_p.x+1)/2*view.W,y:(1-_p.y)/2*view.H,pos:ord.indexOf(c)+1})}
     tags.sort((a,b)=>a.d-b.d).splice(4);
@@ -208,6 +212,12 @@ export function drawHud(ctx,view,R){
     el.tags.innerHTML=tags.map(t=>`<div data-c="${t.c.code}" style="--tc:${team(t.c.team).color}"><b>${t.pos}</b>${(t.c.name||t.c.code).split(' ').slice(-1)[0].toUpperCase()}</div>`).join('')}
   for(const t of tags){const n=el.tags.querySelector(`[data-c="${t.c.code}"]`);if(n){n.style.transform=`translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-100%)`;n.style.opacity=Math.max(0.45,Math.min(1,1.5-t.d/45)).toFixed(2)}}
 }
+
+// practice and qualifying: the order by best lap, what each car is doing, and the line of the cut
+const sessOrder=R=>{if(R.__soT!==R.raceT||!R.__so||R.__so.length!==R.cars.length){R.__soT=R.raceT;R.__so=qOrder(R)}return R.__so};
+function sessTower(R,p){const S=R.sess,O=sessOrder(R),b=O[0].q.best;el.rows.classList.toggle('dense',O.length>12);cls(el.towr,'q',true);
+  el.rows.innerHTML=O.map((c,i)=>{const q=c.q,g=q.best==null?q.kind==='fast'&&q.clean?'On a lap':q.kind==='garage'?'Garage':q.kind==='in'?'In lap':'Out lap':i?'+'+(q.best-b).toFixed(3):fmt(b),k=c.pit&&c.pit.phase!=='out'&&c.pit.phase!=='leave'?'pit':q.clean?'f':q.best==null?'o':'';
+    return`<div class="${c===p?'you':''}${S.cut===i&&i?' cut':''}${S.cut&&i>=S.cut?' dz':''}"><b>${i+1}</b><i style="background:${team(c.team).color}"></i><img src="assets/ui/teams/round/${c.team}.webp" alt="">${flagSVG(c.nat)}<span>${c.code}</span><em class="${k}">${k==='pit'&&q.best!=null?'<small>PIT</small> ':''}${g}</em>${tyreDot(c.comp)}</div>`}).join('')}
 
 // formation lap: the broadcast graphics (formation.js picks the shots); the driving display waits until the lights
 let tvCut=null,tvWas=false;
@@ -226,7 +236,7 @@ import{pickCompound}from'./pit.js';
 const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4'],['inter','Inter','#2bd14a'],['wet','Wet','#2a8bff']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
   // a strict boolean: toggle(cls, undefined) flips the class every frame
-  const on=!!(!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
+  const on=!!(!R.sess&&!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
   const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
   document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});

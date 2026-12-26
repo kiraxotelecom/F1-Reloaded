@@ -29,6 +29,8 @@ export function showResults(R){
   // (retired: no podium, just you and your helmet in a dark garage)
   const out=!!p.dnf,look=c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
   $('end').classList.toggle('out',out);$('end').classList.toggle('few',R.cars.length<=8);
+  // in a Grand Prix weekend both ways out lead back to the weekend
+  {const wk=!!R.wk,ft=$('end').querySelector('.rft'),hint=(el,t)=>{el.lastChild.textContent=' '+t};$('tomenu').style.display=wk?'none':'';$('again').textContent=wk?'Continue ›':'Race again ›';const H=ft.querySelectorAll('span');H[0].style.display=wk?'none':'';hint(H[1],wk?'Continue':'Race again')}
   $('r-kick').textContent=p.dnf?'Did not finish':pos===1?'Race winner':pos<=3?'Podium finish':'Race result';
   $('r-title').textContent=p.dnf?'Retired':pos===1?'Victory':pos<=3?`${ord(pos)} place`:`Finished ${ord(pos)}`;
   $('r-title').className=!out&&pos<=3?'gold':'';

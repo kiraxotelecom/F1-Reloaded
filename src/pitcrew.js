@@ -12,6 +12,7 @@ import{boxOf,boxPose,pitSide}from'./pit.js';
 import{loadCrew,Person,pose,stepPerson,solve,drawCrew,MAX_PEOPLE}from'./crew.js';
 import{garageKit,buildGarage,buildStand,clearWall,gearMaterial,clearBays,STYLE}from'./garage.js';
 import{wheelUniforms,ownTyre,setTyre}from'./wheels.js';
+import{floorPlan,parkedCars,nextStep}from'./crewnav.js';
 
 const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
 // gloves, boots, helmet, helmet stripe, cap, spare
@@ -56,8 +57,18 @@ function build(T,scene){
     ROLES.forEach((r,i)=>crew[r]=make(HOME[i],i,0));ENG.forEach((h,i)=>eng.push(make(h,30+i,1)));
     let W=null;if(T.info.id==='monza'||I.stands){W={...frame(T,u,I.stands||WLAT),h:F.h,slope:F.slope};W.y=T.elev[T.M(Math.round(u))]+.11;const g=buildStand(tm.id,W,S.kit);root.add(g);
       W.g=g;W.p=WALL.map((h,i)=>{const m=new Person(S,{team:k,eng:1,tone:rn(i+53),scale:.955+rn(i+60)*.075,look:.3});m.goal(wx(W,h[0],h[1]),wz(W,h[0],h[1]),W.h+h[2]);m.y=wy(W,h[0])+.35;m.jump();m.set(pose(h[3]));m.wall=true;return m})}
-    teams.push({id:tm.id,k,F:Fc,F0:F,Fc,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null})});
+    teams.push({id:tm.id,k,F:Fc,F0:F,Fc,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null});
+    // nobody walks through walls, benches or parked cars: round them, by the floor plan of the garage
+    const t=teams[teams.length-1],c=Math.cos(F.h),n=Math.sin(F.h),nav=(m,now)=>{const dx=m.x-F.x,dz=m.z-F.z,gx=m.tx-F.x,gz=m.tz-F.z,q=nextStep(m.way||(m.way={}),t.inSess?planS():planR(),1|(t.parked||0),c*dx+n*dz,-n*dx+c*dz,c*gx+n*gz,-n*gx+c*gz,now);return q&&[wx(F,q[0],q[1]),wz(F,q[0],q[1])]};for(const m of[...Object.values(crew),...eng])m.nav=nav});
+  sinkGround(scene);
 }
+// the terrain under the pit building must stay below the garage floors (Spa's slope came up through them as grass)
+function sinkGround(scene){const g=scene.getObjectByName('ground');if(!g||!g.geometry||!g.geometry.index)return;g.updateMatrixWorld(true);const P=g.geometry.attributes.position,a=g.geometry.index.array,L=new Float32Array(P.count*3),v=new THREE.Vector3(),low=new Set();
+  for(const t of teams){t.G.g.updateMatrixWorld(true);const M=t.G.g.matrixWorld.clone().invert().multiply(g.matrixWorld),back=M.clone().invert();low.clear();
+    for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(M);L[i*3]=v.x;L[i*3+1]=v.y;L[i*3+2]=v.z}
+    for(let k=0;k<a.length;k+=3){const i=a[k]*3,j=a[k+1]*3,q=a[k+2]*3,hi=Math.max(L[i+1],L[j+1],L[q+1]);if(hi<.05||hi>4)continue;
+      if(Math.max(L[i],L[j],L[q])<-7.4||Math.min(L[i],L[j],L[q])>7.4||Math.max(L[i+2],L[j+2],L[q+2])<4.7||Math.min(L[i+2],L[j+2],L[q+2])>14.7)continue;for(const x of[i,j,q])if(L[x+2]>4&&L[x+1]>-.25)low.add(x/3)}
+    for(const i of low){v.set(L[i*3],-.25,L[i*3+2]).applyMatrix4(back);P.setXYZ(i,v.x,v.y,v.z);P.needsUpdate=true}}}
 
 // the tools and wheels of one team's stop, made when it first needs them
 function gearOf(t){if(t.gear)return t.gear;const m=gearMaterial(t.id),g=new THREE.Group(),add=(geo)=>{const o=new THREE.Mesh(geo,m);o.castShadow=o.receiveShadow=true;o.userData.shadowSet=true;g.add(o);return o};root.add(g);
@@ -160,6 +171,15 @@ export function updatePitCrew(race,cars,meshes,camera,scene,now){
   const q=T.info.pit,N=T.N,dx=cam.x-S.ox,dz=cam.z-S.oz;if(dx*dx+dz*dz>420*420){S.root.visible=false;for(const t of teams)t.G.g.visible=false;}else S.root.visible=true;
   let any=false;
   for(const t of teams){const d=Math.hypot(cam.x-t.F0.x,cam.z-t.F0.z);
+    if(race.sess||t.inSess){   // practice and qualifying: the cars rest in the garages
+      if(!!race.sess!==!!t.inSess){t.inSess=!!race.sess;t.G.inside.geometry=race.sess?clearGarage():S.kit.geo.garage;for(const q of baysOf(t)){q.patch.visible=q.shade.visible=!!race.sess;q.ph='';q.jack=0}
+        if(t.gear){resetCar(t);t.gear.g.visible=false}t.car=null;t.mesh=null;t.state='home';if(race.sess)for(const m of Object.values(t.crew))m.fresh=true;else{goHome(t);for(const r of ROLES)t.crew[r].jump();ENG.forEach((h,i)=>{t.eng[i].goal(wx(t.F0,h[0],h[1]),wz(t.F0,h[0],h[1]),t.F0.h+h[2]);t.eng[i].jump()})}}
+      if(race.sess){const vis=d<330;t.G.g.visible=vis;if(t.W)t.W.g.visible=d<700;t.G.inside.visible=d<260;const ppl=[...Object.values(t.crew),...t.eng];
+        if(t.gen!==race.gen){t.gen=race.gen;t.fresh=2;for(const q of baysOf(t)){q.ph='';q.comp=q.fitted=null}}
+        if(!vis){for(const m of ppl)m.vis=false;if(t.gear)t.gear.g.visible=false;for(const c of cars)if(c.team===t.id)c.crewBusy=false;continue}
+        any=true;const every=d<70?1:d<140?2:5;t.tick=(t.tick||0)+1;t.acc=(t.acc||0)+dt;if(t.tick%every&&!t.fresh)continue;
+        sessionTeam(t,race,cars,meshes,now,t.acc,d<60);if(t.fresh){t.fresh--;for(const m of ppl)m.jump()}
+        for(const m of ppl)stepPerson(m,t.acc,now);if(t.gear&&t.gear.g.visible)carry(t);for(const m of ppl){m.vis=d<230;if(m.vis){solve(S,m,now);m.done=true}}t.acc=0;continue}}
     // the team's car: in its stop, or on its way in with the box in reach
     let ci=-1;for(let i=0;i<cars.length;i++){const c=cars[i],P=c.pit;if(c.team!==t.id||!P)continue;const u=c.idx+(c.t||0),uu=u<q.path[0][0]-N/2?u+N:u;if(P.phase==='box'||P.phase==='park'||P.phase==='pull'){ci=i;break}if(P.phase==='in'&&(P.boxU-uu)*T.step<150&&ci<0)ci=i}
     if(ci>=0){if(t.car&&t.car!==cars[ci]&&t.gear)resetCar(t);t.car=cars[ci];t.mesh=meshes[ci];t.until=now+2600}
@@ -182,4 +202,84 @@ export function updatePitCrew(race,cars,meshes,camera,scene,now){
 }
 // the car leaves with everything on it
 function resetCar(t,keep){if(t.car)t.car.jackF=t.car.jackR=0;if(t.mesh){for(const[n]of WHEELS)for(const o of wheelNodes(t.mesh,n))o.visible=!(t.car&&t.car.lost&&t.car.lost[WHEELS.findIndex(w=>w[0]===n)])}if(t.gear){for(const w of t.gear.fresh)if(w){w.visible=false;w.userData.carry=null}for(const w of[t.gear.oldWing,t.gear.newWing])if(w)w.visible=false;if(!keep)for(const w of t.gear.old)if(w){w.visible=false;w.userData.carry=null}}}
+
+// ---- practice and qualifying: the cars live in the garages (pit.js garageStep moves them) ----
+// Round the player's car a full crew works: it goes up on its jacks, the wheels come off, are carried to the back and come back with the
+// chosen tyres, one man sets the front wing, one polishes, one talks to the driver. The other cars have a smaller crew. Coming in, four
+// men push the car back into its bay; going out, one shows the way. Everyone else sits, stands and works as always.
+// the baked garages have jacks, a trolley and a spare nose where the cars go: a copy without them, and the floor made good
+let clearG=null,floorT=null,PS=null,PR=null;
+const planS=()=>PS||(PS=parkedCars(floorPlan(clearGarage()))),planR=()=>PR||(PR=floorPlan(S.kit.geo.garage));
+function clearGarage(){if(clearG)return clearG;const g=S.kit.geo.garage,P=g.attributes.position,a=g.index.array,out=[];
+  for(let t=0;t<g.index.count;t+=3){let ok=true,hi=0;for(let k=0;k<3;k++){const v=a[t+k],x=Math.abs(P.getX(v)),y=P.getY(v),z=P.getZ(v);hi=Math.max(hi,y);if(!(x>.9&&x<5.5&&z>4.95&&z<12.35&&y<2.2)){ok=false;break}}if(!(ok&&hi>.018))out.push(a[t],a[t+1],a[t+2])}
+  clearG=new THREE.BufferGeometry();for(const k in g.attributes)clearG.setAttribute(k,g.attributes[k]);clearG.setIndex(out);clearG.boundingSphere=g.boundingSphere;clearG.boundingBox=g.boundingBox;return clearG}
+function floorKit(){if(floorT)return floorT;
+  const pic=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t},
+    mt=(t,o)=>new THREE.MeshBasicMaterial({map:t,transparent:true,depthWrite:false,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-8,polygonOffsetUnits:-8,...o});
+  const geo=(w,h)=>new THREE.PlaneGeometry(w,h).rotateX(-Math.PI/2);
+  return floorT={patch:[geo(3.4,2.6),mt(pic(192,144,(q,w,h)=>{q.filter='blur(12px)';q.fillStyle='rgb(150,157,163)';q.fillRect(30,30,w-60,h-60)}))],
+    shade:[geo(3,7),mt(pic(192,448,(q,w,h)=>{q.filter='blur(12px)';q.fillStyle='rgba(0,0,0,.8)';q.fillRect(50,60,w-100,h-120);q.filter='blur(5px)';q.fillStyle='rgba(0,0,0,.9)';for(const x of[w/2-51,w/2+51])for(const z of[1.72,-1.8])q.fillRect(x-14,h/2+z*64-20,28,40)}))]}}
+function baysOf(t){if(t.bays)return t.bays;const K=floorKit(),add=([g,m],x,z,y,o)=>{const q=new THREE.Mesh(g,m);q.position.set(x,y,z);q.renderOrder=o;q.userData.shadowSet=true;t.G.g.add(q);return q};
+  return t.bays=[1,-1].map(b=>({b,patch:add(K.patch,b*2.9,6.1,.084,4),shade:add(K.shade,b*3.55,8.7,.09,5),since:0,jack:0,wh:[0,1,2,3].map(()=>({st:0,t:0}))}))}
+// places when cars are in the bays: nobody in the doors
+const SHOME={6:[-5.72,7.7,0,'sit'],12:[-1.0,9.4,.25,'fold'],13:[.35,13.2,-HP+.2,'hips'],14:[-.75,11.2,-.3,'back'],15:[-.2,12.6,-HP,'stand'],16:[-1.25,13.1,-HP+.4,'hips'],17:[1.15,13.35,-HP-.3,'fold'],18:[-6.4,11.6,.2,'stand'],19:[6.4,11.8,PI,'back']};
+const SENG={4:[-1.15,8.1,.3,'radio'],5:[.55,11.9,-HP+.35,'hold']};
+const CORN=[['g0','n0'],['g1','n1'],['g2','n2'],['g3','n3']],LITE=['jf','jr','sl','sr'];
+function sessionTeam(t,race,cars,meshes,now,dt,near){
+  const B=baysOf(t),F=t.F0,C=t.crew,used=new Set(),me=race.player,at=(r,x,z,yaw,max=1.7)=>{const m=C[r];used.add(r);m.goal(wx(F,x,z),wz(F,x,z),F.h+yaw,max);const yy=z>3.9?wy(F,x)+.072:wy(F,x);m.y+=(yy-m.y)*Math.min(1,dt*6);return m};
+  const W=(x,y,z)=>[wx(F,x,z),wy(F,x)+.072+y,wz(F,x,z)],there=m=>(m.tx-m.x)**2+(m.tz-m.z)**2<.09;let green=false,mine=null;
+  for(const b of B){const i=cars.findIndex(c=>c.team===t.id&&(c.bay||1)===b.b),c=cars[i],P=c&&c.pit,ph=P?P.phase:'',in_=ph==='garage';b.shade.visible=in_;
+    const own=c===me,bx=b.b*3.55,zc=8.7,s=b.b;   // the car stands with its nose to the lane: its right is +x
+    t.parked=(t.parked||0)&~(b.b>0?4:2)|(in_?b.b>0?4:2:0);
+    if(!c)continue;if(ph!==b.ph){b.ph=ph;b.since=now;if(in_){b.comp=null;b.wh.forEach((w,k)=>{w.st=0;w.t=now+2600+k*700})}}
+    const tr=(now-b.since)/1000;
+    // up on the jacks a few centimetres while they work, down again before it goes
+    const up=in_&&near&&!c.go&&tr>1.5?.055:0;b.jack+=(up-b.jack)*(1-Math.exp(-dt*3));if(in_||b.jack>.002){c.jackF=c.jackR=b.jack}else if(c.jackF&&!P)c.jackF=c.jackR=0;
+    if(ph==='stop'||ph==='back'){   // four men push it home
+      const R=own||b.b>0?['g0','g1','n2','n3']:LITE,f=Math.cos(c.h),n=Math.sin(c.h),w=(x,z)=>[c.x+f*x-n*z,c.y+n*x+f*z],y0=c.z;
+      [[2.35,-.92,PI,1.74,-.80,.66],[2.35,.92,PI,1.74,.80,.66],[-1.15,-1.28,PI,-1.0,-.72,.72],[-1.15,1.28,PI,-1.0,.72,.72]].forEach(([x,z,yaw,hx,hz,hy],k)=>{const m=C[R[k]],q=w(x,z);used.add(R[k]);m.k=12;m.goal(q[0],q[1],c.h+yaw,ph==='stop'?3.6:3);m.y+=(y0-m.y)*Math.min(1,dt*8);
+        m.set(pose('ready',{hy:.9,ln:.42}));if((q[0]-m.x)**2+(q[1]-m.z)**2<.3){const a=w(hx,hz-.13),d=w(hx,hz+.13);m.hands([a[0],y0+hy,a[1]],[d[0],y0+hy,d[1]])}});
+      continue}
+    if(ph==='leave'||c.go){green=green||ph==='leave';const m=at('rel',bx-s*2.35,3.1,-s*.1+(s>0?-HP+.9:-HP-.9),3);m.set(pose('stand',ph==='leave'?{ax:.62,ay:1.32,az:-.1}:{ax:.3,ay:1.75,az:-.16}))}
+    if(!in_)continue;
+    if(own&&near){mine=b;cornerWork(t,b,c,meshes[i],at,W,there,now,dt)}
+    // the man at the front wing: a turn of the flap on one side, then the other
+    if(own||near){const rl=own?'wl':b.b>0?'jf':'sl',k=((now*.00011+t.k*.37+(own?0:.5))%1),sd=k<.5?1:-1,m=own?at(rl,bx+(b.b>0?1:-1)*1.32,zc-2.5+sd*.3,b.b>0?PI:0,1.1):at(rl,bx+sd*.62,zc-3.42,HP,1.1),busy=c.wingT&&now-c.wingT<2600;
+      m.set(pose('kneel',{hp:-.1}));if(there(m)){const q=Math.sin(now*(busy?.02:.006))*(busy?.035:.014);const e=b.b>0?1:-1;own?m.hands(W(bx+e*.84,.36+q,zc-2.72-e*.16),W(bx+e*.84,.36-q*.5,zc-2.72+e*.16)):m.hands(W(bx+sd*.86,.34+q,zc-2.72),W(bx+sd*.46,.33-q*.5,zc-2.74))}}
+    // polishing the bodywork by hand, moving along the car
+    if(near){const rl=own?'wr':b.b>0?'jr':'sr',k=.5+.5*Math.sin(now*.00019+t.k),z=zc-.5+k*1.5,m=at(rl,bx-s*1.12,z,s>0?0:PI,.8);if(c.go)m.goal(wx(F,bx-s*1.9,z),wz(F,bx-s*1.9,z),F.h+(s>0?0:PI),2);m.set(pose('ready',{hy:.93,ln:.34}));
+      if(there(m)&&!c.go){const a=now*.0052,u=Math.sin(a)*.16,v=Math.cos(a)*.07;m.hands(W(bx-s*.62,.80+v,z-.14+u),W(bx-s*.74,.62,z+.24))}}
+    // the race engineer: at the cockpit with a tablet, now and then bent down to the driver
+    if(own){const k=(now*.00005)%1,talk=k<.42,m=at('ext',bx-s*(talk?1.18:1.75),zc-1.05,s>0?0:PI,1.2);m.set(talk?pose('hold',{ln:.34,hp:.12}):pose(k<.75?'hold':'radio'))}
+  }
+  // the rest at their places
+  ROLES.forEach((r,i)=>{if(used.has(r))return;const m=C[r],h=SHOME[i]||m.home;m.side=0;m.k=7;m.goal(wx(F,h[0],h[1]),wz(F,h[0],h[1]),F.h+h[2],1.5+(m.seed%1)*.3);const d=(m.tx-m.x)**2+(m.tz-m.z)**2;m.y+=(wy(F,h[0])+.072-m.y)*Math.min(1,dt*4);m.set(pose(d<.3?h[3]:'stand'))});
+  for(const i in SENG){const m=t.eng[i],h=SENG[i];if(m)m.goal(wx(F,h[0],h[1]),wz(F,h[0],h[1]),F.h+h[2],1.6)}
+  for(const m of t.G.lm)m.color.setHex(green?0x18ff40:0x140404).multiplyScalar(green?1.6:1);
+  if(t.gear)t.gear.g.visible=!!mine}
+// the four corners of the player's car. st: 0 waiting, 1 gun on, 2 wheel off, 3 carried to the back, 4 there, 5 brought back, 6 on, 7 gun on, 8 done
+const WT=[0,1500,700,0,900,0,800,1300,0];
+function cornerWork(t,b,c,mesh,at,W,there,now,dt){
+  const R=gearOf(t);if(!mesh||!mesh.userData.nodes)return;wheelCopies(t,mesh);t.car=c;t.mesh=mesh;R.g.visible=true;R.jf.visible=R.jr.visible=false;for(const w of R.old)if(w)w.visible=false;for(const w of[R.oldWing,R.newWing])if(w)w.visible=false;
+  const bx=b.b*3.55,zc=8.7,F=t.F0,ly=b.jack;let busy=false;
+  // other tyres chosen while it stands here: once more round
+  if(b.comp&&b.comp!==c.comp&&b.wh.every(w=>w.st===8||w.st===0))b.wh.forEach((w,k)=>{w.st=0;w.t=now+300+k*500});if(!b.wh.some(w=>w.st>0&&w.st<8)||!b.comp)b.comp=b.comp&&b.wh.some(w=>w.st===0)?b.comp:c.comp;
+  setTyre(R.uNew,b.wh.some(w=>w.st>=4)?c.comp:b.fitted||c.comp);
+  CORN.forEach(([gr,nr],i)=>{const w=b.wh[i],[name]=WHEELS[i],hub=R.hub[i],hx=hub[0],hy=hub[1],sd=WHEELS[i][2],z=zc-hx,x0=bx+hub[2],o=R.fresh[i],rack=[bx+sd*1.25,13.0],go=c.go;
+    const nxt=()=>{w.st++;w.t=now+WT[w.st]*(go?.45:1)};
+    if(w.st===0&&now>=w.t&&!go)nxt();
+    const g=at(gr,x0+sd*1.12,z,sd>0?PI:0,w.st&&w.st<8?2.4:1.6),n=C_(t,nr);g.k=16;g.set(pose('kneel',{hp:-.12,ln:.36}));
+    const on=w.st===1||w.st===7,G=R.guns[i];G.userData.held=true;if(there(g)){const sh=on?Math.sin(now*.16)*.004:0,gx=x0+sd*(on?.55:.82),y=hy-.09+ly+sh;g.hands(W(gx+sd*.10,y+.09,z-.02),W(gx,y-.02,z));G.userData.held=false;const p=W(gx,y,z);G.position.set(p[0],p[1],p[2]);G.rotation.set(0,-(F.h+(sd>0?PI:0)),0)}
+    // the wheel man
+    if(w.st===3||w.st===4){const m=at(nr,rack[0],rack[1],HP,go?4:1.9);m.k=16;m.set(pose('stand',{hy:.93}));if(w.st===3&&there(m))nxt()}
+    else{const m=at(nr,x0+sd*(w.st===2||w.st===6?.98:1.35),z+.62*(w.st===2||w.st===6||w.st===5?.55:1.25),sd>0?PI:0,w.st===5?(go?4:1.9):1.8);m.k=16;m.set(pose(w.st===2||w.st===6?'ready':w.st===5?'stand':w.st===8||w.st===0?(i%2?'hips':'fold'):'ready',w.st===2||w.st===6?{hy:.74,ln:.5,hp:-.25}:{}));if(w.st===5&&there(m))nxt()}
+    if(w.st===1&&!there(g))w.t=now+WT[1];
+    if((w.st===1||w.st===2||w.st===4||w.st===6||w.st===7)&&now>=w.t)nxt();
+    if(w.st>0&&w.st<8)busy=true;
+    const off=w.st>=2&&w.st<=6;for(const q of wheelNodes(mesh,name))q.visible=!off;
+    if(o){o.visible=off;o.userData.carry=null;if(off){if(w.st===2||w.st===6){const k=w.st===2?1-(w.t-now)/(WT[2]*(go?.45:1)):(w.t-now)/(WT[6]*(go?.45:1)),e=ez(0,1,k),p=W(x0+sd*.62*e,hy+ly+.10*Math.sin(e*PI)+.12*e,z);o.position.set(p[0],p[1],p[2]);o.rotation.set(0,-c.h,0);const m=n;m.hands(W(x0+sd*(.62*e+.05),hy+ly+.15,z+.30),W(x0+sd*(.62*e+.1),hy+ly-.05,z+.34))}
+      else if(w.st===4){const p=W(rack[0],.55,rack[1]+.5);o.position.set(p[0],p[1],p[2]);o.rotation.set(0,-F.h,0)}else o.userData.carry=n}}});
+  if(b.wh.every(w=>w.st===8))b.fitted=c.comp;
+  c.crewBusy=busy}
+const C_=(t,r)=>t.crew[r];
 export function clearPitCrew(scene){if(root)scene.remove(root);root=null;forTrack=null;teams=[]}

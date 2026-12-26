@@ -109,6 +109,8 @@ export function aiControl(c,T,cars,dt){
   // boxing this lap: move over to the pit-entry side well before the entry (not a late swerve across the track)
   const PI=T.info&&T.info.pit;if(c.boxReq&&PI){const e=PI.path[0][0];let d=e-i;if(d<0)d+=T.N;
     if(d<45){const side=Math.sign(PI.path[0][1])||1,lane=side>0?T.wr[i]-1.8:-(T.wl[i]-1.8);want=lane-lineLat(T,i);B.pass=null}}
+  // practice and qualifying (session.js): out of the way of a car on a fast lap
+  if(c.giveWay!=null){want=c.giveWay-lineLat(T,i);B.pass=null}
   // under a safety car / VSC: single file, no passing and no defending
   // a local yellow in this sector: no passing either (and a lift, below)
   const flagOn=c.flagCap!=null||!!c.yellow;if(flagOn)B.pass=null;

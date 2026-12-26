@@ -43,7 +43,48 @@ function setPose(c,T,bu,q,heading,v){const w=W(T,bu,q.al,q.lat),h=w.h+heading;c.
 // the penalty has been served at the stop: no longer added to the race time, and the sign in the tower goes
 function servePenalty(R,c,sec){c.pen=Math.max(0,(c.pen||0)-sec);let k=sec;for(const d of R.decisions||[])if(d.c===c&&d.sec&&!d.served&&k>0){d.served=true;k-=d.sec}
   if(R.rcQ)R.rcQ.push({text:`${c.code} · ${sec} SEC PENALTY SERVED`,kind:'info',mine:c===R.player,at:R.raceT})}
-const busy=(R,c,bu)=>R.cars.some(o=>o!==c&&o.pit&&o.pit.boxU===bu&&(o.pit.phase==='park'||o.pit.phase==='box'||o.pit.phase==='pull'));
+// ---- the garage (practice and qualifying) ----
+// The car rests in one of its team's two bays, nose to the lane. It drives straight out and turns into the lane; coming back it
+// stops in front of the garage and the crew push it backwards into its bay. Lengths in metres: al along the lane, z into the garage.
+const BAY=3.55,DEEP=8.7,ROUT=6.8,RIN=4.6,AXLE=1.72,OUT=.6;
+export const GARAGE={bay:BAY,deep:DEEP};
+const bayAl=(T,c)=>(c.bay||1)*BAY*pitSide(T);
+function route(P){const L=[0],D=[];for(let k=1;k<P.length;k++)L.push(L[k-1]+Math.hypot(P[k][0]-P[k-1][0],P[k][1]-P[k-1][1]));
+  for(let k=0;k<P.length;k++){const a=P[Math.max(0,k-1)],b=P[Math.min(P.length-1,k+1)];D.push(Math.atan2(b[1]-a[1],b[0]-a[0]))}return{pts:P,L,D,len:L[P.length-1]}}
+function onRoute(C,d){d=Math.max(0,Math.min(C.len,d));let k=1;while(k<C.L.length-1&&C.L[k]<d)k++;const f=(d-C.L[k-1])/Math.max(1e-6,C.L[k]-C.L[k-1]),a=C.pts[k-1],b=C.pts[k];
+  return{al:a[0]+(b[0]-a[0])*f,lat:a[1]+(b[1]-a[1])*f,dir:C.D[k-1]+(C.D[k]-C.D[k-1])*f}}
+// from the bay, straight out, then a quarter turn of radius r onto the lane at lateral position `lat`
+function wayOut(T,c,lat,r){const S=pitSide(T),B=T.info.pit.box.lat,a=bayAl(T,c),z0=B+S*DEEP,z1=lat+S*r,P=[];
+  for(let k=0;k<=12;k++)P.push([a,z0+(z1-z0)*k/12]);for(let k=1;k<=24;k++){const q=k/24*Math.PI/2;P.push([a+r*(1-Math.cos(q)),z1-S*r*Math.sin(q)])}
+  return route(P)}
+// from the bay to where the car stops when it comes in, in front of its own garage (pushed along it backwards). The bay further along
+// the lane: the crew swing the tail round the front wheels; the other one: a tight turn. Both stay clear of the neighbours
+const parkAt=(T,c)=>{const a=bayAl(T,c);return a>0?{al:a-AXLE,lat:T.info.pit.box.lat-pitSide(T)*OUT}:{al:a+RIN,lat:T.info.pit.box.lat}};
+function wayIn(T,c){const S=pitSide(T),B=T.info.pit.box.lat,a=bayAl(T,c);if(a<=0)return wayOut(T,c,B,RIN);
+  const z=B-S*OUT,P=[],L=[0],D=[],n=12,m=24,z0=B+S*DEEP,z1=z+S*AXLE;for(let k=0;k<=n;k++){P.push([a,z0+(z1-z0)*k/n]);D.push(-S*Math.PI/2)}
+  for(let k=1;k<=m;k++){const q=k/m*Math.PI/2;P.push([a-AXLE*Math.sin(q),z+S*AXLE*Math.cos(q)]);D.push(-S*(Math.PI/2-q))}
+  for(let k=1;k<P.length;k++)L.push(L[k-1]+(k<=n?Math.abs(z1-z0)/n:Math.PI/2/m*2.7));return{pts:P,L,D,len:L[P.length-1]}}
+// the garage floor is a little above the lane; c.floor: the height the car stands at in there (render.js), null outside
+function garageZ(c,T,q){const B=T.info.pit.box.lat,z=(q.lat-B)*pitSide(T);if(z<.6){c.floor=null;return}
+  const i=T.M(Math.round(c.pit.boxU)),g=c.pit.gz??=T.__surfY?.(T.pts[i][0]+T.nrm(i)[0]*B,T.pts[i][1]+T.nrm(i)[1]*B,T.elev[i])??(T.ground?T.ground.at(i,0,B,T.step).z:T.elev[i]);
+  const k=Math.min(1,(z-.6)/3.6);c.floor=g+.072*k*k*(3-2*k);c.z=c.floor}
+export function putInGarage(c,R){const T=R.track,bu=boxOf(T,c),N=T.N,u=((Math.round(bu)%N)+N)%N;
+  Object.assign(c,{idx:u,prog:u,lap:0,t:0,vx:0,vy:0,steer:0,sv:0,spin:0,inPit:true,boxReq:false,nextComp:null,brain:null,off:false,surf:'p',stillT:0,sec:0,cur:[],lapStart:R.raceT,secStart:R.raceT,pit:{phase:'garage',boxU:bu,t:0}});
+  c.pit.C=wayOut(T,c,pitLat(T,bu+7/T.step),ROUT);c.pit.d=0;c.pit.v=0;garageStep(c,R,0);c.zVis=c.z}
+// is there room to drive out: nobody of the team at the door, no car stopping or being pushed next to it, a gap in the lane
+function canLeave(c,R){const T=R.track,b=c.pit.boxU,N=T.N;
+  return!R.cars.some(o=>{if(o===c||!o.pit||o.gone)return false;const P=o.pit,p=P.phase;if(p==='garage')return false;
+    if(p==='leave'){const d=(P.boxU-b)*T.step;return d>-95&&d<24}
+    if(p==='park'||p==='stop'||p==='back')return Math.abs(P.boxU-b)*T.step<19;
+    const u=unwrap(T,o.idx+(o.t||0),T.info.pit.path[0][0]),d=(u-b)*T.step;if(p==='in'&&P.boxU===b&&d>-60)return true;return d>-110&&d<14})}
+function garageStep(c,R,dt){const T=R.track,P=c.pit,b=P.boxU,put=(q,back,v)=>{setPose(c,T,b,q,q.dir,v);garageZ(c,T,q)};P.t+=dt;
+  if(P.phase==='garage'){put(onRoute(P.C,0),0,0);c.goT=c.go?(c.goT||0)+dt:0;if(c.go&&c.goT>(c.ai?.2:1.8)&&(!c.crewBusy||c.goT>9)&&canLeave(c,R)){c.go=false;c.crewBusy=false;P.phase='leave';P.d=0;P.v=0;P.t=0}}
+  else if(P.phase==='leave'){P.v=Math.min(P.v+(P.d<4?1.6:4.5)*dt,P.d<11?4.5:11);P.d+=P.v*dt;put(onRoute(P.C,P.d),0,P.v);if(P.d>=P.C.len-.02){P.phase='out';c.floor=null}}
+  else if(P.phase==='stop'){put(onRoute(P.B,P.B.len),0,0);if(P.t>1.6){P.phase='back';P.d=P.B.len;P.v=0;P.t=0}}
+  else{P.v=Math.min(P.v+.7*dt,1.55,Math.sqrt(2*.55*P.d)+.04);P.d-=P.v*dt;put(onRoute(P.B,P.d),1,-P.v);
+    if(P.d<=.02){P.phase='garage';P.t=0;P.d=0;P.C=wayOut(T,c,pitLat(T,b+7/T.step),ROUT);c.stops=(c.stops||0)+1}}
+  return{script:true}}
+const busy=(R,c,bu)=>R.cars.some(o=>o!==c&&o.pit&&o.pit.boxU===bu&&(o.pit.phase==='park'||o.pit.phase==='box'||o.pit.phase==='pull'||o.pit.phase==='stop'||o.pit.phase==='back'||o.pit.phase==='leave'));
 
 // called every physics step for each car; returns controls when the pit has the car, else null ({script:true}: the
 // pit placed the car itself this step - no physics step for it)
@@ -60,17 +101,19 @@ export function pitControl(c,R,dt){
     // info.pit.near: only a car within so many metres of the lane's mouth (one stopped in the run-off opposite stays out)
     const by=I.near==null||Math.abs((c.s||0)-pitLat(T,u))<I.near;
     if(!c.done&&!c.dnf&&((c.boxReq&&by&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
-      const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN;c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
+      const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN+(R.sess?parkAt(T,c).al:0);c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
       if(!c.ai)c.pit.from={u,ds:(c.s||0)-pitLat(T,u),L:Math.max(6,I.limit[0]-3-u)};   // ease across from where the car is
 c.inPit=true;c.boxReq=false;
-      if(!c.nextComp)c.nextComp=pickCompound(R,c)}
+      if(!c.nextComp&&!R.sess)c.nextComp=pickCompound(R,c)}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // knocked away from the lane's mouth: the stop is off, it carries on and comes in next lap (it used to drive across a barrier)
   if(I.near!=null&&c.ai&&P.phase==='in'&&u<lim[0]&&Math.abs((c.s||0)-pitLat(T,u))>I.near+6){c.pit=null;c.inPit=false;c.boxReq=true;return null}
+  if(P.phase==='garage'||P.phase==='leave'||P.phase==='stop'||P.phase==='back')return garageStep(c,R,dt);
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
   if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
     const q=along(P.C,P.d);setPose(c,T,box,q,q.dir,rem>0.05?P.v:0);
+    if(R.sess){if(P.d>=P.C.len-.02){P.phase='stop';P.t=0;P.B=wayIn(T,c)}return{script:true}}
     if(P.d>=P.C.len-0.02){P.phase='box';P.hold=c.pen||0;P.t=-P.hold;   // a time penalty is served first: the crew may not touch the car
       P.dur=2.1+(c.dmg&&c.dmg.fw>=0.25?4:0)+Math.random()*0.5}
     return{script:true}}
@@ -107,11 +150,13 @@ c.pit=null;c.inPit=false;c.nextComp=null}
   else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
   // a tight bend in the entry lane (info.pit.bend: from, to, speed): slow enough for it, slower on worn or flat tyres
   if(I.bend&&u<I.bend[1]){const b=I.bend,g=c.flat&&c.flat.some(Boolean)?.72:c.tw&&Math.min(...c.tw)<.1?.85:1,v=b[2]*g;want=Math.min(want,Math.sqrt(v*v+2*11*Math.max(0,(b[0]-u)*T.step)))}
-  if(P.phase==='in'){const u0=box-PARK_IN/T.step,toU0=(u0-u)*T.step,held=busy(R,c,box);   // team-mate still in the box: wait in the lane
+  if(R.sess)for(const o of R.cars){if(o===c||!o.pit||(o.pit.phase!=='in'&&o.pit.phase!=='out'&&!(o.pit.phase==='park'&&o.pit.d<12)))continue;const g=(unwrap(T,o.idx+(o.t||0),I.path[0][0])-u)*T.step;if(g>0&&g<45)want=Math.min(want,Math.sqrt(Math.hypot(o.vx,o.vy)**2+2*7*Math.max(0,g-8.5)))}   // a queue for the garages: keep a car's length
+  const end=R.sess?parkAt(T,c).al:0;   // where the car stops, metres past the middle of its box
+  if(P.phase==='in'){const u0=box+(end-PARK_IN)/T.step,toU0=(u0-u)*T.step,held=busy(R,c,box);   // team-mate still in the box: wait in the lane
     want=Math.min(want,Math.sqrt((held?0:110)+2*8*Math.max(0,toU0-(held?1:0))));
     if(toU0<=0.3&&!held){P.phase='park';P.d=0;P.v=Math.max(2,Math.min(11,sp));
-      const a0=(u-box)*T.step,l0=c.s||lat,P3=[0,I.box.lat];
-      P.C=curve([[a0,l0],[a0+7,l0],[-7,P3[1]],P3]);return pitControl(c,R,dt)}}
+      const a0=(u-box)*T.step,l0=c.s||lat,P3=[end,R.sess?parkAt(T,c).lat:I.box.lat];
+      P.C=curve([[a0,l0],[a0+7,l0],[end-7,P3[1]],P3]);return pitControl(c,R,dt)}}
   if(P.phase==='out'&&u>lim[1]+2){c.pit=null;c.inPit=false;c.nextComp=null}   // past the exit line: racing again
   return{steer,gas:sp<want-0.5?(want>30?true:0.6):0,brake:sp>want+0.8?Math.min(1,(sp-want)/6):0};
 }

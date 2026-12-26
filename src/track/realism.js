@@ -12,6 +12,7 @@ import{plantTrees}from'./trees.js';
 import{plantForest}from'./forest.js';
 import{buildStartGantry,paintGrid,dropPortal,plantFlags,buildPitEntry,buildBrakeBoards}from'./trackside.js';
 import{buildPitFence}from'./pitfence.js';
+import{buildPitMouth}from'./pitmouth.js';
 import{speedProfile}from'../ai.js';
 import{buildKerbs}from'./kerbs.js';
 import{dressVenue}from'./venue.js';
@@ -258,12 +259,13 @@ export async function applyRealism(T,root,maxAniso=8){
   const boards=buildBrakeBoards(T);root.parent.add(boards.group);own.push(boards);
   const fence=buildPitFence(T);if(fence){root.parent.add(fence.group);own.push(fence)}
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
+  const mouth=T.info.pit&&T.info.pit.mouth?buildPitMouth(T,root,surfaceSampler(roadMeshes.concat(paved.filter(o=>/^(service|runoff|paving|concrete)/.test(o.material.name)&&o.material.name!=='concrete')))):null;if(mouth){root.parent.add(mouth.group);own.push(mouth)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;
   // a plain dark layer 10 cm under the grass: hairline gaps between its pieces show this instead of the pale sky below, and anything real always covers it
   for(const n of cf.under||[]){const m=root.getObjectByName(n);if(!m)continue;const mt=new THREE.MeshLambertMaterial({color:new THREE.Color(.075,.17,.03)}),u=new THREE.Mesh(m.geometry,mt);
     mt.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n{vec4 q=projectionMatrix*vec4(mvPosition.xyz*1.04,1.);gl_Position.z=q.z/q.w*gl_Position.w;}')};   // its depth: 4 % further away
     m.updateWorldMatrix(true,false);m.matrixWorld.decompose(u.position,u.quaternion,u.scale);u.position.y-=.1;u.receiveShadow=true;u.userData.shadowSet=true;u.name='under_'+n;root.parent.add(u);own.push(mt,{dispose(){u.removeFromParent()}})}
-  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,fence&&fence.group,boards.group,gantry.group,paint&&paint.group,flags&&flags.group,BL&&BL.group],US));if(flags){root.parent.add(flags.group);own.push(flags)}
+  if(cf.venue)own.push(dressVenue(T,root,UA,[KG,mouth&&mouth.group,fence&&fence.group,boards.group,gantry.group,paint&&paint.group,flags&&flags.group,BL&&BL.group],US));if(flags){root.parent.add(flags.group);own.push(flags)}
   // weather hook (Phase 7 rain): wet 0 dry .. 1 soaked, dry 0..1 how far the racing line has dried
   return{ground(mt){if(UT)patchTurf(mt,UT,true)},update(R){gantry.update(R);for(const u of upd)u.update(R)},setWetness(wet,dry=0){UA.aWet.value=wet;UA.aDry.value=dry},dispose(){own.forEach(x=>x.dispose())}};
 }

@@ -94,9 +94,10 @@ const wrap=a=>a-Math.PI*2*Math.round(a/(Math.PI*2));
 
 export function stepPerson(m,dt,now){
   // walk or run to the goal; turn into the way he goes when it is far, face the goal heading near it
-  const dx=m.tx-m.x,dz=m.tz-m.z,d=Math.hypot(dx,dz),want=d>.02?Math.min(m.max,d*5):0,a=1-Math.exp(-dt*9);
+  // m.nav(m, now): the next corner on his way round what stands between him and his goal (pitcrew.js), or null
+  const via=m.nav&&(m.tx-m.x)**2+(m.tz-m.z)**2>.4?m.nav(m,now):null,dx=(via?via[0]:m.tx)-m.x,dz=(via?via[1]:m.tz)-m.z,d=Math.hypot(dx,dz),want=via?m.max:d>.02?Math.min(m.max,d*5):0,a=1-Math.exp(-dt*9);
   m.vx+=((d>.02?dx/d*want:0)-m.vx)*a;m.vz+=((d>.02?dz/d*want:0)-m.vz)*a;m.x+=m.vx*dt;m.z+=m.vz*dt;const sp=m.sp=Math.hypot(m.vx,m.vz);
-  const face=d>1.3&&!m.side?Math.atan2(dz,dx):m.th;m.h+=wrap(face-m.h)*(1-Math.exp(-dt*(d>1.3?9:7)));
+  const face=via||d>1.3&&!m.side?Math.atan2(dz,dx):m.th;m.h+=wrap(face-m.h)*(1-Math.exp(-dt*(via||d>1.3?9:7)));
   m.ph+=sp*dt*(sp>2.2?3.1:4.2);const k=m.fresh?1:1-Math.exp(-dt*m.k),c=m.c,t=m.t;for(let i=0;i<c.length;i++)c[i]+=(t[i]-c[i])*k;m.fresh=false}
 
 const O=new Float32Array(9);

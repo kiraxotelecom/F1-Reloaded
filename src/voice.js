@@ -110,7 +110,7 @@ function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.w
     say('eng',[k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'#Too much water for these tyres. Box, box for full wets.':'#Heavy rain is about to hit. Box, box for full wets.'):rainT?'#The track is drying. Box, box for inters.':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'#Rain is about to hit. Box, box for inters.':'#Still too wet for slicks. Box, box for inters.'],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 export function updateVoice(R,dt,paused){
-  if(!R||!R.player||R.state==='idle'){S=null;return}
+  if(!R||!R.player||R.state==='idle'||R.sess){S=null;return}   // the engineer's and the commentator's lines are for the race
   init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
   curR=R;const p=R.player,now=performance.now();
