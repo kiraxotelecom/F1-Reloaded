@@ -35,18 +35,18 @@ export async function check(id,say=()=>{}){const rows=[],row=(name,ok,text)=>row
   let n=0,t0=performance.now();
   while(G.state!=='end'&&G.raceT<620&&[...C.values()].some(d=>!d.end)){
     let ctl={steer:0,gas:0,brake:0};if(G.state==='race'&&!me.pit&&!me.done&&!me.dnf)ctl={...ctl,...AI.aiControl(me,T,G.cars,1/120)};S.updateRace(1/120,ctl);
-    if(++n%4===0)for(const[c,d]of C){if(d.end)continue;if(c.gone||c.dnf){d.end='retired near sample '+(d.u|0);continue}d.u=c.idx;
+    if(++n%4===0)for(const[c,d]of C){if(d.end)continue;if(c.gone||c.dnf){d.end=d.in?'retired near sample '+(d.u|0):'race';continue}   // a crash in the race before the stop says nothing about the pitsd.u=c.idx;
       if(!d.in&&!c.pit){const gap=((take-c.idx)%N+N)%N;if(!c.boxReq&&gap>20&&gap<200&&(c.lap>1||c.lap===1&&d.k%2||c.lap===1&&G.raceT>150))c.boxReq=true;d.d0=hurt(c)}
       if(c.pit&&!d.in)d.in=G.raceT;if(d.in&&!c.pit&&!d.out)d.out=G.raceT;
       if(d.out&&G.raceT-d.out>1.5){d.end='ok';d.worst=hurt(c)-d.d0;continue}
       if(!(d.in||c.boxReq&&((take-c.idx)%N+N)%N<6)||Math.abs((c.z||0)-T.elev[c.idx])>1.5)continue;
       // the wheels over the edge of the track, and any kerb under them; half in and half out is a crossing, a wheel on the line is not
       const w=WHEELS.map(([a,b])=>[c.x+Math.cos(c.h)*a-Math.sin(c.h)*b,c.y+Math.sin(c.h)*a+Math.cos(c.h)*b]),q=w.map(([x,z])=>{const r=T.project(x,z,c.idx),u=r.i+(r.t||0);return{u,s:r.s,o:Math.abs(r.s)-paint(u,r.s)}}),sd=Math.sign(c.s||1),o=q.map(v=>v.o);
-      if(Math.min(...o)<.1&&Math.max(...o)>-.1&&Math.abs(c.s)>2){if(Math.min(...o)<-.4&&Math.max(...o)>.4)d.cells.push([(q[0].u+q[2].u)/2,sd,d.stop?1:0]);w.forEach(([x,z],i)=>{const k=T.__kerb&&T.__kerb(x,z);if(k&&k.h>.005)d.hits.push([q[i].u,d.stop?1:0,q[i].o])})}
+      if(Math.min(...o)<.1&&Math.max(...o)>-.1&&Math.abs(c.s)>2){if(Math.min(...o)<-.4&&Math.max(...o)>.4)d.cells.push([(q[0].u+q[2].u)/2,sd,d.stop?1:0]);w.forEach(([x,z],i)=>{const k=T.__kerb&&T.__kerb(x,z);if(k&&k.h>.005)d.hits.push([q[i].u,d.stop?1:0,q[i].o,Math.sign(q[i].s)])})}
       if(c.pit&&Math.hypot(c.vx,c.vy)<.5)d.stop=true}
     if(performance.now()-t0>60){await breathe();t0=performance.now()}}
-  const D=[...C.entries()],bad=D.filter(([,d])=>d.end!=='ok'),dmg=D.filter(([,d])=>d.worst>.03),nam=l=>l.map(([c])=>c.code).join(', ');
-  row('All 22 cars stop and rejoin',!bad.length,bad.length?`${bad.length} did not: `+bad.map(([c,d])=>`${c.code} (${d.end||(d.in?'still in the pits near sample ':'never came in, sample ')+(d.end?'':d.u)})`).join(', '):`${D.length} in, ${D.length} out`);
+  const D=[...C.entries()],race=D.filter(([,d])=>d.end==='race'),bad=D.filter(([,d])=>d.end!=='ok'&&d.end!=='race'),dmg=D.filter(([,d])=>d.worst>.03),nam=l=>l.map(([c])=>c.code).join(', ');
+  row('All 22 cars stop and rejoin',!bad.length&&race.length<4,bad.length?`${bad.length} did not: `+bad.map(([c,d])=>`${c.code} (${d.end||(d.in?'still in the pits near sample ':'never came in, sample ')+(d.end?'':d.u)})`).join(', '):`${D.length-race.length} in, ${D.length-race.length} out`+(race.length?`; ${nam(race)} crashed in the race before the stop`:''));
   row('No damage in the pits',!dmg.length,dmg.length?nam(dmg):'none');
 
   // ---- the openings: where the cars were over the edge ----
@@ -60,7 +60,7 @@ export async function check(id,say=()=>{}){const rows=[],row=(name,ok,text)=>row
   // a circuit whose lines and tarmac are painted into one picture (Monza) has no names to go by, so those rows are left to the eye
   const named=id!=='monza',paintRow=(n,ok,t)=>named?row(n,ok,t):rows.push({name:n,ok:null,text:'painted into the road picture, judge by eye'});
   for(const e of[0,1]){const o=open[e];if(!o){row(label[e]+': opening',false,'no car crossed the edge of the track here');continue}say(label[e]+' surfaces');
-    const mine=d=>d.hits.filter(q=>q[1]===e&&near(q[0],o.a)>o.a-4&&near(q[0],o.a)<o.b+4),deep=Math.max(0,...D.flatMap(([,d])=>mine(d).map(q=>q[2]))),hit=new Set(D.filter(([,d])=>mine(d).length).map(([c])=>c.code)),hu=D.flatMap(([,d])=>mine(d).map(q=>near(q[0],o.a)));
+    const mine=d=>d.hits.filter(q=>q[1]===e&&q[3]===o.sd&&near(q[0],o.a)>o.a-4&&near(q[0],o.a)<o.b+4),deep=Math.max(0,...D.flatMap(([,d])=>mine(d).map(q=>q[2]))),hit=new Set(D.filter(([,d])=>mine(d).length).map(([c])=>c.code)),hu=D.flatMap(([,d])=>mine(d).map(q=>near(q[0],o.a)));
     row(label[e]+': no kerb where cars cross',hit.size<=2,hit.size?`${hit.size} of 22 cars drove over a kerb, samples ${Math.min(...hu).toFixed(0)} to ${Math.max(...hu).toFixed(0)}, up to ${deep.toFixed(1)} m past the line`:`clear for ${metres(o.b-o.a)} m`);
     // the lane leaves the track before the cars do and joins it after them, so the tarmac is looked at a little further than the opening
     const u0=o.a-(e?15:12),u1=o.b+(e?8:15),reach=16,pts=[];for(let u=u0;u<=u1;u+=.5)for(let l=0;l<paint(u,o.sd)+reach;l+=3)pts.push(at(u,l*o.sd));const L=surfaces(flat,pts);let line=0,over=[],stray=[],tot=0,edge={};
@@ -74,11 +74,11 @@ export async function check(id,say=()=>{}){const rows=[],row=(name,ok,text)=>row
     let run=0,best=0;for(let u=e?u0:o.a;u<=(e?o.b:u1);u+=.25){let k=false;for(let l=paint(u,o.sd)+2;l<paint(u,o.sd)+reach&&!k;l+=.2){const p=at(u,l*o.sd);k=!!(T.__kerb&&T.__kerb(p[0],p[2]))||/kerb/i.test(top(L,u,l*o.sd))}run=k?run+1:0;best=Math.max(best,run)}
     const len=metres(best*.25);row(label[e]+': guide kerb along the outside',len>=12,len?`${len} m`:'none')}
 
-  // ---- walls that stop a car but cannot be seen, along the pit wall ----
+  // ---- walls that stop a car but cannot be seen, along the pit wall: looked for at the height of a car, a fence above it is not a wall ----
   say('walls');{const sd=Math.sign(P.box.lat),F=P.fence||{from:P.limit[0],to:P.limit[1]},W=[],gone=[];
-    for(let u=F.from-10;u<=F.to+8;u+=.5){const w=paint(u,sd),p=at(u,w*sd),q=at(u,(w+1)*sd),dx=q[0]-p[0],dz=q[2]-p[2],d=T.walls.rayDist(p[0],p[2],dx,dz,14,p[1]+.5);if(d<14&&w+d<Math.abs(pitLat(T,near(u,P.path[0][0]+N/2-1))))W.push({u,l:(w+d)*sd,dx,dz,c:at(u,(w+d)*sd)})}
+    for(let u=F.from-10;u<=F.to+18;u+=.5){const w=paint(u,sd),p=at(u,w*sd),q=at(u,(w+1)*sd),dx=q[0]-p[0],dz=q[2]-p[2],d=T.walls.rayDist(p[0],p[2],dx,dz,14,p[1]+.5);if(d<14&&w+d<Math.abs(pitLat(T,near(u,P.path[0][0]+N/2-1))))W.push({u,l:(w+d)*sd,dx,dz,c:at(u,(w+d)*sd)})}
     const L=surfaces(solid,W.map(q=>q.c)),ry=new THREE.Ray(),hit=new THREE.Vector3();
-    for(const q of W){const seen=[0,.12,-.12].some(du=>{const c=at(q.u+du,q.l);return[.4,.9,1.6,2.3].some(h=>{ry.origin.set(c[0]-q.dx*1.3,c[1]+h,c[2]-q.dz*1.3);ry.direction.set(q.dx,0,q.dz).normalize();return L.near(c[0],c[2]).some(t=>ry.intersectTriangle(t.a,t.b,t.c,false,hit)&&hit.distanceTo(ry.origin)<2.6)})});if(!seen)gone.push(q.u)}
+    for(const q of W){const seen=[0,.12,-.12].some(du=>{const c=at(q.u+du,q.l);return[.4,.6].some(h=>{ry.origin.set(c[0]-q.dx*1.3,c[1]+h,c[2]-q.dz*1.3);ry.direction.set(q.dx,0,q.dz).normalize();return L.near(c[0],c[2]).some(t=>ry.intersectTriangle(t.a,t.b,t.c,false,hit)&&hit.distanceTo(ry.origin)<2.6)})});if(!seen)gone.push(q.u)}
     row('No invisible pit wall',gone.length<2,gone.length?`${metres(gone.length*.5)} m cannot be seen, samples ${gone[0]} to ${gone[gone.length-1]}`:'every part can be seen')}
 
   // ---- the signs a pit lane needs ----

@@ -64,8 +64,24 @@ export function yasPit(T,root,D){const own=[],v=new THREE.Vector3(),N=T.N;root.u
     // seen from above
     const a=s.i,p=s.p;for(let t=0;t<a.length;t+=3){const[i,j,m]=[a[t]*3,a[t+1]*3,a[t+2]*3];if((p[j+2]-p[i+2])*(p[m]-p[i])-(p[j]-p[i])*(p[m+2]-p[i+2])<0){const q=a[t+1];a[t+1]=a[t+2];a[t+2]=q}}
     g.setIndex(a);const o=new THREE.Mesh(g,mats[k]);o.name='pit_ends_'+k;o.castShadow=false;o.receiveShadow=true;own.push(g);G.add(o)}
+  pitWall(T,root,own);
   exitWalls(T,root,own);
   root.add(G);return{dispose(){own.forEach(o=>o.dispose())}}}
+
+// The wall between the track and the pit lane: cars were stopped by it, but the model has nothing to see there, so the fence stood on
+// air and the last 60 m, past the fence, were invisible. A low concrete wall along the line where cars are stopped (data/yas_marina.json
+// walls; its two last pieces close the gap at the top of the exit ramp). [track sample, metres from the middle]: the face towards the track
+const WALL=[[1032,10.1],[1120.2,10.1],[1123,7.63],[1131,7.73],[1132.2,8.35]],TOP=1,THICK=.3;
+function pitWall(T,root,own){let mat=null;root.traverse(o=>{if(o.isMesh&&/^pit_lane/.test(o.name)&&o.material.name==='concrete')mat??=o.material});if(!mat)return;
+  const R=[];for(let k=0;k<WALL.length-1;k++){const[a,l]=WALL[k],[b,m]=WALL[k+1],n=Math.ceil((b-a)*2);for(let i=k?1:0;i<=n;i++)R.push([a+(b-a)*i/n,l+(m-l)*i/n])}
+  const F=R.map(([u,l])=>{const i=Math.floor(u),f=u-i,p=T.pts[T.M(i)],q=T.pts[T.M(i+1)],n=T.nrm(T.M(i)),m=T.nrm(T.M(i+1));return[p[0]+(q[0]-p[0])*f+(n[0]+(m[0]-n[0])*f)*l,p[1]+(q[1]-p[1])*f+(n[1]+(m[1]-n[1])*f)*l,T.elev[T.M(i)]*(1-f)+T.elev[T.M(i+1)]*f]});
+  const N=F.map((_,i)=>{const a=F[Math.max(0,i-1)],b=F[Math.min(F.length-1,i+1)],h=Math.hypot(b[0]-a[0],b[1]-a[1]);return[-(b[1]-a[1])/h,(b[0]-a[0])/h]}),B=F.map((p,i)=>[p[0]+N[i][0]*THICK,p[1]+N[i][1]*THICK,p[2]]);
+  const p=[],nn=[],ix=[],quad=(a,b,c,d,n)=>{const k=p.length/3;p.push(...a,...b,...c,...d);for(let i=0;i<4;i++)nn.push(...n);
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=d[0]-a[0],vy=d[1]-a[1],vz=d[2]-a[2],s=(uy*vz-uz*vy)*n[0]+(uz*vx-ux*vz)*n[1]+(ux*vy-uy*vx)*n[2];ix.push(...(s>0?[k,k+1,k+2,k,k+2,k+3]:[k,k+2,k+1,k,k+3,k+2]))},P=(q,h)=>[q[0],q[2]+h,q[1]];
+  for(let i=0;i<F.length-1;i++){const n=N[i];quad(P(F[i],-.15),P(F[i+1],-.15),P(F[i+1],TOP),P(F[i],TOP),[-n[0],0,-n[1]]);quad(P(B[i],-.15),P(B[i+1],-.15),P(B[i+1],TOP),P(B[i],TOP),[n[0],0,n[1]]);quad(P(F[i],TOP),P(F[i+1],TOP),P(B[i+1],TOP),P(B[i],TOP),[0,1,0])}
+  for(const[i,s]of[[0,-1],[F.length-1,1]])quad(P(F[i],-.15),P(B[i],-.15),P(B[i],TOP),P(F[i],TOP),[N[i][1]*s,0,-N[i][0]*s]);
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));g.setIndex(ix);
+  const o=new THREE.Mesh(g,mat);o.name='runoff_pitwall';o.receiveShadow=true;own.push(g);root.add(o);o.updateMatrixWorld(true)}
 
 // The walls of the exit ramp and tunnel: clean cast concrete in place of one flat colour. Panels with fine joints and bolt points, and a
 // ribbed band at the driver's eye height that follows the lane down and up. The bare barriers round the lap get the same panels. A tile is TILE x TILE metres.

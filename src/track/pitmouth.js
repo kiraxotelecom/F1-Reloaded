@@ -32,7 +32,7 @@ export function buildPitMouth(T,root,roadY){const M=T.info.pit&&T.info.pit.mouth
     const A=o.geometry.attributes,names=Object.keys(A),data={};for(const k of names){data[k]=[];for(let i=0;i<A[k].count;i++)for(let c=0;c<A[k].itemSize;c++)data[k].push(A[k]['get'+'XYZW'[c]](i))}let count=P.count;
     const mix=(i,j,f)=>{for(const k of names){const s=A[k].itemSize;for(let c=0;c<s;c++)data[k].push(data[k][i*s+c]+(data[k][j*s+c]-data[k][i*s+c])*f)}return count++};
     const side=q=>q?q[1]-edge(q[0])+.1:1;
-    for(let t=0;t<ix.length;t+=3){const I=[ix[t],ix[t+1],ix[t+2]],d=I.map(i=>side(L[i]));if(d.every(x=>x>=0)||!I.some(i=>L[i]&&M.wipe.some(([a,b])=>L[i][0]>a-4&&L[i][0]<b+4))){out.push(...I);continue}ch=true;if(d.every(x=>x<0))continue;
+    for(let t=0;t<ix.length;t+=3){const I=[ix[t],ix[t+1],ix[t+2]],d=I.map(i=>side(L[i]));if(d.every(x=>x>=0)||!I.some(i=>L[i]&&[...M.wipe,...(M.cut||[])].some(([a,b])=>L[i][0]>a-4&&L[i][0]<b+4))){out.push(...I);continue}ch=true;if(d.every(x=>x<0))continue;
       const poly=[];for(let k=0;k<3;k++){const j=(k+1)%3;if(d[k]>=0)poly.push(I[k]);if((d[k]>=0)!==(d[j]>=0))poly.push(mix(I[k],I[j],d[k]/(d[k]-d[j])))}for(let k=1;k<poly.length-1;k++)out.push(poly[0],poly[k],poly[k+1])}
     if(!ch)return;const G=keep(new THREE.BufferGeometry());for(const k of names){G.setAttribute(k,new THREE.Float32BufferAttribute(data[k],A[k].itemSize))}G.setIndex(out);G.computeBoundingSphere();o.geometry=G});
 
