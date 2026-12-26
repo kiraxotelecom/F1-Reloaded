@@ -8,7 +8,7 @@ export function keepPose(cars,sc){for(const c of all(cars,sc)){const q=c._pose||
 // The nose also takes a moment to start and stop turning, as something with weight does. Only drawn that way: it catches up
 // within a few tenths, never by more than 2 degrees, and the car drives exactly as before.
 let last=0;
-export function blendPose(cars,a,sc){const L=[],now=performance.now(),dt=Math.min(.05,(now-last)/1000);last=now;
+export function blendPose(cars,a,sc){const L=[],now=performance.now(),dt=Math.min(.15,(now-last)/1000);last=now;
   for(const c of all(cars,sc)){const q=c._pose;if(!q||Math.abs(c.x-q.x)+Math.abs(c.y-q.y)>4)continue;   // placed somewhere else: no glide across the map
     const r={h:c.h};let d=c.h-q.h;d=Math.atan2(Math.sin(d),Math.cos(d));if(Math.abs(d)>.6)continue;c.h=c.h-d*(1-a);
     if(c!==sc){if(q.hv==null||c.inPit||Math.abs(c.spin||0)>.4||Math.abs(turn(c.h-q.hv))>.12){q.hv=c.h;q.wv=q.w0=0}else if(dt>0){const w=turn(c.h-q.h0)/dt;q.wv+=(w-q.wv)*(1-Math.exp(-dt/.09));q.hv+=q.wv*dt;

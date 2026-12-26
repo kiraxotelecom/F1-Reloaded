@@ -30,23 +30,15 @@ const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50"
  <circle cx="50" cy="50" r="8" fill="#2b2e35" stroke="var(--c)" stroke-width="1.5"/><path d="M14 30a40 40 0 0 1 22-18" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3" stroke-linecap="round"/></svg>`;
 // race cameras (cfg.cam 0..4); thumbnails are real in-game shots (assets/ui/cams/cam<n>.jpg, cockpit at low height)
 const CAMS=[{n:'Chase'},{n:'Far chase'},{n:'T-cam'},{n:'Cockpit'}];   // the wheel cam is for replays / TV mode
-const AIR={albert_park:22,suzuka:20,bahrain:28,silverstone:19,spa:17,hungaroring:29,zandvoort:20,monza:27,marina_bay:30,cota:26,yas_marina:27};
+const AIR={bahrain:28,spa:17,monza:27,marina_bay:30,yas_marina:27};
 // circuit screen extras: official turn count, region (tabs), street circuit flag, one-line description (our own words)
 const CIRCUIT={
-  albert_park:{t:14,r:'asia',st:1,i:'Fast, flowing lakeside layout on temporary roads around Albert Park in Melbourne.'},
-  suzuka:{t:18,r:'asia',i:'Figure-of-eight classic: the Esses demand rhythm and 130R rewards pure commitment.'},
   bahrain:{t:15,r:'me',i:'Desert circuit round the Sakhir tower: big stops, long straights and hard work for the rear tyres, by day or under the lights.'},
-  silverstone:{t:18,r:'eu',i:'High-speed former airfield; Maggotts and Becketts is one of the fastest sequences of the year.'},
-  spa:{t:19,r:'eu',i:'The longest lap of the year through the Ardennes: Eau Rouge, big climbs and changeable weather.'},
-  hungaroring:{t:14,r:'eu',i:'Tight and twisty with few straights: overtaking is hard and track position is everything.'},
-  zandvoort:{t:14,r:'eu',i:'Narrow rollercoaster through the seaside dunes, with steeply banked corners.'},
+  spa:{t:19,r:'eu',i:'The longest lap of the year, up and down through the Ardennes forest: flat out up Raidillon, with mist in the trees and rain never far away.'},
   monza:{t:11,r:'eu',i:'The Temple of Speed: low downforce, long straights and heavy braking into the chicanes.'},
   marina_bay:{t:19,r:'asia',st:1,i:'The night race on the streets of Singapore, under the big wheel: walls everywhere, heat and humidity.'},
-  cota:{t:20,r:'am',i:'Steep uphill Turn 1 and a fast, sweeping first sector in Austin, Texas.'},
-  yas_marina:{t:16,r:'me',i:'Season finale round the marina and under the hotel: two long straights and a slow last sector, by day or under the lights.'},
-  nurburgring:{t:15,r:'eu',i:'Modern Grand Prix circuit in the Eifel hills: wide, cool and often wet.'},
-  sepang:{t:15,r:'asia',i:'Wide and fast with two long straights, tropical heat and sudden rain.'}};
-const REGIONS=[['all','All circuits'],['eu','Europe'],['am','Americas'],['asia','Asia & Pacific'],['me','Middle East'],['st','Street circuits']];
+  yas_marina:{t:16,r:'me',i:'Season finale round the marina and under the hotel: two long straights and a slow last sector, by day or under the lights.'}};
+const REGIONS=[['all','All circuits'],['eu','Europe'],['asia','Asia & Pacific'],['me','Middle East'],['st','Street circuits']];
 const inRegion=(t,r)=>r==='all'||(r==='st'?!!(CIRCUIT[t.id]||{}).st:(CIRCUIT[t.id]||{}).r===r);
 // corners from the centreline: smoothed curvature over +-20 m; a corner = a run tighter than ~180 m radius that turns > 20 deg.
 // Canvas y points south (z = -north), so a positive heading change is a right-hander. Flat-out share = radius > 280 m (estimate).
@@ -122,7 +114,7 @@ export function initMenu({onStart,onSettings}){
  <aside class="gpanel" id="k-info"></aside>
  <div class="kcfg" id="k-cfg"></div>
  <div class="ktabs" id="k-tabs"><kbd class="key">Z</kbd><kbd class="pad">LT</kbd>${REGIONS.map(([id,n])=>`<button data-reg="${id}"${id==='all'?' class="on"':''}>${n}</button>`).join('')}<kbd class="key">C</kbd><kbd class="pad">RT</kbd></div>
- <button class="krand" data-rand title="Pick the weather and the time of day by chance"><i>⚄</i>Random weather &amp; time</button>
+ <button class="krand" data-rand title="Another weather and time of day for every race"><i>⚄</i>Random weather &amp; time</button>
  <div class="kmap"><canvas id="k-map"></canvas></div>
  <div class="kelev"><canvas id="k-elev"></canvas><span id="k-elev-l"></span></div>
  <div class="sft"><div class="strip" id="k-strip"></div><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Confirm</small></button></div>
@@ -323,10 +315,10 @@ export function initMenu({onStart,onSettings}){
     if(K.Y&&K.d.elev){const ex=K.X(i),ey=K.Y(K.d.elev[i]);y.strokeStyle='rgba(255,255,255,.5)';y.lineWidth=1;y.beginPath();y.moveTo(ex,0);y.lineTo(ex,K.eh);y.stroke();
       y.fillStyle='#fff';y.shadowColor='#ff3b2a';y.shadowBlur=10;y.beginPath();y.arc(ex,ey,4,0,7);y.fill();y.shadowBlur=0}}
   async function showTrack(scroll){if(!stripBuilt){stripBuilt=true;buildTrackStrip()}
-    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,rnd=!!(T.times&&cfg.todRnd),air=(AIR[T.id]??24)-cool(),tod=e.label||(e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon'),trk=air+(cool()?2:e.sun[1]>20?12:4);
+    const T=TRACKS[trackIdx],my=++mapTok,e=T.env,rnd=!!(T.times&&cfg.todRnd),air=(AIR[T.id]??24)-cool(),tod=todOf(e),trk=air+(cool()?2:e.sun[1]>20?12:4);
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));
     if(scroll){const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
-    $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${TRACKS.length}`;$('k-wm').textContent=T.country;
+    $('k-go').disabled=!!T.soon;$('k-count').textContent=`${String(trackIdx+1).padStart(2,'0')} / ${String(TRACKS.length).padStart(2,'0')}`;$('k-wm').textContent=T.country;
     const C=CIRCUIT[T.id]||{};let an=null;
     const info=d=>{an=d?(d.an||(d.an=analyse(d))):null;const len=d?d.length:0,el=d&&d.elev?Math.round(Math.max(...d.elev)-Math.min(...d.elev)):null,sl=[T.sectors[0],T.sectors[1]-T.sectors[0],1-T.sectors[1]];
       return`<div class="gname"><span>Round ${String(trackIdx+1).padStart(2,'0')} · ${esc(T.country)}</span><b>${esc(T.name)}</b></div>
@@ -338,11 +330,12 @@ export function initMenu({onStart,onSettings}){
       <div class="gsep"></div><div class="ksec">${sl.map((f,i)=>`<div style="--sc:${SEC[i]};flex:${f}"><i></i><span>S${i+1}</span><b>${len?(f*len/1000).toFixed(2)+' km':''}</b></div>`).join('')}</div>
       ${C.i?`<p class="kinfo">${esc(C.i)}</p>`:''}${T.soon?'<div class="soon">Coming soon</div>':''}`};
     $('k-info').innerHTML=info(null);
-    $('k-cfg').innerHTML=[[rnd?'⚄':e.night?'☾':'☀','Time of day',rnd?'Random':tod,T.times&&'data-tod'],['☁','Weather',WEATHER[cfg.weather]||'Dry','data-wx'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
+    root.querySelector('[data-rand]').classList.toggle('on',!!(cfg.wxRnd&&(!T.times||cfg.todRnd)));
+    $('k-cfg').innerHTML=[[rnd?'⚄':e.night?'☾':'☀','Time of day',rnd?'Random':tod,T.times&&'data-tod'],[cfg.wxRnd?'⚄':'☁','Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','data-wx'],['🌡','Air',air+'°C'],['▦','Track',trk+'°C'],['⚑','Grid',Math.max(2,cfg.grid||2)+' cars'],['⟳','Race length',`${cfg.raceLen||5}% · ${raceLaps(T)} laps`,'data-rlen'],['◎','AI difficulty',(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n,'data-ailv'],['⚔','AI aggression',(AI_AGGR[cfg.aiAggr]||AI_AGGR.medium).n,'data-aiag']]
       .map(([ic,l,v,a])=>`<div${a?` ${a} class="krlen" title="Click to change"`:''}><i>${ic}</i><span>${l}</span><b>${v}</b></div>`).join('');
     const cyc=(sel,key,list)=>{const t=$('k-cfg').querySelector(sel);if(t)t.onclick=()=>{const k=Object.keys(list),i=k.indexOf(cfg[key]);cfg[key]=k[(i+1)%k.length];saveCfg();showTrack(false)}};
     cyc('[data-ailv]','aiLevel',AI_LEVELS);cyc('[data-aiag]','aiAggr',AI_AGGR);
-    {const t=$('k-cfg').querySelector('[data-wx]');if(t)t.onclick=()=>{const k=Object.keys(WEATHER);setWeather(k[(k.indexOf(cfg.weather||'dry')+1)%k.length]);showTrack(false)}}
+    {const t=$('k-cfg').querySelector('[data-wx]');if(t)t.onclick=()=>{const k=[...Object.keys(WEATHER),'random'];setWeather(k[(k.indexOf(cfg.wxRnd?'random':cfg.weather||'dry')+1)%k.length]);showTrack(false)}}
     // circuits raced by day or by night: click changes it
     {const t=$('k-cfg').querySelector('[data-tod]');if(t)t.onclick=()=>{const L=T.times,i=cfg.todRnd?0:L.indexOf(timeOf.v)+1;cfg.todRnd=i>=L.length;if(!cfg.todRnd)cfg.tod=timeOf.v=L[i];saveCfg();showTrack(false)}}
     // race length: click cycles 5 / 15 / 35 / 50 / 75 / 100 % of the real Grand Prix
@@ -364,21 +357,20 @@ export function initMenu({onStart,onSettings}){
     const s=root.querySelector(`[data-tk="${trackIdx}"]`);s&&s.scrollIntoView({inline:'center',block:'nearest'})}
   function cycleRegion(k){const i=REGIONS.findIndex(r=>r[0]===region);setRegion(REGIONS[(i+k+REGIONS.length)%REGIONS.length][0])}
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
-  function setWeather(v){cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid';saveCfg()}
-  // weather and time of day by chance: dry most often, never the same pair twice running
-  function randomDay(){const T=TRACKS[trackIdx],L=T.times,was=(cfg.weather||'dry')+(L?timeOf.v:'');let w,t;
-    do{const r=Math.random();w=r<.4?'dry':r<.6?'light':r<.78?'heavy':'mixed';t=L?L[Math.random()*L.length|0]:null}while(w+(t||'')===was);
-    if(t){cfg.tod=timeOf.v=t;cfg.todRnd=false}setWeather(w);showTrack(false);const b=$('k-cfg');b.classList.remove('roll');b.offsetWidth;b.classList.add('roll')}
+  function setWeather(v){cfg.wxRnd=v==='random';if(cfg.wxRnd)v='dry';cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid';saveCfg()}
+  // the button turns both to Random; pressed again it goes back to dry in the time shown
+  function randomDay(){const L=TRACKS[trackIdx].times,on=!(cfg.wxRnd&&(!L||cfg.todRnd));if(L)cfg.todRnd=on;setWeather(on?'random':'dry');showTrack(false);const b=$('k-cfg');b.classList.remove('roll');b.offsetWidth;b.classList.add('roll')}
   function cycleTrack(k){let i=trackIdx;do{i=(i+k+TRACKS.length)%TRACKS.length}while(!inRegion(TRACKS[i],region)&&i!==trackIdx);selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
   const GRIDS=[2,6,10,16,22];   // 22 = the full field (11 teams x 2)
+  const todOf=e=>e.label||(e.night?'Night':e.sun[1]<12?'Sunset':e.sun[1]>45?'Midday':'Afternoon');
   function paintRace(){const t=trackInfo(cfg.track),seg=(k,cur,opts)=>`<div class="rs"><span>${k}</span><div class="seg2">${opts.map(([v,l,sub,dis])=>`<button ${dis?'disabled title="Coming soon"':''} data-rs="${k}" data-v="${v}" class="${String(v)===String(cur)?'sel':''}">${l}${sub?`<small>${sub}</small>`:''}</button>`).join('')}</div></div>`;
     $('s-race').innerHTML=seg('Race length',cfg.raceLen||5,RACE_LENS.map(p=>[p,p+'%',t?raceLaps(t,p)+' laps':'']))
       +seg('Cars',Math.max(2,cfg.grid||2),GRIDS.map(n=>[n,n,n===2?'you + 1':n===22?'full grid':'']))
       +seg('AI difficulty',cfg.aiLevel||'medium',Object.entries(AI_LEVELS).map(([k,v])=>[k,v.n]))
       +seg('AI aggression',cfg.aiAggr||'medium',Object.entries(AI_AGGR).map(([k,v])=>[k,v.n]))
-      +seg('Weather',cfg.weather||'dry',[['dry','Dry'],['light','Light rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['heavy','Heavy rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['mixed','Changeable',(cfg.raceLen||5)>=LONG?'changes in the race':'luck of the day']])}
+      +seg('Weather',cfg.wxRnd?'random':cfg.weather||'dry',[['dry','Dry'],['light','Light rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['heavy','Heavy rain',(cfg.raceLen||5)>=LONG?'may dry out':'all race'],['mixed','Changeable',(cfg.raceLen||5)>=LONG?'changes in the race':'luck of the day'],['random','Random','new each race']])}
   function paintSetup(){paintRace();for(const s of SLIDERS){const el=$('s-'+s.k);el.value=S[s.k];el.style.setProperty('--p',(S[s.k]-s.min)/(s.max-s.min)*100+'%');$('s-'+s.k+'v').textContent=s.f(S[s.k])}
     root.querySelectorAll('[data-tyre]').forEach(b=>b.classList.toggle('sel',b.dataset.tyre===S.tyre));
     root.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('sel',+b.dataset.cam===cfg.cam));
@@ -388,11 +380,12 @@ export function initMenu({onStart,onSettings}){
       <div class="tyd2">${[['Grip',ty.grip],['Durability',ty.dur]].map(([n,v])=>`<div class="gbar"><span>${n}</span><b>${v}</b><i><u style="width:${v}%;--bc:${ty.c}"></u></i></div>`).join('')}</div>
       <div class="tyd3"><span>Sets</span><b>×${ty.sets}</b><span>Track</span><b>${trk}°C</b></div>`;
     $('s-where').textContent=t?`// ${t.name}`:'';const top=$('s-top');top.src=`assets/ui/cars_top/${team().id}.png`;
-    $('s-cond').innerHTML=t?`<div><i>${cool()?'☂':cfg.weather==='mixed'?'☁':t.env.night?'☾':'☀'}</i><span>Weather</span><b>${WEATHER[cfg.weather]||'Dry'}</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
+    $('s-cond').innerHTML=t?`<div><i>${cool()?'☂':cfg.weather==='mixed'?'☁':t.env.night?'☾':'☀'}</i><span>Weather</span><b>${cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry'}</b></div><div><i>▦</i><span>Track</span><b>${trk}°C</b></div><div><i>🌡</i><span>Air</span><b>${air}°C</b></div>
       <div class="scm"><canvas id="s-map"></canvas><span>${t.flag} ${esc(t.country)}</span><b>${esc(t.name)}</b></div>`:'';
     $('s-tip').textContent=tyreTip(ty.id);
     if(t)mapData(t.id).then(d=>{const c=$('s-map');if(c&&d)drawMap(c,d,{pad:3,lw:2})})}
   function tyreTip(k){const w=cfg.weather||'dry',best={light:'inter',heavy:'wet'}[w];
+    if(cfg.wxRnd)return'Random weather: if this tyre is wrong for the day, the team fits the right one.';
     if(w==='mixed')return'Changeable weather: if this tyre is wrong for the start, the team fits the right one.';
     if(best&&k!==best)return`${best==='inter'?'Intermediates':'Full wets'} are clearly quicker in ${best==='inter'?'light':'heavy'} rain. This choice costs seconds a lap.`;
     if(best)return best==='inter'?'Intermediates: the tyre for light rain.':'Full wets: the tyre for heavy rain.';

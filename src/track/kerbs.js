@@ -5,6 +5,7 @@
 // T.__kerb(x,z) gives the kerb under a tyre: {h: height over the road edge, w: metres in from the edge, s: on a sausage}
 import * as THREE from 'three';
 import{fineEdge}from'./reshape.js';
+import{follow}from'./lines.js';
 
 const PROF=[[0,0],[.07,.010],[.30,.022],[.62,.042],[.95,.057],[1.16,.060],[1.30,.050],[1.38,.018],[1.42,-.03]],W=1.42,ROW=.105,RIB=.42,RH=.024;
 // a kerb begins and ends in a point (along a drawn line)
@@ -14,7 +15,7 @@ const profile=w=>{for(let k=1;k<PROF.length;k++)if(w<=PROF[k][0]){const[a,b]=PRO
 const SAUS={w:.44,h:.115,len:2.1,gap:.32,off:1.56};
 
 // the inner edges of the model's strips as smooth curves in the world: [{side, a0, pts:[[x,y,z]...] every ROW metres, nx.. }]
-function edges(T,meshes,attrs){
+function edges(T,meshes,attrs,snap){
   const v=new THREE.Vector3(),by={'-1':[],'1':[]};
   for(const m of meshes){attrs(T,m);const pos=m.geometry.attributes.position,trk=m.geometry.attributes.trk.array;m.updateMatrixWorld(true);
     for(let k=0;k<pos.count;k++){v.fromBufferAttribute(pos,k).applyMatrix4(m.matrixWorld);const lat=trk[k*4+1];by[lat<0?-1:1].push([trk[k*4],Math.abs(lat),v.x,v.y,v.z])}}
@@ -32,6 +33,7 @@ function edges(T,meshes,attrs){
       const pts=[c[0]];let left=ROW;for(let i=1;i<c.length;i++){let p=c[i-1];const q=c[i];let d=Math.hypot(q[0]-p[0],q[2]-p[2]);while(d>=left){const f=left/d;p=p.map((u,k)=>u+(q[k]-u)*f);pts.push(p);d-=left;left=ROW}left-=d}
       if(pts.length<40)continue;
       const n=pts.map((p,i)=>{const a=pts[Math.max(0,i-6)],b=pts[Math.min(pts.length-1,i+6)],dx=b[0]-a[0],dz=b[2]-a[2],l=Math.hypot(dx,dz)||1;return[-dz/l*sd,dx/l*sd,dx/l,dz/l]});   // outwards, along
+      if(snap)pts.forEach((p,i)=>{const q=snap(p[0],p[2],sd);if(!q)return;const f=Math.max(0,Math.min(1,(Math.abs(q.d-.22)-.35)/.35)),k=(.215-q.d)*(1-f*f*(3-2*f));p[0]+=q.nx*k;p[2]+=q.nz*k;if(f<.5)n[i]=[q.nx,q.nz,-q.nz*sd,q.nx*sd]});   // the foot on the outer edge of the white line
       out.push({sd,a0,a1,pts,n})}}
   return out}
 
@@ -60,10 +62,10 @@ function rises(e,cols,len,opt){const L=cols.map(([w,h])=>{if(w<.05||w>1.4)return
 const strip=()=>({pos:[],kp:[],td:[],kt:[],idx:[]});
 function geo(S){const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(S.pos,3));g.setAttribute('kp',new THREE.Float32BufferAttribute(S.kp,4));g.setIndex(S.idx);g.computeVertexNormals();return g}
 
-// opt: green false = no painted strip behind, saus false = no sausage kerbs, bank = follows a banked corner across its width
+// opt: green false = no painted strip behind, saus false = no sausage kerbs, paths = only the curves in the data (kerbPaths), bank = follows a banked corner across its width
 export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
   const OFF=opt.along?0:opt.tri?.03:.22;   // metres it lies over the road edge (Monza: outside the painted white line)
-  const E=[...(opt.along?alongLine(T,opt):edges(T,srcMeshes,attrs)),...free(T)],g=new THREE.Group(),own=[];g.name='kerbs';const mt=kerbMaterial(U,opt.tri);own.push(mt);
+  const E=[...(opt.along?alongLine(T,opt):opt.paths?[]:edges(T,srcMeshes,attrs,opt.snap&&T.paint?follow(T):null)),...free(T)],g=new THREE.Group(),own=[];g.name='kerbs';const mt=kerbMaterial(U,opt.tri,opt.yellow);own.push(mt);
   const cum=cumOf(T),at=a=>{let lo=0,hi=T.N-1;while(lo<hi){const m=(lo+hi+1)>>1;if(cum[m]<=a)lo=m;else hi=m-1}return lo};
   const hash=new Map(),C=2,sausages=[];
   for(const e of E){const N=e.pts.length,S=strip(),len=N*ROW,blk=len/Math.max(2,Math.round(len/(opt.along?1.9:1.1)));
@@ -99,7 +101,7 @@ export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
     return{h:Math.max(0,(profile(w)+RH*ribAt(o[4])*ribW(w))*tp),w,s:0}};
   return{group:g,edges:E,dispose(){own.forEach(o=>o.dispose())}}}
 
-function kerbMaterial(U,tri){const m=new THREE.MeshStandardMaterial({roughness:.7,metalness:0,...(tri?{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-10}:{})});
+function kerbMaterial(U,tri,yel){const m=new THREE.MeshStandardMaterial({roughness:.7,metalness:0,...(tri?{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-10}:{})});
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 kp;varying vec4 vK;varying vec3 vWP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvK=kp;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D aCol,aNrm;uniform float aAvg,aWet;varying vec4 vK;varying vec3 vWP;float kRough;\nfloat lum(vec3 c){return dot(c,vec3(.3,.59,.11));}')
@@ -108,22 +110,22 @@ function kerbMaterial(U,tri){const m=new THREE.MeshStandardMaterial({roughness:.
   float w=vK.y,fw=fwidth(vK.x)*.75+.004,ph=fract(vK.x*.5);
   vec3 conc=vec3(.30,.295,.28)*(.7+.3*n1)*(.75+.25*n2);
   float red=smoothstep(.5-fw,.5+fw,ph)*(1.-smoothstep(1.-fw,1.,ph))+smoothstep(fw,0.,ph);
-  vec3 paint=mix(vec3(.80,.795,.77),${tri?'mix(vec3(.60,.010,.010),vec3(.010,.235,.075),step(1.,mod(floor(vK.x*.5+.25),2.)))':'vec3(.60,.010,.010)'},clamp(red,0.,1.));   // tri: every other block green (Italy)
+  vec3 paint=mix(${yel?'vec3(.80,.52,.035)':'vec3(.80,.795,.77)'},${tri?'mix(vec3(.60,.010,.010),vec3(.010,.235,.075),step(1.,mod(floor(vK.x*.5+.25),2.)))':'vec3(.60,.010,.010)'},clamp(red,0.,1.));   // tri: every other block green (Italy)
   // worn: on the rib tops, at random chips, and along the edges of the blocks
   float seam=1.-smoothstep(.0,.018+fw,abs(fract(vK.x+.5)-.5));
   float wear=clamp(smoothstep(1.3,1.7,n1*.3+n2*.75)*.6+smoothstep(.86,1.,vK.z)*.10*n2+seam*.4,0.,1.);
-  ${tri?'wear*=.22;':''}if(vK.w>1.5){paint=vec3(.86,.40,.0);wear*=.25;seam=0.;}
+  ${tri?'wear*=.22;':yel?'wear*=.3;':''}if(vK.w>1.5){paint=vec3(.86,.40,.0);wear*=.25;seam=0.;}
   bool gr=w>1.405&&vK.w<.5;if(gr){paint=vec3(.022,.125,.045);wear=smoothstep(1.25,1.8,n1*.4+n2*.65)*.3;}
   vec3 c=mix(paint*(.93+.07*n1),conc,wear);
   // rubber: long black streaks where the tyres ride up, dust and grass stain at the back
   float st=lum(texture2D(aCol,vec2(w*1.7+n3*.1,vK.x*.045)).rgb)/aAvg,st2=lum(texture2D(aCol,vec2(w*.75+.4,vK.x*.012+.2)).rgb)/aAvg;
   float ride=vK.w>1.5?.25:smoothstep(-.1,.25,w)*(1.-smoothstep(.55,1.25,w));
-  float rub=clamp(ride*(smoothstep(1.0,1.5,st)*.55+smoothstep(1.05,1.45,st2)*.5+.04),0.,.75)*(vK.w>.5?1.:.8)${tri?'*.42':''};
+  float rub=clamp(ride*(smoothstep(1.0,1.5,st)*.55+smoothstep(1.05,1.45,st2)*.5+.04),0.,.75)*(vK.w>.5?1.:.8)${tri?'*.42':yel?'*.5':''};
   c=mix(c,vec3(.022,.022,.024),rub);
-  float ds=smoothstep(.95,1.42,w)*(gr?.35:.6)*(.45+.55*n2);if(vK.w<1.5)c=mix(c,vec3(.17,.145,.095),clamp(ds,0.,.55));
+  float ds=smoothstep(.95,1.42,w)*(gr?.35:.6)*(.45+.55*n2);if(vK.w<1.5)c=mix(c,vec3(.17,.145,.095),clamp(ds,0.,${yel?'.25':'.55'}));
   c*=mix(1.,.55+.45*smoothstep(0.,.55,vK.z),step(w,1.3)*smoothstep(.1,.35,w)*(1.-smoothstep(.05,.22,fwidth(vK.x))));   // dirt sits between the ribs
   c*=1.-.35*aWet;kRough=mix(mix(.62,.9,wear),.5,rub);kRough=mix(kRough,.12,aWet);diffuseColor.rgb=c;`)
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>${tri?'\nmaterial.specularColor*=mix(.3,1.,aWet);material.specularF90=mix(.15,1.,aWet);':''}`)   // tri: matt paint, no white sheen against the sun
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=kRough;')
       .replace('#include <normal_fragment_maps>',`{vec3 tn=texture2D(aNrm,vWP.xz/.9).xyz*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*.5,0.,-tn.y*.5,0.)).xyz);}`)};
-  m.customProgramCacheKey=()=>'kerb3'+(tri?'t':'');return m}
+  m.customProgramCacheKey=()=>'kerb3'+(tri?'t':yel?'y':'');return m}

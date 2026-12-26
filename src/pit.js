@@ -57,13 +57,17 @@ export function pitControl(c,R,dt){
     // still stop there, else straight through and out. Not along the exit
     const at=c.ai?I.path[0][0]:I.take??I.path[0][0];
     const inLane=u>=(c.boxReq||c.ai?at:I.own??at)&&u<I.box.to&&Math.abs(pitLat(T,u))>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
-    if(!c.done&&!c.dnf&&((c.boxReq&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
+    // info.pit.near: only a car within so many metres of the lane's mouth (one stopped in the run-off opposite stays out)
+    const by=I.near==null||Math.abs((c.s||0)-pitLat(T,u))<I.near;
+    if(!c.done&&!c.dnf&&((c.boxReq&&by&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
       const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN;c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
       if(!c.ai)c.pit.from={u,ds:(c.s||0)-pitLat(T,u),L:Math.max(6,I.limit[0]-3-u)};   // ease across from where the car is
 c.inPit=true;c.boxReq=false;
       if(!c.nextComp)c.nextComp=pickCompound(R,c)}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
+  // knocked away from the lane's mouth: the stop is off, it carries on and comes in next lap (it used to drive across a barrier)
+  if(I.near!=null&&c.ai&&P.phase==='in'&&u<lim[0]&&Math.abs((c.s||0)-pitLat(T,u))>I.near+6){c.pit=null;c.inPit=false;c.boxReq=true;return null}
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
   if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
     const q=along(P.C,P.d);setPose(c,T,box,q,q.dir,rem>0.05?P.v:0);

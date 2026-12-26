@@ -158,6 +158,8 @@ const FLAGS={uae:[[.5,(g,w,h)=>{bars('#00732f','#f4f4f4','#101010')(g,w,h);g.fil
 FLAGS.bahrain=[[.56,(g,w,h)=>{g.fillStyle='#c8102e';g.fillRect(0,0,w,h);g.fillStyle='#f6f6f6';g.fillRect(0,0,w*.27,h);g.beginPath();for(let i=0;i<5;i++){g.moveTo(w*.265,h*i/5);g.lineTo(w*.43,h*(i+.5)/5);g.lineTo(w*.265,h*(i+1)/5)}g.fill()}],[.1,word('#b3122a','#fff','KIRAVAULT')],[.09,word('#0b1f6e','#fff','MINDSTRIKE')],...FLAGS.uae.slice(3)];
 // Singapore: red over white, crescent and five stars
 FLAGS.marina_bay=[[.5,(g,w,h)=>{bars('#e8112d','#f6f6f6')(g,w,h);g.fillStyle='#f6f6f6';g.beginPath();g.arc(w*.16,h*.25,h*.17,0,7);g.fill();g.fillStyle='#e8112d';g.beginPath();g.arc(w*.195,h*.25,h*.165,0,7);g.fill();g.fillStyle='#f6f6f6';for(let i=0;i<5;i++){const a=i*1.2566-1.5708;g.beginPath();g.arc(w*.24+Math.cos(a)*h*.1,h*.26+Math.sin(a)*h*.1,h*.028,0,7);g.fill()}}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#0b1f6e','#fff','MINDSTRIKE')],...FLAGS.uae.slice(3)];
+// Spa: black, yellow, red
+FLAGS.spa=[[.5,(g,w,h)=>['#0c0c0c','#fdda24','#ef3340'].forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*w/3,0,w/3+1,h)})],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#f2c200','#111','MINDSTRIKE')],...FLAGS.uae.slice(3)];
 function standFlags(root,names,T,D){
   const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;

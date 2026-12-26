@@ -14,7 +14,7 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
-const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'suzuka',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',weather:'dry',todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
+const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
   setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -29,6 +29,9 @@ export const cfg=loadCfg();tod.v=new URLSearchParams(globalThis.location?.search
 // circuits with more than one time of day, set to Random (cfg.todRnd): each race gets another one than the last
 export function rollTod(T){const L=T&&T.times;if(!L||!cfg.todRnd||new URLSearchParams(globalThis.location?.search||'').get('tod'))return;
   const o=L.filter(t=>t!==tod.v);cfg.tod=tod.v=o[Math.random()*o.length|0]||L[0];saveCfg()}
+// weather left to chance (cfg.wxRnd): rolled for each race, dry most often, never the same twice running
+export function rollWeather(){if(!cfg.wxRnd)return;const was=cfg.weather||'dry';let w;
+  do{const r=Math.random();w=r<.4?'dry':r<.6?'light':r<.78?'heavy':'mixed'}while(w===was);cfg.weather=w;saveCfg()}
 // race length: a share of the real Grand Prix distance (Monza 53 laps: 5% = 3, 15% = 8, 35% = 19, 50% = 27, 75% = 40, 100% = 53)
 export const RACE_LENS=[5,15,35,50,75,100];
 // AI: difficulty = pace (share of the racing-line speed), aggression = how eagerly they attack and how often they err
@@ -52,10 +55,14 @@ export const playerDriver=()=>DRIVERS.find(d=>d.code===cfg.driver)||DRIVERS.find
 export const playerTeam=()=>cfg.mix&&DRIVERS.some(d=>d.team===cfg.team)?cfg.team:playerDriver().team;
 export const swapDriver=()=>playerTeam()===playerDriver().team?null:DRIVERS.filter(d=>d.team===playerTeam()).at(-1);
 export const seatOf=d=>d===playerDriver()?playerTeam():d===swapDriver()?playerDriver().team:d.team;
+// the game opens with a different driver and car each time (the player can still pick another before racing)
+export function rollDriver(){const pick=(L,not)=>{const o=L.filter(q=>q!==not);return o[Math.random()*o.length|0]};const d=pick(DRIVERS,playerDriver());
+  cfg.driver=d.code;cfg.team=cfg.mix?pick([...new Set(DRIVERS.map(q=>q.team))],cfg.team):d.team;saveCfg()}
 function aiLineup(n,skip){
-  const first=[],second=[],seen=new Set();
-  for(const d of DRIVERS)if(d.code!==skip){const t=seatOf(d),q={...d,team:t};(seen.has(t)?second:(seen.add(t),first)).push(q)}
-  return[...first,...second].slice(0,Math.max(0,n-1));
+  // a new order every race, so the rival (and pole) is somebody else each time
+  const first=[],second=[],seen=new Set(),all=DRIVERS.map(d=>[Math.random()+(d.code===race.rival?1:0),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
+  for(const d of all)if(d.code!==skip){const t=seatOf(d),q={...d,team:t};(seen.has(t)?second:(seen.add(t),first)).push(q)}
+  const out=[...first,...second].slice(0,Math.max(0,n-1));race.rival=out[0]&&out[0].code;return out;
 }
 
 // grid: ?grid=N overrides cfg.grid (2 = you + 1 rival). You start from a random slot, a different one each time (?slot=N: that one).
@@ -86,7 +93,7 @@ export function resetRace(track=race.track,again=false){
   // weather: a wet race starts on the tyre that suits it (the AI always; the player's own choice stands, except when the
   // weather was left to chance and the choice is wrong for the day)
   resetWeather(race,cfg.weather||'dry',cfg.raceLen);race.wetAt=wetAt;
-  {const w=race.wx.line,fit=bestNow(w);for(const c of cars){c.wetHere=w;if(isSlick(fit)?isSlick(c.comp):c.comp===fit)continue;if(c.ai||cfg.weather==='mixed'){c.comp=isSlick(fit)?'mid':fit;if(c.plan)c.plan.stops=[]}}}
+  {const w=race.wx.line,fit=bestNow(w);for(const c of cars){c.wetHere=w;if(isSlick(fit)?isSlick(c.comp):c.comp===fit)continue;if(c.ai||cfg.weather==='mixed'||cfg.wxRnd){c.comp=isSlick(fit)?'mid':fit;if(c.plan)c.plan.stops=[]}}}
   for(const k in mateIdx)delete mateIdx[k];
   race.form=startForm(race,again);
 }

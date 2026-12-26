@@ -6,7 +6,7 @@ const UJ=(w,h)=>`<g transform="scale(${w/30},${h/20})"><rect width="30" height="
  <path d="M15 0V20M0 10H30" stroke="#fff" stroke-width="6"/><path d="M15 0V20M0 10H30" stroke="#c8102e" stroke-width="3.4"/></g>`;
 const star=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
 const F={
-  NED:H('#ae1c28','#fff','#21468b'),FRA:V('#0055a4','#fff','#ef4135'),ITA:V('#009246','#fff','#ce2b37'),MON:H('#ce1126','#fff'),
+  BEL:V('#000','#fdda24','#ef3340'),  NED:H('#ae1c28','#fff','#21468b'),FRA:V('#0055a4','#fff','#ef4135'),ITA:V('#009246','#fff','#ce2b37'),MON:H('#ce1126','#fff'),
   GER:H('#000','#dd0000','#ffce00'),ESP:`<rect width="30" height="20" fill="#aa151b"/><rect y="5" width="30" height="10" fill="#f1bf00"/>`,
   ARG:H('#74acdf','#fff','#74acdf')+star(15,10,1.8,'#f6b40e'),MEX:V('#006847','#fff','#ce1126')+star(15,10,2,'#8c6239'),
   THA:`<rect width="30" height="20" fill="#a51931"/><rect y="3.3" width="30" height="13.4" fill="#f4f5f8"/><rect y="6.7" width="30" height="6.6" fill="#2d2a4a"/>`,

@@ -31,6 +31,8 @@ const LOOK={yas_marina:{day:DAY,night:NIGHT,dusk:DUSK,palms:true,haze:true,walls
 const NIGHT_SG={bay_rooms:{r:.9,env:.08,gain:[.55,.55,.6],glow:2.7},bay_rooms_garden:{r:.9,env:.08,gain:[.45,.42,.4],glow:3.4},bay_floor:{r:1,env:.05},bay_fin:{r:.8,env:.15},wheel_column:{c:[.06,.058,.072],glow:.042,env:.3},wheel_cabin:{env:.3},seats:{gain:[.6,.6,.62]},boards:{back:1},grass:{dim:[.40,.44,.40]},blades:{dim:[.40,.44,.40]},frond:{c:[.62,.62,.62]},water:{water:1},concrete:{wall:.7},ground:{gain:[.55,.56,.55]},service:{c:[.040,.0404,.0412],grain:.6,env:.2},manhole:{c:[.011,.011,.0115],r:.9,env:.2},road:{env:.2},line:{r:.9,env:.2},line_yellow:{r:.9,env:.2},runoff_navy:{r:.95,env:.2},runoff_dark:{r:.95,env:.2},runoff_grey:{r:.95,env:.2},runoff_blue:{r:.95,env:.2},runoff_yellow:{r:.95,env:.2},runoff_green:{r:.95,env:.2},runoff_white:{r:.95,env:.2},art_wave:{r:.95,env:.2},sign_red:{c:[.20,.003,.004],e:[.62,.004,.007],glow:1},sign_blue:{c:[.006,.016,.16],e:[.006,.028,.42],glow:1}};
 const DUSK_SG={...NIGHT_SG,wheel_column:{c:[.34,.32,.36],glow:.06},wheel_steel:{c:[.26,.25,.28]},grass:{dim:[.62,.60,.56]},blades:{dim:[.62,.60,.56]},ground:{gain:[.9,.86,.88]}};
 LOOK.marina_bay={night:NIGHT_SG,day:NIGHT_SG,dusk:DUSK_SG,infield:.16,palms:true,haze:true,walls:true,lampH:10.4,lampR:62,dryGloss:.72,street:'streetlamp',bay:[-350,4,100,520],show:{wheel:{at:[345,90,-150],n:[-.613,-.79],r:73.2,c:[.46,.22,1]},beamC:[.30,.42,1],beams:[[20,209,589,-.55,.35,620],[24,209,578,-.15,-.10,700],[77,209,488,-.30,.12,720],[80,209,480,.25,-.30,660],[110,209,382,-.10,.20,700],[112,209,372,.50,-.45,600]]},layer:{ground:-6,grass:-4,contact:3,street_marks:3,line_yellow:2,manhole:2}};
+// Spa: green forest country, grey run-off, red and yellow paint; the lap climbs 100 m
+LOOK.spa={day:{crowd:{cut:.4,r:.95,gain:[1.45,1.42,1.4]},concrete_wall:{gain:[1.2,1.2,1.2]},grass:{},ground:{mead:[.040,.078,.018],r:1},forest:{mead:[.018,.024,.009],r:1},concrete:{c:[.5,.495,.48]},service:{c:[.09,.09,.092],grain:.6},paving:{c:[.13,.128,.125],grain:.6},line:{c:[.82,.82,.81]},runoff_grey:{c:[.135,.131,.126],grain:.9,paint:1},runoff_dark:{c:[.075,.075,.077],grain:.8},runoff_green:{c:[.024,.165,.088],grain:.9,paint:1},runoff_red:{c:[.44,.035,.025],grain:.7,paint:1},runoff_yellow:{c:[.62,.41,.035],grain:.7,paint:1},runoff_black:{c:[.020,.020,.023],grain:.7,paint:1},runoff_white:{c:[.60,.60,.58],grain:.7,paint:1},seats:{gain:[.75,.75,.75]},seats_blue:{gain:[.75,.75,.75]},seats_grey:{gain:[.75,.75,.75]},pit_glass:{glass:.9},rail_steel:{cut:.5},rail_grn:{cut:.5},red_roof:{r:.95,env:.35}},night:{},haze:true,layer:{ground:-6,grass:-4}};
 const LAYER={sand:-3,ground:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1,runoff_sand:1,service:1,art_tri:1,art_swirl:1,art_gold:1,art_multi:1,art_red:1,art_calli:1,art_script:1};
 const FL=1.6;   // brightest value the light map can hold
 
@@ -66,9 +68,9 @@ const SPEC=(rg,bump,k='1.')=>`#include <lights_fragment_end>
     sp+=sM[i].w*nl*a2/(3.1416*q*q)*(.04+.96*v2*v2*vh)*.5/(nl*(nv*(1.-a)+a)+nv*(nl*(1.-a)+a))*900./(d2+900.);}
    reflectedLight.directSpecular+=vec3(1.,.965,.90)*min(sp*sK*${k},7.);}`;
 function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||mt.userData.kerb||mt.name==='water');const hill=night&&U.flood.fRel;
-  const own=Object.prototype.hasOwnProperty.call(mt,'customProgramCacheKey'),was=own?mt.customProgramCacheKey:null,prev=own||Object.prototype.hasOwnProperty.call(mt,'onBeforeCompile')?mt.onBeforeCompile:null,grain=GRAIN[mt.name]&&U.aCol;
-  const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;const wat=o.water&&U.sand;const dune=o.dune&&U.sand,wall=o.wall&&U.rel,glass=o.glass,back=o.back,leaf=mt.name==='leafy'||mt.name==='frond'&&mt.userData.palm;if(!night&&!G&&!grain&&!dune&&!wall&&!glass&&!back&&!leaf&&!wat&&!o.dim)return;
-  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm}:{});const hot=wat&&night&&U.hot,bay=wat&&night&&U.bay;if(bay)Object.assign(sh.uniforms,U.bay.u);
+  const own=Object.prototype.hasOwnProperty.call(mt,'customProgramCacheKey'),was=own?mt.customProgramCacheKey:null,prev=own||Object.prototype.hasOwnProperty.call(mt,'onBeforeCompile')?mt.onBeforeCompile:null,grain=(GRAIN[mt.name]||o.paint)&&U.aCol;
+  const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;const wat=o.water&&U.sand;const mead=o.mead&&U.sand,dune=o.dune&&U.sand,wall=o.wall&&U.rel,glass=o.glass,back=o.back,leaf=mt.name==='leafy'||mt.name==='frond'&&mt.userData.palm;if(!night&&!G&&!grain&&!dune&&!mead&&!wall&&!glass&&!back&&!leaf&&!wat&&!o.dim)return;
+  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},mead?{...U.sand,sTint:{value:new THREE.Vector3(...o.mead)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm}:{});const hot=wat&&night&&U.hot,bay=wat&&night&&U.bay;if(bay)Object.assign(sh.uniforms,U.bay.u);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFW;').replace('#include <project_vertex>','#include <project_vertex>\n{vec4 fw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfw=instanceMatrix*fw;\n#endif\nvFW=(modelMatrix*fw).xyz;}');
     let f=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vFW;${night?'uniform sampler2D fMap;uniform vec3 fBox,fAmb;uniform float fWet;'+(hill?'uniform sampler2D fRel;uniform vec2 fSpan;':'')+(shine?`uniform vec4 sM[${NM}];uniform float sK;`:''):''}${grain?'uniform sampler2D gA,gN;uniform float gV,gW;':''}${G?'uniform vec3 vGain,vAdd;':''}`);
     if(G)f=f.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=diffuseColor.rgb*vGain+vAdd;');
@@ -77,7 +79,7 @@ function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||m
   {float n=dot(texture2D(gA,vFW.xz/1.6).rgb+texture2D(gA,vFW.xz/4.3+.53).rgb,vec3(.15,.295,.055))/gV,b=texture2D(gA,vFW.xz/37.+.2).g/gV;diffuseColor.rgb*=mix(1.,n,${(.5*(o.grain??1)).toFixed(3)})*(.82+.18*b)*(1.-.4*gW);}`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(max(roughnessFactor,.8),.25,gW);')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 tn=texture2D(gN,vFW.xz/1.6).xyz*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*GN*(1.-gW),0.,-tn.y*GN*(1.-gW),0.)).xyz);}'.replace(/GN/g,(.45*(o.grain??1)).toFixed(3)));
-    f=extras(f,{dune,wall:wall&&o.wall,glass,back,leaf,wat});
+    f=extras(f,{dune,mead,wall:wall&&o.wall,glass,back,leaf,wat});
     if(night)f=f.replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
   vec2 fq=(vFW.xz-fBox.xy)*fBox.z;float fy=vFW.y${hill?'-(fSpan.x+fSpan.y*texture2D(fRel,fq).r)':''};float floodK=texture2D(fMap,fq).r*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(${hill?'11.,25.':'16.,44.'},fy)*.9)*smoothstep(${hill?'-16.,-8.':'-6.,-1.'},fy);${U.street?`vec3 streetK=vec3(1.,.63,.33)*(texture2D(fMap,fq).g*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(7.,22.,fy)));`:''}`)
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color*=floodK'+(U.street?'+streetK':'')+';'))
@@ -89,17 +91,23 @@ function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||m
     if(bay)f=f.replace('#include <common>','#include <common>\nuniform samplerCube bMap;uniform vec4 bAt;').replace('#include <emissivemap_fragment>',BAY).replace('#include <lights_fragment_end>','radiance=vec3(0.);\n#include <lights_fragment_end>');
     if(shine)f=f.replace('#include <lights_fragment_end>',mt.name==='water'?SPEC('.24','1.','2.6'):SPEC('.37','.5'));
     sh.fragmentShader=f};
-  const key=(night?hill?'H':'N':'D')+(U.street?'c':'')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':U.bay?'b':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
+  const key=(night?hill?'H':'N':'D')+(U.street?'c':'')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(mead?'e':'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':U.bay?'b':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
 
 // Bahrain's surfaces. dune: wind-blown sand (fine grain, ripples, stony patches, pale yellow) in place of the blurred aerial
 // picture; wall: shade and dust where a wall meets the ground, faint rain streaks; glass: dark panes mirror the sky; back:
 // the back of a board is plain (the print read backwards); leaf: palm leaves lit as one soft crown
 function extras(f,k){
   const com=[],nor=[];
-  if(k.wat)com.push('uniform float uTm;');if(k.dune||k.wall||k.wat)com.push('uniform sampler2D sCol,sNrm;uniform float sAvg;');
-  if(k.dune)com.push('uniform vec3 sTint;float sG(vec2 p){return texture2D(sCol,p).g/sAvg;}');
+  if(k.wat)com.push('uniform float uTm;');if(k.dune||k.mead||k.wall||k.wat)com.push('uniform sampler2D sCol,sNrm;uniform float sAvg;');
+  if(k.dune||k.mead)com.push('uniform vec3 sTint;float sG(vec2 p){return texture2D(sCol,p).g/sAvg;}');
   if(k.wall)com.push('uniform sampler2D rMap;uniform vec3 rBox;uniform vec2 rSpan;');
   if(com.length)f=f.replace('#include <common>','#include <common>\n'+com.join('\n'));
+  // meadow: lush and dry patches, tufts close by, darker damp hollows
+  if(k.mead){f=f.replace('#include <color_fragment>',`#include <color_fragment>
+  {vec2 dp=vFW.xz;float mB=sG(dp/210.+.13)*.55+sG(dp/67.+.71)*.45,mM=sG(dp/19.+.37),g1=sG(dp/1.3),g2=sG(dp/4.7+.41),mF=1./(1.+dot(vViewPosition,vViewPosition)*.00004);
+   vec3 c=mix(sTint,sTint*vec3(1.75,1.20,1.15),smoothstep(.96,1.16,mB+.35*(mM-1.)));c=mix(c,c*vec3(.62,.70,.66),smoothstep(1.02,.84,mB+.3*(g2-1.)));
+   diffuseColor.rgb=c*mix(1.,g1,.55*mF)*mix(1.,g2,.55)*mix(1.,mM,.4);}`);
+    nor.push(`{vec2 dp=vFW.xz;float fd=1./(1.+dot(vViewPosition,vViewPosition)*.0004);vec2 t=(texture2D(sNrm,dp/1.3).xy*2.-1.)*1.1*fd+(texture2D(sNrm,dp/4.7+.41).xy*2.-1.)*.8*(.3+.7*fd)+(texture2D(sNrm,dp/37.).xy*2.-1.)*.5;normal=normalize(normal+(viewMatrix*vec4(t.x,0.,-t.y,0.)).xyz);}`)}
   if(k.dune){f=f.replace('#include <color_fragment>',`#include <color_fragment>
   vec2 dp=vFW.xz;float dBig=sG(dp/310.+.13)*.6+sG(dp/97.+.71)*.4,dMid=sG(dp/27.+.37),dSt=smoothstep(.98,1.16,dBig+.25*(dMid-1.));
   {float pic=dot(diffuseColor.rgb,vec3(.3,.55,.15)),g1=sG(dp/1.7),g2=sG(dp/6.1+.41);
@@ -199,6 +207,7 @@ export function dressVenue(T,root,UA,extra=[],US=null){
     if(n==='city'&&LK.city){const[a,b]=cityPics();m.map=a;m.emissiveMap=b;m.roughness=.75;own.push(a,b)}
     if(n==='frond'||n==='leafy'){m.transparent=false;m.depthWrite=true;m.alphaTest=.4;m.polygonOffset=false;m.side=THREE.DoubleSide}
     if(n==='contact'){m.transparent=true;m.alphaTest=0;m.depthWrite=false;m.color.setRGB(0,0,0);m.roughness=1;m.envMapIntensity=0;o.renderOrder=1}   // soft shadows at the foot of walls, trees and pillars
+    if(d.cut){m.transparent=false;m.depthWrite=true;m.alphaTest=d.cut}   // cut-out picture (open guard rails)
     if(n==='fence'||n==='led_panes')m.polygonOffset=false;
     if(m.map)m.map.anisotropy=8;if(m.emissiveMap&&/^(bay_|skypark)/.test(n))m.emissiveMap.anisotropy=8;
     patch(m,d,U,night)};

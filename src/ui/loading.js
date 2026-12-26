@@ -17,13 +17,18 @@ export function openLoading(info,again){
   el.style.setProperty('--tc',T.color);shown=0;
   el.innerHTML=`<div class="ld-bg"><img src="assets/ui/circuits/${info.card||info.data||info.id}.jpg" alt=""></div>${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}<i class="ld-sh${wet?' wet':''}"></i>
   <div class="ld-map"><svg viewBox="0 0 100 100"></svg><i class="ld-run"></i></div>
-  <header><span class="ld-k">${again?'Race again':'Quick race'}</span><h1>${info.name}</h1><p>${flagSVG({Italy:'ITA','Great Britain':'GBR',Australia:'AUS',Hungary:'HUN',Germany:'GER',Netherlands:'NED'}[info.country])}<span>${info.country}</span><span id="ld-km"></span></p></header>
+  <header><span class="ld-k">${again?'Race again':'Quick race'}</span><h1>${info.name}</h1><p>${flagSVG({Italy:'ITA','Great Britain':'GBR',Australia:'AUS',Hungary:'HUN',Germany:'GER',Netherlands:'NED',Belgium:'BEL'}[info.country])}<span>${info.country}</span><span id="ld-km"></span></p></header>
   <div class="ld-st"><div class="ld-pos"><span>Starting</span><b id="ld-pos">P–</b></div><div><span>Laps</span><b id="ld-laps">–</b></div><div><span>Weather</span><b>${WEATHER[cfg.weather]||'Dry'}</b></div><div><span>Tyres</span><b id="ld-ty"></b></div></div>
   <div class="ld-drv"><em>${D.num}</em><div><small>${nm.join(' ')}</small><b>${last}</b></div><img src="assets/ui/teams/round/${T.id}.webp" alt=""><span>${T.name}</span></div>
   <footer><div class="ld-bar"><i></i></div><div class="ld-t"><span id="ld-s"></span><b id="ld-p">0<small>%</small></b></div></footer>`;
-  stepLoading(0);el.classList.remove('out');el.classList.add('on');
+  stepLoading(0);el.classList.remove('out');el.classList.add('on');fitTitle();addEventListener('resize',fitTitle);
   return new Promise(r=>requestAnimationFrame(()=>setTimeout(r,30)));   // on screen before the heavy work starts
 }
+// a long circuit name shrinks until it stays clear of the map; one that would get too small goes over two lines
+function fitTitle(){const h=el&&q('h1'),m=el&&q('.ld-map');if(!h||!m)return;h.style.cssText='width:max-content';h.textContent=h.textContent.replace(/\s*\n\s*/g,'');
+  const room=m.getBoundingClientRect().left-h.getBoundingClientRect().left,fs=parseFloat(getComputedStyle(h).fontSize),fit=()=>Math.min(1,room*.97/h.getBoundingClientRect().width);let k=fit();
+  if(k<.62&&/[- ]/.test(h.textContent)){h.textContent=h.textContent.replace(/([- ])(?=[^- ]*$)/,'$1\n');h.style.whiteSpace='pre';k=Math.min(fit(),.66)}
+  if(k<1)h.style.fontSize=fs*k+'px'}
 // the circuit's data is in and the grid is drawn: outline, distance, where you start
 export function loadingRace(){
   if(!el)return;const T=race.track,p=race.player,b=T.bounds,w=b.maxx-b.minx,h=b.maxy-b.miny,s=88/Math.max(w,h),ox=(100-w*s)/2,oy=(100-h*s)/2;
@@ -39,4 +44,4 @@ export function stepLoading(k){
   if(!el)return;k=Math.max(shown,Math.min(1,k));shown=k;el.style.setProperty('--k',k);
   q('#ld-p').firstChild.nodeValue=Math.round(k*100);q('#ld-s').textContent=STAGE.reduce((a,s)=>k>=s[0]?s[1]:a,'');
 }
-export function closeLoading(){if(!el)return;el.classList.add('out');el.classList.remove('on');setTimeout(()=>{if(el.classList.contains('on'))return;if(anim){anim.cancel();anim=null}el.innerHTML=''},700)}
+export function closeLoading(){if(!el)return;removeEventListener('resize',fitTitle);el.classList.add('out');el.classList.remove('on');setTimeout(()=>{if(el.classList.contains('on'))return;if(anim){anim.cancel();anim=null}el.innerHTML=''},700)}

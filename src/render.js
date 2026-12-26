@@ -186,7 +186,7 @@ const cockpitFill=new THREE.PointLight(0xfff2e4,0,1.8,2);scene.add(cockpitFill);
 const COCKPIT_FILL=0.85,LOOK_INTO=0.3;let lookSteer=0,camSurge=0;
 export const COCKPIT={low:{x:-0.03,y:0.82,lookY:-2.6},mid:{x:-0.03,y:0.86,lookY:-2.9},high:{x:-0.05,y:0.9,lookY:-3.0}};   // under the halo bar with a tighter view (Monoposto-like): halo at the top edge, wheel at the bottom, road between
 const angD=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
-let tvAt=null,camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
+let tvAt=null,camHill=0,camOff=0,camRoll=0,ch=null,camY=0,lastMode=-1,lastT=performance.now(),headsOff=null;const _t=new THREE.Vector3();
 // wheel cam: the front-left wheel's centre in the car's own frame (measured once per car model, cars differ a little)
 const _wv=new THREE.Vector3();
 // T-cam: the airbox reaches further forward on some cars (the Haas hid the driver and the front wheels behind its own top).
@@ -298,15 +298,17 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       // used to fall back to the physics height alone, a few cm off - switching between the two was the car's bounce)
       {const heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));let base;
         if(n>=3){base=sum/n;c._ro=base-c.z}else base=c.z+(c._ro||0);
-        c._rb=c._rb==null||Math.abs(base-c._rb)>0.6?base:c._rb+(base-c._rb)*(1-Math.exp(-rdt/0.06));c.zSurf=c._rb;zb=c._rb+heave}
+        if(T.info.hills){const o=base-c.z;c._rs=c._rs==null||Math.abs(o-c._rs)>.6?o:c._rs+(o-c._rs)*(1-Math.exp(-rdt/.06));c._rb=c.z+c._rs}   // climbing 12 m a second, the height itself must not lag: only its offset from the ground is smoothed
+        else c._rb=c._rb==null||Math.abs(base-c._rb)>0.6?base:c._rb+(base-c._rb)*(1-Math.exp(-rdt/0.06));c.zSurf=c._rb;zb=c._rb+heave}
       // body tilt from the same four tyre points on the visible road (the physics ground's bumps rocked the car)
-      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2;for(let j=0;j<4;j++)if(Math.abs(Y[j]-med)>0.035)Y[j]=med;   // a point on a kerb / raised marking
+      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2,sl=T.info.hills?(Y[0]+Y[1]-Y[2]-Y[3])/4:0;for(let j=0;j<4;j++){const e=med+(j<2?sl:-sl);if(Math.abs(Y[j]-e)>0.035)Y[j]=e}   // a point on a kerb / raised marking
         roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
+        // (info.hills: a steep lap on a smooth own-built road, where the tilt has to keep up with the slope)
         // pitch over 16 m: the circuit mesh is terraced (flat steps and short ramps), so a wheelbase-long baseline rocked the car
-        let yf=T.__surfY(c.x+fx*8,c.y+fz*8,c.z),yr=T.__surfY(c.x-fx*8,c.y-fz*8,c.z);if(yf!=null&&Math.abs(yf-c.z)>1.5)yf=null;if(yr!=null&&Math.abs(yr-c.z)>1.5)yr=null;
-        roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/16):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
+        const pb=T.info.hills?3:8;let yf=T.__surfY(c.x+fx*pb,c.y+fz*pb,c.z),yr=T.__surfY(c.x-fx*pb,c.y-fz*pb,c.z);const mx=T.info.hills?2.6:1.5;if(yf!=null&&Math.abs(yf-c.z)>mx)yf=null;if(yr!=null&&Math.abs(yr-c.z)>mx)yr=null;
+        roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/(2*pb)):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
     {if(roadP==null&&c._rp==null){roadP=c.pitch||0;roadR=c.roll||0}
-     const k=1-Math.exp(-rdt*3.2);if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
+     const k=1-Math.exp(-rdt*(T&&T.info.hills?16:3.2));if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
     // plus the stiff suspension's dive / squat / roll (physics.js suspStep)
     c.pv=roadP+(c.dp||0);c.rv=roadR+(c.dr||0);
     // kerbs: each tyre rides up its kerb and its ribs, the body follows stiffly (c.kerb: tyre heights, c.kerbSaus: on a sausage)
@@ -335,7 +337,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.jackF||c.jackR){zb+=(c.jackF+c.jackR)/2;c.pv=(c.pv||0)+(c.jackF-c.jackR)/5}   // on the jacks in the pits (pitcrew.js)
     c.zVis=zb;
     let cs=contacts.get(m);if(!cs){cs=new THREE.Mesh(contactGeo,contactMat);cs.renderOrder=1;contacts.set(m,cs)}
-    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);cs.visible=!c.gone&&!((c.fade||0)>0.25);
+    if(cs.parent!==scene)scene.add(cs);cs.position.set(c.x,(c.zSurf??c.z)+0.03,c.y);cs.rotation.set(0,-c.h,0);if(T&&T.info.hills){cs.position.x-=Math.cos(c.h)*.27;cs.position.z-=Math.sin(c.h)*.27;cs.position.y-=.27*roadP;cs.rotation.order='YZX';cs.rotation.set(roadR,-c.h,roadP)}cs.visible=!c.gone&&!((c.fade||0)>0.25);
     m.position.set(c.x,zb,c.y);m.rotation.order='YZX';m.rotation.set(c.rv||0,-c.h,c.pv||0);
     const u=m.userData;if(!u.nodes)return;
     if(c.hitFx&&c.paintOf!==m){c.paintOf=m;c.paint=liveryOf(u.lo||u.nodes)}
@@ -384,11 +386,12 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     const pm=meshes[cars.indexOf(p)],hide=mode===3?pm:null;
     if(hide!==headsOff){if(headsOff)headsOff.traverse(o=>{if(o.userData.head)o.visible=true});if(hide)hide.traverse(o=>{if(o.userData.head)o.visible=false});headsOff=hide}
     if(mode!==3)cockpitFill.intensity=0;
+    const hillP=race.track&&race.track.info.hills?p._rp||0:0;   // the slope of the road itself: the head and the cameras go up and down the hill with the car
     if(ob){ // fixed to the car body (follows its pitch and roll from the suspension)
       const pz=p.zVis??p.z;ch=p.h;camY=pz;
-      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
+      if(pm&&ob.wheel){const f=0.7;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f+hillP*(1-f));_o.updateMatrix();
         const wl=wheelCamPos(pm);camera.position.set(wl.x-0.95,wl.y+0.1,wl.z-0.42).applyMatrix4(_o.matrix);camera.lookAt(_t.set(wl.x+30,wl.y-0.15,wl.z*0.35).applyMatrix4(_o.matrix))}
-      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f);_o.updateMatrix();
+      else if(pm){const f=mode===3?COCKPIT_TILT:1;_o.position.copy(pm.position);_o.rotation.set((p.rv||0)*f,-p.h,(p.pv||0)*f+hillP*(1-f));_o.updateMatrix();
         // cockpit: the head looks into the turn (up to ~22 degrees at full lock), like a driver eyeing the apex
         lookSteer+=((mode===3?(p.steer||0):0)-lookSteer)*(1-Math.pow(.9,rdt*60));
         const tc=mode===2?tcamPos(pm,ob):ob;if(mode===2)camera.near=tc.near;camera.position.set(tc.x,tc.y,0).applyMatrix4(_o.matrix);camera.lookAt(_t.set(ob.look,ob.lookY,lookSteer*LOOK_INTO*ob.look).applyMatrix4(_o.matrix));
@@ -404,16 +407,18 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       let d=angD(tg,ch);const k=1-Math.exp(-rdt*C.follow*60*0.55);ch+=d*k;
       const yr=d*k/Math.max(rdt,1e-3);camRoll+=(Math.max(-0.045,Math.min(0.045,-yr*0.035))-camRoll)*(1-Math.exp(-rdt*4));
       const fx=Math.cos(ch),fz=Math.sin(ch);
-      camY+=((p.zVis??p.z)-camY)*(1-Math.pow(1-Math.min(.95,C.follow*3),rdt*60));
+      // on a steep lap a height that lags behind made the player's own car bob in the picture: only its offset from the road is smoothed
+      if(race.track&&race.track.info.hills){const o=(p.zVis??p.z)-p.z;camOff+=(o-camOff)*(1-Math.exp(-rdt*8));camY=p.z+camOff}
+      else camY+=((p.zVis??p.z)-camY)*(1-Math.pow(1-Math.min(.95,C.follow*3),rdt*60));
       camSurge+=(Math.max(-.3,Math.min(.22,(p.ax||0)*.011))-camSurge)*(1-Math.exp(-rdt*2.6));   // the car pulls away a little on the throttle and comes closer on the brakes
       // stopped in the pit box: a little higher and further back, to see over the rear jack man
       pitLift+=((p.pit&&p.pit.phase==='box'&&mode===0?1:0)-pitLift)*(1-Math.exp(-rdt*4));
-      const cd=C.dist+1.6*pitLift+(p.inPit?0:camSurge);camera.position.set(p.x-fx*cd,camY+C.hgt+1.75*pitLift,p.y-fz*cd);
+      const cd=C.dist+1.6*pitLift+(p.inPit?0:camSurge);camHill+=(hillP*.75-camHill)*(1-Math.exp(-rdt*5));const th=Math.tan(camHill);camera.position.set(p.x-fx*cd,camY+C.hgt+1.75*pitLift-th*cd,p.y-fz*cd);
       // never behind a barrier: with the car against a wall the camera stayed inside it (a blurred wall filled the screen)
       {const T=race.track;if(T&&T.ground&&T.project&&!p.inPit){const pr=T.project(camera.position.x,camera.position.z,p.idx);
         if(pr&&pr.i!=null){const hi=T.ground.wallR[pr.i]-0.5,lo=T.ground.wallL[pr.i]+0.5,cl=Math.max(lo,Math.min(hi,pr.s));
           if(cl!==pr.s){const n=T.nrm(pr.i);camera.position.x+=n[0]*(cl-pr.s);camera.position.z+=n[1]*(cl-pr.s)}}}}
-      camera.lookAt(p.x+fx*C.look,camY+C.lookY,p.y+fz*C.look);camera.rotateZ(camRoll);
+      camera.lookAt(p.x+fx*C.look,camY+C.lookY+th*C.look,p.y+fz*C.look);camera.rotateZ(camRoll);
       camera.fov=C.fov+sp/MAXV*12;
     }
     if(form){if(air)tvAt=formShot(race,camera,rdt)}else if(race.state==='count'&&race.intro>0&&race.track)introCam(race.track,p);else if(!tv)cameraShake(camera,p,rdt,mode);
@@ -424,7 +429,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   }
   updateSafetyCar(rdt,now);
   updatePitCrew(race,cars,meshes,camera,scene,now);
-  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night,race.track.info.env.wetHaze);   // clouds, rain, spray (weather.js)
+  {const W=race.wx,on=W&&W.mode!=='dry'&&p;if(on&&!wxLook)wxLook=createWeather(scene,renderer,sun,hemi,grade,!!race.track.info.env.night,race.track.info.env.wetHaze,race.track.info.env.rain);   // clouds, rain, spray (weather.js)
    if(wxLook)wxLook.update(rdt,on?{rain:W.rain,cloud:W.cloud,wet:visWet(W.line)*.75+visWet(W.wet)*.25}:{rain:0,cloud:0,wet:0},cars,camera,quality.level)}
   if(nightSky)nightSky.update(rdt,race,camera,race.wx&&race.wx.mode!=='dry'?race.wx.cloud:0,view.H*view.DPR);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);

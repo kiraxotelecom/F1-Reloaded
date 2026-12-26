@@ -3,6 +3,7 @@
 //  - yas_marina: swept white portal under a diamond grid shell with light points, like the W Hotel
 //  - bahrain: two sandstone wind towers carrying a red beam with the flag's white serrated edge (five points, five lights)
 //  - marina_bay: double helix beam like the bridge on the bay, on two steel trees that light up at night
+//  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
 import * as THREE from 'three';
@@ -135,7 +136,33 @@ function marina(K,own,{L,R,cx}){
   for(const q of[-.42,-.14,.14,.42])K.rod(steel,V(cx+q*bw,by+BH/2,0),V(cx+q*bw,Y-.1,0),.05,6);
   return[5.98,-.1,dark,steel]}
 
-const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina};
+// Spa: glued oak beams with steel joints like the half-timbered houses of the Ardennes
+function spa(K,own,{L,R,cx}){
+  const oak=std(0x8b6a44,.8),oakD=std(0x5e4328,.85),steel=std(0x2b2f33,.45,.6),stone=std(0x7d7970,.95),stoneD=std(0x5d5a53,.95),slate=std(0x30343b,.7),white=std(0xe8e6df,.7),warm=lit(0xffc27a,2.2);
+  const W=L-R,Y0=7.55,Y1=9.45,D=.62,n=12,X=i=>R+W*i/n;
+  // truss: two sides, crossed braces in every bay as in a timber-framed wall
+  for(const z of[-D,D]){for(const y of[Y0,Y1])K.box(oak,W+1.5,.3,.24,cx,y,z);
+    for(let i=0;i<=n;i++){K.box(oak,.2,Y1-Y0,.2,X(i),(Y0+Y1)/2,z);for(const y of[Y0,Y1])K.box(steel,.42,.34,.03,X(i),y,z+Math.sign(z)*.125)}
+    for(let i=0;i<n;i++){const d=.13;for(const[a,b]of[[Y0,Y1],[Y1,Y0]]){const p=V(X(i)+.08,a,z),q=V(X(i+1)-.08,b,z),v=q.clone().sub(p),L_=v.length();K.add(oakD,new THREE.BoxGeometry(L_,d,.1).rotateZ(Math.atan2(v.y,v.x)),(p.x+q.x)/2,(p.y+q.y)/2,z*.93)}}}
+  for(let i=0;i<=n;i++)for(const y of[Y0,Y1])K.box(oakD,.14,.16,D*2,X(i),y,0);
+  // slate roof: steep, with gables at the ends and rows of slates
+  const HR=1.55,ov=.52,rw=D+ov,pitch=Math.atan2(HR,rw),sl=Math.hypot(HR,rw);for(const s of[-1,1])for(let k=0;k<5;k++){const t=(k+.5)/5;K.add(slate,new THREE.BoxGeometry(W+2.7,.07,sl/5+.09).rotateX(s*(pitch-.05)),cx,Y1+.12+HR*(1-t)+.03,s*rw*t)}
+  K.box(steel,W+2.8,.1,.2,cx,Y1+HR+.18,0);
+  for(const x of[R-1.12,L+1.12]){const g=new THREE.BufferGeometry(),y=Y1+.1,P=[[x,y,-rw+.1],[x,y,rw-.1],[x,y+HR-.12,0]],b=P.map(p=>[p[0]+(x<cx?.1:-.1),p[1],p[2]]),v=[...P,P[0],P[2],P[1],...b,b[0],b[2],b[1]].flat();g.setAttribute('position',new THREE.Float32BufferAttribute(v,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(24).fill(0),2));g.computeVertexNormals();K.add(white,g);
+    const o=x+(x<cx?-.05:.05);K.box(oakD,.1,.16,rw*2-.2,o,y+.06,0);K.box(oakD,.1,HR-.15,.14,o,y+HR/2-.05,0);for(const s of[-1,1])K.rod(oakD,V(o,y+.05,s*(rw-.15)),V(o,y+HR-.12,0),.075,6)}
+  // feet: rough stone, then two pairs of oak posts that lean together, with braces under the beam
+  for(const[x,o]of[[R,-1],[L,1]]){K.box(stone,1.5,1.0,2.0,x,.4,0);K.box(stoneD,1.7,.14,2.2,x,.95,0);for(let r=0;r<3;r++)for(let k=0;k<4;k++)K.box((r+k)%3?stone:stoneD,.06,.24,.42,x-o*.76,.17+r*.3,-.72+k*.48+(r%2?.08:-.04));
+    for(const z of[-1,1])for(const u of[-1,1]){const a=V(x+u*.42,1,z*.72),b=V(x+u*.30,Y0,z*D),v=b.clone().sub(a),g=new THREE.BoxGeometry(.24,v.length(),.24);g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP,v.clone().normalize()));K.add(oak,g,(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2);K.box(steel,.32,.4,.32,a.x,1.2,a.z)}
+    for(let i=0;i<4;i++){const y0=1.4+i*1.5,y1=y0+1.35,s=i%2?1:-1;for(const u of[-1,1])K.rod(oakD,V(x+u*.38,y0,-s*.66),V(x+u*.36,y1,s*.62),.07,6);K.box(oakD,.8,.14,1.36,x,y1+.07,0)}
+    for(const z of[-D,D])K.rod(oak,V(x-o*.35,5.7,z),V(x-o*2.0,Y0-.1,z),.12,8);
+    K.box(warm,.12,.3,.12,x-o*.5,3.2,-.9);K.box(steel,.18,.06,.18,x-o*.5,3.4,-.9)}
+  // the board on the truss
+  const bw=W*.62,BH=1.5,by=(Y0+Y1)/2,face=(a,b)=>art(own,bw,BH,(g,w,h)=>{g.fillStyle='#0d3b2a';g.fillRect(0,0,w,h);['#0c0c0c','#fdda24','#ef3340'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(i*w/3,h*.88,w/3+1,h*.12)});words(g,a,w/2,h*.36,h*.46,'#fff','900',w*.7);words(g,b,w/2,h*.73,h*.18,'#cfe3d6','700',w*.7)});
+  K.box(steel,bw+.16,BH+.14,.1,cx,by,-D-.2);K.box(steel,bw+.16,BH+.14,.1,cx,by,D+.2);K.add(face('KIRAVAULT','SPA-FRANCORCHAMPS'),new THREE.PlaneGeometry(bw,BH).rotateY(Math.PI),cx,by,-D-.26);K.add(face("LA' MARA",'SPA-FRANCORCHAMPS'),new THREE.PlaneGeometry(bw,BH),cx,by,D+.26);
+  for(const s of[-1,1])K.box(oak,.18,.75,.18,cx+s*1.9,7.25,0);
+  return[5.85,-.1,steel,oak]}
+
+const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];

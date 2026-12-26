@@ -57,20 +57,12 @@ export function sponsorTexture(design,aspect=8,flipY=true,tag='',region=null){
 // {atlas:[[design,u0,v0,u1,v1],...]}: the material's texture is an atlas of several boards; only those rectangles (texture
 // fractions, top-left origin) are repainted, the rest (circuit name, numbers) stays
 export const MODEL_BILLBOARDS={
-  suzuka:{'282_55':'kiravault_dark','282_88':'shanix','282_52':'lamara','282_26':{d:'mindstrike',region:[0.55,0.97]}},
   spa:{'texts.001':{atlas:[['mindstrike',0,0.5,0.295,0.684],['kiravault_dark',0.298,0.5,0.596,0.684],['lamara',0,0.6875,0.498,0.869],
       ['kiravault_light',0,0.873,0.498,1],['shanix',0.5,0.6875,0.747,1],['kiravault_light',0.791,0.336,1,0.498],['kiravault_dark',0.803,0,1,0.336]]},
     'texts_new.001':{atlas:[['kiravault_light',0,0,0.5,0.2],['kiravault_dark',0.5,0,1,0.2],['mindstrike',0,0.2,0.5,0.4],['lamara',0.5,0.2,1,0.4]]}},
   monza:{logoansa_24:'kiravault_dark',logoansa_28:'lamara',logoansa_29:'mindstrike',logoansa_30:'kiravault_light',logoansa_31:'shanix',logoansa_32:'kiravault_dark',logoansa_33:'lamara',logoansa_34:'kiravault_light',logoansa_40:'mindstrike',logoansa_53:'kiravault_dark',logoansa_55:'shanix',logoansa_57:'kiravault_light',logoansa_58:'lamara',logoansa_60:'kiravault_dark',logoansa_62:'mindstrike',logoansa_63:'kiravault_light',logoansa_64:'shanix',logoansa_65:'kiravault_dark',logoansa_66:'lamara',logoansa_70:'kiravault_light',logoansa_71:'mindstrike',logoansa_73:'kiravault_dark',logoansa_74:'shanix',logoansa_75:'kiravault_light',logoansa_76:'lamara'},   // 1998 boards: Pirelli, Campari, Shell, Agip, Marlboro...
   bahrain:{'Material_41.001_81':'kiravault_dark','Material_41.001_82':'lamara','Material_41.001_42':'mindstrike','Material_41.001_56':'kiravault_light','Material_41.001_46':'shanix','Material_41.001_89':'kiravault_dark','Material_41.001_73':'kiravault_light','Material_41.001_47':'lamara','Material_41.001_41':'kiravault_dark','Material_41.001_43':'mindstrike'},   // Gulf Air, Rolex, UBS, Allianz
-  cota:{cmwldhl:'kiravault_dark',bboard_ubs:'lamara',logomarlubs:'kiravault_light',logomarlpirelli:'mindstrike',pirlogo:'kiravault_dark',sign_pirelli:'shanix',
-    sign_dhl:'lamara',lglight:'kiravault_dark',lg:'mindstrike',bboard_lg:'shanix',ubs:'kiravault_light',hublot_clock_a:{atlas:[['kiravault_light',0,0,1,0.5]]},
-    ...Object.fromEntries([['twallw_lg','kiravault_dark'],['twallr_pzero','mindstrike'],['twallr_ubs','lamara'],['twallw_ubs','kiravault_light'],['twallw_pirelli','shanix']]
-      .map(([m,d])=>[m,{atlas:[[d,0,0.5,1,1]]}]))},   // LG, UBS, Pirelli, DHL, Hublot boards; tyre-wall covers
   marina_bay:{'11001Mtl_84':'kiravault_dark'},   // Singapore Airlines
-  sepang:{'Sepang691Mtl_18':'kiravault_light','Sepang691Mtl_19':'kiravault_dark','Sepang691Mtl_43':'lamara','Sepang691Mtl_47':'mindstrike','Sepang691Mtl_61':'shanix','Sepang691Mtl_62':'kiravault_dark','Sepang691Mtl_64':'kiravault_light','Sepang691Mtl_65':'lamara','Sepang691Mtl_66':'mindstrike','Sepang691Mtl_67':'kiravault_dark','Sepang691Mtl_68':'shanix','Sepang691Mtl_69':'kiravault_light','Sepang691Mtl_81':'lamara','Sepang691Mtl_91':'mindstrike','Sepang691Mtl_96':'kiravault_dark'},   // Allianz, UBS, Rolex, Petronas, Assetto Corsa
-  nurburgring:{'Object221Mtl.002':'kiravault_light','Object4321Mtl.002':'kiravault_dark','Object5321Mtl':'lamara','Tube0042Mtl.002':'mindstrike'},   // BMW boards, Dorint, the arena's Mercedes star
-  silverstone:{'ADV_add.001':{atlas:[['kiravault_light',0,0.2,1,0.4],['kiravault_dark',0,0.6,1,0.8]]}},
 };
 function atlasTexture(old,rects,tag){
   const key='atlas|'+tag;if(cache.has(key))return cache.get(key);

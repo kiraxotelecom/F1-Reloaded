@@ -7,10 +7,10 @@
 import * as THREE from 'three';
 import{quality,scene}from'../render.js';
 
-const DIR='assets/trees/';
+export const DIR='assets/trees/';
 // hk: height against the model's card
 const SPECIES=[{id:'oak',hk:.98},{id:'lime',hk:1.12},{id:'hornbeam',hk:.62}];
-const RANGE={high:170,medium:90,low:0},NEAR={high:62,medium:34,low:0};
+export const RANGE={high:170,medium:90,low:0},NEAR={high:62,medium:34,low:0};
 export const treeOpts={range:null};   // range override (tools: circuit-card stills draw every tree in 3D)
 
 // the model's tree cards: one connected piece per card (bbox centre is the tree's axis), cards within 1.6 m = one tree
@@ -35,18 +35,18 @@ function findTrees(root,names){
 }
 
 // foliage light: wraps round the crown, and glows when the sun is behind the leaves
-const LEAF_LIGHT=THREE.ShaderChunk.lights_lambert_pars_fragment.replace(/void RE_Direct_Lambert[\s\S]*?\n}/,`void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
+export const LEAF_LIGHT=THREE.ShaderChunk.lights_lambert_pars_fragment.replace(/void RE_Direct_Lambert[\s\S]*?\n}/,`void RE_Direct_Lambert( const in IncidentLight directLight, const in vec3 geometryPosition, const in vec3 geometryNormal, const in vec3 geometryViewDir, const in vec3 geometryClearcoatNormal, const in LambertMaterial material, inout ReflectedLight reflectedLight ) {
   float nl=dot(geometryNormal,directLight.direction),wrap=max(0.,(nl+.35)/1.35);wrap*=wrap;
   float back=pow(clamp(dot(-geometryViewDir,directLight.direction)*.5+.5,0.,1.),3.)*(1.-.6*max(nl,0.));
   reflectedLight.directDiffuse+=directLight.color*(wrap*BRDF_Lambert(material.diffuseColor)+back*.30*BRDF_Lambert(material.diffuseColor*vec3(1.2,1.2,.5)));
 }`);
-const FADE=`{vec2 ts=vec2(textureSize(map,0)),dx=dFdx(vMapUv*ts),dy=dFdy(vMapUv*ts);float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));
+export const FADE=`{vec2 ts=vec2(textureSize(map,0)),dx=dFdx(vMapUv*ts),dy=dFdy(vMapUv*ts);float lod=max(0.,.5*log2(max(dot(dx,dx),dot(dy,dy))));
   float a=diffuseColor.a*(1.+lod*.24);a=clamp((a-.45)/max(fwidth(a),.06)+.5,0.,1.);`;
 // light of the sky and of the grass below (this material does not read the scene's sky picture)
-const AMB=`#include <lights_fragment_begin>
+export const AMB=`#include <lights_fragment_begin>
   irradiance+=uAmb*mix(vec3(.42,.50,.22),vec3(.80,.95,1.18),dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz)*.5+.5);`;
 const WIND='uniform float uT;';
-function nearMat(kind,map,U,lod){   // kind: leaves / trunk; instances outside this level's range are clipped away
+export function nearMat(kind,map,U,lod){   // kind: leaves / trunk; instances outside this level's range are clipped away
   const mt=new THREE.MeshLambertMaterial({map,side:kind==='leaves'?THREE.DoubleSide:THREE.FrontSide,alphaToCoverage:kind==='leaves'});
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float ao;varying float vAo;uniform vec3 uCam;uniform float uR,uN;'+WIND)
@@ -62,7 +62,7 @@ function nearMat(kind,map,U,lod){   // kind: leaves / trunk; instances outside t
       .replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\nnormal=normalize(vNormal);').replace('#include <lights_lambert_pars_fragment>',LEAF_LIGHT);
     else sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb*=vAo;')};
   mt.customProgramCacheKey=()=>'tree3-'+kind+lod;return mt}
-function depthMat(map,U,lod){const mt=new THREE.MeshDepthMaterial({map,alphaTest:.42,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
+export function depthMat(map,U,lod){const mt=new THREE.MeshDepthMaterial({map,alphaTest:.42,depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform vec3 uCam;uniform float uR,uN;')
     .replace('#include <project_vertex>',`#include <project_vertex>\n{float d=distance(instanceMatrix[3].xz,uCam.xz);if(${lod?'d<=uN||d>uR':'d>uN'})gl_Position=vec4(0.,0.,-2.,1.);}`)};mt.customProgramCacheKey=()=>'tree3-d'+lod;return mt}
 function farMat(map,U){   // upright quad turning to the camera, picture picked from the view angle, lit as a round crown
@@ -89,7 +89,7 @@ function farMat(map,U){   // upright quad turning to the camera, picture picked 
   mt.customProgramCacheKey=()=>'tree3-far';
   return mt;
 }
-async function loadTree(id){
+export async function loadTree(id){
   const buf=await fetch(DIR+id+'.bin').then(r=>{if(!r.ok)throw Error('tree '+r.status);return r.arrayBuffer()}),hl=new DataView(buf).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl))),base=4+hl,TY={f4:Float32Array,i1:Int8Array,u1:Uint8Array,u2:Uint16Array},out={meta:head.meta};
   for(const n of['trunk0','trunk1','leaves0','leaves1']){const r=head[n],G=new THREE.BufferGeometry(),at=k=>{const[o,l,t]=r[k];return new TY[t](buf,base+o,l)};
     G.setAttribute('position',new THREE.BufferAttribute(at('pos'),3));G.setAttribute('normal',new THREE.BufferAttribute(at('nrm'),3,true));G.setAttribute('uv',new THREE.BufferAttribute(at('uv'),2));G.setAttribute('ao',new THREE.BufferAttribute(at('ao'),1,true));G.setIndex(new THREE.BufferAttribute(at('index'),1));out[n]=G}

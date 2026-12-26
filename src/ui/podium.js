@@ -243,7 +243,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
       if(i===0){const k=foam?party():0,k1=ease(k/.55),k2=ease((k-.45)/.55),y=(1.84+b*0.06)*(1-k1)+1.2*k1,x=Math.sin(t*0.9)*0.05,z=0.2+0.14*k1;r.rotation.y=Math.sin(t*0.6)*0.16;   // cup down to the chest, then on to the step, and the bottle comes up
         const A=V(w+x,y,z),C=V(-w+x,y,z),cp=V(x,y-ft+0.05,z+0.03);
         if(k>0){const o=V(0.02,1.24+Math.sin(t*19)*0.018*k,0.36),d=V(Math.sin(t*0.9)*0.75,0.85,0.4).normalize();A.lerp(o.clone().addScaledVector(d,0.03),k2);C.lerp(o.clone().addScaledVector(d,0.25),k2);cp.lerp(V(0.42,0.002,0.36),k2);bottle(0,r,o,d,k)}
-        f.arm('l',A,V(0.8,1.4-0.5*k1,0.3-0.4*k1));f.arm('r',C,V(-0.8,1.4-0.4*k1,0.3-0.4*k1));f.cup.position.copy(cp);f.cup.rotation.y=(t-Math.max(0,since()-11.5))*0.25}
+        f.arm('l',A,V(0.8,1.4-0.5*k1,0.3-0.4*k1));f.arm('r',C,V(-0.8,1.4-0.4*k1,0.3-0.4*k1));f.cup.position.copy(cp);f.cup.rotation.y=q.still?Math.sin((t-Math.max(0,since()-11.5))*0.5)*0.3:(t-Math.max(0,since()-11.5))*0.25}
       else{const k=party(),s=i===1?1:-1,y=1.06+b*0.015,A=i===1?V(0.13+w,1.08+ft-0.03,0.33):V(w,y+ft-0.03,0.34),C=i===1?V(-0.36+Math.sin(t*4.2)*0.09,1.76,0.14):V(-w,y+ft-0.03,0.34),cp=i===1?V(0.13,1.08,0.4):V(0,y,0.4);
         if(foam){const sh=Math.sin(t*19+i)*0.018*k,o=V(s*0.02,1.2+sh,0.36),d=V(s*0.78,0.72+Math.sin(t*2.3+i)*0.1,0.16+Math.sin(t*1.7)*0.12).normalize(),h=o.clone().addScaledVector(d,0.03),n=o.clone().addScaledVector(d,0.25);
           A.lerp(s>0?h:n,k);C.lerp(s>0?n:h,k);cp.lerp(V(-s*0.44,0.002,0.36),Math.min(1,k*1.25));

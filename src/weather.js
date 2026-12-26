@@ -48,7 +48,9 @@ function sprayMesh(){const g=new THREE.InstancedBufferGeometry(),q=new THREE.Pla
 const glowTex=()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),q=g.createRadialGradient(32,32,0,32,32,32);q.addColorStop(0,'rgba(255,200,190,1)');q.addColorStop(.18,'rgba(255,40,25,.95)');q.addColorStop(.45,'rgba(255,10,5,.25)');q.addColorStop(1,'rgba(255,0,0,0)');g.fillStyle=q;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)};
 
 // night: the clouds stay dark and the floodlights keep lighting the track
-export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=null){   // haze: a circuit's own night rain haze {c:[r,g,b],far:[light,downpour]}
+export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=null,own=null){   // haze: a circuit's own night rain haze {c:[r,g,b],far:[light,downpour]}
+  // own: a circuit's own daylight in the rain, each [light rain, downpour]: sky, sun, hemi, sat, far (fog), fog (colours)
+  const O={sky:[.95,.76],sun:[.8,.45],hemi:[.42,.62],sat:[1.02,.98],far:[1300,700],env:1,fog:[[.52,.56,.60],[.38,.41,.44]],...own};
   const tex=cloudTex();
   const dm=new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false});
   dm.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=gl_Position.w*.99999;')};   // always behind everything, never cut off by the far plane
@@ -59,12 +61,12 @@ export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=nul
   const base={sun:sun.intensity,sunC:sun.color.clone(),hemi:hemi.intensity,hemiC:hemi.color.clone(),fog:scene.fog.color.clone(),near:scene.fog.near,far:scene.fog.far,env:null,exp:renderer.toneMappingExposure,g:Object.fromEntries(['sat','con','warm'].map(k=>[k,grade.uniforms[k].value]))};
   const P=[],off=new THREE.Vector3(),pc=new THREE.Vector3(),cv=new THREE.Vector3();let first=true,em=new WeakMap();
   function look(rain,k){const h=Math.max(0,(rain-.4)/.6);   // k: cloud cover 0..1, h: how far towards a downpour
-    dm.opacity=k;dome.visible=k>0;dm.color.setScalar(mix(.95,.55,h)*(night?.045:1));
-    sun.intensity=mix(base.sun,night?base.sun*mix(.95,.8,h):mix(.8,.2,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
-    hemi.intensity=mix(base.hemi,night?base.hemi:mix(.42,.26,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
-    if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5&&!night?envs[Math.round(h*3)]:base.env;
-    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062])):_c.setRGB(mix(.52,.27,h),mix(.56,.295,h),mix(.60,.32,h)),k);scene.fog.near=mix(base.near,mix(60,8,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],haze.far[1],h):mix(1300,380,h),k);
-    grade.uniforms.sat.value=mix(base.g.sat,mix(1.02,.9,h),k);grade.uniforms.con.value=mix(base.g.con,1.06,k);grade.uniforms.warm.value=mix(base.g.warm,-.015,k);
+    dm.opacity=k;dome.visible=k>0;dm.color.setScalar(mix(...O.sky,h)*(night?.045:1));scene.userData.wx=k*(.45+.55*h);
+    sun.intensity=mix(base.sun,night?base.sun*mix(.95,.8,h):mix(...O.sun,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
+    hemi.intensity=mix(base.hemi,night?base.hemi:mix(...O.hemi,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
+    if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5&&!night?envs[Math.round(h*O.env)]:base.env;
+    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062])):_c.setRGB(...[0,1,2].map(i=>mix(O.fog[0][i],O.fog[1][i],h))),k);scene.fog.near=mix(base.near,mix(60,8,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],haze.far[1],h):mix(...O.far,h),k);
+    grade.uniforms.sat.value=mix(base.g.sat,mix(...O.sat,h),k);grade.uniforms.con.value=mix(base.g.con,1.06,k);grade.uniforms.warm.value=mix(base.g.warm,-.015,k);
     spray.material.uniforms.uCol.value.setScalar(mix(.56,.42,h)*(night?.45:1))}
   function emit(c,wet,L,dt,cam){const v=Math.hypot(c.vx,c.vy);if(c.gone||c.inPit||v<14)return;const dd=Math.hypot(c.x-cam.x,c.y-cam.z);if(dd>L.far)return;
     const life=1.15,rate=L.sp/life*Math.min(1,(v-10)/50)*wet;let n=(em.get(c)||R())+rate*dt;const fx=Math.cos(c.h),fy=Math.sin(c.h),y=c.zSurf??c.z;

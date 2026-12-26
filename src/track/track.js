@@ -115,7 +115,7 @@ export function buildTrack(d,info){
   // typical width is WIDTH_TYPICAL and nowhere is narrower than WIDTH_MIN; already-wide parts keep their width.
   const tot=d.wl.map((l,i)=>l+d.wr[i]),med=tot.slice().sort((a,b)=>a-b)[N>>1],k=d.measured?1:Math.max(1,WIDTH_TYPICAL/med); // model tracks: real road width
   const wl=[],wr=[];
-  for(let i=0;i<N;i++){const w=tot[i],nw=Math.max(WIDTH_MIN,Math.min(w*k,Math.max(w,WIDTH_MAX))),f=nw/w;wl.push(d.wl[i]*f);wr.push(d.wr[i]*f)}
+  for(let i=0;i<N;i++){const w=tot[i],nw=info.exact&&!(info.roomy||[]).some(r=>i>=r[0]&&i<=r[1])?w:Math.max(WIDTH_MIN,Math.min(w*k,Math.max(w,WIDTH_MAX))),f=nw/w;wl.push(d.wl[i]*f);wr.push(d.wr[i]*f)}
   const seg=[];let total=0;
   for(let i=0;i<N;i++){const a=pts[i],b=pts[(i+1)%N];seg.push(Math.hypot(b[0]-a[0],b[1]-a[1]));total+=seg[i]}
   const angs=pts.map((_,i)=>{const a=pts[i],b=pts[(i+1)%N];return Math.atan2(b[1]-a[1],b[0]-a[0])});
@@ -155,6 +155,7 @@ export function buildTrack(d,info){
     P.t=t.join('')}
   if(d.prof){T.ground=makeGround(d.prof,N,M,d.wl,d.wr);
     // drivable half-widths from the scan: asphalt/kerb continuing out from the centre (1-cell gaps allowed)
+    T.paint={l:d.wl.slice(),r:d.wr.slice()};   // the road as painted, before the tolerance for the cars is added
     const P=d.prof,n=P.n,c=n>>1,ext=(i,dir)=>{let k=c,gap=0;
       for(let q=c+dir;q>=0&&q<n;q+=dir){const ch=P.t[i*n+q];if(ch==='a'||ch==='k'){k=q;gap=0}else if(++gap>1||ch==='w')break}
       return Math.abs(k-c)*P.step+P.step/2};
@@ -162,7 +163,9 @@ export function buildTrack(d,info){
     const wallAt=(i,dir,m)=>{if(!T.walls)return m;const q=nrm(i);let d=m;   // also half-way to each neighbour: thin posts stand between samples
       for(const j of[M(i-1),i,M(i+1)]){const a=pts[i],b=pts[j],x=(a[0]+b[0])/2,z=(a[1]+b[1])/2;d=Math.min(d,T.walls.rayDist(x,z,q[0]*dir,q[1]*dir,d,elev[i]))}
       return d-0.9};   // room for the car body at an angle
-    const OV=info.over??2,L=[],R=[];for(let i=0;i<N;i++){if(d.edges){L.push(Math.max(3.5,wallAt(i,-1,wl[i])));R.push(Math.max(3.5,wallAt(i,1,wr[i])));continue}L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+OV,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+OV,ext(i,1)))))}
+    // info.exact: the measured edges themselves, and most of a kerb where there is one (the 2 m scan cells cost a narrow road a metre a side)
+    const kb=(i,dir,w)=>{for(let q=0;q<n;q++){const o=(P.off0+q*P.step)*dir;if(o>0&&o<w+2.4&&P.t[i*n+q]==='k')return 1}return 0};
+    const OV=info.over??2,L=[],R=[];for(let i=0;i<N;i++){if(info.exact){L.push(Math.max(3.5,wallAt(i,-1,wl[i]+1+kb(i,-1,wl[i])*.9)));R.push(Math.max(3.5,wallAt(i,1,wr[i]+1+kb(i,1,wr[i])*.9)));continue}if(d.edges){L.push(Math.max(3.5,wallAt(i,-1,wl[i])));R.push(Math.max(3.5,wallAt(i,1,wr[i])));continue}L.push(Math.max(3.5,wallAt(i,-1,Math.min(wl[i]+OV,ext(i,-1)))));R.push(Math.max(3.5,wallAt(i,1,Math.min(wr[i]+OV,ext(i,1)))))}
     const L0=L.slice(),R0=R.slice();
     for(let p=0;p<3;p++)for(let i=0;i<N;i++){wl[i]=(L[M(i-1)]+2*L[i]+L[M(i+1)])/4;wr[i]=(R[M(i-1)]+2*R[i]+R[M(i+1)])/4;L[i]=wl[i];R[i]=wr[i]}
     for(let i=0;i<N;i++){wl[i]=Math.min(wl[i],L0[i]);wr[i]=Math.min(wr[i],R0[i])}}   // smoothing must not widen past a barrier
@@ -192,25 +195,19 @@ const COL={asphalt:0x3a3f48,line:0xffffff,kerbR:0xd3302f,kerbW:0xf0f0f0,grass:0x
 // Per-circuit tables, keyed by track id then material name (names as in assets/tracks/<id>.glb; gltf-transform's dedup
 // can merge identical materials under one name, e.g. Spa's asph.001 is drawn as asph-grv.001).
 // per-model material tweaks
-const MODEL_TWEAKS={suzuka:{'282_94':{visible:false},      // white haze overlay (made the asphalt look patchy/smoothed)
-  '282_28':{opacity:0.3},                                  // tyre/skid marks: subtle rubber, not dirt
-  '282_69':{roughness:0.92,metalness:0},'282_64':{roughness:0.92,metalness:0}},  // matte asphalt (no sun glare)
+const MODEL_TWEAKS={
   spa:{'asph-grv.001':{roughness:0.92,metalness:0},'asph_new.001':{roughness:0.92,metalness:0}},
-  silverstone:{'asphalt.001':{roughness:0.92,metalness:0}},
   bahrain:{'Material_41.001_71':{roughness:0.92,metalness:0}},
-  cota:Object.fromEntries(['roada','roada_drs','roadlinewhite','roadpit','roadpitb','roadpitlane','offtracka'].map(n=>[n,{roughness:0.92,metalness:0,color:new THREE.Color(0x5c5c5c)}])),
-  marina_bay:{'11001Mtl_14':{roughness:0.92,metalness:0}},
-  sepang:{'Sepang691Mtl_22':{roughness:0.92,metalness:0}},nurburgring:{'Object6521Mtl.002':{roughness:0.92,metalness:0}}};   // its asphalt texture is a light detail map
+  marina_bay:{'11001Mtl_14':{roughness:0.92,metalness:0}}};
 // removed where they lie on the road: grass-blade cards (all), and flat pieces of the merged atlas (a dark shadow band
 // on the start straight); upright pieces (trees) stay
-const MODEL_OFF_ROAD={suzuka:[{name:'282_92'},{name:'282_93'},{name:'Merged_materials',flatOnly:true}],cota:[{name:'grassc'}],sepang:[{name:'Sepang691Mtl_0',flatOnly:true}]};   // Sepang: terrain grass lying over the road at T5
-const MODEL_GRASS={suzuka:'282_60',spa:'GRASS.001',silverstone:'grass.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',cota:'grassa',marina_bay:'11001Mtl_95',sepang:'Sepang691Mtl_0',nurburgring:'Object6921Mtl.002'};   // texture for the fallback ground grid
+const MODEL_OFF_ROAD={};
+const MODEL_GRASS={spa:'GRASS.001',monza:'logoansa',bahrain:'Bahrainv3001791Mtl_7',marina_bay:'11001Mtl_95'};   // texture for the fallback ground grid
 // Places where the model's road is missing or covered by a grass skin: paved with the model's own asphalt, and
 // counted as asphalt in physics. from/to = metres from the start line, l/r = offsets from the centreline (+ = right).
 // surf 'p' = paved run-off: asphalt grip but outside the racing width; tint darkens it.
-const MODEL_PAVE={suzuka:[{from:-28,to:102,l:-3.5,r:4.7,mat:'282_69'},
-  {from:-155,to:130,l:4.6,r:21,surf:'p',skin:['282_62','282_60','Merged_materials']}],
-  monza:[[690,765,-1],[1920,2005,-1],[2330,2420,-1],[2630,2730,-1],[3855,3965,1],[4900,5165,-1]].map(([from,to,s])=>({from,to,l:s<0?-9:3.5,r:s<0?-3.5:9,surf:'p',paint:s}))};   // the green run-off at the corner exits (painted by monza.js); suzuka: grass between the track and the pit lane / pit wall                 // terrain material reused for the hole-filling skirt
+const MODEL_PAVE={
+  monza:[[690,765,-1],[1920,2005,-1],[2330,2420,-1],[2630,2730,-1],[3855,3965,1],[4900,5165,-1]].map(([from,to,s])=>({from,to,l:s<0?-9:3.5,r:s<0?-3.5:9,surf:'p',paint:s}))};   // the green run-off at the corner exits (painted by monza.js);erial reused for the hole-filling skirt
 
 // Model circuits (3D model of the real venue, physics data traced from its road by tools/model_track.py):
 // the glTF is used as-is (game coords = its coords), lifted so the lowest road point is y = 0.

@@ -73,6 +73,21 @@ const SHOTS={monza:[
   {id:'pitin',t:4.2,only:'wet',at:912,who:'sc',cam:'pan',pos:[930,10,6.5],w:16,name:'Safety car in'},
   {id:'arrive',t:5.5,at:-7,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[21.4,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-61,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[930,10,6.5],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ spa:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[22,-9,12.5],to:[14,-7.5,3],look:[[9,0,0],[3,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[38,-7.4,1.3],w:10,name:'Lights out next time round'},
+  {id:'source',t:4.8,at:62,who:'lead',cam:'pan',pos:[79,14,7.5],w:19,name:'La Source'},
+  {id:'drone',t:8,at:200,who:'mid',again:1,cam:'fly',path:[[180,-4,20],[197,1,14],[214,5,8]],look:[[208,-8,4],[226,-3,3],[246,0,3]],fov:[56,48],name:'Eau Rouge and Raidillon'},
+  {id:'ride',t:5.5,at:252,who:'player',cam:'ride',from:[4.5,-4,.5],to:[5,-3.6,.42],look:[.2,-.35,1.02],fov:[50,45],tilt:.11,name:'Over the top of Raidillon'},
+  {id:'weave',t:6,at:330,who:'lead',cam:'heli',from:[19,-2.6,2.3],to:[9.5,2.5,.85],look:[-3,0,.9],fov:[31,38],name:'Kemmel straight'},
+  {id:'combes',t:5,at:482,who:'mid',cam:'pan',pos:[501,-14,7.5],w:14,name:'Les Combes'},
+  {id:'brux',t:4.8,at:592,who:'player',cam:'pan',pos:[609,-12,7.5],w:14,name:'Bruxelles'},
+  {id:'pouhon',t:6,at:750,who:'mid',cam:'heli',from:[-30,6.5,12],to:[8,4.6,3],look:[1,0,.5],fov:[44,46],name:'Pouhon'},
+  {id:'tail',t:4.8,at:962,who:'sc',cam:'pan',pos:[988,-8,6],w:14,name:'Stavelot'},
+  {id:'pitin',t:4.2,only:'wet',at:1340,who:'sc',cam:'pan',pos:[1361,-8,8],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-9,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[19.4,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-57,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1361,-8,8],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
