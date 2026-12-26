@@ -80,7 +80,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(c===R.player){const x=c.load;w=Math.sign(w)*wmax*(x<.84?x:.84+.16*Math.tanh((x-.84)/.16))}   // the tyres run out of grip softly, not at a sharp edge
   else w=Math.max(-wmax,Math.min(wmax,w));
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
-  if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
+  if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:Math.abs(c.spin)<.35?6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
   wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S,R);
   vl*=Math.exp(-dt*(c.off?3:10));
   const nfx=Math.cos(c.h),nfy=Math.sin(c.h);
@@ -216,9 +216,10 @@ export function collide(a,b){
   // away from the centre of mass (a rear-quarter tap spins the car)
   const e=0.25,j=-(1+e)*rv/2;a.vx-=nx*j;a.vy-=ny*j;b.vx+=nx*j;b.vy+=ny*j;
   const tx=-ny,ty=nx,rt=(b.vx-a.vx)*tx+(b.vy-a.vy)*ty,f=Math.max(-0.3*j,Math.min(0.3*j,rt/2));a.vx+=tx*f;a.vy+=ty*f;b.vx-=tx*f;b.vy-=ty*f;
-  const px=(a.x+b.x)/2,py=(a.y+b.y)/2;
+  // rubbing wheels only nudges a car, its tyres hold it; from a real knock on (closing at 3 to 9 m/s) it is turned round
+  const px=(a.x+b.x)/2,py=(a.y+b.y)/2,kk=Math.max(0,Math.min(1,(-rv-3)/6)),yk=.1+.9*kk*kk*(3-2*kk);
   for(const[c,s]of[[a,-1],[b,1]]){const rx=px-c.x,ry=py-c.y,arm=rx*ny*s-ry*nx*s;   // lever of the impulse about the car's centre
-    c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12));
+    c.spin=Math.max(-2.2,Math.min(2.2,(c.spin||0)-arm*j*0.12*yk));
     const fx=Math.cos(c.h),fy=Math.sin(c.h);addDamage(c,j*2,rx*fx+ry*fy,-rx*fy+ry*fx)}
   a.contactT=b.contactT=performance.now();a.contactImp=b.contactImp=j*2;   // closing speed (m/s)
   if(j*2>8){const af=Math.cos(a.h)*nx+Math.sin(a.h)*ny,bf=-(Math.cos(b.h)*nx+Math.sin(b.h)*ny);

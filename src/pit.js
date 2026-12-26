@@ -150,7 +150,7 @@ c.pit=null;c.inPit=false;c.nextComp=null}
   else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
   // a tight bend in the entry lane (info.pit.bend: from, to, speed): slow enough for it, slower on worn or flat tyres
   if(I.bend&&u<I.bend[1]){const b=I.bend,g=c.flat&&c.flat.some(Boolean)?.72:c.tw&&Math.min(...c.tw)<.1?.85:1,v=b[2]*g;want=Math.min(want,Math.sqrt(v*v+2*11*Math.max(0,(b[0]-u)*T.step)))}
-  if(R.sess)for(const o of R.cars){if(o===c||!o.pit||(o.pit.phase!=='in'&&o.pit.phase!=='out'&&!(o.pit.phase==='park'&&o.pit.d<12)))continue;const g=(unwrap(T,o.idx+(o.t||0),I.path[0][0])-u)*T.step;if(g>0&&g<45)want=Math.min(want,Math.sqrt(Math.hypot(o.vx,o.vy)**2+2*7*Math.max(0,g-8.5)))}   // a queue for the garages: keep a car's length
+  if(R.sess)for(const o of R.cars){if(o===c||!o.pit||(o.pit.phase!=='in'&&o.pit.phase!=='out'&&!(o.pit.phase==='park'&&o.pit.d<12)&&!(o.pit.phase==='leave'&&o.pit.d>5)))continue;const g=(unwrap(T,o.idx+(o.t||0),I.path[0][0])-u)*T.step;const ov=Math.hypot(o.vx,o.vy);if(g>0&&g<45)want=Math.min(want,Math.sqrt(ov**2+2*7*Math.max(0,g-8.5)));if(g>0&&g<6.5)want=Math.min(want,Math.max(3,ov-4))}   // a queue for the garages: keep a car's length
   const end=R.sess?parkAt(T,c).al:0;   // where the car stops, metres past the middle of its box
   if(P.phase==='in'){const u0=box+(end-PARK_IN)/T.step,toU0=(u0-u)*T.step,held=busy(R,c,box);   // team-mate still in the box: wait in the lane
     want=Math.min(want,Math.sqrt((held?0:110)+2*8*Math.max(0,toU0-(held?1:0))));

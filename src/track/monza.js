@@ -139,10 +139,25 @@ export function buildMonza(T,root,D){const own=[],G=new THREE.Group();G.name='mo
 
   // ---- boards along the barriers: they follow the barrier wherever it is smooth
   const wall=(u,s)=>{const p=T.pts[T.M(u)],n=T.nrm(T.M(u));return T.walls.rayDist(p[0],p[1],n[0]*s,n[1]*s,34,T.elev[T.M(u)])};
-  const along=(u0,u1,s,brands,every=3)=>site('boards'+u0+(s<0?'l':'r'),S=>{const Q=[];for(let u=u0;u<=u1;u++){const d=wall(u,s);Q.push(d>33.5?null:d-.16)}
-    for(let k=0;k<Q.length-1;k++){const a=Q[k],b=Q[k+1];if(a==null||b==null||Math.abs(a-b)>.8)continue;const m=brands[Math.floor(k/every)%brands.length],g=(u,l)=>T.ground.heightAt(T.M(u),s*Math.min(38,l-1.2)),tl=every*T.step/Math.max(1,Math.round(every*T.step/7.5)),x0=k*T.step/tl,x1=(k+1)*T.step/tl,A=P(u0+k,s*a,0),B=P(u0+k+1,s*b,0),ya=g(u0+k,a),yb=g(u0+k+1,b),w=s<0?1:-1;
+  const DONE={'-1':new Set,1:new Set},along=(u0,u1,s,brands,every=3)=>site('boards'+u0+(s<0?'l':'r'),S=>{const Q=[];for(let u=u0;u<=u1;u++){const d=wall(u,s);Q.push(d>33.5?null:d-.16)}
+    for(let k=0;k<Q.length-1;k++){const a=Q[k],b=Q[k+1];if(a==null||b==null||Math.abs(a-b)>.8)continue;DONE[s].add(T.M(u0+k));const m=brands[Math.floor(k/every)%brands.length],g=(u,l)=>T.ground.heightAt(T.M(u),s*Math.min(38,l-1.2)),tl=every*T.step/Math.max(1,Math.round(every*T.step/7.5)),x0=k*T.step/tl,x1=(k+1)*T.step/tl,A=P(u0+k,s*a,0),B=P(u0+k+1,s*b,0),ya=g(u0+k,a),yb=g(u0+k+1,b),w=s<0?1:-1;
       S[m].quad([A[0],ya+.1,A[2]],[B[0],yb+.1,B[2]],[B[0],yb+1.12,B[2]],[A[0],ya+1.12,A[2]],[w*x0,0],[w*x1,0],[w*x1,1],[w*x0,1])}});
   for(const b of BOARDS)along(...b);
+  // and everywhere else, so no bare metal rail is left: 50 m a brand, in the same order round the lap
+  const REST=['kvn','ms','kvw','lmk','kvg','msk','kvr','kvw','lmg'];
+  // (measured every 1.25 m and at several heights: the rail dips and steps back at the marshals' openings)
+  // the red and white tyre stacks in front of it stay in sight
+  const TY=new Set,cell=(x,z)=>Math.floor(x)*1e5+Math.floor(z),v3=new THREE.Vector3;root.updateMatrixWorld(true);
+  root.traverse(o=>{if(o.isMesh&&/^logoansa_1[57]$/.test(o.material.name)){const a=o.geometry.attributes.position;for(let i=0;i<a.count;i++){v3.fromBufferAttribute(a,i).applyMatrix4(o.matrixWorld);TY.add(cell(v3.x,v3.z))}}});
+  const tyres=(x,z)=>{for(let a=-1;a<2;a++)for(let b=-1;b<2;b++)if(TY.has(cell(x+a,z+b)))return true;return false};
+  const Q=4,NQ=T.N*Q,MQ=k=>(k+NQ)%NQ;
+  for(const s of[-1,1]){const W=[];
+    for(let k=0;k<NQ;k++){const i=k/Q|0,p=P(k/Q,0,0),n=T.nrm(i),m=T.nrm(T.M(i+1)),f=k%Q/Q,nx=n[0]+(m[0]-n[0])*f,nz=n[1]+(m[1]-n[1])*f;let d=58;if(!DONE[s].has(i)||!DONE[s].has(T.M(i-1)))for(const h of[.5,.15,-.3,.9])d=Math.min(d,T.walls.rayDist(p[0],p[2],nx*s,nz*s,58,p[1]+h));W.push(d<57.5?d:null)}
+    for(let k=0;k<NQ;k++){const a=W[MQ(k-1)],b=W[k],c=W[MQ(k+1)];if(a!=null&&c!=null&&Math.abs(a-c)<.8&&(b==null||Math.abs(b-(a+c)/2)>1))W[k]=(a+c)/2}   // a single stray reading
+    const E=k=>{k=MQ(k);const l=W[k]-.16,p=P(k/Q,s*l,0);return[p[0],T.ground.at(k/Q|0,k%Q/Q,s*Math.min(56,l-1.2),T.step).z,p[2]]},up=(p,h)=>[p[0],p[1]+h,p[2]],tl=7.1/T.step*Q,w=s<0?1:-1;
+    for(let c=0;c<T.N;c+=60)site('rest'+c+(s<0?'l':'r'),S=>{for(let k=c*Q;k<Math.min(T.N,c+60)*Q;k++){const i=k/Q|0,a=W[k],b=W[MQ(k+1)];if(DONE[s].has(i)||a==null||b==null||Math.abs(a-b)>1.7)continue;
+      const A=E(k),B=E(k+1),x0=k%(10*Q)/tl,x1=(k%(10*Q)+1)/tl;if(Math.abs(A[1]-B[1])>.6||tyres((A[0]+B[0])/2,(A[2]+B[2])/2))continue;
+      S[REST[(Math.floor(i/10)+(s<0?0:4))%REST.length]].quad(up(A,.1),up(B,.1),up(B,1.12),up(A,1.12),[w*x0,0],[w*x1,0],[w*x1,1],[w*x0,1])}})}
 
   // ---- paint on the tarmac between the straight and the pit wall
   const flat=(name,map,col)=>{const m=new THREE.MeshStandardMaterial({map:map||null,color:col??0xffffff,side:DS,roughness:.75,transparent:true,opacity:.93,depthWrite:false,forceSinglePass:true,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-24});m.name='mz_'+name;own.push(m);if(map)own.push(map);return m},lay=(m,mt,n)=>{if(!m.p.length)return;const g=m.geo(),o=new THREE.Mesh(g,mt);own.push(g);o.name='mz_'+n;o.castShadow=false;o.receiveShadow=true;o.renderOrder=-4;G.add(o)};
