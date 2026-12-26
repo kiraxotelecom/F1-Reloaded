@@ -4,6 +4,7 @@
 // They take the place of the plain ones in the circuit's model; the seats and the crowd stay. Colours: venue.js.
 import * as THREE from 'three';
 import{Mesh,canvas,dist,rooms}from'./hotel.js';
+import{yasPit}from'./yaspit.js';
 
 const mix=(a,b,f)=>[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f],T2=Math.PI*2;
 let seed=5;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
@@ -96,4 +97,5 @@ export function buildYas(T,root,D){const own=[],G=new THREE.Group(),up=[];G.name
   const art=(name,map)=>{const m=new THREE.MeshStandardMaterial({map,transparent:true,depthWrite:false,forceSinglePass:true,side:THREE.DoubleSide,roughness:.7,polygonOffset:true,polygonOffsetFactor:-6,polygonOffsetUnits:-24});m.name=name;own.push(m,map);return m},br=art('yas_paint',brush()),em=art('yas_emblem',emblem()),lay=(m,ms,n)=>{const g=m.geo(),o=new THREE.Mesh(g,ms);own.push(g);o.name=n;o.castShadow=false;o.receiveShadow=true;o.renderOrder=-4;G.add(o)};
   for(const[i0,i1]of[[281,303],[738,772]]){const m=new Mesh,H=[];for(let i=i0;i<=i1;i++){const k=T.M(i),p=T.pts[k],q=T.nrm(k),w=T.wr[k],R=Math.min(26,Math.abs(T.ground.wallR[k])-.7)-w;H.push(Array.from({length:7},(_,b)=>{const o=w+2+(R-2)*b/6;return[p[0]+q[0]*o,T.ground.at(k,0,o,T.step).z+.015,p[1]+q[1]*o]}))}m.grid(H,(a,b)=>[a/(i1-i0),b/6],false);lay(m,br,'paint')}
   {const c=mix(T.pts[T.M(735)],T.pts[T.M(781)],.5),d=[c[0]-(T.pts[T.M(758)][0]-c[0])*.55,c[1]-(T.pts[T.M(758)][1]-c[1])*.55],m=new Mesh,r=21;m.quad([d[0]-r,-.02,d[1]+r],[d[0]+r,-.02,d[1]+r],[d[0]+r,-.02,d[1]-r],[d[0]-r,-.02,d[1]-r]);lay(m,em,'emblem')}
+  const pe=D.pit_ends&&yasPit(T,root,D.pit_ends);if(pe)own.push(pe);
   root.add(G);return{dispose(){own.forEach(o=>o.dispose())}}}
