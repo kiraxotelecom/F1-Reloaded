@@ -64,4 +64,38 @@ export function yasPit(T,root,D){const own=[],v=new THREE.Vector3(),N=T.N;root.u
     // seen from above
     const a=s.i,p=s.p;for(let t=0;t<a.length;t+=3){const[i,j,m]=[a[t]*3,a[t+1]*3,a[t+2]*3];if((p[j+2]-p[i+2])*(p[m]-p[i])-(p[j]-p[i])*(p[m+2]-p[i+2])<0){const q=a[t+1];a[t+1]=a[t+2];a[t+2]=q}}
     g.setIndex(a);const o=new THREE.Mesh(g,mats[k]);o.name='pit_ends_'+k;o.castShadow=false;o.receiveShadow=true;own.push(g);G.add(o)}
+  exitWalls(T,root,own);
   root.add(G);return{dispose(){own.forEach(o=>o.dispose())}}}
+
+// The walls of the exit ramp and tunnel: clean cast concrete in place of one flat colour. Panels with fine joints and bolt points, and a
+// ribbed band at the driver's eye height that follows the lane down and up. The bare barriers round the lap get the same panels. A tile is TILE x TILE metres.
+const TILE=4.8,PX=1024;
+function panels(){const h=new Float32Array(PX*PX).fill(1),k=PX/TILE,c=document.createElement('canvas');c.width=c.height=PX;const g=c.getContext('2d'),I=g.createImageData(PX,PX),nc=document.createElement('canvas');nc.width=nc.height=PX;const ng=nc.getContext('2d'),J=ng.createImageData(PX,PX);
+  let r=9;const rnd=()=>(r=r*16807%2147483647)/2147483647,cells=n=>{const G=Array.from({length:n*n},rnd);return(x,y)=>{const a=x/PX*n,b=y/PX*n,i=Math.floor(a),j=Math.floor(b),u=a-i,v=b-j,s=u*u*(3-2*u),t=v*v*(3-2*v),q=(p,o)=>G[(o%n)*n+p%n];return(q(i,j)*(1-s)+q(i+1,j)*s)*(1-t)+(q(i,j+1)*(1-s)+q(i+1,j+1)*s)*t-.5}},big=cells(6),mid=cells(40),fine=cells(256);
+  const ROWS=[0,1.05,1.95,4.8],tone=Array.from({length:6},()=>(rnd()-.5)*.045),step=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
+  for(let y=0;y<PX;y++)for(let x=0;x<PX;x++){const X=x/k,Y=(PX-1-y)/k,row=Y<ROWS[1]?0:Y<ROWS[2]?1:2,w=row===1?4.8:2.4,off=row===2?1.2:0,col=Math.floor(((X+off)%4.8)/w),px=((X+off)%4.8)%w,ex=Math.min(px,w-px),ey=Math.min(Y-ROWS[row],ROWS[row+1]-Y),e=Math.min(ex,ey);
+    let d=step(.008,.024,e),shade=1-.34*(1-d);
+    if(row===1){const m=.05,a=(X%.1)/.1,rib=Math.sqrt(Math.max(0,1-(2*a-1)**2)),on=step(m,m+.02,Math.min(ey,9));d*=1-on*.55*(1-rib);shade*=1-on*.16*(1-rib)}
+    else for(const bx of[.4,w-.4])for(const by of row?[.45,2.4]:[.52]){const q=Math.hypot(px-bx,Y-ROWS[row]-by),t=1-step(.022,.034,q);d-=.6*t;shade*=1-.3*t}
+    h[y*PX+x]=d+fine(x,y)*.05+mid(x,y)*.04;const v=255*Math.min(1,(.93+tone[row*2+col%2]+big(x,y)*.035+mid(x,y)*.02+fine(x,y)*.035)*shade),i=(y*PX+x)*4;I.data[i]=I.data[i+1]=I.data[i+2]=v;I.data[i+3]=255}
+  for(let y=0;y<PX;y++)for(let x=0;x<PX;x++){const H=(a,b)=>h[((b+PX)%PX)*PX+(a+PX)%PX],nx=(H(x-1,y)-H(x+1,y))*.9,ny=(H(x,y+1)-H(x,y-1))*.9,l=Math.hypot(nx,ny,1),i=(y*PX+x)*4;J.data[i]=127.5+127.5*nx/l;J.data[i+1]=127.5+127.5*ny/l;J.data[i+2]=127.5+127.5/l;J.data[i+3]=255}
+  g.putImageData(I,0,0);ng.putImageData(J,0,0);return[c,nc].map((q,n)=>{const t=new THREE.CanvasTexture(q);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=8;if(!n)t.colorSpace=THREE.SRGBColorSpace;return t})}
+function exitWalls(T,root,own){const E=T.pitExit;if(!E)return;const W=[];root.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&o.material.name==='concrete'&&/^pit_lane/.test(o.name))W.push(o)});if(!W.length)return;
+  const P=[];for(let d=0;d<=E.len;d+=1){const a=E.at(d);P.push([a.x,a.y,a.z||0])}
+  // a point beside the exit: metres along it, to its side, and above the lane
+  const by=(x,z,y)=>{let b=1e9,r=null;for(let i=0;i<P.length-1;i++){const a=P[i],c=P[i+1],dx=c[0]-a[0],dz=c[1]-a[1],L=dx*dx+dz*dz||1,t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[1])*dz)/L)),ex=x-a[0]-dx*t,ez=z-a[1]-dz*t,q=ex*ex+ez*ez;if(q<b){b=q;const s=Math.sqrt(L);r={d:i+t,l:(ex*-dz+ez*dx)/s,h:y-a[2]-(c[2]-a[2])*t,tx:dx/s,tz:dz/s}}}return r};
+  const[map,normalMap]=panels(),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3();own.push(map,normalMap);
+  for(const o of W){const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone(),p=g.attributes.position,uv=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i+=3){const V=[A,B,C];V.forEach((v,k)=>v.fromBufferAttribute(p,i+k).applyMatrix4(o.matrixWorld));n.subVectors(B,A).cross(C.clone().sub(A)).normalize();const Q=V.map(v=>by(v.x,v.z,v.y)),end=Math.abs(n.x*Q[0].tx+n.z*Q[0].tz)>.7;
+      Q.forEach((q,k)=>{const flat=Math.abs(n.y)>.7;uv[(i+k)*2]=flat?.35:(end?q.l:q.d)/TILE;uv[(i+k)*2+1]=flat?.12:q.h/TILE})}
+    g.setAttribute('uv',new THREE.BufferAttribute(uv,2));const m=o.material.clone();m.map=map;m.normalMap=normalMap;m.normalScale=new THREE.Vector2(1.1,1.1);if(!T.info.env.night)m.envMapIntensity=1.35;o.geometry=g;o.material=m;own.push(g,m)}
+  // the bare barriers round the lap: the plain panels only (they are too low for the ribbed band), measured along the track
+  const S=T.step,seen=new Map(),spot=(x,z)=>{const k=Math.round(x*20)+','+Math.round(z*20);let q=seen.get(k);if(q)return q;let b=1e12,j=0;for(let i=0;i<T.N;i++){const p=T.pts[i],e=(p[0]-x)**2+(p[1]-z)**2;if(e<b){b=e;j=i}}const a=T.pts[T.M(j-1)],c=T.pts[T.M(j+1)],p=T.pts[j],L=Math.hypot(c[0]-a[0],c[1]-a[1]);q={u:j*S+((x-p[0])*(c[0]-a[0])+(z-p[1])*(c[1]-a[1]))/L,e:T.elev[j]};seen.set(k,q);return q},LAP=T.N*S;
+  const bars=[];root.traverse(o=>{if(o.isMesh&&!Array.isArray(o.material)&&o.material.name==='concrete'&&/^runoff/.test(o.name))bars.push(o)});
+  for(const o of bars){const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone(),p=g.attributes.position,uv=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i+=3){const V=[A,B,C];V.forEach((v,k)=>v.fromBufferAttribute(p,i+k).applyMatrix4(o.matrixWorld));n.subVectors(B,A).cross(C.clone().sub(A)).normalize();const flat=Math.abs(n.y)>.7,Q=flat?null:V.map(v=>spot(v.x,v.z));let U=[0,0,0];
+      if(!flat){U=Q.map(q=>{let u=q.u;if(u-Q[0].u>LAP/2)u-=LAP;if(u-Q[0].u<-LAP/2)u+=LAP;return u});
+        // where the track bends sharply or the wall turns away from it: straight along the wall itself
+        const h=Math.hypot(n.x,n.z)||1,w=V.map(v=>(v.x*-n.z+v.z*n.x)/h),a=Math.max(...U)-Math.min(...U),b=Math.max(...w)-Math.min(...w);if(b>.05&&(a>b*1.5||a<b*.6))U=w}
+      for(let k=0;k<3;k++){uv[(i+k)*2]=flat?.35:U[k]/TILE;uv[(i+k)*2+1]=flat?.12:(V[k].y-Q[k].e+1.98)/TILE}}
+    g.setAttribute('uv',new THREE.BufferAttribute(uv,2));const m=o.material.clone();m.map=map;m.normalMap=normalMap;m.normalScale=new THREE.Vector2(1.1,1.1);o.geometry=g;o.material=m;own.push(g,m)}}

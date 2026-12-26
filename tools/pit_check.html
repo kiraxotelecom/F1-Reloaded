@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Pit check</title><style>
+body{margin:0;padding:24px;background:#101114;color:#eee;font:15px/1.45 system-ui,sans-serif}h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 8px}p{color:#a9adb5;margin:0 0 8px;max-width:70ch}
+table{border-collapse:collapse}td{padding:4px 18px 4px 0;vertical-align:top}.ok{color:#5fd38a}.bad{color:#ff6b62;font-weight:600}.look{color:#f0c052}.pics{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;max-width:1300px}.pics img{width:100%;display:block}figure{margin:0}figcaption{color:#a9adb5;font-size:13px}
+iframe{position:fixed;right:0;bottom:0;width:960px;height:720px;opacity:.01;pointer-events:none;border:0}</style></head><body>
+<h1>Pit entry and exit check</h1><p>Serve the project folder and open tools/pit_check.html. All circuits by default; ?track=monza for one, &amp;tod=night for the time of day. A circuit is finished when nothing is red and the pictures show smooth lines and kerbs.</p><div id="out"></div>
+<script type="module">
+const q=new URLSearchParams(location.search),{TRACKS}=await import('/src/data/tracks.js'),ids=q.get('track')?q.get('track').split(','):TRACKS.filter(t=>t.info?.pit||t.pit).map(t=>t.id),out=document.getElementById('out');
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};window.results=[];
+for(const id of ids){const box=el('section'),h=el('h2','',id+': starting');box.append(h);out.append(box);const f=document.createElement('iframe');
+  f.src=`/?track=${id}&grid=22&slot=12${q.get('tod')?'&tod='+q.get('tod'):''}`;document.body.append(f);
+  try{await new Promise(r=>f.onload=r);const w=f.contentWindow;if(q.get('before'))w.eval(`{const g=fetch;window.fetch=async(u,o)=>{const r=await g(u,o);if(!String(u.url||u).includes('${q.get('before')}_sites'))return r;const j=await r.json();delete j.pit_ends;return new Response(JSON.stringify(j))}}`);   // ?before=yas: the pit ends as they were, to prove the check sees the faults
+    const m=await w.eval(`import('/tools/pit_check.js?${Date.now()}')`),r=await m.check(id,s=>h.textContent=id+': '+s);
+    const bad=r.rows.filter(x=>x.ok===false).length;h.textContent=`${r.name}: ${bad?bad+' to fix':'passed'}`;h.className=bad?'bad':'ok';
+    const t=el('table');for(const x of r.rows){const tr=el('tr');tr.append(el('td',x.ok===null?'look':x.ok?'ok':'bad',x.ok===null?'Look':x.ok?'Pass':'Fix'),el('td','',x.name),el('td','',x.text));t.append(tr)}
+    const p=el('div','pics');for(const s of r.shots){const g=el('figure'),i=el('img');i.src=s.src;i.alt=s.name;g.append(i,el('figcaption','',s.name));p.append(g)}box.append(t,p);window.results.push(r)}
+  catch(e){h.textContent=`${id}: the check itself failed, ${e.message}`;h.className='bad';window.results.push({id,error:e.stack})}
+  f.remove()}
+window.finished=true;
+</script></body></html>
