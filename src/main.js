@@ -4,9 +4,9 @@ import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo,tod}from'./data/tracks.js';
 import{makeTeamCar,fallbackCar,upgradeCar}from'./cars.js';
 import{team}from'./data/teams.js';
-import{rollTod,rollWeather,rollDriver,cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
+import{rollTod,rollWeather,rollDriver,holdCfg,cfg,saveCfg,race,resetRace,updateRace}from'./state.js';
 import{keepPose,blendPose}from'./pose.js';
-import{readControls,askMotion,readPad,pad,isBound}from'./input.js';
+import{readControls,askMotion,readPad,pad,padDir,DIR,isBound}from'./input.js';
 import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
@@ -21,7 +21,8 @@ import{pickCompound}from'./pit.js';
 import{visWet}from'./conditions.js';
 import{updateMusic,unlockMusic}from'./music.js';
 import * as GP from'./weekend.js';
-import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,openGrid,closeOverlay}from'./ui/weekend.js';
+import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,openGrid,closeOverlay}from'./ui/weekend.js';
+import{focusables,pick}from'./ui/nav.js';
 import{settle,toGarage}from'./session.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
@@ -30,7 +31,7 @@ let resetting=false,paused=false,inMenu=true,endShown=false,autoShown=false,last
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{if(race.form||pitCam.next(race.player))return;cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
-const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=false;last=performance.now()},onQuit:()=>race.wk&&GP.weekend()?quitSession():toMenu(),onRestart:()=>race.sess?backToGarage():newRace()});
+const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=gpo.on==='grid';if(gpo.on)overlayFocus();last=performance.now()},onQuit:()=>race.wk&&GP.weekend()?quitSession():toMenu(),onRestart:()=>race.sess?backToGarage():newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false),onSession:startSession,onSkip:skipSession,onLeaveWeekend:()=>freeTrack()});
 setHandlers({end:endSession,start:()=>{closeOverlay();$('game').focus&&document.activeElement.blur();paused=false;last=performance.now()},quit:()=>quitSession(),grid:toGrid});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
@@ -39,16 +40,20 @@ function toggleBox(){const p=race.player;if(race.state!=='race'||!p||p.pit||p.do
 const TY5=['soft','mid','hard','inter','wet'],choosing=p=>p&&!race.sess&&(p.boxReq||(p.pit&&p.pit.phase==='in'));
 addEventListener('keydown',()=>document.body.classList.remove('pad'));
 addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'||window.bindCapture)return;
-  if(endShown){if(e.key==='Enter')again();else if(e.key==='Escape')leaveEnd();return}   // results: Enter = race again, Esc = main menu
+  if(endShown){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){endMove(...D);return}if(e.key==='Enter'){if(!$('end').contains(document.activeElement))again()}else if(e.key==='Escape')leaveEnd();return}   // results: Enter = race again, Esc = main menu
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(gpo.on){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){e.preventDefault();overlayMove(...D);return}   // the garage panel and the starting grid
-    if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){quitSession();return}}
+    if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){if(!e.defaultPrevented)openPause();return}}
   if(race.form&&!e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();skipForm();return}   // formation lap: straight to the start lights
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key)&&!race.wk)newRace();
   // tyre choice for the stop: 1 soft, 2 medium, 3 hard, 4 inter, 5 wet (until the car stops in its box)
   {const p=race.player,n=['1','2','3','4','5'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=TY5[n]}
   if(isBound('box',e.key))toggleBox();
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
+// the pause panel; on the starting grid the race stays stopped behind it
+const openPause=()=>settings.open(true,gpo.on==='grid');
+// results: left / right between the two buttons, up / down through the lists
+function endMove(dx,dy){if(dy){for(const l of['r-list','r-stats'])$(l).scrollTop+=dy*70;return}const b=pick(focusables($('end').querySelector('.rft')),$('end').contains(document.activeElement)?document.activeElement:$('again'),dx,0);b&&b.focus({preventScroll:true})}
 const skipForm=()=>{if(race.form&&!paused)race.form.skip=true};
 addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#h-skip'))skipForm()});
 const again=()=>race.wk&&GP.weekend()?finishRaceDay():newRace(),leaveEnd=()=>race.wk&&GP.weekend()?finishRaceDay():toMenu();
@@ -114,9 +119,10 @@ function finishRaceDay(){const s=GP.finishRace(race);toWeekend(s.id)}
 async function skipSession(){const W=GP.weekend(),t=race.track&&race.track.info.id===W.track&&trackGroup?race.track:await loadTrack(W.track);const s=GP.simulate(t);GP.simulateOthers(t);menu.open('gpr',s.id)}
 
 // menu -> race: called from the track screen's START (a tap, so fullscreen and the iOS motion prompt are allowed)
-async function startRace(id){
+// lucky (Race now): any circuit, weather and time of day; the player's own choices for those stay as they were
+async function startRace(id,lucky=false){
   goLandscape();const motion=cfg.steer==='tilt'?askMotion():null;
-  closeOverlay();GP.release();freeTrack();rollTod(trackInfo(id));rollWeather();await openLoading(trackInfo(id));
+  closeOverlay();GP.release();freeTrack();if(lucky)holdCfg({track:id,wxRnd:true,todRnd:true,weather:cfg.weather,tod:cfg.tod});rollTod(trackInfo(id));rollWeather();await openLoading(trackInfo(id));
   try{if(!await switchTrack(id))return;stepLoading(.1);await readyRace(stepLoading);await motion;menu.close()}finally{closeLoading()}
   inMenu=false;paused=false;acc=0;last=performance.now();
 }
@@ -125,29 +131,36 @@ function toMenu(){
   if(resetting)return;
   closeOverlay();inMenu=true;hideResults();setMeshes([]);unloadTrack(trackGroup,scene);trackGroup=null;loaded='';race.gen++;
   Object.assign(race,{state:'idle',cars:[],player:null,sess:null,wk:null});drawHud(hudCtx,view,race);
-  $('end').classList.remove('on');endShown=false;menu.open('main');
+  $('end').classList.remove('on');endShown=false;GP.release();menu.open('main');
 }
 
-let overT=0,endAt=0,padHat='',padHatT=0,padCam=false,padStart=false,padRestart=false,padBox=false,padA=true,padB=true,padUp=false,padDn=false,musicT=performance.now();
+let overT=0,endAt=0,padHat='',padHatT=0,padCam=false,padStart=false,padRestart=false,padBox=false,padWas=[],setWas=false,musicT=performance.now();
 function frame(now){
   requestAnimationFrame(frame);
   // music: menus and results; quieter under the race when switched on in Settings
   updateMusic(inMenu||endShown||!!cfg.musicRace,inMenu||endShown?1:0.45,Math.min(0.1,(now-musicT)/1000));musicT=now;
-  if(inMenu)readPad();   // keeps the held state, so a button held through START doesn't act in the race
-  if(pad.btn.some(Boolean)){document.body.classList.add('pad');unlockMusic()}
-  // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls
-  if(!inMenu&&!resetting&&!window.bindCapture){readPad();const bA=!!pad.btn[0],bB=!!pad.btn[1],up=!!pad.btn[12],dn=!!pad.btn[13],free=i=>!Object.values(cfg.binds.pad).includes(i);
-    if(endShown){if(up||dn)$('r-list').scrollTop+=dn?6:-6,$('r-stats').scrollTop+=dn?6:-6;if(bA&&!padA)again();else if(bB&&!padB)leaveEnd()}else if(gpo.on&&$('set').style.display!=='block'){const h=up?'u':dn?'d':pad.btn[14]?'l':pad.btn[15]?'r':'';if(h&&(h!==padHat||now>padHatT)){overlayMove(...{u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]}[h]);padHatT=now+(h===padHat?110:380)}padHat=h;if(bA&&!padA)overlayOk()}else if(race.form&&!paused&&bA&&!padA)skipForm();padA=bA;padB=bB;   // results: A = race again, B = main menu, d-pad scrolls the order
-    if(!endShown&&pad.cam&&!padCam&&!paused)cycleCam();if(pad.restart&&!padRestart&&!paused&&!race.wk)newRace();
-    if(!endShown&&!paused){if(pad.box&&!padBox)toggleBox();
-      const p=race.player,k=(dn&&!padDn&&free(13)?1:0)-(up&&!padUp&&free(12)?1:0);if(k&&choosing(p))p.nextComp=TY5[(Math.max(0,TY5.indexOf(p.nextComp||pickCompound(race,p)))+k+5)%5]}
-    padUp=up;padDn=dn;
-    if(pad.start&&!padStart){if($('set').style.display==='block')$('close').click();else settings.open(true)}}
-  padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
+  readPad();   // in the menus too: a button held through START doesn't act in the race
+  const B=pad.btn,dir=pad.raw?padDir(pad.raw,B):'';
+  if(B.some(Boolean)){document.body.classList.add('pad');unlockMusic()}else if(dir)document.body.classList.add('pad');
+  // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls.
+  // On the panels (garage, grid, results) d-pad or left stick moves, A selects, B goes back; the settings are moved by menu.js
+  if(!inMenu&&!resetting&&!window.bindCapture){const set=$('set').style.display==='block',free=i=>!Object.values(cfg.binds.pad).includes(i),
+      hit=i=>!!B[i]&&!padWas[i]&&!set&&!setWas,A=hit(0),b=hit(1);   // setWas: the press that closed the settings does nothing here
+    if((endShown||gpo.on)&&!set){if(dir&&(dir!==padHat||now>padHatT)){(endShown?endMove:overlayMove)(...DIR[dir]);padHatT=now+(dir===padHat?110:380)}padHat=dir}else padHat='x';
+    if(endShown){if(document.body.classList.contains('pad')&&!$('end').contains(document.activeElement))$('again').focus({preventScroll:true});
+      if(A)(document.activeElement===$('tomenu')?leaveEnd:again)();else if(b)leaveEnd();else if(hit(9))again()}
+    else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
+    else if(race.form&&!paused&&A)skipForm();
+    if(!endShown&&!gpo.on&&pad.cam&&!padCam&&!paused)cycleCam();if(!endShown&&!gpo.on&&pad.restart&&!padRestart&&!paused&&!race.wk)newRace();
+    if(!endShown&&!paused&&!gpo.on){if(pad.box&&!padBox)toggleBox();
+      const p=race.player,k=(B[13]&&!padWas[13]&&free(13)?1:0)-(B[12]&&!padWas[12]&&free(12)?1:0);if(k&&choosing(p))p.nextComp=TY5[(Math.max(0,TY5.indexOf(p.nextComp||pickCompound(race,p)))+k+5)%5]}
+    if(!endShown&&!b&&pad.start&&!padStart){if(set)$('close').click();else if(!setWas)openPause()}
+    setWas=set}
+  padWas=B.slice();padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   if(resetting){updateVoice(race,0,true);updateSfx(race,0,camera,true);last=now;return}   // silent behind the loading screen
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
-  const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
+  const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000||gpo.intro;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
   if(!paused&&!covered){acc+=gpo.fast?dt*4:dt;const ctl=readControls(),t0=performance.now();while(acc>=STEP){if(acc<2*STEP)keepPose(race.cars,race.sc);updateRace(STEP,ctl);acc-=STEP;if(gpo.fast&&performance.now()-t0>22&&acc>2*STEP)acc=2*STEP-1e-9}}
   if(race.sess&&!resetting){const S=race.sess;overlayFrame();if(S.flag&&!S.over&&gpo.on==='garage'){overT+=dt;if(overT>5)settle(race)}   // everybody else is finished on paper once the player is in
     if(S.over){S.shut=(S.shut||0)+dt;if(S.shut>1.6){closeSession();return}}}else if(gpo.on)overlayFrame();

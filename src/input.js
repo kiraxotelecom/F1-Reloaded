@@ -36,7 +36,15 @@ export function padButtons(gp){const a=gp.buttons.map(x=>x.pressed||x.value>0.5)
   if(gp.mapping!=='standard'&&gp.axes.length>9){const h=(gp.axes[9]+1)*3.5,k=Math.round(h);
     if(k>=0&&k<=7&&Math.abs(h-k)<0.1){a[12]=a[12]||k===7||k<=1;a[15]=a[15]||(k>=1&&k<=3);a[13]=a[13]||(k>=3&&k<=5);a[14]=a[14]||(k>=5&&k<=7)}}
   return a}
-export function readPad(){const gp=[...(navigator.getGamepads?navigator.getGamepads():[])].find(g=>g&&g.connected);
+// with several controllers plugged in: the one used last
+let lastPad=-1;
+export function activePad(){const L=[...(navigator.getGamepads?navigator.getGamepads():[])].filter(g=>g&&g.connected);
+  if(L.length>1){const u=L.find(g=>g.index!==lastPad&&(g.buttons.some(b=>b.pressed)||Math.hypot(g.axes[0]||0,g.axes[1]||0)>.7)),c=L.find(g=>g.index===lastPad);if(u&&!(c&&c.buttons.some(b=>b.pressed)))lastPad=u.index}
+  return L.find(g=>g.index===lastPad)||L[0]}
+// d-pad or left stick as one direction for the menus
+export const DIR={u:[0,-1],d:[0,1],l:[-1,0],r:[1,0]};
+export function padDir(gp,B){const x=gp.axes[0]||0,y=gp.axes[1]||0,v=Math.abs(y)>=Math.abs(x);return B[12]?'u':B[13]?'d':B[14]?'l':B[15]?'r':v&&y<-.55?'u':v&&y>.55?'d':!v&&x<-.55?'l':!v&&x>.55?'r':''}
+export function readPad(){const gp=activePad();
   if(!gp){pad.connected=false;pad.steer=pad.gas=pad.brake=0;pad.cam=pad.start=pad.restart=pad.box=pad.boost=pad.overtake=false;pad.raw=null;pad.btn=[];return}
   const B=padButtons(gp);pad.btn=B;
   const b=i=>{const x=gp.buttons[i];return(x&&x.value)||(B[i]?1:0)};

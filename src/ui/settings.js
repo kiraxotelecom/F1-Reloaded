@@ -49,9 +49,9 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     if(b.dataset.line)cfg.line=b.dataset.line;
     if(b.dataset.voice)cfg.voiceOn=b.dataset.voice==='1';
     if(b.dataset.music){cfg.musicOn=b.dataset.music!=='off';cfg.musicRace=b.dataset.music==='all'}
-    if(b.id==='musAdd')$('musFile').click();if(b.id==='musNext')nextSong();if(b.dataset.rmsong)removeSong(+b.dataset.rmsong);
+    if(b.id==='musAdd'){if(navigator.userActivation&&!navigator.userActivation.isActive)$('musMsg').textContent='The browser only opens files with the mouse or the keyboard.';else $('musFile').click()}if(b.id==='musNext')nextSong();if(b.dataset.rmsong)removeSong(+b.dataset.rmsong);
     if(b.id==='cal'&&tilt.raw!=null)cfg.centre=tilt.raw;
-    if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
+    if(b.id==='close'||b.id==='quit'||b.id==='restart'){el.style.display='none';open=false;onClose();if(b.id==='close'&&from&&from.isConnected&&from.offsetParent)from.focus({preventScroll:true});if(b.id==='quit')onQuit();if(b.id==='restart'&&onRestart)onRestart()}
     sync()});
   $('lock').addEventListener('input',e=>{cfg.lock=+e.target.value;sync()});
   $('vEng').addEventListener('input',e=>{cfg.vEng=+e.target.value/100;sync()});$('vCom').addEventListener('input',e=>{cfg.vCom=+e.target.value/100;sync()});$('vSfx').addEventListener('input',e=>{cfg.vSfx=+e.target.value/100;sync()});
@@ -74,10 +74,10 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     ACTIONS.map(([a,n])=>`<span class="ba">${n}</span>`+[0,1].map(i=>{const k=cfg.binds.key[a][i];return`<button data-bk="${a}:${i}" class="${k?'':'none'}">${keyName(k)}</button>`}).join('')+
       `<button data-bp="${a}" class="pad${cfg.binds.pad[a]<0?' none':''}">${padName(cfg.binds.pad[a])}</button>`).join('')}
   let cap=null;
-  function endCap(flash){window.bindCapture=false;const el=cap&&cap.el;cap=null;paintBinds();saveCfg();
+  function endCap(flash){setTimeout(()=>{if(!cap)window.bindCapture=false},60);const el=cap&&cap.el;cap=null;paintBinds();saveCfg();
     if(flash&&el){const n=$('binds').querySelector(`[data-${el.dataset.bk?'bk':'bp'}="${el.dataset.bk||el.dataset.bp}"]`);if(n){n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),600);n.focus({preventScroll:true})}}}
   function startCap(el){if(cap)endCap(false);cap={el,t0:performance.now(),held:new Set()};window.bindCapture=true;el.classList.add('wait');
-    if(el.dataset.bk){el.textContent='Press a key…'}else{el.textContent='Press a button…';readPad();if(pad.raw)pad.raw.buttons.forEach((b,i)=>b.pressed&&cap.held.add(i));requestAnimationFrame(padCap)}}
+    if(el.dataset.bk){el.textContent='Press a key…';readPad();const h=pad.btn[1];let was=h;const b=()=>{if(!cap||cap.el!==el)return;readPad();if(pad.btn[1]&&!was)return endCap(false);was=pad.btn[1];requestAnimationFrame(b)};b()}else{el.textContent='Press a button…';readPad();if(pad.raw)pad.raw.buttons.forEach((b,i)=>b.pressed&&cap.held.add(i));requestAnimationFrame(padCap)}}
   function setKey(a,i,k){const K=cfg.binds.key,old=K[a][i];
     for(const b in K)for(let j=0;j<2;j++)if(K[b][j]===k&&!(b===a&&j===i))K[b][j]=old;   // swap with the slot that had it
     K[a][i]=k}
@@ -94,7 +94,8 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   $('audReset').addEventListener('click',()=>{for(const k of['voiceOn','vEng','vCom','vSfx','vEngine','vTrack','vCrowd','musicOn','musicRace','vMusic'])cfg[k]=CFG_DEFAULTS[k];sync()});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
-  function show(inRace){open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('close').textContent=ses?'Keep driving':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
+  let from=null;
+  function show(inRace,grid){from=document.activeElement;open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('close').textContent=ses?'Keep driving':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace&&!grid?'':'none';if(grid)$('close').textContent='Back to the grid';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

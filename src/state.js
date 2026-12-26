@@ -1,5 +1,5 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
-import{handling,mkCar,gridSpot,stepCar,steerSpan,collide,suspStep}from'./physics.js';
+import{handling,fitSetup,SETUP0,mkCar,gridSpot,stepCar,steerSpan,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
@@ -16,11 +16,11 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
 const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
-  setup:{wing:6,bb:56,aero:50,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS}; // setup: stored only (physics effects in Phase 7)
+  setup:{...SETUP0,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS};
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
   const s=localStorage.getItem(CFG_KEY)||localStorage.getItem('f1cfg'); // f1cfg = pre-Phase-0 key
-  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.cam===4)c.cam=0;if(c.assist==='on')c.assist='high';c.setup={...CFG_DEFAULTS.setup,...c.setup};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});
+  try{const c=Object.assign({},CFG_DEFAULTS,JSON.parse(s||'{}'));if(c.v<2&&c.cam===2)c.cam=3;if(c.cam===4)c.cam=0;if(c.assist==='on')c.assist='high';c.setup={tyre:'mid',...fitSetup(c.setup)};const b=c.binds&&c.binds!==BIND_DEFAULTS?c.binds:{};c.binds=structuredClone({key:{...BIND_DEFAULTS.key,...b.key},pad:{...BIND_DEFAULTS.pad,...b.pad}});
   // saves from before Overtake had its own button: E (and nothing else) moves from Boost to Overtake
   if(b.key&&b.key.boost&&!b.key.overtake){c.binds.key.boost=c.binds.key.boost.map(k=>k==='e'?'':k);if(!c.binds.key.boost.some(Boolean))c.binds.key.boost=['shift','']}
   // saves from before the pit stop had a controller button: X, unless it is already used
@@ -75,7 +75,7 @@ export const INTRO=6;   // seconds of grid fly-over before the start lights, whe
 // again: race again (the short formation lap)
 // w (a race weekend, weekend.js): {order: driver codes from pole, laps, sess: a practice / qualifying session instead of a race}
 // how far the wings stand from the usual angle (render.js turns them)
-export const wingOf=s=>((s&&s.wing)??6)-6;
+export const wingOf=s=>({f:((s&&s.fw)??6)-6,r:((s&&s.rw)??6)-6});   // how far each wing stands from the balanced car
 export function resetRace(track=race.track,again=false,w=null){race.wk=w;race.sess=null;
   const q=+new URLSearchParams(location.search).get('grid');
   const n=w&&w.order?w.order.length:Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
@@ -147,9 +147,13 @@ export function updateRace(dt,ctl){
   let{steer,gas,brake}=ctl;
   if(p.done){const u=coolDown(p,R);steer=u.steer;gas=u.gas;brake=u.brake}   // after the flag: a slow cool-down lap, driven for you
   if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
+  // stop called where the pit lane opens in the middle of a corner (info.pit.hand, Spa's Bus Stop): the car is driven for the player
+  // from the braking zone on, so it doesn't have to be threaded through the chicane first
+  const H=R.track.info.pit,was=p.handed;p.handed=!!(H&&H.hand&&p.boxReq&&!p.pit&&!p.done&&!p.dnf&&p.idx>=H.hand&&p.idx<(H.take??H.path[0][0])+1&&Math.abs(p.s||0)<9);
+  if(p.handed){if(!was){p.brain=null;p.skill=.95;p.cons=.98;p.aggr=.2;p.pace=.94}const u=aiControl(p,R.track,R.cars,dt);if(!was)p.brain.hold=0;steer=u.steer;gas=u.gas;brake=u.brake}
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
-  if(!p.done&&!p.pit){const b=autoBrake(p,R.track,cfg.assist);if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}
+  if(!p.done&&!p.pit&&!p.handed){const b=autoBrake(p,R.track,cfg.assist);if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}
   // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
   // pull you back to the racing line; driving into the entry lane calls the stop for you
   const PI=R.track.info.pit;let toPit=false;
@@ -157,9 +161,9 @@ export function updateRace(dt,ctl){
     toPit=p.boxReq&&d>-2&&d<10;   // only after Parabolica: the last ~50 m before the pit takes over
     // on the pit's side around the entry (turning in or about to): the assist leaves the steering to you
     if(d<=0&&d>-60&&(p.s||0)*Math.sign(PI.box.lat)>2)toPit=true}
-  if(p.pit)toPit=true;
+  if(p.pit||p.handed)toPit=true;
   if(!p.done&&!p.dnf){const k=steerSpan(p,Math.hypot(p.vx,p.vy));   // full input = the most the tyres can use at this speed
-    steer=!toPit&&cfg.sassist&&cfg.sassist!=='off'?assistSteer(p,R.track,steer,cfg.sassist,dt,k):steer*k}
+    if(!p.handed)steer=!toPit&&cfg.sassist&&cfg.sassist!=='off'?assistSteer(p,R.track,steer,cfg.sassist,dt,k):steer*k}
   slipstream(R);
   // battery deploy, two buttons (the player's own call):
   //  - Boost: hold anywhere on the lap, +8 % power, a full battery lasts ~10 s

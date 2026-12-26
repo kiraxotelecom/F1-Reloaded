@@ -6,6 +6,7 @@ import{trackInfo,tod}from'./data/tracks.js';
 import{cfg,seatOf,playerDriver,playerTeam,raceLaps,holdCfg,releaseCfg,AI_LEVELS,AI_AGGR}from'./state.js';
 import{simSession,sessionResult}from'./session.js';
 import{classify,raceTime}from'./penalties.js';
+import{fitSetup}from'./physics.js';
 
 const KEY='f1r.gp',V=1,M=60;
 export const SPRINTS=['marina_bay'];   // circuits with a sprint weekend in the real 2026 calendar
@@ -20,7 +21,7 @@ export const FIELDS=[10,16,22];const CUTS={10:[7,5],16:[12,8],22:[16,10]},made={
 const formatOf=(id,n=22)=>made[id+n]??=FORMAT[SPRINTS.includes(id)?'sprint':'normal'].map(s=>s.type==='quali'?{...s,cut:/1/.test(s.id)?CUTS[n][0]:/2/.test(s.id)?CUTS[n][1]:0}:s);
 export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix'};
 
-let W=null;try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===V&&trackInfo(s.track)&&!trackInfo(s.track).soon&&DRIVERS.some(d=>d.code===s.driver)){W=s;
+let W=null;try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===V&&trackInfo(s.track)&&!trackInfo(s.track).soon&&DRIVERS.some(d=>d.code===s.driver)){W=s;W.setup={tyre:'mid',...fitSetup(W.setup)};
   // weekends saved when there were three practice sessions
   if(W.plan.some(p=>p.id==='FP3')){W.plan=W.plan.filter(p=>p.id!=='FP3');delete W.res.FP3;if(W.at>2)W.at--}}}catch(e){}
 export const weekend=()=>W;

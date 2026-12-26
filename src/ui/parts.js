@@ -1,4 +1,5 @@
 // Small pieces shared by the menus and the Grand Prix screens: tyres, setup sliders, weather and time icons, coloured choices.
+import{SETUP0}from'../physics.js';
 export const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 export const fmtT=t=>{if(t==null)return'No time';const m=Math.floor(t/60),s=t-m*60;return m+':'+(s<10?'0':'')+s.toFixed(3)};
 export const surname=n=>String(n).split(' ').slice(1).join(' ')||String(n);
@@ -14,13 +15,21 @@ export const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" 
 
 // setup: one colour per part of the car, also used for the marks on the car itself
 export const BLUE='#2f9bff',VIOLET='#a56bff',GREEN='#2fd05a',YELLOW='#ffd21f',ORANGE='#ff8a1f',RED='#ff3b30';
-export const SLIDERS=[{k:'wing',n:'Wings',w:'front and rear wing',min:1,max:11,lo:'Faster on the straights',hi:'More grip in corners',c:BLUE,f:v=>v},
-  {k:'bb',n:'Brake bias',w:'brakes',min:50,max:70,lo:'Rear',hi:'Front',c:ORANGE,f:v=>v+'%'},
-  {k:'aero',n:'Aero balance',w:'floor',min:40,max:60,lo:'Rear grip',hi:'Sharper front',c:VIOLET,f:v=>v+'%'}];
-export const SETUP_DEFAULT={wing:6,bb:56,aero:50};
-export const PRESETS=[{id:'bal',n:'Balanced',v:{wing:6,bb:56,aero:50}},{id:'df',n:'More grip',v:{wing:10,bb:57,aero:52}},{id:'ld',n:'More speed',v:{wing:2,bb:55,aero:48}}];
+export const CYAN='#19d3e6';
+export const SLIDERS=[{k:'fw',n:'Front wing',w:'nose',min:1,max:11,lo:'Straight-line speed',hi:'Sharper turn-in',c:BLUE,f:v=>v},
+  {k:'rw',n:'Rear wing',w:'tail',min:1,max:11,lo:'Straight-line speed',hi:'Stable rear',c:CYAN,f:v=>v},
+  {k:'rh',n:'Ride height',w:'floor',min:20,max:52,step:2,lo:'Low: more floor suction',hi:'High: safe on kerbs',c:VIOLET,f:v=>v+' mm'},
+  {k:'sus',n:'Suspension',w:'springs',min:1,max:11,lo:'Soft: grip on kerbs',hi:'Stiff: quick reactions',c:GREEN,f:v=>(v<5?'Soft ':v<8?'Medium ':'Stiff ')+v},
+  {k:'bb',n:'Brake bias',w:'brakes',min:50,max:70,lo:'Rear',hi:'Front',c:ORANGE,f:v=>v+'%'}];
+export const SETUP_DEFAULT={...SETUP0};
+export const PRESETS=[{id:'bal',n:'Balanced',v:SETUP_DEFAULT},{id:'df',n:'More grip',v:{fw:10,rw:9,rh:32,sus:5,bb:57}},{id:'ld',n:'More speed',v:{fw:2,rw:2,rh:38,sus:7,bb:55}}];
 export const pct=(s,v)=>(v-s.min)/(s.max-s.min)*100;
-export const slider=(s,v,id,was)=>`<div class="gs" data-sl="${s.k}" style="--c:${s.c}"><p><i class="dt"></i>${s.n}<small class="${was!=null?'':'wh'}">${was!=null?was:s.w}</small><em>${s.f(v)}</em></p><div class="bar"><i style="width:${pct(s,v)}%"></i><u style="left:${pct(s,v)}%"></u><input type="range" id="${id}-${s.k}" data-k="${s.k}" min="${s.min}" max="${s.max}" step="1" value="${v}" aria-label="${s.n}"></div><div class="en"><span>${s.lo}</span><span>${s.hi}</span></div></div>`;
+// the ready-made setups as a row of buttons, each with its settings as small bars; `custom` = the player's own
+export const presetOf=v=>(PRESETS.find(p=>SLIDERS.every(s=>p.v[s.k]===v[s.k]))||{id:'custom'}).id;
+const tri=v=>`<span class="tri">${SLIDERS.slice(0,3).map(s=>`<i style="--k:${pct(s,v[s.k])}%;--c:${s.c}"></i>`).join('')}</span>`;
+export const presets=v=>{const id=presetOf(v);return`<div class="sg pre">${[...PRESETS,{id:'custom',n:'Custom',v}].map(p=>`<button data-preset="${p.id}" class="${p.id===id?'on':''}">${p.n}${tri(p.v)}</button>`).join('')}</div>`};
+export function movePresets(root,v){const id=presetOf(v);for(const b of root.querySelectorAll('[data-preset]')){b.classList.toggle('on',b.dataset.preset===id);if(b.dataset.preset==='custom')b.querySelector('.tri').outerHTML=tri(v)}}
+export const slider=(s,v,id,was)=>`<div class="gs" data-sl="${s.k}" style="--c:${s.c}"><p><i class="dt"></i>${s.n}<small class="${was!=null?'':'wh'}">${was!=null?was:s.w}</small><em>${s.f(v)}</em></p><div class="bar"><i style="width:${pct(s,v)}%"></i><u style="left:${pct(s,v)}%"></u><input type="range" id="${id}-${s.k}" data-k="${s.k}" min="${s.min}" max="${s.max}" step="${s.step||1}" value="${v}" aria-label="${s.n}"></div><div class="en"><span>${s.lo}</span><span>${s.hi}</span></div></div>`;
 export function moveSlider(root,s,v,was){const g=root.querySelector(`[data-sl="${s.k}"]`);if(!g)return;const p=pct(s,v)+'%';g.querySelector('em').textContent=s.f(v);g.querySelector('.bar i').style.width=p;g.querySelector('.bar u').style.left=p;const i=g.querySelector('input');if(+i.value!==v)i.value=v;
   if(was!==undefined){const n=g.querySelector('small');n.textContent=was||'';n.className=''}}
 

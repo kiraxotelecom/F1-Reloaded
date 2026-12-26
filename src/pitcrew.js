@@ -24,7 +24,7 @@ const HP=Math.PI/2,PI=Math.PI,ez=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)))
 let gs=1;   // side of the pit lane: 1 right, -1 left
 let S=null,loading=null,root=null,forTrack=null,teams=[],last=0,failed=0;
 function frame(T,u,lat){const i0=Math.floor(u),f=u-i0,i=T.M(i0),a=T.pts[i],b=T.pts[T.M(i0+1)],n=T.nrm(i);
-  const x=a[0]+(b[0]-a[0])*f+n[0]*lat,z=a[1]+(b[1]-a[1])*f+n[1]*lat,y=(T.__surfY&&T.__surfY(x,z,T.elev[i]))??T.elev[i];return{x,y,z,h:T.ang(i)}}
+  const x=a[0]+(b[0]-a[0])*f+n[0]*lat,z=a[1]+(b[1]-a[1])*f+n[1]*lat,y=(T.__surfY&&T.__surfY(x,z,T.elev[i]))??(T.ground?T.ground.at(i,f,lat,T.step).z:T.elev[i]);return{x,y,z,h:T.ang(i)}}   // the same surface the cars stand on (pit.js)
 // box frame -> world
 const wx=(F,x,z)=>F.x+Math.cos(F.h)*x-Math.sin(F.h)*z,wz=(F,x,z)=>F.z+Math.sin(F.h)*x+Math.cos(F.h)*z,wy=(F,x)=>F.y+(F.slope||0)*x;
 

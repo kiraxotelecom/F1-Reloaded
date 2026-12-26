@@ -18,7 +18,7 @@ export function openLoading(info,again,o=null){gp=o;
   el.style.setProperty('--tc',T.color);shown=0;
   el.innerHTML=`<div class="ld-bg"><img src="assets/ui/circuits/${info.card||info.data||info.id}.jpg" alt=""></div>${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}<i class="ld-sh${wet?' wet':''}"></i>
   <div class="ld-map"><svg viewBox="0 0 100 100"></svg><i class="ld-run"></i></div>
-  <header><span class="ld-k">${gp?gp.kick:again?'Race again':'Quick race'}</span><h1>${info.name}</h1><p>${flagSVG({Italy:'ITA','Great Britain':'GBR',Australia:'AUS',Hungary:'HUN',Germany:'GER',Netherlands:'NED',Belgium:'BEL'}[info.country])}<span>${info.country}</span><span id="ld-km"></span></p></header>
+  <header><span class="ld-k">${gp?gp.kick:again?'Race again':'Race now'}</span><h1>${info.name}</h1><p>${flagSVG({Italy:'ITA','Great Britain':'GBR',Australia:'AUS',Hungary:'HUN',Germany:'GER',Netherlands:'NED',Belgium:'BEL'}[info.country])}<span>${info.country}</span><span id="ld-km"></span></p></header>
   <div class="ld-st"><div class="ld-pos"><span>${gp&&gp.min?gp.name.replace(/ \d$/,''):'Starting'}</span><b id="ld-pos">${gp&&gp.min?(/\d$/.exec(gp.name)||[''])[0]:'P–'}</b></div><div><span>${gp&&gp.min?'Minutes':'Laps'}</span><b id="ld-laps">–</b></div><div><span>Weather</span><b>${WEATHER[cfg.weather]||'Dry'}</b></div><div><span>Tyres</span><b id="ld-ty"></b></div></div>
   <div class="ld-drv"><em>${D.num}</em><div><small>${nm.join(' ')}</small><b>${last}</b></div><img src="assets/ui/teams/round/${T.id}.webp" alt=""><span>${T.name}</span></div>
   <footer><div class="ld-bar"><i></i></div><div class="ld-t"><span id="ld-s"></span><b id="ld-p">0<small>%</small></b></div></footer>`;

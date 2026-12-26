@@ -245,7 +245,7 @@ function updateSafetyCar(dt,now){
   if(!scCar)return;const T=race.track,on=!!(race.sc&&!race.sc.gone&&race.sc.x!=null);   // not out: it stands at the end of the pit lane, lights off
   if(!on&&!(T&&T.info.pit)){scCar.visible=false;return}
   if(!on&&scParked.T!==T){scParked.T=T;parkSafetyCar(T,scParked)}const S=on?race.sc:scParked;scCar.visible=on||!!race.form||Math.hypot(camera.position.x-S.x,camera.position.z-S.y)<350;if(!scCar.visible)return;
-  const y=S.z??(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??T.elev[S.idx];
+  const y=S.z??(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??(T.ground?(q=>T.ground.at(q.i,q.t,q.s,T.step).z)(T.project(S.x,S.y,S.idx)):T.elev[S.idx]);   // the surface the cars stand on
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=!on?0:ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
@@ -370,7 +370,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w)continue;
         if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}const on=!gone&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on}}
     // the player's wings stand as steep as the setup says (more than in reality, so that it shows)
-    if(c.wg!=null){c._wg=c._wg==null?c.wg:c._wg+(c.wg-c._wg)*(1-Math.exp(-rdt*5));if(Math.abs(c._wg)>.01||u.tilted){u.tilted=true;for(const set of[u.lo||u.nodes,u.hiNodes])if(set){tilt(m,set.wing_front,-c._wg*.011);tilt(m,set.wing_rear,-c._wg*.026)}}}
+    if(c.wg!=null){const W=c._wg||(c._wg={...c.wg}),e=1-Math.exp(-rdt*5);W.f+=(c.wg.f-W.f)*e;W.r+=(c.wg.r-W.r)*e;if(Math.abs(W.f)+Math.abs(W.r)>.01||u.tilted){u.tilted=true;for(const set of[u.lo||u.nodes,u.hiNodes])if(set){tilt(m,set.wing_front,-W.f*.011);tilt(m,set.wing_rear,-W.r*.026)}}}
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
     c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
     {const U=u.wu||(u.wu=wheelUniforms()),P=c.pit;   // sidewall colour: the compound on the car (in the box: the new set, once the old wheels are off)

@@ -17,9 +17,9 @@ export function suspStep(c,dt){
   c.ps+=(tp-c.ps)*a;c.rs+=(tr-c.rs)*a;
   // stiff F1 suspension: ~0.5 degree nose dive under braking, a little squat on throttle, roll in corners (smoothed)
   // on springs and dampers (~2 Hz, just under critical): the body leans in, settles once and comes back, never snaps
-  const kk=170,kd=20;c.dp=c.dp||0;c.dr=c.dr||0;
-  c.dpv=(c.dpv||0)+((Math.max(-0.013,Math.min(0.007,(c.ax||0)*0.00028))-c.dp)*kk-(c.dpv||0)*kd)*dt;c.dp+=c.dpv*dt;
-  c.drv=(c.drv||0)+((Math.max(-0.013,Math.min(0.013,(c.ay||0)*0.00026))-c.dr)*kk-(c.drv||0)*kd)*dt;c.dr+=c.drv*dt;
+  const kk=170,kd=20,ln=c.su?c.su.lean:1;   // soft springs lean morec.dp=c.dp||0;c.dr=c.dr||0;
+  c.dpv=(c.dpv||0)+((ln*Math.max(-0.013,Math.min(0.007,(c.ax||0)*0.00028))-c.dp)*kk-(c.dpv||0)*kd)*dt;c.dp+=c.dpv*dt;
+  c.drv=(c.drv||0)+((ln*Math.max(-0.013,Math.min(0.013,(c.ay||0)*0.00026))-c.dr)*kk-(c.drv||0)*kd)*dt;c.dr+=c.drv*dt;
 }
 export const OVERTAKE=1.1; // 2026 overtake mode: +10% power within 1 s of the car ahead
 export const MAXV=92,WB=3.6,CAR_R=2.6,REV_ACC=10,REV_MAX=12; // reverse: 10 m/s², 43 km/h
@@ -31,11 +31,20 @@ export const brakeDecel=v=>15+0.004*v*v;         // ~4.8 g from 320 km/h
 export const driveAccel=(v,pw=1,drag=1)=>Math.min(TRACTION,POWER*pw/Math.max(v,1))-DRAG*drag*v*v;
 export const steerMax=v=>0.35/(1+v/30);         // rad of front-wheel lock at full input
 
-// the player's setup (wing 1-11, brake bias, aero balance) as small factors on the car; the balanced one (6 / 56 / 50) is null: the car as it always was
-//  wing: more = grip that grows with speed, and drag; bias: to the front = straighter, longer-lasting stops but less turn-in on the
-//  brakes, far from 56 the stopping distance grows; aero: to the front = quicker steering and grip off the throttle, less traction out of corners
-export function handling(s){const w=((s&&s.wing)??6)-6,b=((s&&s.bb)??56)-56,a=(((s&&s.aero)??50)-50)/10;if(!w&&!b&&!a)return null;
-  return{gv:.008*w,drag:1+.03*w,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a,off:1+.011*a,trac:1-.012*a,on:1-.011*a}}
+// the player's setup as small factors on the car; the balanced one (SETUP0) is null: the car as it always was
+//  fw, rw (1-11): front and rear wing. Both = grip that grows with speed, and drag. More front than rear = quicker steering and grip off the
+//   throttle, less traction out of corners; more rear = the other way round
+//  rh (20-52 mm): ride height. Low = the floor sucks the car down (and a little drag), but it hits the kerbs; high = safe on kerbs
+//  sus (1-11): soft = grip over kerbs and out of corners, stiff = quicker reactions. A low car on soft springs touches the ground at speed and loses floor suction
+//  bb (50-70 %): brake bias. To the front = straighter, longer-lasting stops but less turn-in on the brakes; far from 56 the stopping distance grows
+export const SETUP0={fw:6,rw:6,rh:36,sus:6,bb:56};
+// saves from before the two wings had their own setting: one wing and an aero balance
+export function fitSetup(s){const{wing,aero,...o}=s||{};if(wing!=null&&o.fw==null){const d=((aero??50)-50)*.3,c=v=>Math.max(1,Math.min(11,Math.round(v)));o.fw=c(wing+d);o.rw=c(wing-d)}return{...SETUP0,...o}}
+const parts=s=>{const q={...SETUP0,...s},h=(SETUP0.rh-q.rh)/16,k=(q.sus-6)/5;return{f:q.fw-6,r:q.rw-6,h,k,b:q.bb-56,floor:.012*h*(h>0&&k<0?1+.6*k*h:1)}};
+export function handling(s){const{f,r,h,k,b,floor}=parts(s);if(!f&&!r&&!h&&!k&&!b)return null;const w=(f+r)/2,a=Math.max(-1.2,Math.min(1.2,(f-r)/6));
+  return{gv:.008*w+floor,drag:1+.03*w+.01*h,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a+.05*k,off:1+.011*a,trac:1-.012*a-.008*k,on:1-.011*a,kerb:1-.06*h-.04*k,lean:1-.35*k}}
+// how the grip at 260 km/h is shared (% against the balanced car): front wing, rear wing, floor
+export function pressing(s){const{f,r,floor}=parts(s),v=72,g=(2*v*v/(v*v+V0)-.2)*100;return{front:.008*f*g,rear:.008*r*g,floor:floor*g}}
 const V0=35*35;
 // share of the lock that reaches the grip limit at this speed (a little over it): full input asks for this much. Without it a
 // key or a half-turned stick at 250 km/h asked for four times the grip, and the car snapped between straight and full turn
@@ -56,7 +65,7 @@ export function mkCar(T,name,color,lane,backM,ai){
 export function stepCar(c,dt,steerIn,gas,brake,R){
   const T=R.track,fx=Math.cos(c.h),fy=Math.sin(c.h);
   let vf=c.vx*fx+c.vy*fy,vl=-c.vx*fy+c.vy*fx;
-  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),WP=wheelPenalty(c),H=c.su,grip=H?S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip*(1+H.gv*(2*vf*vf/(vf*vf+V0)-.2)):S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip,dragF=H?(c.tow?0.72:1)*H.drag:c.tow?0.72:1;
+  const sp=Math.abs(vf),S=SURF[c.surf]||(c.off?SURF.g:SURF.a),WP=wheelPenalty(c),H=c.su,grip=H?S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip*(1+H.gv*(2*vf*vf/(vf*vf+V0)-.2))*(c.surf==='k'?H.kerb:1):S.grip*c.gr*tyreGrip(c)*dmgGrip(c)*WP.grip,dragF=H?(c.tow?0.72:1)*H.drag:c.tow?0.72:1;
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
@@ -94,7 +103,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     const g=T.ground.at(pr.i,pr.t,pr.s,T.step);c.z=g.z;c.surf=g.kind;c.pitch=Math.atan(g.slope);c.roll=-Math.atan(g.bank);c.off=g.kind==='g'||g.kind==='s'}
   if(c.inPit){c.off=false;c.surf='p'}   // pit lane: its own asphalt, beyond the track's barrier line
   // sausage kerbs behind the chicane apexes: riding one costs a little speed
-  if(T.__kerb&&!c.inPit&&(c.surf==='g'||c.surf==='k')&&sp>8){const n=T.nrm(pr.i),o=pr.s>0?.8:-.8,q=T.__kerb(c.x+n[0]*o,c.y+n[1]*o);if(q&&q.s){const k=Math.exp(-dt*.35);c.vx*=k;c.vy*=k}}
+  if(T.__kerb&&!c.inPit&&(c.surf==='g'||c.surf==='k')&&sp>8){const n=T.nrm(pr.i),o=pr.s>0?.8:-.8,q=T.__kerb(c.x+n[0]*o,c.y+n[1]*o);if(q&&q.s){const k=Math.exp(-dt*.35*(H?1+4*(1-H.kerb):1));c.vx*=k;c.vy*=k}}
   const kb=T.kerb&&T.kerb[pr.i]?T.kerbW:0;  // kerbs count as track
   if(!T.ground){c.off=pr.s>pr.wr+kb+0.6||pr.s<-pr.wl-kb-0.6;c.surf=c.off?'g':'a'}
   const run=T.elev[pr.i]>1?1.2:(T.pit[pr.i]&&Math.sign(pr.s)===T.pitSide)?T.pitWall-0.2:T.runoff;
