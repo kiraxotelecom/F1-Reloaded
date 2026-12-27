@@ -21,6 +21,7 @@ import{updateFeel}from'./feel.js';
 import{pickCompound}from'./pit.js';
 import{visWet}from'./conditions.js';
 import{updateMusic,unlockMusic}from'./music.js';
+import{playIntro,introOn}from'./ui/intro.js';
 import * as GP from'./weekend.js';
 import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTab,openGrid,closeOverlay}from'./ui/weekend.js';
 import{focusables,pick}from'./ui/nav.js';
@@ -144,7 +145,7 @@ let overT=0,endAt=0,padHat='',padHatT=0,padCam=false,padStart=false,padRestart=f
 function frame(now){
   requestAnimationFrame(frame);
   // music: menus and results; quieter under the race when switched on in Settings
-  updateMusic(inMenu||endShown||!!cfg.musicRace,inMenu||endShown?1:0.45,Math.min(0.1,(now-musicT)/1000));musicT=now;
+  updateMusic(!introOn()&&(inMenu||endShown||!!cfg.musicRace),inMenu||endShown?1:0.45,Math.min(0.1,(now-musicT)/1000));musicT=now;
   readPad();   // in the menus too: a button held through START doesn't act in the race
   const B=pad.btn,dir=pad.raw?padDir(pad.raw,B):'';
   if(B.some(Boolean)){document.body.classList.add('pad');unlockMusic()}else if(dir)document.body.classList.add('pad');
@@ -195,5 +196,5 @@ async function switchTrack(id,opt=null){
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
 if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='monza';
-paintSound();rollDriver();menu.open('main');
+paintSound();rollDriver();menu.open('main');playIntro();
 requestAnimationFrame(frame);
