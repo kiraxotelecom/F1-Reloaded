@@ -71,8 +71,10 @@ export async function check(id,say=()=>{}){const rows=[],row=(name,ok,text)=>row
     const span=a=>`samples ${a[0].toFixed(0)} to ${a[a.length-1].toFixed(0)}`;
     paintRow(label[e]+': pit lane does not lie on the track',over.length<4,over.length?span(over):'clear');
     paintRow(label[e]+': no pit line on the track',stray.length<4,stray.length?span(stray):'clear');
-    let run=0,best=0;for(let u=e?u0:o.a;u<=(e?o.b:u1);u+=.25){let k=false;for(let l=paint(u,o.sd)+2;l<paint(u,o.sd)+reach&&!k;l+=.2){const p=at(u,l*o.sd);k=!!(T.__kerb&&T.__kerb(p[0],p[2]))||/kerb/i.test(top(L,u,l*o.sd))}run=k?run+1:0;best=Math.max(best,run)}
-    const len=metres(best*.25);row(label[e]+': guide kerb along the outside',len>=12,len?`${len} m`:'none')}
+    // its length is measured on the ground: where the lane bends away the kerb runs across the samples of the track
+    let run=0,best=0,was=null;for(let u=e?u0:o.a-3;u<=(e?o.b:u1);u+=.1){let k=null;for(let l=paint(u,o.sd)+(u<o.a&&!e?.6:2);l<paint(u,o.sd)+reach&&!k;l+=.1){const p=at(u,l*o.sd);if(!(!e&&u<o.a)&&T.__kerb&&T.__kerb(p[0],p[2])||(!e&&u<o.a?/mouth_kerb/:/kerb/i).test(top(L,u,l*o.sd)))k=p}
+      if(k){const d=was?Math.hypot(k[0]-was[0],k[2]-was[2]):0;run=d<3?run+d:0}else run=0;was=k;best=Math.max(best,run)}
+    const len=Math.round(best);row(label[e]+': guide kerb along the outside',len>=12,len?`${len} m`:'none')}
 
   // ---- walls that stop a car but cannot be seen, along the pit wall: looked for at the height of a car, a fence above it is not a wall ----
   say('walls');{const sd=Math.sign(P.box.lat),F=P.fence||{from:P.limit[0],to:P.limit[1]},W=[],gone=[];

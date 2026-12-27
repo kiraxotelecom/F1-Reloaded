@@ -177,6 +177,8 @@ export function aiControl(c,T,cars,dt){
   for(const o of side){const away=Math.sign(c.s-o.s)||(c.code<o.code?1:-1);absLat=away>0?Math.max(absLat,o.s+SIDE_GAP-0.3):Math.min(absLat,o.s-SIDE_GAP+0.3)}
   if(hi<Infinity&&lo>-Infinity&&hi<lo)absLat=(hi+lo)/2;else absLat=Math.max(lo,Math.min(hi,absLat));
   absLat=Math.max(-(T.wl[j]-1),Math.min(T.wr[j]-1,absLat));
+  // boxing where the lane opens right behind a kerb (info.pit.keep: [from, to, metres off the edge on the pit side]): the wheels stay off that kerb
+  if(c.boxReq&&PI&&PI.keep){const[a,b,m]=PI.keep;if(j>=a&&j<=b)absLat=PI.box.lat>0?Math.min(absLat,T.wr[j]-m):Math.max(absLat,m-T.wl[j])}
   // rejoining from off the track: stay out until the cars coming along the edge have gone by (not for one that is out there too: a
   // queue leaving the pits would wait for each other)
   if(c.s>T.wr[i]-0.5||c.s<-(T.wl[i]-0.5)){const edge=c.s>0?T.wr[i]:-T.wl[i];
