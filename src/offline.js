@@ -14,3 +14,11 @@ if(!dev){isOffline();for(const k of['online','offline'])addEventListener(k,isOff
 // is this circuit kept on the device? model: its 3D model, named in its data
 export async function hasTrack(info){try{const d=await(await fetch(new URL(`./track/data/${info.data||info.id}.json`,import.meta.url))).json(),C=await caches.open('f1r-files');
   return!d.model||!!await C.match(new URL('../assets/tracks/'+d.model.file,import.meta.url).href,{ignoreSearch:true})}catch(e){return false}}
+// for Settings > Offline: the list of this version's files and which are kept. null: saving is not possible here (savedState.why)
+export async function savedState(){savedState.why='';if(dev){savedState.why='Works in the published game, not on this test address';return null}
+  try{const c=navigator.serviceWorker?.controller,r=c&&await(await caches.open('f1r-meta')).match(new URL('~list',document.baseURI).href);
+    if(!r){savedState.why='serviceWorker'in navigator?'Not ready yet. Open this page again in a moment':'This browser cannot save the game';return null}
+    const L=await r.json(),have=new Set((await(await caches.open('f1r-files')).keys()).map(q=>q.url));
+    return{v:L.v,f:L.f,has:(p,h)=>have.has(new URL(p,document.baseURI).href+'?h='+h)}}catch(e){savedState.why='This browser cannot save the game';return null}}
+// one file onto the device; true once it is there
+export const saveFile=p=>new Promise(r=>{const c=navigator.serviceWorker?.controller;if(!c)return r(false);const m=new MessageChannel(),t=setTimeout(()=>r(false),120000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();r(!!e.data)};c.postMessage({get:p},[m.port2])});

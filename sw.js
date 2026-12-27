@@ -4,7 +4,7 @@
 // This web address is shared with other games: only the caches called f1r-… are ours, never touch another one.
 const FILES='f1r-files',META='f1r-meta',ROOT=new URL('./',self.location).href;
 // menu pictures (another driver greets on every visit) and the day sky, wanted at any circuit: kept from the first visit on
-const BASE=/^assets\/(ui\/(home|drivers|cars_top|cars_studio|garage|teams|fonts|icon)\/|sky\/kloofendal)/;
+const BASE=/^assets\/(ui\/(home|drivers|cars_studio|garage|teams|fonts|icon)\/|sky\/kloofendal)/;
 // what any race needs, whichever teams come up: kept once the player has raced
 const KIT=/^assets\/(cars\/|crew\/(?!crew_v[34]|crew\.)|audio\/(crash|crowd|engine|fireworks|pit|podium)\/|drivers\/(incar_v2|podium)\.glb|drivers\/v2_livery\/|drivers\/v3\/(slots|incar|decals|suit|logo|wordmark|sponsor|boots))/;
 const isCode=p=>!p.startsWith('assets/');   // page, scripts and circuit data: kept complete, always one version
@@ -23,10 +23,12 @@ async function latest(ms){if(self.navigator.onLine===false)return null;const c=n
 
 async function print(buf){const h=new TextEncoder().encode('blob '+buf.byteLength+'\0'),a=new Uint8Array(h.length+buf.byteLength);a.set(h);a.set(new Uint8Array(buf),h.length);   // the way git does it
   return[...new Uint8Array(await crypto.subtle.digest('SHA-1',a))].slice(0,6).map(x=>x.toString(16).padStart(2,'0')).join('')}
-async function drop(C,p,keep){for(const q of await C.keys(ROOT+p,{ignoreSearch:true}))if(q.url!==keep)await C.delete(q)}
+// which versions of a file are kept, listed once: searching the cache for every file is slow when it holds a thousand
+let idx=null;const index=()=>idx||(idx=(async()=>{const m=new Map();for(const q of await(await files()).keys()){const p=q.url.slice(ROOT.length).split('?')[0];m.set(p,[...m.get(p)||[],q.url])}return m})());
+async function kept(C,p,k,tidy){const m=await index(),o=(m.get(p)||[]).filter(u=>u!==k);if(tidy)for(const u of o)await C.delete(u);m.set(p,tidy?[k]:[...o,k])}
 // keep a file, if it is the one the list means. tidy: older versions of it go
 async function store(p,h,res,tidy=true){try{const type=res.headers.get('content-type')||'application/octet-stream',buf=await res.arrayBuffer();if(await print(buf)!==h)return false;
-    const C=await files(),k=keyOf(p,h);await C.put(k,new Response(buf,{headers:{'content-type':type,'content-length':String(buf.byteLength)}}));if(tidy)await drop(C,p,k);return true}catch(e){return false}}
+    const C=await files(),k=keyOf(p,h);await C.put(k,new Response(buf,{headers:{'content-type':type,'content-length':String(buf.byteLength)}}));await kept(C,p,k,tidy);return true}catch(e){return false}}
 const busy=new Map();   // one download of a file at a time
 function grab(p,h,tidy){const k=keyOf(p,h);if(!busy.has(k))busy.set(k,(async()=>{for(const cache of['no-cache','reload']){const r=await fetch(ROOT+p,{cache});if(r.ok&&await store(p,h,r,tidy))return true}return false})().catch(()=>false).finally(()=>busy.delete(k)));return busy.get(k)}
 async function fetchAll(L,paths,tidy,n=6){const C=await files(),have=new Set((await C.keys()).map(q=>q.url)),Q=paths.filter(p=>L.f[p]&&!have.has(keyOf(p,L.f[p][0])));let ok=true;
@@ -34,7 +36,7 @@ async function fetchAll(L,paths,tidy,n=6){const C=await files(),have=new Set((aw
 const code=L=>Object.keys(L.f).filter(isCode);
 
 // a new version is used once all its code is here; what it no longer has goes. A changed picture or model stays until its new one has come
-async function use(L){list=L;await write('list',L);await write('next',null);await write('whole',L.v);
+async function use(L){list=L;idx=null;await write('list',L);await write('next',null);await write('whole',L.v);
   const C=await files();for(const q of await C.keys()){const u=new URL(q.url),p=u.href.slice(ROOT.length).split('?')[0],e=L.f[p];if(!e||(isCode(p)&&q.url!==keyOf(p,e[0])))await C.delete(q)}}
 
 let lax=null;   // the site was published without a new list: then the code comes from the web as long as there is internet
@@ -71,7 +73,9 @@ self.addEventListener('fetch',e=>{const q=e.request;if(q.method!=='GET')return;c
   if(p==='files.json'||p==='sw.js')return;e.respondWith(file(q,p,e))});
 
 // from the page (src/offline.js). keep: a few seconds after it opened, the files it loaded before this worker was there. kit: a race has been loaded
-self.addEventListener('message',e=>{const m=e.data;if(!m)return;e.waitUntil((async()=>{const L=await current();if(!L)return;
+self.addEventListener('message',e=>{const m=e.data;if(!m)return;
+  if(m.get){e.waitUntil((async()=>{const L=await current(),f=L&&L.f[m.get];e.ports[0].postMessage(!!f&&(!!await(await files()).match(keyOf(m.get,f[0]))||await grab(m.get,f[0])))})());return}   // Settings > Offline
+  e.waitUntil((async()=>{const L=await current();if(!L)return;
   const all=(re,n)=>fetchAll(L,Object.keys(L.f).filter(p=>re.test(p)),true,n);
   if(m.keep){if(await read('whole')!==L.v&&await fetchAll(L,code(L)))await write('whole',L.v);
     await fetchAll(L,m.keep.map(u=>decodeURI(u.split(/[?#]/)[0])).filter(u=>u.startsWith(ROOT)).map(u=>u.slice(ROOT.length)));

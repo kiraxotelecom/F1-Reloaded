@@ -377,6 +377,12 @@ body:not(.pad) .ponly,body.pad .konly{display:none!important}body.pad kbd.key{di
 .tgl i{position:absolute;inset:0;border-radius:calc(22*var(--u));background:rgba(255,255,255,.22);pointer-events:none;transition:background .2s}.tgl i::after{content:'';position:absolute;left:calc(5*var(--u));top:calc(5*var(--u));width:calc(34*var(--u));height:calc(34*var(--u));border-radius:50%;background:#fff;transition:transform .2s}.tgl input:checked+i{background:#fff}.tgl input:checked+i::after{background:#0a0b10;transform:translateX(calc(40*var(--u)))}
 .scams{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(16*var(--u));margin:calc(16*var(--u)) 0 calc(8*var(--u))}.scams button{position:relative;padding:0;border:0;background:none;color:#fff;cursor:pointer;text-align:left}
 .scams img{display:block;width:100%;aspect-ratio:100/66;object-fit:cover;filter:brightness(.62);transition:filter .2s}.scams button:is(:hover,.sel) img{filter:none}.scams b{display:block;box-sizing:border-box;padding:calc(13*var(--u)) calc(14*var(--u));font:650 max(calc(22*var(--u)),11px)/1 var(--ff)}.scams button.sel b{background:#fff;color:#0a0b10;font-weight:800}
+/* Settings > Offline (ui/offline.js) */
+.ofb{height:calc(58*var(--u));min-height:30px;padding:0 calc(26*var(--u)) 0 calc(34*var(--u));border:0;background:#fff;color:#0a0b10;clip-path:polygon(calc(13*var(--u)) 0,100% 0,100% 100%,0 100%);font:800 max(calc(23*var(--u)),11px)/1 var(--ff);cursor:pointer;white-space:nowrap}.ofb:hover{background:#e10600;color:#fff}#set .ofb:is(:focus-visible,.pad *:focus){clip-path:none}:is(.ofb,.ofp)[hidden]{display:none}
+.ofs{font:700 max(calc(23*var(--u)),11px)/1 var(--ff);white-space:nowrap;font-variant-numeric:tabular-nums;padding-right:calc(4*var(--u))}.ofp{height:max(calc(6*var(--u)),3px);margin-top:calc(14*var(--u));background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.24) var(--p))}
+.ofc{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(18*var(--u)) calc(16*var(--u));margin-top:calc(20*var(--u))}.ofc button{padding:0;border:0;background:none;color:#fff;cursor:pointer;text-align:left}.ofc button:disabled{cursor:default}
+.ofc img{display:block;width:100%;aspect-ratio:100/40;object-fit:cover;object-position:50% 62%;filter:brightness(.5);transition:filter .2s}.ofc button:is(.ok,.go,:hover:enabled) img{filter:none}.ofc i{display:block;height:max(calc(6*var(--u)),3px);background:linear-gradient(90deg,#fff var(--p),rgba(255,255,255,.24) var(--p))}
+.ofc .c{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding-top:calc(12*var(--u))}.ofc b{font:700 max(calc(23*var(--u)),11px)/1.1 var(--ff)}.ofc span{font:600 max(calc(20*var(--u)),10px)/1.1 var(--ff);color:#b9bec8;white-space:nowrap;font-variant-numeric:tabular-nums}.ofc .ok span{color:#fff}
 .kmh{margin:calc(34*var(--u)) 0 calc(16*var(--u));font:700 max(calc(28*var(--u)),13px)/1.15 var(--ff)}.kmh small{display:block;margin-top:calc(7*var(--u));font:500 max(calc(20*var(--u)),10px)/1.3 var(--ff);color:#b9bec8}
 .st-pg[data-pg=about] p{margin:calc(10*var(--u)) 0;max-width:calc(1060*var(--u));font:500 max(calc(20*var(--u)),11px)/1.5 var(--ff);color:#c3c7cf}.st-pg[data-pg=about] p b{color:#fff}
 #set a{color:#fff;text-decoration:underline;text-decoration-color:rgba(255,255,255,.4);text-underline-offset:.18em}#set a:hover{text-decoration-color:#fff}
@@ -798,7 +804,7 @@ html.wf :is(.wd,.hb b,.hme span,#m-main .logo,.dno,.dti,.dlv,.dgo,.cnm,:is(#m-se
 <div id="end"></div>
 <div id="menu"></div>
 <div id="set"><i class="hbar"></i><i class="hbar r"></i><h1 class="dti">Settings</h1><div class="st-tp"><span class="wd" id="st-w"></span><button data-mute></button></div>
-<nav class="st-tabs"><button data-tab="aids" class="on">Driving aids</button><button data-tab="controls">Controls</button><button data-tab="camera">Camera</button><button data-tab="graphics">Graphics</button><button data-tab="audio">Audio</button><button data-tab="about">About</button></nav>
+<nav class="st-tabs"><button data-tab="aids" class="on">Driving aids</button><button data-tab="controls">Controls</button><button data-tab="camera">Camera</button><button data-tab="graphics">Graphics</button><button data-tab="audio">Audio</button><button data-tab="offline">Offline</button><button data-tab="about">About</button></nav>
 <main class="st-body">
 <section class="st-pg on" data-pg="aids">
 <div class="srow"><div class="sl"><b>Braking assist</b><span>High brakes early and safely. Low helps only at the last moment</span></div><div class="seg"><button data-assist="off">Off</button><button data-assist="low">Low</button><button data-assist="medium">Medium</button><button data-assist="high">High</button></div></div>
@@ -839,6 +845,7 @@ html.wf :is(.wd,.hb b,.hme span,#m-main .logo,.dno,.dti,.dlv,.dgo,.cnm,:is(#m-se
 <div class="srow"><div class="sl"><b>Your songs</b><span>Audio files from this computer. They stay in this browser and are not uploaded. <em id="musMsg"></em></span><div id="musList"></div></div><div class="seg"><button id="musNext">Next song</button><button id="musAdd">Add songs</button><input id="musFile" type="file" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple style="display:none"></div></div>
 <div class="bindft"><button id="audReset" class="lnk">Reset to default</button><span>Volumes and switches only. Your songs stay.</span></div>
 </section>
+<section class="st-pg" data-pg="offline"></section>
 <section class="st-pg" data-pg="about" data-scroll tabindex="-1">
 <p><b>F1 Reloaded</b> – a fan-made prototype. Not affiliated with Formula 1, the FIA or any team.</p>
 <div id="credits"></div>
