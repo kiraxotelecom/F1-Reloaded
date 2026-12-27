@@ -3,7 +3,7 @@ import{cfg}from'./state.js';
 
 export const keys={},touch={L:0,R:0,G:0,B:0},tilt={raw:null,steer:0};
 
-addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.startsWith('Arrow'))e.preventDefault()});
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=1;if(e.key.startsWith('Arrow')&&e.target.type!=='range')e.preventDefault()});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
 
 for(const id of['L','R','G','B']){const el=document.getElementById(id);

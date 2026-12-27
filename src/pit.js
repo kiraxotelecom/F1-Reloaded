@@ -124,7 +124,7 @@ c.inPit=true;c.boxReq=false;
       const was=c.comp;c.comp=c.nextComp||pickCompound(R,c);
       // pit-stop notice for the timing tower
       R.pitFeed={code:c.code,team:c.team,from:was,to:c.comp,dur:P.t,t:performance.now()};c.tw=[1,1,1,1];c.flat=[0,0,0,0];const wing=!!(c.dmg&&c.dmg.fw>=0.25);if(wing)c.dmg.fw=0;
-      c.stops=(c.stops||0)+1;c.pitDone={t:P.t,comp:c.comp,wing};
+      c.stops=(c.stops||0)+1;(c.pitLog??=[]).push({lap:c.lap+1,t:P.t});c.pitDone={t:P.t,comp:c.comp,wing};
       const P3=[0,I.box.lat],L=pitLat(T,box+PULL_OUT/T.step);
       P.phase='pull';P.R=curve([P3,[7,P3[1]],[PULL_OUT-7,L],[PULL_OUT,L]]);P.d=0;P.v=0}
     return{script:true}}

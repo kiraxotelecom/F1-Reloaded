@@ -15,7 +15,7 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
-const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,quality:'auto',
+const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,mute:false,quality:'auto',
   setup:{...SETUP0,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS};
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -198,7 +198,7 @@ export function updateRace(dt,ctl){
   if(R.sess){judgeSession(R,dt);stepWeather(R,dt);return}
   updateFlags(R,dt);updatePenalties(R,dt);stepWeather(R,dt);
   // the player retired: the race ends for you a few seconds later
-  if(p.dnf&&!R.finished){p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
+  if(p.dnf&&!R.finished){p.dnfPos??=position(p);p.dnfT=(p.dnfT||0)+dt;if(p.dnfT>4){R.finished=true;p.finPos=null;R.state='end'}}
   if(p.done&&!R.finished){R.finished=true;p.finPos=position(p);R.state='end'}
 }
 

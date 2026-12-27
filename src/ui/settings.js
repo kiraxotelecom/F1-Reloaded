@@ -3,6 +3,7 @@ import{cfg,saveCfg,race,BIND_DEFAULTS,CFG_DEFAULTS}from'../state.js';
 import{tilt,askMotion,readPad,pad}from'../input.js';
 import{musicList,onMusic,addSongs,removeSong,nextSong}from'../music.js';
 import{TEAMS}from'../data/teams.js';
+import{paintSound}from'./sound.js';
 
 const $=id=>document.getElementById(id);
 
@@ -23,9 +24,10 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     el.querySelectorAll('[data-assist]').forEach(b=>b.classList.toggle('sel',b.dataset.assist===cfg.assist));
     el.querySelectorAll('[data-sassist]').forEach(b=>b.classList.toggle('sel',b.dataset.sassist===cfg.sassist));
     el.querySelectorAll('[data-line]').forEach(b=>b.classList.toggle('sel',b.dataset.line===cfg.line));
-    $('padDz').value=Math.round(cfg.padDz*100);$('padDz').style.setProperty('--p',(cfg.padDz*100-2)/28*100+'%');$('dzv').textContent=Math.round(cfg.padDz*100)+'%';
-    $('padCurve').value=Math.round(cfg.padCurve*10);$('padCurve').style.setProperty('--p',(cfg.padCurve*10-10)/12*100+'%');$('crv').textContent=cfg.padCurve<=1.05?'linear':cfg.padCurve.toFixed(1);
-    $('lock').value=cfg.lock;$('lock').style.setProperty('--p',(cfg.lock-10)/35*100+'%');$('lockv').textContent=cfg.lock;$('inv').checked=cfg.inv;saveCfg()}
+    $('padDz').value=Math.round(cfg.padDz*100);$('dzv').textContent=Math.round(cfg.padDz*100)+'%';
+    $('padCurve').value=Math.round(cfg.padCurve*10);$('crv').textContent=cfg.padCurve<=1.05?'1.0':cfg.padCurve.toFixed(1);
+    $('lock').value=cfg.lock;$('lockv').textContent=cfg.lock+'°';$('inv').checked=cfg.inv;
+    el.querySelectorAll('.srng').forEach(i=>{i.style.setProperty('--p',(i.value-i.min)/(i.max-i.min)*100+'%');const e=i.nextElementSibling;if(!e.id)e.textContent=i.value});paintSound();saveCfg()}
   // section tabs: click, Tab / Shift+Tab, or LB / RB (menu.js gamepad poll calls settingsTab)
   const TABS=['aids','controls','camera','graphics','audio','about'];
   function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0}
@@ -35,7 +37,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     else if(e.key==='Escape'&&!window.bindCapture&&!document.getElementById('menu').classList.contains('on')){e.preventDefault();$('close').click()}});
   function showTilt(){if(!open)return;if(tilt.raw!=null)$('tiltdbg').textContent='tilt '+tilt.raw.toFixed(1)+'° → steer '+tilt.steer.toFixed(2);
     // live controller test: name, steer (centred bar), throttle, brake
-    readPad();$('padname').textContent=pad.connected?`${pad.id.replace(/\(.*?\)/g,'').trim()||'Gamepad'} · ${pad.std?'standard layout':'generic layout'}`:'No controller found. Plug it in and press any button.';
+    readPad();$('padname').textContent=pad.connected?`${pad.id.replace(/\(.*?\)/g,'').trim()||'Gamepad'} · ${pad.std?'standard layout':'generic layout'}`:'No controller found. Plug it in and press any button';
     const st=$('pv-s');st.style.left=(pad.steer<0?50+pad.steer*50:50)+'%';st.style.width=Math.abs(pad.steer)*50+'%';
     $('pv-g').style.width=pad.gas*100+'%';$('pv-b').style.width=pad.brake*100+'%';requestAnimationFrame(showTilt)}
   el.addEventListener('click',async e=>{const b=e.target.closest('button')||e.target;
@@ -91,11 +93,11 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   el.addEventListener('click',e=>{const b=e.target.closest('[data-bk],[data-bp]');if(b){e.stopPropagation();startCap(b)}},true);
   $('bindReset').addEventListener('click',()=>{cfg.binds=structuredClone(BIND_DEFAULTS);cfg.padDz=0.12;cfg.padCurve=1.4;sync();paintBinds()});
   // audio only: switches and volumes; the player's own songs stay
-  $('audReset').addEventListener('click',()=>{for(const k of['voiceOn','vEng','vCom','vSfx','vEngine','vTrack','vCrowd','musicOn','musicRace','vMusic'])cfg[k]=CFG_DEFAULTS[k];sync()});
+  $('audReset').addEventListener('click',()=>{for(const k of['voiceOn','vEng','vCom','vSfx','vEngine','vTrack','vCrowd','musicOn','musicRace','vMusic','mute'])cfg[k]=CFG_DEFAULTS[k];sync();dispatchEvent(new Event('mute'))});
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
   let from=null;
-  function show(inRace,grid){from=document.activeElement;open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('close').textContent=ses?'Keep driving':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace&&!grid?'':'none';if(grid)$('close').textContent='Back to the grid';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
+  function show(inRace,grid){from=document.activeElement;open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('st-w').textContent=inRace?ses?'Session paused':'Race paused':'';$('st-b').textContent=$('close').textContent=ses?'Keep driving':grid?'Back to the grid':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace&&!grid?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

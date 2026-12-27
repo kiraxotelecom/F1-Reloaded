@@ -197,7 +197,7 @@ const _f=[0,0,0];
 export function updateSfx(R,dt,camera,paused){
   const a=A;if(!a||!a.ctx)return;const ctx=a.ctx,T=ctx.currentTime,p=R.player;
   const live=!paused&&p&&(R.state==='race'||R.state==='count'||R.state==='end');
-  a.master.gain.setTargetAtTime(live?(cfg.vSfx??0.8):0,T,0.15);if(!live)return;
+  a.master.gain.setTargetAtTime(live&&!cfg.mute?(cfg.vSfx??0.8):0,T,0.15);if(!live)return;
   a.engBus.gain.setTargetAtTime((cfg.vEngine??0.8)*1.25,T,0.1);a.trkBus.gain.setTargetAtTime((cfg.vTrack??0.8)*1.25,T,0.1);a.crowdBus.gain.setTargetAtTime((cfg.vCrowd??0.8)*1.25,T,0.1);
   // listener = the camera
   const L=ctx.listener;camera.getWorldDirection(_dir);_f[0]=_dir.x;_f[1]=_dir.y;_f[2]=_dir.z;

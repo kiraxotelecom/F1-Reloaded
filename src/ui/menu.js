@@ -40,7 +40,7 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
   root.innerHTML=`
 <section class="scr" id="m-main"><div class="hbg"></div><div class="hbg"></div><div class="hsc"></div><i class="hbar"></i><i class="hbar r"></i><i class="hbar b"></i><i class="hbar b r"></i>
  <div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div>
- <div class="hme"><span id="h-lv"></span><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div>
+ <div class="hme"><span id="h-lv"></span><button class="gear spk" data-mute></button><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div>
  <nav class="hm" aria-label="Main menu">
   <button class="hb" data-now style="--i:0"><b>Race now</b><small class="always" id="h-sub"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
   <button class="hb" data-go="gp" style="--i:1"><b>Grand Prix</b><small id="h-gp"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
@@ -333,7 +333,8 @@ ${hubHTML()}
   const KEYS={track:{t:'[data-drop=tod]',w:'[data-drop=wx]','#2':'[data-drop=tod]','#3':'[data-drop=wx]'},gp:{s:'[data-gpskip]',p:'[data-news]',n:'[data-gpnew]','#2':'[data-gpskip]','#3':'[data-news]'}},press=q=>{const b=root.querySelector('.scr.on '+q);if(b&&!b.disabled)b.click()};
   // Enter (A) on the driver, team or circuit that is already chosen goes on to the next screen
   const goOn=f=>{const c=f&&f.matches&&f.matches('[data-drv].sel,[data-team].sel,[data-tk].sel,#m-setup [data-rs].on,#m-setup [data-tyre].on,#m-setup [data-preset].on,#m-setup input')&&root.querySelector('.scr.on [data-cont]');if(c)c.click();return!!c};
-  addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on')||window.bindCapture)return;document.body.classList.remove('pad');
+  addEventListener('keydown',e=>{if(!root.classList.contains('on')&&setOpen()&&DIRS[e.key]&&!window.bindCapture){if(!(document.activeElement.type==='range'&&/Left|Right/.test(e.key))){e.preventDefault();move(...DIRS[e.key])}return}   // the settings during a race
+    if(!root.classList.contains('on')||$('m-busy').classList.contains('on')||window.bindCapture)return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
     else if(e.key==='Enter'&&!setOpen()&&a&&a.matches('[data-drv],[data-team],[data-tk],#m-setup [data-rs],#m-setup [data-tyre],#m-setup [data-preset],#m-setup input')&&(e.repeat||goOn(a)))e.preventDefault();
@@ -375,7 +376,7 @@ ${hubHTML()}
 
   return{
     open(name='main',arg){root.classList.add('on');gp=name!=='main';show(name,arg);if(!padRaf)padRaf=requestAnimationFrame(pollPad)},
-    close(){root.classList.remove('on');cur=null;if(tmap){tmap.stop();mapOf=null}spin.drop();tunnel.stop();releaseCars([cfg.team])},
+    close(){root.classList.remove('on');cur=null;if(tmap)tmap.map.stop();if(gmap)gmap.map.stop();kPics.stop();gPics.stop();spin.drop();tunnel.stop();releaseCars([cfg.team])},
     get isOpen(){return root.classList.contains('on')}
   };
 }

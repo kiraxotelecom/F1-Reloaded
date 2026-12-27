@@ -44,7 +44,7 @@ for(const ev of['pointerup','keydown'])addEventListener(ev,unlockMusic,{passive:
 
 // every frame: on = music wanted here, k = level for this screen; fades in and out
 export function updateMusic(on,k,dt){
-  on=on&&cfg.musicOn!==false&&(cfg.vMusic??0.7)>0&&list.some(t=>!t.bad);
+  on=on&&!cfg.mute&&cfg.musicOn!==false&&(cfg.vMusic??0.7)>0&&list.some(t=>!t.bad);
   if(on!==wants){wants=on;if(on){if(!el)nextSong(1);else play()}changed()}
   if(!el)return;
   const to=on?k:0;level+=(to-level)*Math.min(1,dt*(on?2:4));

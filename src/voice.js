@@ -26,17 +26,18 @@ const radioListeners=[];export const onRadio=f=>radioListeners.push(f);
 let an=null,anBuf=null;export function radioLevel(){if(!an)return 0;an.getByteTimeDomainData(anBuf);let m=0;for(let i=0;i<anBuf.length;i+=4){const v=Math.abs(anBuf[i]-128);if(v>m)m=v}return m/128}
 
 // ---- audio graph ----
-let ctx=null,engBus=null,comBus=null,comDuck=null;
+let out=null,ctx=null,engBus=null,comBus=null,comDuck=null;
 function audio(){
-  if(ctx)return ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ctx=new AC();
+  if(ctx)return ctx;const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return null;ctx=new AC();out=ctx.createGain();out.gain.value=cfg.mute?0:1;out.connect(ctx.destination);
   // engineer: band-limited, slightly driven radio
   const hp=ctx.createBiquadFilter();hp.type='highpass';hp.frequency.value=330;
   const lp=ctx.createBiquadFilter();lp.type='lowpass';lp.frequency.value=3300;
   const pk=ctx.createBiquadFilter();pk.type='peaking';pk.frequency.value=1600;pk.gain.value=4;
   const sh=ctx.createWaveShaper(),cv=new Float32Array(1024);for(let i=0;i<1024;i++){const x=i/511.5-1;cv[i]=Math.tanh(2.2*x)/Math.tanh(2.2)}sh.curve=cv;
-  engBus=ctx.createGain();engBus.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(sh);const eg=ctx.createGain();eg.gain.value=0.9;sh.connect(eg);eg.connect(ctx.destination);an=ctx.createAnalyser();an.fftSize=512;anBuf=new Uint8Array(an.fftSize);eg.connect(an);
-  comDuck=ctx.createGain();comBus=ctx.createGain();comBus.connect(comDuck);comDuck.connect(ctx.destination);
+  engBus=ctx.createGain();engBus.connect(hp);hp.connect(lp);lp.connect(pk);pk.connect(sh);const eg=ctx.createGain();eg.gain.value=0.9;sh.connect(eg);eg.connect(out);an=ctx.createAnalyser();an.fftSize=512;anBuf=new Uint8Array(an.fftSize);eg.connect(an);
+  comDuck=ctx.createGain();comBus=ctx.createGain();comBus.connect(comDuck);comDuck.connect(out);
   return ctx}
+addEventListener('mute',()=>{if(out)out.gain.setTargetAtTime(cfg.mute?0:1,ctx.currentTime,.02)});   // all sound off (ui/sound.js)
 // browsers only start audio after a click / key press
 for(const ev of['pointerdown','keydown','touchstart'])addEventListener(ev,()=>{const c=audio();if(c&&c.state==='suspended')c.resume()},{passive:true});
 

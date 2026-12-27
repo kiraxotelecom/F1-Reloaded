@@ -287,6 +287,6 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
   function frame(now){if(dead)return;raf=requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;if(ready)t+=dt;if(!warm)S0=t;uT.value=t;
     ticks.forEach(f=>f());figs.forEach((f,i)=>f&&pose(f,i));aimCam();draw()}
   raf=requestAnimationFrame(frame);
-  return{seek(x){S0=t-x},dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
+  return{seek(x){S0=t-x},age:()=>figs.length?since():0,dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
     renderer.dispose();renderer.forceContextLoss();canvas.remove()}};
 }

@@ -120,7 +120,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(sec===c.sec+1){c.cur[c.sec]=R.raceT-c.secStart;c.secStart=R.raceT;c.sec=sec}
   if(lapNo>c.lap&&lapNo>=1){
     const lt=R.raceT-c.lapStart;c.cur[2]=R.raceT-c.secStart;
-    c.laps.push(lt);if(c.best===null||lt<c.best)c.best=lt;
+    c.laps.push(lt);(c.lapPos??=[]).push(1+R.cars.filter(o=>o!==c&&o.prog>c.prog).length);if(c.best===null||lt<c.best)c.best=lt;
     for(let k=0;k<3;k++)if(c.cur[k]!=null&&(c.bestSec[k]===null||c.cur[k]<c.bestSec[k]))c.bestSec[k]=c.cur[k];
     c.last=c.cur;c.cur=[];c.sec=0;c.secStart=R.raceT;c.lapStart=R.raceT;c.lap=lapNo;
     if((c.lap>=R.laps||R.won)&&!c.done){c.done=true;c.finT=R.raceT;R.won=true}}   // once the winner is home, a lapped car finishes as it next crosses the line

@@ -51,6 +51,7 @@ export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
 // the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
 // Add more to a circuit and the screens fade from one to the next
 const PICS=Object.fromEntries(['bahrain','spa','monza','marina_bay','yas_marina'].map(t=>[t,[1,2,3,4].map(n=>[`${t}_${n}`,100])]));
+export const picsOf=t=>PICS[t]||[];
 export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
 export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');
   const put=()=>{const my=id,[f,x]=PICS[id][i],src=`assets/ui/circuits/${f}.jpg`,m=new Image();m.onload=()=>{if(my!==id)return;const n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=bl.style.backgroundImage=`url(${src})`;L[n].style.setProperty('--px',x+'%');L[n].classList.add('on');L[1-n].classList.remove('on')};m.src=src};

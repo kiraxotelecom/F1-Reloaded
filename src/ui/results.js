@@ -1,71 +1,80 @@
-// End-of-race results overlay (#end): classification and the player's race stats.
-import{portraitTag}from'./portraits.js';
+// The end of a race (#end). Finished: the podium ceremony with the names of the three, then the result over it.
+// Retired: your race with the damage, or (T) the running order when you retired.
 import{fmt}from'../hud.js';
 import{team}from'../data/teams.js';
 import{createPodium}from'./podium.js';
-import{raceRewards,profile,levelSpan}from'../rewards.js';
+import{raceRewards,profile,levelOf,levelSpan}from'../rewards.js';
 import{cfg}from'../state.js';
 import{raceTime,finishTime,classify,lapsRun,lapGap}from'../penalties.js';
-let paidGen=-1,paid=null;
-let podium=null,shown=false;
-const hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
-export function hideResults(){shown=false;if(podium){podium.dispose();podium=null}}
+import{esc,surname,ord,NAMEC}from'./parts.js';
+import*as GP from'../weekend.js';
+const CEREMONY=10;   // s of the ceremony before the result comes up by itself (Enter: at once)
+let paidGen=-1,paid=null,podium=null,shown=false,timer=0,view='',retired=null;
+const $=id=>document.getElementById(id),hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
+const WHY={wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage',stopped:'Car stopped on track',reversing:'Reversing on track',wrongway:'Driving the wrong way'};
+export function hideResults(){shown=false;view='';retired=null;clearInterval(timer);if(podium){podium.dispose();podium=null}}
+// the ceremony is over: the result. True when it was still running
+export function skipPodium(){if(!shown||view!=='pod')return false;clearInterval(timer);view='res';$('end').classList.remove('pod');$('r-keys').innerHTML=keys(view);if(document.body.classList.contains('pad'))$('again').focus({preventScroll:true});return true}
+// retired: your race <-> the running order
+export function toggleOrder(){if(!shown||!retired)return;const had=$('end').contains(document.activeElement);view=view==='ord'?'dnf':'ord';paintRetired();if(had||document.body.classList.contains('pad'))$('again').focus({preventScroll:true})}
 
-const $=id=>document.getElementById(id);
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let wk=false;
+const hint=(k,p,t,id)=>`<${id?`button class="hkb" id="${id}"`:'b'}><kbd class="key">${k}</kbd><kbd class="pad ${p.toLowerCase()}">${p}</kbd><span>${t}</span></${id?'button':'b'}>`;
+const keys=v=>v==='pod'?hint('Enter','A','Skip','r-skip'):hint('Enter','A',wk?'Continue':'Race again')+(v==='dnf'?hint('T','X','Running order'):v==='ord'?hint('T','X','Your race'):'')+(wk?'':hint('Esc','B','Main menu','tomenu'));
+const go=()=>`<button class="dgo" id="again">${wk?'Continue':'Race again'} <span>›</span></button>`;
+const long=t=>t>=3600?`${Math.floor(t/3600)}:${String(Math.floor(t%3600/60)).padStart(2,'0')}:${(t%60).toFixed(3).padStart(6,'0')}`:fmt(t);
+const logo=c=>`assets/ui/teams/round/${c.team}.webp`,plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
-const ord=n=>n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10===3&&n%100!==13?'rd':'th');
 export function showResults(R){
-  const p=R.player,T=R.track;
-  // finished cars by time, the rest by distance; gaps of running cars estimated from the winner's average speed
-  const order=classify(R);   // penalties count, also against cars still coming home; retired cars last
-  const pos=order.indexOf(p)+1;   // same order as the table, so the title and the table always agree
-  const lead=order[0],v=Math.max(1,lead.prog/Math.max(1,R.raceT)),fin=!!p.done;
-  const pn=c=>c.pen&&!c.dnf?` <small class="pen">+${c.pen}s</small>`:'';
-  const gap=c=>(c.dnf?'DNF':fin?(c===lead?fmt(finishTime(c,R)):lapsRun(lead,R)>lapsRun(c,R)?lapGap(lead,c,R):'+'+(finishTime(c,R)-finishTime(lead,R)).toFixed(3)):c===lead?'Leader':'+'+((lead.prog-c.prog)/v).toFixed(1));
-  const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);    // fastest lap of the race (purple)
-  const grid=c=>R.cars.indexOf(c)+1;                                              // cars array is in grid order
-  hideResults();shown=true;const gen=R.gen;   // 3D podium with the top three in their liveries behind the panels
-  // (retired: no podium, just you and your helmet in a dark garage)
-  const out=!!p.dnf,look=c=>{const T=team(c.team);return{helmet:hex(c.helmet),color:T.color,accent:T.accent,team:T.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
-  $('end').classList.toggle('out',out);$('end').classList.toggle('few',R.cars.length<=8);
-  // in a Grand Prix weekend both ways out lead back to the weekend
-  {const wk=!!R.wk,ft=$('end').querySelector('.rft'),hint=(el,t)=>{el.lastChild.textContent=' '+t};$('tomenu').style.display=wk?'none':'';$('again').textContent=wk?'Continue ›':'Race again ›';const H=ft.querySelectorAll('span');H[0].style.display=wk?'none':'';hint(H[1],wk?'Continue':'Race again')}
-  $('r-kick').textContent=p.dnf?'Did not finish':pos===1?'Race winner':pos<=3?'Podium finish':'Race result';
-  $('r-title').textContent=p.dnf?'Retired':pos===1?'Victory':pos<=3?`${ord(pos)} place`:`Finished ${ord(pos)}`;
-  $('r-title').className=!out&&pos<=3?'gold':'';
-  $('r-list-h').textContent=out?'Running order':'Classification';
-  $('r-sub').textContent=`${T.info.flag||''} ${T.name} // ${R.laps} laps // ${p.name||p.code}`;
-  $('r-count').textContent=out?'when you retired':`${R.cars.length} cars`;
-  $('r-list').innerHTML=order.map((c,i)=>{const d=grid(c)-(i+1),tm=team(c.team);
-    return`<div class="rrow${c===p?' mine':''}${i<3?' p'+(i+1):''}" style="--i:${i}"><b class="p">${i+1}${d?`<small class="${d>0?'up':'dn'}">${d>0?'▲':'▼'}${Math.abs(d)}</small>`:''}</b>
-      <i style="background:${tm.color}"></i><span>${portraitTag(c.code,'fc',`background:${tm.color}`)}${c.num!=null?`<em>${c.num}</em>`:''}${esc(c.code)}${pn(c)}<small>${esc(tm.name)}</small></span>
-      <b class="g">${gap(c)}</b><b class="bl${c===fl?' fl':''}">${c.best!=null?fmt(c.best).replace(/^0:/,''):'—'}</b></div>`}).join('');
-  // your race: position vs grid, time, best lap, lap chart, best sectors
-  const d=grid(p)-pos,laps=p.laps||[],mx=Math.max(...laps,1),mn=Math.min(...laps);
-  const SC=['#ff3b3b','#38b6ff','#ffd21f'];
+  const p=R.player,T=R.track,out=!!p.dnf,order=classify(R),pos=order.indexOf(p)+1,lead=order[0],fin=!!p.done;   // penalties count, also against cars still coming home; retired cars last
+  const v=Math.max(1,lead.prog/Math.max(1,R.raceT)),fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null),grid=c=>R.cars.indexOf(c)+1;   // fastest lap (purple); the cars are in grid order
+  const gap=c=>c.dnf?'Out':fin?c===lead?long(finishTime(c,R)):lapsRun(lead,R)>lapsRun(c,R)?lapGap(lead,c,R):'+'+(finishTime(c,R)-finishTime(lead,R)).toFixed(3):c===lead?'Leader':'+'+((lead.prog-c.prog)/v).toFixed(1);
+  const name=c=>esc(surname(c.name||c.code));
+  hideResults();shown=true;wk=!!(R.wk&&GP.weekend());const gen=R.gen,s=wk&&GP.current();
   // rewards: paid once per race (the results can be redrawn), only when the player has finished
-  if(paidGen!==R.gen){paidGen=R.gen;paid=p.done?raceRewards(R,pos,fl,cfg.raceLen||5):null}
-  // retired: what broke and how far you got, instead of times you never set
-  const dm=p.dmg||{},lostN=(p.lost||[]).filter(Boolean).length,pct=x=>Math.round(Math.min(1,x||0)*100);
-  const dist=Math.max(0,p.prog)*T.step/1000,total=R.laps*T.pts.length*T.step/1000,frac=Math.min(1,dist/total);
-  const dam=[['Front wing',pct(dm.fw)],['Rear wing',pct(dm.rw)],['Floor',pct(dm.fl)],['Suspension',pct(dm.su)]];
-  const report=`<div class="rsub">Race distance</div><div class="rdist"><i><u style="width:${(frac*100).toFixed(1)}%"></u></i><p><b>${dist.toFixed(1)} km</b><span>of ${total.toFixed(1)} km</span></p></div>
-    <div class="rsub">Damage report</div><div class="rdam">${lostN?`<p class="bad"><span>Wheels</span><b>${lostN} lost</b></p>`:''}${dam.map(([n,v])=>`<p class="${v>=60?'bad':v>=20?'mid':''}"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v?v+'%':'OK'}</b></p>`).join('')}</div>`;
+  if(paidGen!==R.gen){paidGen=R.gen;paid=fin?raceRewards(R,pos,fl,cfg.raceLen||5):null}
+  const table=wide=>`<div class="rzr hd2"><b></b><i></i><u></u><span>Driver</span>${wide?'<s>Started</s><s>Stops</s><s>Penalty</s>':''}<em>Best lap</em><em>Gap</em></div>`+order.map((c,i)=>`<div class="rzr${c===p?' me2':c.dnf?' ko':''}" style="--t:${team(c.team).color}"><b>${i+1}</b><i></i><img src="${logo(c)}" alt=""><span>${name(c)}${!wide&&c.pen&&!c.dnf?`<s>+${c.pen} s</s>`:''}</span>${wide?`<s class="n">${grid(c)}</s><s class="n">${c.stops||0}</s><s class="n">${c.pen?`+${c.pen} s`:'–'}</s>`:''}<em>${c.best!=null?`<s class="${c===fl?'p':'n'}">${fmt(c.best)}</s>`:'–'}</em><em class="${c.dnf?'out':'g2'}">${gap(c)}</em></div>`).join('');
   // the stewards' decisions about the player, and about drivers who hit the player
-  const DC=(R.decisions||[]).filter(d=>d.c===p||(d.o===p&&d.kind!=='none')).sort((x,y)=>(y.sec>0)-(x.sec>0)).slice(0,3).sort((x,y)=>x.lap-y.lap),low=t=>t[0]+t.slice(1).toLowerCase();
-  const stew=DC.length?`<div class="rsub">Stewards</div><div class="rstw">${DC.map(d=>`<p class="${d.kind}"><em>L${d.lap}</em><span>${d.c===p?`${low(d.why)}${d.o?` <small>${d.kind==='none'?'with':'on'} ${esc(d.o.code)}</small>`:''}`:`${esc(d.c.code)}: ${low(d.why).toLowerCase()} <small>on you</small>`}</span><b>${d.served?`${d.sec}s served`:d.sec?`+${d.sec}s`:d.kind==='warn'?'Warning':'No action'}</b></p>`).join('')}</div>`:'';
-  const W=paid,[l0,l1]=levelSpan(W?W.level:1),lvF=W?Math.min(1,(profile.xp-l0)/(l1-l0)):0;
-  const rew=W?`<div class="rsub">Rewards</div><div class="rrew"><div class="rtot"><div><b>+${W.xp}</b><span>XP</span></div><div><b class="cn">+${W.coins}</b><span>Coins</span></div>
-      <div class="rlv"><span>Level ${W.level}${W.levelUp?' <em>Level up!</em>':''}</span><i><u style="width:${(lvF*100).toFixed(1)}%"></u></i><small>${profile.xp-l0} / ${l1-l0} XP · ${profile.coins} coins</small></div></div>
-      ${W.lines.map(l=>`<p><span>${esc(l.label)}</span><b>+${l.xp} XP</b><b class="cn">+${l.coins}</b></p>`).join('')}</div>`:out?'<p class="rnote">Finish the race to earn XP and coins.</p>':'';
-  $('r-stats').innerHTML=`<div class="rph"><h3>Your race</h3><span>${esc(team(p.team).name)}</span></div>
-    <div class="rbig"><div class="pos"><b>${p.dnf?'DNF':'P'+pos}</b><p>Started ${ord(grid(p))}<br>${p.dnf?`<span style="color:#ff453a">Retired: ${({wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage',stopped:'Car stopped on track',reversing:'Reversing on track',wrongway:'Driving the wrong way'}[p.dnfWhy]||'Heavy damage').toLowerCase()}</span>`:d>0?`<span style="color:#4cd964">▲ ${d} place${d>1?'s':''} gained</span>`:d<0?`<span style="color:#ff453a">▼ ${-d} place${d<-1?'s':''} lost</span>`:'Held position'}</p>${portraitTag(p.code,'face')}</div>
-      ${out?`<div><span>Reached</span><b>Lap ${Math.min(R.laps,Math.max(0,p.lap)+1)}<small>of ${R.laps}</small></b></div><div><span>Top speed</span><b>${Math.round((p.vmax||0)*3.6)}<small>km/h</small></b></div>`:`<div><span>Race time</span><b>${fmt(raceTime(p))}</b>${p.pen?`<small style="color:#ff9f0a">incl. ${p.pen}s penalty</small>`:''}</div><div><span>Best lap</span><b class="${p===fl?'fl':''}">${fmt(p.best)}</b>${p===fl?'<small style="color:#c77dff">Fastest</small>':''}</div>`}</div>${stew}${out?report:''}
-    ${laps.length&&!out?`<div class="rsub">Lap times</div>
-    <div class="rlaps">${laps.map((t,i)=>`<div class="${t===mn?'best':''}" style="--i:${i};height:${20+70*((t-mn*0.97)/(mx-mn*0.97||1))}%"><em>${fmt(t).replace(/^0:/,'')}</em><span>L${i+1}</span></div>`).join('')}</div>`:''}
-    ${!out&&(p.bestSec||[]).some(x=>x!=null)?`<div class="rsub">Best sectors</div>
-    <div class="rsecs">${[0,1,2].map(k=>`<div style="--sc:${SC[k]}"><span>S${k+1}</span><b>${p.bestSec&&p.bestSec[k]!=null?p.bestSec[k].toFixed(3):'—'}</b></div>`).join('')}</div>`:''}${rew}`;
+  const stew=(R.decisions||[]).filter(d=>d.kind!=='none'&&(d.c===p||d.o===p)).sort((x,y)=>(y.sec>0)-(x.sec>0)).slice(0,2).sort((x,y)=>x.lap-y.lap).map(d=>[d.c===p?`Lap ${d.lap}, ${d.why.toLowerCase()}`:`${surname(d.c.name||d.c.code)}, ${d.why.toLowerCase()}`,d.served?`${d.sec} s served`:d.sec?`+${d.sec} s`:'Warning']);
+  const E=$('end'),title=wk?`${s?s.name:'Race'}, ${GP.gpName()}, ${plural(R.laps,'lap')}`:`Race now, ${T.name}`,head=`<i class="hbar"></i><i class="hbar r"></i><h1 class="dti">${esc(title)}</h1><span class="dlv wd">Level ${levelOf(profile.xp)}</span>`;
+  E.style.setProperty('--c',NAMEC[p.team]||team(p.team).color);
+  if(out){view='dnf';retired={p,R,T,grid,table,stew,head};paintRetired();return}
+  view='pod';E.className=(E.classList.contains('on')?'on ':'')+'pod';
+  const top=order.filter(c=>!c.dnf).slice(0,3),P=[grid(p),...(p.lapPos||[])],d=grid(p)-pos,next=order[1],laps=p.laps||[],mn=Math.min(...laps),W=paid,pits=p.pitLog||[],longRace=laps.length>5;
+  const lines=[pos===1?next&&!next.dnf?lapsRun(next,R)<lapsRun(p,R)?`${lapGap(p,next,R).slice(1)} ahead of ${name(next)}`:`${(finishTime(next,R)-finishTime(p,R)).toFixed(3)} s ahead of ${name(next)}`:'':lapsRun(lead,R)>lapsRun(p,R)?`${lapGap(lead,p,R).slice(1)} behind ${name(lead)}`:`${(finishTime(p,R)-finishTime(lead,R)).toFixed(3)} s behind ${name(lead)}`,
+    d?`Started ${ord(grid(p))}, ${plural(Math.abs(d),'place')} ${d>0?'gained':'lost'}`:`Started ${ord(grid(p))}`].filter(Boolean),xp=W?levelBar(W):'';
+  const row=(a,b,k='')=>`<div><span>${esc(a)}</span><b class="${k}">${b}</b></div>`,best=t=>t===mn?p===fl?'p':'':'';
+  const rows=[row('Race time',long(raceTime(p)))];
+  if(longRace){rows.push(row(`Best lap, lap ${laps.indexOf(mn)+1}`,fmt(mn),best(mn)));if(pits.length)rows.push(row(`Pit stop${pits.length>1?'s':''}, lap ${pits.map(x=>x.lap).join(', ')}`,pits.map(x=>x.t.toFixed(1)).join(' / ')+' s'))}
+  else{laps.forEach((t,i)=>rows.push(row(`Lap ${i+1}`,fmt(t),best(t))));if(pits.length)rows.push(row(`Pit stop, lap ${pits.map(x=>x.lap).join(', ')}`,pits.map(x=>x.t.toFixed(1)).join(' / ')+' s'));
+    if(rows.length+stew.length<=5)(p.bestSec||[]).forEach((t,k)=>t!=null&&rows.push(row(`Sector ${k+1}`,t.toFixed(3))))}
+  for(const[a,b]of stew)rows.push(row(a,b,'pen'));
+  E.innerHTML=`<div class="rvig"></div>${head}<i class="rhd"></i><i class="rft"></i><div class="etab rl">${table(false)}</div>
+  <div class="mi rr"><h2 class="wd">P${pos}</h2><h3 class="wd">${pos===1?s&&s.sprint?'Sprint winner':'Race winner':pos<=3?'On the podium':`Finished ${ord(pos)}`}</h3><p>${lines.join('<br>')}</p><div class="fl">${rows.join('')}</div>${longRace?charts(P,laps,pits,mn,p===fl,Math.max(40,62-20*stew.length)):''}${xp}</div>
+  <div class="low">${top.map((c,i)=>`<div class="l3${i?'':' w'}" style="--c:${NAMEC[c.team]||team(c.team).color}"><b class="wd">${i+1}</b><img src="${logo(c)}" alt=""><div><small class="wd">${esc(String(c.name||'').split(' ')[0])}</small><strong class="wd">${name(c)}</strong><em>${gap(c)}</em></div></div>`).join('')}</div>
+  <div class="hky" id="r-keys">${keys(view)}</div><footer class="rbt">${go()}</footer>`;
   // last, so the 3D view can frame itself between the finished panels
-  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;const l=$('r-list'),me=l.querySelector('.mine');if(me)l.scrollTop=me.offsetTop-l.offsetTop-l.clientHeight/2;podium=createPodium($('end'),out?[look(p)]:order.filter(c=>!c.dnf).slice(0,3).map(look),{out,venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap})});
+  const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
+  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;fit();podium=createPodium(E,top.map(look),{venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap});
+    const t0=performance.now();timer=setInterval(()=>{if(podium&&podium.age()>CEREMONY||performance.now()-t0>30000)skipPodium()},250)});
 }
+// XP and coins earned, and how far it is to the next level; the bar fills from where it was before the race
+function levelBar(W){const[l0,l1]=levelSpan(W.level),k=x=>(Math.max(0,Math.min(1,(x-l0)/(l1-l0)))*100).toFixed(1)+'%';
+  return`<div class="elv"><p><b>Level ${W.level}</b><span>+${W.xp} XP&nbsp;&nbsp; +${W.coins} coins</span></p><i style="--a:${k(profile.xp-W.xp)};--b:${k(profile.xp)}"><u></u></i><small><em>${W.levelUp?'New level':''}</em>${profile.xp-l0} of ${l1-l0} XP</small></div>`}
+// a headline or name too long for its column gets smaller
+addEventListener('resize',()=>{if(shown)fit()});
+function fit(){for(const e of $('end').querySelectorAll('.mi h3')){e.style.fontSize='';const w=e.parentNode.clientWidth;if(e.offsetWidth>w&&w)e.style.fontSize=`${parseFloat(getComputedStyle(e).fontSize)*w/e.offsetWidth}px`}}
+// a long race in two small charts: the position after each lap, and the lap times (higher = faster); a dashed line at each stop
+function charts(P,laps,pits,mn,purple,h){const w=408,n=laps.length,X=i=>i/n*w,hi=Math.max(...P,2),y=v=>8+(v-1)/(hi-1)*(h-16),q=[...laps].sort((a,b)=>a-b),top=Math.max(q[Math.floor(n*.85)]-mn,.6)*1.15,Y=t=>8+Math.min(1,(t-mn)/top)*(h-16),b=laps.indexOf(mn),L=i=>n>1?i/(n-1)*w:w/2;
+  const box=(t,r,x,body)=>`<div class="ect" style="--h:${h}"><div><span>${t}</span><b>${r}</b></div><svg viewBox="0 0 ${w} ${h}">${pits.map(k=>`<line class="st" x1="${x(k)}" x2="${x(k)}" y1="0" y2="${h}"/>`).join('')}${body}</svg></div>`;
+  return box('Position',`P${P[0]} to P${P[P.length-1]}`,k=>X(k.lap),`<path d="M0 ${y(P[0])}${P.slice(1).map((v,i)=>`H${X(i+1).toFixed(1)}V${y(v).toFixed(1)}`).join('')}" style="stroke:var(--c);stroke-width:4"/><circle cx="${w}" cy="${y(P[P.length-1])}" r="6" style="fill:var(--c)"/>`)
+    +box('Lap times',`${n} laps`,k=>L(k.lap-1),`<path d="${laps.map((t,i)=>(i?'L':'M')+L(i).toFixed(1)+' '+Y(t).toFixed(1)).join('')}" style="stroke:#fff;stroke-width:2.6"/><circle cx="${L(b)}" cy="${Y(mn)}" r="7" fill="${purple?'#d58bff':'#fff'}"/>`)}
+
+function paintRetired(){const{p,R,T,grid,table,stew,head}=retired,E=$('end'),lap=Math.min(R.laps,Math.max(0,p.lap)+1),why=WHY[p.dnfWhy]||'Heavy damage',ordr=view==='ord';
+  E.className=(E.classList.contains('on')?'on ':'')+'out'+(ordr?' ord':'');const foot=`<div class="hky" id="r-keys">${keys(view)}</div><footer class="rbt"><button class="lnk" id="r-ord">${ordr?'Your race':'Running order'}</button>${go()}</footer>`;
+  if(ordr){E.innerHTML=`<div class="dbg on" style="background-image:url(assets/ui/home/bg/${p.team}.webp)"></div><div class="rzn wd" style="font-size:calc(270*var(--u))">DNF</div><div class="dpc" style="background-image:url(assets/ui/drivers/big/${p.code}.webp)"></div><div class="rvig"></div>${head.replace(/<h1 class="dti">.*?<\/h1>/,`<h1 class="dti">Running order when you retired, ${esc(T.name)}</h1>`)}<div class="rz">${table(true)}</div><div class="rzt" style="z-index:3"><h2 class="wd">Retired</h2><p>${why}, lap ${lap} of ${R.laps}</p></div>${foot}`;return}
+  const g=p.dmg||{},pc=x=>Math.round(Math.min(1,x||0)*100),lost=(p.lost||[]).filter(Boolean).length;
+  const dam=[...(lost?[['Wheels',100,`${lost} lost`]]:[]),...[['Suspension',pc(g.su)],['Front wing',pc(g.fw)],['Rear wing',pc(g.rw)],['Floor',pc(g.fl)]].sort((a,b)=>b[1]-a[1])];
+  E.innerHTML=`<div class="eim off" style="background-image:url(assets/ui/home/hero/${p.code}.webp)"></div><div class="rvig"></div>${head}<div class="tin"><p class="tcy wd">Lap ${lap} of ${R.laps}</p><h2 class="wd">Retired</h2><p class="ewy wd">${why}</p></div>
+  <div class="efx">${[['Running','P'+(p.dnfPos||grid(p))],['Started','P'+grid(p)],['Distance',(Math.max(0,p.prog)*T.step/1000).toFixed(1)+' km'],['Top speed',Math.round((p.vmax||0)*3.6)+' km/h']].map(([a,b])=>`<div><span>${a}</span><b class="wd">${b}</b></div>`).join('')}</div>
+  <div class="edm"><h4>Damage</h4>${dam.map(([n,v,t])=>`<p style="--p:${v}%;--k:${v>=60?'#ff5a4a':v>=20?'#ffb02e':'#fff'}">${n}<u></u><em>${t||(v?v+'%':'OK')}</em></p>`).join('')}${stew.length?`<h4>Stewards</h4>${stew.map(([a,b])=>`<p class="sw">${esc(a)}<em>${b}</em></p>`).join('')}`:''}</div>${foot}`}

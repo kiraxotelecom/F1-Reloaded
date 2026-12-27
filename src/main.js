@@ -1,4 +1,5 @@
 // Boot + main loop. Physics runs at a fixed 120 Hz; rendering once per animation frame.
+import{paintSound}from'./ui/sound.js';
 import{renderer,scene,camera,hudCtx,view,renderFrame,resetCamera,applyEnv,setQuality,quality,prepareRace}from'./render.js';
 import{loadTrack,buildTrackMesh,unloadTrack}from'./track/track.js';
 import{trackInfo,tod}from'./data/tracks.js';
@@ -11,7 +12,7 @@ import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
 import{pitCam}from'./pitcam.js';
-import{showResults,hideResults}from'./ui/results.js';
+import{showResults,hideResults,skipPodium,toggleOrder}from'./ui/results.js';
 import{openLoading,loadingRace,stepLoading,closeLoading}from'./ui/loading.js';
 import{initDebug}from'./debug.js';
 import{updateVoice}from'./voice.js';
@@ -40,7 +41,7 @@ function toggleBox(){const p=race.player;if(race.state!=='race'||!p||p.pit||p.do
 const TY5=['soft','mid','hard','inter','wet'],choosing=p=>p&&!race.sess&&(p.boxReq||(p.pit&&p.pit.phase==='in'));
 addEventListener('keydown',()=>document.body.classList.remove('pad'));
 addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'||window.bindCapture)return;
-  if(endShown){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){endMove(...D);return}if(e.key==='Enter'){if(!$('end').contains(document.activeElement))again()}else if(e.key==='Escape')leaveEnd();return}   // results: Enter = race again, Esc = main menu
+  if(endShown){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){endMove(...D);return}if(e.key==='Enter'){if(skipPodium())e.preventDefault();else if(!$('end').contains(document.activeElement))again()}else if(e.key==='Escape')leaveEnd();else if(e.key.toLowerCase()==='t'&&!e.repeat)toggleOrder();return}   // results: Enter = the result, then race again, Esc = main menu, T = the running order
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(gpo.on){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){e.preventDefault();overlayMove(...D);return}   // the garage panel and the starting grid
     if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){if(!e.defaultPrevented)openPause();return}}
@@ -52,12 +53,12 @@ addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'|
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 // the pause panel; on the starting grid the race stays stopped behind it
 const openPause=()=>settings.open(true,gpo.on==='grid');
-// results: left / right between the two buttons, up / down through the lists
-function endMove(dx,dy){if(dy){for(const l of['r-list','r-stats'])$(l).scrollTop+=dy*70;return}const b=pick(focusables($('end').querySelector('.rft')),$('end').contains(document.activeElement)?document.activeElement:$('again'),dx,0);b&&b.focus({preventScroll:true})}
+// results: between the buttons
+function endMove(dx,dy){const b=pick(focusables($('end')),$('end').contains(document.activeElement)?document.activeElement:$('again'),dx,dy);b&&b.focus({preventScroll:true})}
 const skipForm=()=>{if(race.form&&!paused)race.form.skip=true};
 addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#h-skip'))skipForm()});
 const again=()=>race.wk&&GP.weekend()?finishRaceDay():newRace(),leaveEnd=()=>race.wk&&GP.weekend()?finishRaceDay():toMenu();
-$('again').addEventListener('click',again);$('tomenu').addEventListener('click',leaveEnd);
+$('end').addEventListener('click',e=>{const b=e.target.closest('button');if(b)({again,tomenu:leaveEnd,'r-skip':skipPodium,'r-ord':toggleOrder})[b.id]?.()});
 // Android: go fullscreen and lock to landscape (iPhone Safari can't; the CSS rotation covers it)
 function goLandscape(){const d=document.documentElement;try{const p=d.requestFullscreen?d.requestFullscreen({navigationUI:'hide'}):null;
   if(p&&p.then)p.then(()=>screen.orientation&&screen.orientation.lock&&screen.orientation.lock('landscape')).catch(()=>{})}catch(e){}}
@@ -100,7 +101,7 @@ function freeTrack(){if(trackGroup)unloadTrack(trackGroup,scene);trackGroup=null
 async function startSession(){
   const W=GP.weekend(),s=GP.current();if(!s||resetting)return;goLandscape();const motion=cfg.steer==='tilt'?askMotion():null,info=trackInfo(W.track);
   GP.applyCfg(s);const opt=s.type==='race'?GP.prepOptions(s):GP.raceOptions(s),key=W.track+tod.v,old=carTex(meshes);
-  await openLoading(info,false,{kick:GP.gpName(),name:s.name,min:s.type==='race'?0:GP.minutes(s)});
+  await openLoading(info,false,{kick:GP.gpName(),name:s.name,day:s.day,type:s.type,cut:s.cut,min:s.type==='race'?0:GP.minutes(s)});
   try{if(trackGroup&&loaded===key){resetRace(race.track,true,opt);loadingRace();resetCamera();await new Promise(r=>setTimeout(r,40))}else if(!await switchTrack(W.track,opt)){GP.release();return}
     stepLoading(.1);await readyRace(stepLoading);const now=carTex(meshes);for(const t of old)if(!now.has(t)&&t!==scene.environment)t.dispose();await motion;menu.close();
     endShown=false;endAt=0;inMenu=false;paused=false;acc=0;overT=0}
@@ -147,8 +148,8 @@ function frame(now){
   if(!inMenu&&!resetting&&!window.bindCapture){const set=$('set').style.display==='block',free=i=>!Object.values(cfg.binds.pad).includes(i),
       hit=i=>!!B[i]&&!padWas[i]&&!set&&!setWas,A=hit(0),b=hit(1);   // setWas: the press that closed the settings does nothing here
     if((endShown||gpo.on)&&!set){if(dir&&(dir!==padHat||now>padHatT)){(endShown?endMove:overlayMove)(...DIR[dir]);padHatT=now+(dir===padHat?110:380)}padHat=dir}else padHat='x';
-    if(endShown){if(document.body.classList.contains('pad')&&!$('end').contains(document.activeElement))$('again').focus({preventScroll:true});
-      if(A)(document.activeElement===$('tomenu')?leaveEnd:again)();else if(b)leaveEnd();else if(hit(9))again()}
+    if(endShown){if(document.body.classList.contains('pad')&&!$('end').contains(document.activeElement))$('again')?.focus({preventScroll:true});
+      if(A){if(!skipPodium()){const a=document.activeElement;(a&&a.matches('#end button')?a:$('again')).click()}}else if(b)leaveEnd();else if(hit(2))toggleOrder();else if(hit(9)&&!skipPodium())again()}
     else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
     else if(race.form&&!paused&&A)skipForm();
     if(!endShown&&!gpo.on&&pad.cam&&!padCam&&!paused)cycleCam();if(!endShown&&!gpo.on&&pad.restart&&!padRestart&&!paused&&!race.wk)newRace();
@@ -189,5 +190,5 @@ async function switchTrack(id,opt=null){
 const want=new URLSearchParams(location.search).get('track');
 if(want&&trackInfo(want)&&!trackInfo(want).soon){cfg.track=want;saveCfg()}
 if(!trackInfo(cfg.track)||trackInfo(cfg.track).soon)cfg.track='monza';
-rollDriver();menu.open('main');
+paintSound();rollDriver();menu.open('main');
 requestAnimationFrame(frame);
