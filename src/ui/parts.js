@@ -50,7 +50,7 @@ const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',l
 export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
 // the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
 // Add more to a circuit and the screens fade from one to the next
-const PICS={bahrain:[['bahrain_gp_v2',46]],spa:[['spa_gp',70]],monza:[['monza_v2',0]],marina_bay:[['marina_bay_gp',52]],yas_marina:[['yas_marina_v3',12]]};
+const PICS=Object.fromEntries(['bahrain','spa','monza','marina_bay','yas_marina'].map(t=>[t,[1,2,3,4].map(n=>[`${t}_${n}`,100])]));
 export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
 export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');
   const put=()=>{const my=id,[f,x]=PICS[id][i],src=`assets/ui/circuits/${f}.jpg`,m=new Image();m.onload=()=>{if(my!==id)return;const n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=bl.style.backgroundImage=`url(${src})`;L[n].style.setProperty('--px',x+'%');L[n].classList.add('on');L[1-n].classList.remove('on')};m.src=src};
