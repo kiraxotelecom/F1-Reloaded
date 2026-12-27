@@ -6,7 +6,8 @@ import{setLod,ghostStep,animateWheels,WHEEL_R,updateArms,loadGLB}from'./cars.js'
 import{updateDash}from'./dash.js';
 import{race,INTRO,cfg}from'./state.js';
 import{dressWheels,dressFar,setTyre,wheelUniforms,liveryOf}from'./wheels.js';
-import{initFx,updateFx,cameraShake,clearFx,addLooseWheel,addLoosePart}from'./fx.js';
+import{initFx,updateFx,cameraShake,clearFx,addLooseWheel}from'./fx.js';
+import{stepDamage,warmDamage}from'./damage.js';
 import{createWeather}from'./weather.js';
 import{createLens}from'./lens.js';
 import{createNightSky}from'./nightsky.js';
@@ -247,9 +248,6 @@ function updateSafetyCar(dt,now){
   scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=!on?0:ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
-// a broken-off wing: a copy of the car's own part, thrown clear (fx.js addLoosePart tumbles it and lays it on the road)
-function throwPart(w,c,dir){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
-  const fx=Math.cos(c.h),fz=Math.sin(c.h);addLoosePart(cl,c.vx*0.75+fx*dir*3+(Math.random()-0.5)*4,2+Math.random()*3,c.vy*0.75+fz*dir*3+(Math.random()-0.5)*4,c.zSurf??c.z)}
 // a torn-off wheel: a copy of the car's own wheel (tyre, rim, brake) thrown clear, bouncing and rolling (fx.js)
 function throwWheel(w,c,k){w.updateMatrixWorld(true);const cl=w.clone(true);cl.visible=true;w.matrixWorld.decompose(cl.position,cl.quaternion,cl.scale);scene.add(cl);
   const fx=Math.cos(c.h),fz=Math.sin(c.h),side=k%2?1:-1;
@@ -290,9 +288,20 @@ scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite)){back.
   try{for(const t of outs){renderer.setRenderTarget(t);renderer.render(scene,t===mirrorRT?mirrorCam:camera)}}finally{renderer.setRenderTarget(null);for(let i=back.length;i--;){const[o,k,v]=back[i];o[k]=v}}
   const sh=shadowShaders();if(sh)await limit(sh,8000);
   {let t=performance.now();for(const q of renderer.info.programs.slice()){q.getUniforms();if(performance.now()-t>30){await rest();t=performance.now()}}}   // a shader's first use costs time too: not in the race
-  onStep(1)}
+  warmLater(meshes,outs);onStep(1)}
+// In the garage and on the formation lap: what damaged and dissolving cars need, one material at a time. Its shaders are built
+// in the background, then it is drawn once in a normal frame, so that a crash doesn't freeze the picture
+let warmId=0,frameN=0;export const warm={left:0};
+async function warmLater(meshes,outs){const id=++warmId,wait=ms=>new Promise(r=>setTimeout(r,ms));let pic=null;scene.traverse(o=>{if(!pic&&o.isMesh&&o.material&&o.material.map&&o.material.map.image)pic=o.material.map});
+  const jobs=warmDamage(meshes,pic);warm.left=jobs.length;
+  while(jobs.length){await wait(30);if(id!==warmId)return;const set=jobs.splice(0,1),back=renderer.getRenderTarget(),fog=scene.fog,L=[];
+    try{for(const x of set)for(const t of x.userData.depth?[sun.shadow.map]:outs){if(x.userData.depth&&!t)continue;renderer.setRenderTarget(t);if(x.userData.depth)scene.fog=null;const m=x.material;if(x.userData.depth)x.material=x.customDepthMaterial;try{L.push(renderer.compileAsync(x,camera,scene))}finally{x.material=m;scene.fog=fog}}}catch(e){console.warn('warm',e)}finally{renderer.setRenderTarget(back)}
+    await Promise.race([Promise.all(L).catch(()=>{}),wait(4000)]);if(id!==warmId)return;
+    for(const x of set){scene.add(x);const n=frameN;for(let k=0;k<100&&frameN<n+2;k++)await wait(16);scene.remove(x)}
+    warm.left=jobs.length}}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
+  frameN++;
   for(const[m,cs]of contacts)if(!meshes.includes(m)){scene.remove(cs);contacts.delete(m)}   // cars gone (new race / menu)
   if(cars!==fxCars){fxCars=cars;clearFx()}
   // formation lap (formation.js): TV cameras. Through a long lens a car far away is big: the detail follows its size in the
@@ -360,13 +369,14 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     if(c.hitFx&&c.paintOf!==m){c.paintOf=m;c.paint=liveryOf(u.lo||u.nodes)}
     const vf=c.vx*Math.cos(c.h)+c.vy*Math.sin(c.h);// visible spin capped at ~17 degrees a frame: real spin at speed (200+ degrees a frame) aliases into a slow backwards warble
     {const st=vf*rdt/WHEEL_R;u.spin=(u.spin+Math.sign(st)*Math.min(Math.abs(st),0.3))%(2*Math.PI)}
-    {const dd=camera.position.distanceTo(m.position)*lens0;setLod(m,c===p?1:dd<quality.lodHi&&(!hiCars||hiCars.has(c))?0:dd<quality.lod2?1:2)}
+    {const dd=camera.position.distanceTo(m.position)*lens0;setLod(m,c===p?1:dd<quality.lodHi&&(!hiCars||hiCars.has(c))?0:dd<quality.lod2||u.dv&&dd<260?1:2)}   // a damaged car keeps its parts further away
     // recovered retired car: off the circuit
     if(m.visible===!!c.gone)m.visible=!c.gone;if(c.gone)return;
     // dissolving (retired / finished AI): its own copies of the materials fade to nothing, no shadow
-    if(c.fade>0){if(!u.fadeMats){u.fadeMats=[];m.traverse(o=>{if(!o.isMesh)return;o.castShadow=false;const ms=Array.isArray(o.material)?o.material:[o.material];
+    if(c.fade>0){if(!u.fadeMats){u.fadeMats=[];u.fadeOld=[];m.traverse(o=>{if(!o.isMesh)return;u.fadeOld.push([o,o.material,o.castShadow]);o.castShadow=false;const ms=Array.isArray(o.material)?o.material:[o.material];
         const cl=ms.map(x=>{const y=x.clone();y.onBeforeCompile=x.onBeforeCompile;y.customProgramCacheKey=x.customProgramCacheKey;y.transparent=true;y.depthWrite=false;u.fadeMats.push(y);return y});o.material=Array.isArray(o.material)?cl:cl[0]})}
       const op=Math.max(0,1-c.fade);for(const x of u.fadeMats)x.opacity=op}
+    else if(u.fadeMats){for(const[o,t,sh]of u.fadeOld){o.material=t;o.castShadow=sh}for(const x of u.fadeMats)x.dispose();u.fadeMats=u.fadeOld=null}   // back from the garage (practice, qualifying): solid again
     // lost wheels disappear from the car (both detail levels); a flat tyre sags a little
     // the baked wheels and wings show only while the baked car does (not under the full-detail or the merged one)
     const loOn=u.lod!==0&&!(u.lod===2&&u.lo&&u.lo.lod2);
@@ -375,11 +385,11 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
       const on=vis&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on;
       // flat: the corner sits a few cm lower (no squash: a scaled wheel would wobble as it spins)
       const drop=c.flat[k]&&!c.lost[k]?0.045:0;w.userData.y0??=w.position.y;const py=w.userData.y0+((c._wo?c._wo[k]:0)-drop)/(m.scale.y||1);if(w.position.y!==py)w.position.y=py}}
-    // a front wing broken off in a crash (heavy damage) disappears from the car
-    // a broken wing comes off: the car's own wing is thrown (a copy, from whichever model is showing) and the car loses it
-    if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;if(!gone)c['_thrown_'+nm]=false;   // new wing fitted in the pits
+    stepDamage(c,m);   // bent, torn and scratched bodywork; pieces and whole wings that break off are thrown from here (damage.js)
+    // a wing that broken comes off, and the car loses it
+    if(c.dmg)for(const[nm,d]of[['wing_front',c.dmg.fw],['wing_rear',c.dmg.rw]]){const gone=d>=0.85;   // until a new wing is fitted in the pits
       for(const set of[u.lo||u.nodes,u.hiNodes]){const w=set&&set[nm];if(!w)continue;
-        if(gone&&!c['_thrown_'+nm]&&(set===u.nodes)){c['_thrown_'+nm]=true;throwPart(w,c,nm==='wing_front'?1:-1)}const on=!gone&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on}}
+        const on=!gone&&(set!==u.lo||loOn);if(w.visible!==on)w.visible=on}}
     // the player's wings stand as steep as the setup says (more than in reality, so that it shows)
     if(c.wg!=null){const W=c._wg||(c._wg={...c.wg}),e=1-Math.exp(-rdt*5);W.f+=(c.wg.f-W.f)*e;W.r+=(c.wg.r-W.r)*e;if(Math.abs(W.f)+Math.abs(W.r)>.01||u.tilted){u.tilted=true;for(const set of[u.lo||u.nodes,u.hiNodes])if(set){tilt(m,set.wing_front,-W.f*.011);tilt(m,set.wing_rear,-W.r*.026)}}}
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed

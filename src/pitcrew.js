@@ -14,6 +14,7 @@ import{garageKit,buildGarage,buildStand,clearWall,gearMaterial,clearBays,cutFloo
 import{wheelUniforms,ownTyre,setTyre}from'./wheels.js';
 import{pitFx}from'./fx.js';
 import{gunSound}from'./sfx.js';
+import{crewWings}from'./damage.js';
 import{floorPlan,parkedCars,nextStep}from'./crewnav.js';
 
 export const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
@@ -102,7 +103,7 @@ const _a=[0,0,0],_b=[0,0,0],lim=(a,b,v)=>Math.max(a,Math.min(b,v)),wrapA=a=>a-PI
 function runStop(t,now,dt,camd){
   const c=t.car,P=c&&c.pit,ph=P?P.phase:'gone',C=t.crew,R=gearOf(t);wheelCopies(t,t.mesh);R.g.visible=true;
   // stopped: work where the car really is
-  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.oldC=c.comp;t.F=t.Fc;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;t.fxd=0;t.J=[0,0,0,0];for(const r of ROLES)C[r].stepped=false}
+  if((ph==='box'||ph==='park')&&t.stopFor!==P){t.stopFor=P;t.oldC=c.comp;t.F=t.Fc;t.done=false;t.wing=c.dmg&&c.dmg.fw>=.25;t.t0=0;t.fxd=0;t.J=[0,0,0,0];if(t.wing&&t.gear)crewWings(t.mesh,t.gear.oldWing,t.gear.newWing);for(const r of ROLES)C[r].stepped=false}
   if(ph==='in'){t.F=t.Fc;t.wing=c.dmg&&c.dmg.fw>=.25;t.done=false}
   if(ph==='box'&&P.t<.1)t.F={x:c.x,y:t.Fc.y,z:c.y,h:c.h,slope:t.Fc.slope};
   const F=t.F,rem=ph==='park'?P.C.len-P.d:ph==='box'?0:99,D=ph==='box'?P.dur:2.3,st=ph==='box'?Math.min(P.t,D):ph==='pull'||ph==='out'||ph==='gone'?99:-1,q=Math.min(1.12,(t.wing?2.3:D)/2.3),out=st>=99;

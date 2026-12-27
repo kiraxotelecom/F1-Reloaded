@@ -2,6 +2,7 @@
 // off the track, a little grit on the kerbs, sparks from the floor at top speed. Two instanced, camera-facing particle
 // pools updated on the CPU (no allocation per frame); cars far from the camera emit nothing.
 import * as THREE from 'three';
+import{NO_DMG}from'./physics.js';
 
 const MAXP=1500,MAXS=600;
 // four different smoke billows, made once: density in r, the way each bit of it faces in g / b (so the sun shades it)
@@ -151,11 +152,11 @@ function stepObjWheels(dt){for(let i=OW.length-1;i>=0;i--){const o=OW[i],w=o.use
     w.roll+=sp*dt/w.r;_e.set(w.tilt,0,0);o.quaternion.copy(w.q0).multiply(_q.setFromAxisAngle(_ax.set(1,0,0),w.roll));
     if(w.tilt){_q.setFromAxisAngle(_ax.set(Math.cos(w.h),0,Math.sin(w.h)),w.tilt);o.quaternion.premultiply(_q);o.position.y=Math.max(o.position.y,w.g+0.2)}}}
 const OP=[];
-export function addLoosePart(obj,vx,vy,vz,ground){obj.userData.lp={vx,vy,vz,g:ground,age:0,ax:new THREE.Vector3(R()-0.5,R()-0.5,R()-0.5).normalize(),w:(R()-0.5)*14,rest:false};OP.push(obj);if(OP.length>10){const o=OP.shift();o.parent&&o.parent.remove(o)}}
+export function addLoosePart(obj,vx,vy,vz,ground,lift=.05){obj.userData.lp={vx,vy,vz,lift,g:ground,age:0,ax:new THREE.Vector3(R()-0.5,R()-0.5,R()-0.5).normalize(),w:(R()-0.5)*14,rest:false};OP.push(obj);if(OP.length>18){const o=OP.shift();o.parent&&o.parent.remove(o)}}
 function stepParts(dt){for(let i=OP.length-1;i>=0;i--){const o=OP[i],p=o.userData.lp;p.age+=dt;if(p.age>40){o.parent&&o.parent.remove(o);OP.splice(i,1);continue}if(p.rest)continue;
     p.vy-=9.8*dt;o.position.x+=p.vx*dt;o.position.y+=p.vy*dt;o.position.z+=p.vz*dt;o.quaternion.premultiply(_q.setFromAxisAngle(p.ax,p.w*dt));
     if(surf&&o.position.y<p.g+.8){const h=surf(o.position.x,o.position.z,p.g);if(h!=null&&Math.abs(h-p.g)<1.2)p.g=h}
-    if(o.position.y<p.g+0.05){o.position.y=p.g+0.05;if(p.vy<0)p.vy*=-0.25;p.vx*=0.9;p.vz*=0.9;p.w*=0.6;   // scrapes along, loses spin
+    if(o.position.y<p.g+p.lift){o.position.y=p.g+p.lift;if(p.vy<0)p.vy*=-0.25;p.vx*=0.9;p.vz*=0.9;p.w*=0.6;   // scrapes along, loses spin
       if(Math.hypot(p.vx,p.vz)<0.6&&Math.abs(p.vy)<0.5){p.rest=true;_e.setFromQuaternion(o.quaternion,'YXZ');o.quaternion.setFromEuler(_e.set(0,_e.y,0,'YXZ'))}}}}   // lies flat
 function stepWheels(dt){stepObjWheels(dt);stepParts(dt);let n=0;for(let i=WL.length-1;i>=0;i--){const w=WL[i];w.age+=dt;if(w.age>14){WL.splice(i,1);continue}
     w.vy-=9.8*dt;w.x+=w.vx*dt;w.y+=w.vy*dt;w.z+=w.vz*dt;const sp=Math.hypot(w.vx,w.vz);w.roll-=sp*dt/0.36;
@@ -185,20 +186,21 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
     const fx=Math.cos(c.h),fz=Math.sin(c.h),y=(c.zSurf??c.z)+0.15;gy=c.zSurf??c.z;
     let jb=0;const wheel=(f,l)=>[c.x+fx*f-fz*l-c.vx*jb,c.y+fz*f+fx*l-c.vy*jb];   // jb: somewhere along the way since the last frame, so a trail has no gaps
     const emit=(key,rate,fn)=>{st.e[key]=(st.e[key]||0)+rate*dt;while(st.e[key]>=1){st.e[key]-=1;jb=R()*dt;fn()}jb=0};
-    // a hit (physics.js addDamage sets c.hitFx). A knock: a few chips, a scuff of paint and rubber dust. A crash: broken panels,
+    // a hit (physics.js addDamage sets c.hitFx). A knock: sparks and a scuff of dust, nothing comes off. A crash: broken panels,
     // flakes and splinters carried on the way the car was going, a burst of black carbon dust, sparks, then the dust cloud
     if(c.hitFx){const h=c.hitFx;c.hitFx=null;const I=h.imp;
-      if(c===race.player&&I>2)c.jolt=Math.max(c.jolt||0,Math.min(1,I/22));
+      if(c===race.player&&I>2){c.jolt=Math.max(c.jolt||0,Math.min(1,I/22));c.kick={x:h.lon*fx-h.lat*fz,z:h.lon*fz+h.lat*fx,l:h.lat,t:0,a:Math.min(1,I/24)}}
       if(race.raceT-(st.hitT??-9)>.22||I>(st.hitI||0)*1.35){st.hitT=race.raceT;st.hitI=I;
+        if(I>10){st.shed=Math.min(1.3,(I-8)/13);st.shedAt=[Math.max(-2.4,Math.min(2.4,h.lon)),Math.max(-.9,Math.min(.9,h.lat))]}if(I>15&&Math.abs(h.lon)<2)st.vent=2.5+R()*2;
         const lo=Math.max(-2.5,Math.min(2.6,h.lon)),la=Math.max(-.95,Math.min(.95,h.lat)),[hx,hz]=wheel(lo,la),L=c.paint,cl0=c.color||'#cccccc',pc=()=>{if(!L)return cl0;let q;for(let t=0;t<9;t++){q=L[R()*L.length|0];if(Math.max(...q)>.1||R()<.07)break}return q},H=()=>gy+.12+R()*(lo>1.6?.3:.55);
         const ol=Math.hypot(lo/2.6,la)||1,ox=(fx*lo/2.6-fz*la)/ol,oz=(fz*lo/2.6+fx*la)/ol,big=I>9;
         // thrown: with the car, out of the hit, and a random share
         const go=(kind,size,cl,sp0,up)=>{const k=.45+R()*.5,q=(.3+R())*sp0,an=R()*6.283,j=R()*sp0*.7;debris(kind,hx+(R()-.5)*.5,H(),hz+(R()-.5)*.5,c.vx*k+ox*q+Math.cos(an)*j,up*(.3+R()),c.vy*k+oz*q+Math.sin(an)*j,size,cl)};
         const paint=()=>{const r=R();return r<.52?-1:pc()},N=(a,b)=>Math.round(Math.min(b,a)*(.8+R()*.4));
-        for(let q=N(2+I*1.9,75);q-->0;)go('chip',.012+R()*R()*.04,paint(),1+I*.28,1.2+I*.12);
+        if(I>NO_DMG){for(let q=N(2+I*1.9,75);q-->0;)go('chip',.012+R()*R()*.04,paint(),1+I*.28,1.2+I*.12);
         for(let q=N((I-2)*1.5,42);q-->0;)go('splinter',.05+R()*R()*.24,-1,1+I*.3,1.4+I*.13);
         for(let q=N((I-3)*1.6,46);q-->0;)go('flake',.05+R()*R()*.17,paint(),1+I*.26,1.4+I*.12);
-        for(let q=N((I-6)*.55,15);q-->0;)go('plate',.18+R()*R()*.5,R()<.35?-1:pc(),1+I*.18,1.4+I*.11);
+        for(let q=N((I-6)*.55,15);q-->0;)go('plate',.18+R()*R()*.5,R()<.35?-1:pc(),1+I*.18,1.4+I*.11)}   // a slight contact breaks nothing off
         for(let q=N((I-2)*2.6,60);q-->0;)spark(hx,gy+.06+R()*.2,hz,c.vx*(.3+R()*.5)+ox*3+(R()-.5)*I*.7,.5+R()*(1+I*.16),c.vy*(.3+R()*.5)+oz*3+(R()-.5)*I*.7,.12+R()*.4);
         const loose=c.off||c.surf==='s'||c.surf==='g',dc=loose?(DUST[c.surf]||DUST.g):[.5,.49,.48];
         // carbon dust: black, fast, gone in under a second
@@ -215,6 +217,11 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
     c.wheelLostFx=null;   // the wheel itself is thrown by render.js (a copy of the car's own wheel)
     if(c.lost&&sp>3)for(let k=0;k<4;k++)if(c.lost[k])emit('lw'+k,10+sp*1.2,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);spark(x,(c.zSurf??c.z)+0.03,z,c.vx*0.5+(R()-0.5)*5,0.6+R()*2,c.vy*0.5+(R()-0.5)*5,0.15+R()*0.25)});
     if(c.flat&&sp>8)for(let k=0;k<4;k++)if(c.flat[k]&&!c.lost[k])emit('ft'+k,3+sp*0.15,()=>{const[x,z]=wheel(k<2?1.7:-1.8,k%2?0.8:-0.8);debris('splinter',x,y,z,c.vx*0.6+(R()-0.5)*3,1+R()*2,c.vy*0.6+(R()-0.5)*3,.06+R()*.16,-2,8)});
+    // after a hard hit bits keep falling from the broken corner for a moment; a holed side lets out a thin breath of steam
+    if(st.shed>0){st.shed-=dt;if(sp>4)emit('shd',34*st.shed+6,()=>{const[x,z]=wheel(st.shedAt[0]+(R()-.5)*.7,st.shedAt[1]+(R()-.5)*.5),q=R();debris(q<.5?'chip':q<.8?'splinter':'flake',x,gy+.15+R()*.35,z,c.vx*(.5+R()*.4)+(R()-.5)*2,.4+R()*1.8,c.vy*(.5+R()*.4)+(R()-.5)*2,q<.5?.012+R()*.03:.04+R()*.12,R()<.55||!c.paint?-1:c.paint[R()*c.paint.length|0])})}
+    if(st.vent>0){st.vent-=dt;emit('vnt',13,()=>{const[x,z]=wheel(-.4+R()*.5,Math.sign(st.shedAt?st.shedAt[1]:1)*.6);puff(x,y+.35,z,c.vx*.3+(R()-.5),.8+R()*.7,c.vy*.3+(R()-.5),.7+R()*.6,.18,1.3,.13*Math.min(1,st.vent),.8,.81,.83,.6,2)})}
+    // what is left of a broken front wing hangs down and scrapes the road
+    if(c.dmg&&c.dmg.fw>.42&&c.dmg.fw<.85&&sp>14&&!c.inPit)emit('fws',Math.min(46,sp*.7)*dryK,()=>{const[x,z]=wheel(2.3+R()*.3,(R()-.5)*1.3);spark(x,gy+.03,z,c.vx*(.35+R()*.35)+(R()-.5)*3,.3+R()*1.5,c.vy*(.35+R()*.35)+(R()-.5)*3,.1+R()*.2)});
     // a badly damaged car trails dark smoke; a broken floor scrapes sparks at speed
     const dmg=c.dmg?c.dmg.fw+c.dmg.rw+c.dmg.fl+c.dmg.su:0;
     if(dmg>1.1&&sp>4)emit('dsm',6+dmg*5,()=>{const[x,z]=wheel(-2.3,(R()-0.5)*0.6);puff(x,y+0.35,z,c.vx*0.2,0.6+R()*0.5,c.vy*0.2,1.8,0.4,2.6,0.32,0.22,0.22,0.24,0.8)});
@@ -275,6 +282,8 @@ export function cameraShake(camera,p,dt,mode){
   if(mode===3)amp*=0.6;   // cockpit: the head is braced
   if(mode===4)amp*=1.5;   // wheel cam: bolted to the chassis next to the tyre
   // a hit: the whole camera is knocked, then settles
+  // a hit throws the head towards it and lets it swing back once
+  if(p.kick){const k=p.kick;k.t+=dt;const l=Math.hypot(k.x,k.z)||1,e=k.a*Math.exp(-k.t*8)*Math.sin(Math.min(k.t,.6)*15);if(k.t>.6)p.kick=null;else{camera.position.x+=k.x/l*e*.16;camera.position.z+=k.z/l*e*.16;camera.position.y-=Math.abs(e)*.04;camera.rotateZ(-Math.sign(k.l||0)*e*.03)}}
   if(p.jolt>.01){p.jolt*=Math.exp(-dt*5.5);const j=p.jolt*(mode===3?.7:1);camera.position.y+=Math.sin(tt*61)*j*.07;camera.position.x+=Math.sin(tt*47+1)*j*.06;camera.rotateZ(Math.sin(tt*38)*j*.022);camera.rotateX(Math.sin(tt*53+2)*j*.012)}
   if(amp<=0)return;
   const n=(f,o)=>Math.sin(tt*f+o)*0.6+Math.sin(tt*f*2.31+o*1.7)*0.4;

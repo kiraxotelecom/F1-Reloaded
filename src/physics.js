@@ -112,7 +112,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   if(!c.inPit&&Math.abs(pr.s)>Math.abs(lim)){ // barrier: push back, kill outward speed, scrub
     const n=T.nrm(pr.i),over=pr.s-lim;c.x-=n[0]*over;c.y-=n[1]*over;
     const vn=c.vx*n[0]+c.vy*n[1];if(vn*Math.sign(pr.s)>0){c.vx-=n[0]*vn;c.vy-=n[1]*vn;c.scrape={lon:0,lat:(n[0]*-Math.sin(c.h)+n[1]*Math.cos(c.h))*Math.sign(pr.s)>0?1:-1};
-      const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);addDamage(c,Math.abs(vn),head>0.5?2:0,Math.sign(pr.s))}   // nose-first into the barrier: front wing
+      const fx2=Math.cos(c.h),fy2=Math.sin(c.h),head=Math.abs(n[0]*fx2+n[1]*fy2);if(Math.abs(vn)>3.5)c.lastWallImp=Math.abs(vn);{const q=Math.sign(pr.s);addDamage(c,Math.abs(vn),head>0.5?2:0,q,(n[0]*fx2+n[1]*fy2)*q,(n[1]*fx2-n[0]*fy2)*q)}}   // nose-first into the barrier: front wing
     c.vx*=0.97;c.vy*=0.97}
   c.wetHere=R.wetAt?R.wetAt(R,c):0;   // conditions.js
   // sectors and laps
@@ -163,17 +163,20 @@ export function tyreGrip(c){
 // fw front wing (front grip), rw rear wing (rear grip, drag), fl floor (downforce / power), su suspension (pulls, grip)
 export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.fl-0.08*d.su:1}
 // impact speed (m/s) at a point on the car: lon > 0 front, < 0 rear; lat side. Small knocks do nothing.
-export function addDamage(c,imp,lon,lat){
+export const NO_DMG=7;   // m/s into the wall or the other car (25 km/h)
+export function addDamage(c,imp,lon,lat,dx=lon,dz=lat){   // dx, dz: the way from the car to what it hit, on the car (damage.js)
   if(!c.dmg)return;if(imp>1.2&&(!c.hitFx||imp>c.hitFx.imp))c.hitFx={imp,lon,lat};   // debris / sparks (fx.js)
   if(imp<3.5)return;c.impSeq=(c.impSeq||0)+1;c.impLast=imp;   // for the impact sound (sfx.js)
-  const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055),k=c.dmgK??1;
+  if(imp<=NO_DMG)return;   // a slight contact is heard and felt, nothing breaks
+  if((c.blows??=[]).length<8)c.blows.push({imp,lon:dx===lon&&dz===lat?0:lon,lat:dx===lon&&dz===lat?0:lat,dx,dz});   // where the bodywork shows it
+  const d=c.dmg,a=Math.min(0.9,(imp-3.5)*0.055)*Math.min(1,(imp-NO_DMG)/5),k=c.dmgK??1;   // full damage from 12 m/s on
   const was={...d};
   if(lon>1.6){d.fw=Math.min(1,d.fw+a*k);d.su=Math.min(1,d.su+a*0.25*k)}
   else if(lon<-1.6){d.rw=Math.min(1,d.rw+a*0.8*k);d.fl=Math.min(1,d.fl+a*0.3*k)}
   else{d.su=Math.min(1,d.su+a*0.7*k);d.fl=Math.min(1,d.fl+a*0.4*k);c.dmgSide=lat>0?-1:1}
   c.dmgNew=Object.keys(d).find(q=>d[q]>=0.25&&was[q]<0.25)||c.dmgNew;   // for the HUD banner
   // the corner that took the hit: a hard knock can puncture its tyre, a very hard one tears the wheel off
-  if(c.flat){const w=(lon>=0?0:2)+(lat>0?1:lat<0?0:(Math.random()<0.5?1:0));
+  if(c.flat){const sd=lat||(Math.abs(dz)>.15?dz:0),w=(lon>=0?0:2)+(sd>0?1:sd<0?0:(Math.random()<0.5?1:0));   // a wall: the side that touched it
     if(!c.lost[w]&&imp>17&&Math.random()<0.45){c.lost[w]=1;c.flat[w]=1;c.wheelNew={w,lost:true,imp};c.wheelLostFx=w+1}   // corner + 1 (0 = none)
     else if(!c.flat[w]&&imp>8&&Math.random()<Math.min(0.6,(imp-8)*0.06)){c.flat[w]=1;c.wheelNew={w,lost:false}}}
   // race-ending damage (as in F1, the car can't go on): a wheel torn off, suspension broken, a huge impact
@@ -198,8 +201,8 @@ export function hitWalls(c,W){
     const hit=W.contact(c.x+fx*off,c.y+fy*off,1.05,c.z);if(!hit)continue;
     c.x+=hit.nx*hit.depth;c.y+=hit.nz*hit.depth;
     const vn=c.vx*hit.nx+c.vy*hit.nz;
-    if(v0>6)c.scrape={lon:off,lat:-hit.nx*fy+hit.nz*fx>0?-1:1};   // rubbing along it: sparks and paint (fx.js)
-    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);if(imp>3.5)c.lastWallImp=imp;addDamage(c,imp,off*1.2,0);
+    if(v0>6){const lat=-hit.nx*fy+hit.nz*fx>0?-1:1;c.scrape={lon:off,lat};(c.rub??=[0,0])[lat>0?1:0]+=v0/240}   // rubbing along it: sparks and paint (fx.js), metres rubbed (damage.js; two circles, 120 steps a second)
+    if(vn<0){const imp=-vn;c.impact=Math.max(c.impact,imp);if(imp>3.5)c.lastWallImp=imp;addDamage(c,imp,off*1.2,0,-(hit.nx*fx+hit.nz*fy),hit.nx*fy-hit.nz*fx);
       c.vx-=1.06*vn*hit.nx;c.vy-=1.06*vn*hit.nz;                   // stop the motion into the wall, very small bounce
       const scrub=Math.max(0.55,1-0.04*imp);c.vx*=scrub;c.vy*=scrub;   // harder hits lose more speed
       if(off>0&&imp>4){const tx=-hit.nz,tz=hit.nx,side=Math.sign(fx*tx+fy*tz)||1;c.h+=(Math.atan2(tz*side,tx*side)-c.h+3*Math.PI)%(2*Math.PI)-Math.PI>0?0.02:-0.02}}
