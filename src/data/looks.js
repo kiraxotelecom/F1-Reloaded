@@ -1,6 +1,6 @@
 // Per-driver looks (driver v3). A driver listed in LOOKS gets the individual model; everyone else keeps the shared v2 figure.
 // KITS: per team. slots = logo positions if not the default (decals_<slots>.glb), logos = extra logo files, suit = panel mask assets/drivers/v3/suit_<suit>.png, colours [main, R, G, B]; gloves / boots: [main, panel, piping, trim].
-// LOOKS: per driver. face -> <face>_face.bin / _skin / _orm, hair -> hair_<hair>.glb, flag: upright stripes, or {bands (lying), sun}, gloves / boots / collar: own colours, hips: 1 = slimmer hips and thighs, hands: bare hands in this skin colour (gloves only in the car), strip: sun strip of the visor, belt: name on the belt, h = height (m), w = build (1 = v2), helmet -> art in drivers/kit.js.
+// LOOKS: per driver. face -> <face>_face.bin / _skin / _orm, hair -> hair_<hair>.hz, flag: upright stripes, or {bands (lying), sun}, gloves / boots / collar: own colours, hips: 1 = slimmer hips and thighs, hands: bare hands in this skin colour (gloves only in the car), strip: sun strip of the visor, belt: name on the belt, h = height (m), w = build (1 = v2), helmet -> art in drivers/kit.js.
 // Files are made by tools/driver_v3/build.py.
 export const KITS={
   mercedes:{suit:'mercedes',slots:'mercedes',logos:{star:'logo_star.png'},c:['#080a10','#0a857d','#c3cad1','#0b0d12'],gloves:['#080a10','#080a10','#0a857d','#101319'],bootMask:'alpine',boots:['#090b10','#090b10','#0a857d','#08090c'],cap:['#0b0d12','#14a79d']},

@@ -8,6 +8,7 @@ import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{team as teamData}from'../data/teams.js';
 import{LOOKS,GLOVES2}from'../data/looks.js';
 import{DIR as V3,lookOf,tex as tex3,panels,suitAtlas,decalMaterial,dressHelmet,capBadge,preload}from'../drivers/kit.js';
+import{unpackHair}from'../drivers/hairpack.js';
 
 const FRAG={
   suit:`float s=vColor.r;   // side panels, collar ring and belt are all encoded in R by the Blender script
@@ -69,7 +70,8 @@ export async function loadFigure(url,own=[]){
 // recolour suit, gloves, boots and helmet per team. Each figure parses its own copy (skinned meshes can't be clone()d).
 const V2='assets/drivers/',bufs=new Map(),texs=new Map();
 const buf=url=>bufs.get(url)||(bufs.set(url,fetch(url).then(r=>{if(!r.ok)throw new Error(url+' '+r.status);return r.arrayBuffer()})),bufs.get(url));
-const parse=async url=>new GLTFLoader().parseAsync((await buf(url)).slice(0),V2);
+const STRANDS=V3+'hair_strands.webp';
+const parse=async url=>new GLTFLoader().parseAsync(url.endsWith('.hz')?await unpackHair(...await Promise.all([buf(url),buf(STRANDS)])):(await buf(url)).slice(0),V2);
 // the pictures inside a file are the same for every driver: all figures use the first one's, so they go to the graphics card once
 const shared=new Map();
 function sharePics(g,url){g.scene.traverse(o=>{for(const m of o.isMesh?[].concat(o.material):[])for(const k in m){const t=m[k];if(!t||!t.isTexture)continue;const a=g.parser.associations.get(t);if(!a||a.textures==null)continue;
@@ -177,7 +179,7 @@ function slimHips(m,a){m.traverse(o=>{if(!o.isSkinnedMesh||!/^M_(Suit|Decals)$/.
   P.needsUpdate=true})}
 const ease01=t=>t*t*(3-2*t);
 async function loadDriverV3(code,own=[],{helmet='hand'}={}){
-  const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);const bare=L.hands&&helmet!=='head',[d,h,hr,dc,hd]=await Promise.all([parse(V3+'driver_v3.glb'),helmet==='none'?null:parse(V3+'helmet_v3.glb'),parse(`${V3}hair_${L.hair}.glb`),K.slots?parse(`${V3}decals_${K.slots}.glb`):null,bare?parse(V3+'hands.glb'):null]),m=d.scene;sharePics(d,'driver');if(hd)sharePics(hd,'hands');sharePics(hr,L.hair);
+  const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);const bare=L.hands&&helmet!=='head',[d,h,hr,dc,hd]=await Promise.all([parse(V3+'driver_v3.glb'),helmet==='none'?null:parse(V3+'helmet_v3.glb'),parse(`${V3}hair_${L.hair}.hz`),K.slots?parse(`${V3}decals_${K.slots}.glb`):null,bare?parse(V3+'hands.glb'):null]),m=d.scene;sharePics(d,'driver');if(hd)sharePics(hd,'hands');sharePics(hr,L.hair);
   if(dc)swapSkinned(m,'DRV_Decals',dc.scene);if(hd)swapSkinned(m,'DRV_Gloves',hd.scene,true);
   if(helmet!=='hand'){const mx=new THREE.AnimationMixer(m),st=d.animations.find(a=>a.name==='Stand');if(st){mx.clipAction(st).play();mx.update(0)}}
   const cap=helmet==='none',by=n=>m.getObjectByName(n);['DRV_Cap','DRV_Decal_CapLogo'].forEach(n=>{const o=by(n);if(o)o.visible=cap});
@@ -212,7 +214,7 @@ async function loadDriverV3(code,own=[],{helmet='hand'}={}){
 // Resolves once the first driver (opts.code) is ready; later drivers load in the background and swap in.
 // everything loadDriver needs for this driver, fetched ahead of time, one file after the other
 export async function fetchDriver(code){if(!LOOKS[code])return;const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);
-  for(const f of['driver_v3',`hair_${L.hair}`,K.slots&&`decals_${K.slots}`,L.hands&&'hands'])if(f)await buf(`${V3}${f}.glb`)}
+  for(const f of['driver_v3',K.slots&&`decals_${K.slots}`,L.hands&&'hands'])if(f)await buf(`${V3}${f}.glb`);await buf(`${V3}hair_${L.hair}.hz`);await buf(STRANDS)}
 export async function loadDriver(own=[],{code=null,...opts}={}){
   const root=new THREE.Group(),figs=new Map(),key=c=>LOOKS[c]?c:'v2';let cur=null,want=null,ex=null;
   const get=k=>{if(!figs.has(k))figs.set(k,(k==='v2'?loadDriverV2(own,opts):loadDriverV3(k,own,opts).catch(e=>{console.warn('driver v3, falling back',k,e);return loadDriverV2(own,opts)})).then(f=>{f.root.traverse(o=>{o.frustumCulled=false});return f}));return figs.get(k)};

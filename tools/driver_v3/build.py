@@ -89,7 +89,8 @@ def hairs():
         nt = o.data.materials[0].node_tree; b = next(x for x in nt.nodes if x.type == 'BSDF_PRINCIPLED'); im = next(x for x in nt.nodes if x.type == 'TEX_IMAGE'); nt.links.new(im.outputs[0], b.inputs['Base Color']); o.data.materials[0] = objs[0].data.materials[0]
     sd = hair.STYLES[arg].get('studs')
     if sd: objs.append(studs(sd))
-    select(objs); f = f'{OUT}/hair_{arg}.glb'; bpy.ops.export_scene.gltf(filepath=f, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE', **GL); os.remove(OUT + f'/_h_{arg}.png'); print(f, os.path.getsize(f) // 1024, 'KB')
+    select(objs); f = f'{OUT}/../src/hair/hair_{arg}.glb'   # then run pack_hair.py
+    bpy.ops.export_scene.gltf(filepath=f, export_animations=False, export_skins=False, export_morph=False, export_vertex_color='ACTIVE', **GL); os.remove(OUT + f'/_h_{arg}.png'); print(f, os.path.getsize(f) // 1024, 'KB')
 
 
 def faces():
