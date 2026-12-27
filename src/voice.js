@@ -21,7 +21,7 @@ function init(){if(ready)return ready;
         lineText[id]=n?`P${n}.`:l.replace(/\bD R S\b/g,'DRS').replace(/\bV S C\b/g,'VSC').replace(/\bP (one|two|three)\b/g,(_,w)=>'P'+{one:1,two:2,three:3}[w])})}}catch(e){}})();
   return ready}
 const id_num=id=>(id.match(/^eng_P(\d+)$/)||[])[1];
-// the radio panel (hud.js) listens: {text, dur} while the engineer talks; radioLevel() = live loudness 0..1
+// the radio panel (hud.js) listens: {text, ids, dur} while the engineer talks; radioLevel() = live loudness 0..1
 const radioListeners=[];export const onRadio=f=>radioListeners.push(f);
 let an=null,anBuf=null;export function radioLevel(){if(!an)return 0;an.getByteTimeDomainData(anBuf);let m=0;for(let i=0;i<anBuf.length;i+=4){const v=Math.abs(anBuf[i]-128);if(v>m)m=v}return m/128}
 
@@ -69,7 +69,7 @@ async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
   for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
   if(!bs.length)t+=1.6+words.length*0.045;   // not recorded: time to read it
-  if(ch==='eng'){for(const f of radioListeners)f({text:words,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
+  if(ch==='eng'){for(const f of radioListeners)f({text:words,ids,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
 function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);
   if(!Q.length)return;busyUntil=now+8000;   // must-say lines (prio 3) never go stale

@@ -135,8 +135,8 @@ export function resize(){
   hud.width=view.W*view.DPR;hud.height=view.H*view.DPR;
   renderer.setPixelRatio(view.DPR);renderer.setSize(view.W,view.H,false);composer.setPixelRatio(view.DPR);composer.setSize(view.W,view.H);sceneRT.setSize(composer._width*view.DPR,composer._height*view.DPR);
   camera.aspect=view.W/view.H;camera.updateProjectionMatrix();
-  // mirror strip (CSS px): top centre, about 30% of the width; the HUD frames the same rect
-  const u=Math.max(0.62,Math.min(view.H*0.00093,view.W*0.00052,1.4)),mw=Math.round(Math.min(560*u,view.W*0.34)),mh=Math.round(mw*0.2);
+  // mirror strip (CSS px): top centre, about a third of the width; the HUD frames the same rect
+  const u=Math.max(0.62,Math.min(view.H*0.00093,view.W*0.00052,1.4)),mw=Math.round(Math.min(MW*u,view.W*0.36)),mh=Math.round(mw*MH/MW);
   mirror.rect={x:Math.round((view.W-mw)/2),y:Math.round(Math.max(12,view.H*0.022)),w:mw,h:mh};
   mirrorCam.aspect=mw/mh;mirrorCam.updateProjectionMatrix();mirrorRT.setSize(Math.round(mw*Math.min(view.DPR,1)),Math.round(mh*Math.min(view.DPR,1)));
 }
@@ -152,15 +152,13 @@ const mirrorRT=new THREE.WebGLRenderTarget(512,104,{type:THREE.HalfFloatType});
 const mirrorCam=new THREE.PerspectiveCamera(20,5,0.3,700);
 const mirrorRain={value:0};
 const mScene=new THREE.Scene(),mCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
-// mirror shape: a real mirror's outline, arched top, rounded corners, sides leaning in towards the bottom; the HUD frame
-// uses the same points, and an alpha mask lets the corners show the race view
-const roundShape=()=>{const C=[[4,24,44],[996,24,44],[958,197,62],[42,197,62]],bow=[-13,0,203,0],P=[];   // corners (x, y, radius) in 1000 x 200, mid-point pull of each edge
-  const at=(k,t)=>{const a=C[k],b=C[(k+1)%4],q=bow[k]?[(a[0]+b[0])/2,bow[k]]:[(a[0]+b[0])/2,(a[1]+b[1])/2],u=1-t;return[u*u*a[0]+2*u*t*q[0]+t*t*b[0],u*u*a[1]+2*u*t*q[1]+t*t*b[1]]};
-  for(let k=0;k<4;k++){const L=Math.hypot(C[(k+1)%4][0]-C[k][0],C[(k+1)%4][1]-C[k][1]),t0=C[k][2]/L,t1=1-C[(k+1)%4][2]/L;for(let i=0;i<=16;i++)P.push(at(k,t0+(t1-t0)*i/16));
-    const a=at(k,t1),c=C[(k+1)%4],b=at((k+1)%4,c[2]/Math.hypot(C[(k+2)%4][0]-c[0],C[(k+2)%4][1]-c[1]));for(let i=1;i<10;i++){const t=i/10,u=1-t;P.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}}
-  return P.map(([x,y])=>[x/1000,y/200])};
+// mirror shape: wide, a gently arched top, nearly upright sides and round corners; the HUD frame uses the same points, and an
+// alpha mask lets the corners show the race view
+const MW=640,MH=136,roundShape=()=>{const S=[[34,7],[320,-5,606,7],[636,9,637,36],[631,106],[628,131,602,132],[320,137,38,132],[12,131,9,106],[3,36],[4,9,34,7]],P=[S[0]];   // in 640 x 136: points, or control point + end point of a curve
+  for(const q of S.slice(1)){const a=P[P.length-1];if(q.length===2)P.push(q);else for(let i=1;i<=16;i++){const t=i/16,u=1-t;P.push([u*u*a[0]+2*u*t*q[0]+t*t*q[2],u*u*a[1]+2*u*t*q[1]+t*t*q[3]])}}
+  return P.map(([x,y])=>[x/MW,y/MH])};
 export const MIRROR_SHAPE=roundShape();
-const mirrorMask=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=205;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
+const mirrorMask=(()=>{const c=document.createElement('canvas');c.width=1024;c.height=218;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,c.width,c.height);
   g.fillStyle='#fff';g.strokeStyle='#fff';g.lineJoin='round';g.lineWidth=18;g.beginPath();MIRROR_SHAPE.forEach(([x,y],i)=>{const X=9+x*(c.width-18),Y=9+y*(c.height-18);i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill();g.stroke();
   return new THREE.CanvasTexture(c)})();
 {const q=new THREE.Mesh(new THREE.PlaneGeometry(2,2),new THREE.MeshBasicMaterial({map:mirrorRT.texture,alphaMap:mirrorMask,transparent:true,depthTest:false,depthWrite:false}));q.scale.x=-1;mScene.add(q);

@@ -180,30 +180,31 @@ function paintGrid(){const p=race.player,s=GP.current(),k=bestNow(race.wx?race.w
     <div class="gty"><span>Your tyres</span>${TYRES.map(t=>`<button class="${p.comp===t.id?'sel':''}" data-gty="${t.id}" style="--c:${t.c}">${TYRE_SVG}${t.n}${t.id===best?'<small>Best</small>':''}</button>`).join('')}</div>
     <div class="qb"><button class="gbtn" data-quit>Save and quit<small>Carry on later from here</small></button><button class="bigc" data-start>To the race ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Formation lap first</small></button></div>`;
   requestAnimationFrame(()=>{const b=box.querySelector('[data-start]');b&&b.focus({preventScroll:true})})}
-// first every row is introduced, two drivers at a time, from the back of the grid to the front: a full-screen picture, a half for each
-// driver in the team's colours and between them the grid from above, which moves on by one row
-const ROW=2900,FULL=c=>`assets/ui/drivers/full/${c}.webp`,own=c=>drv(c.code).team===c.team,TOP=c=>`assets/ui/cars_top/${own(c)?c.code+'.webp':c.team+'.png'}`;
-const BACK={racing_bulls:'#1f46d8',audi:'#d8340f',cadillac:'#565d66',haas:'#8b9097',red_bull:'#2b489e'};   // where the team's own colour is too pale or too dark behind the driver
+// first a title card, then every row of the grid, two drivers at a time from the back to the front, as on the 2026 broadcast: odd
+// places on the left, even ones on the right, the twin red bars between them and beside those the grid so far
+const ROW=2900,TITLE=2400,FULL=c=>`assets/ui/drivers/full/${c}.webp`,tcl=t=>NAMEC[t]||team(t).color;
 const pics=new Map(),pic=u=>{if(!pics.has(u)){const i=new Image();i.src=u;pics.set(u,i);i.decode&&i.decode().catch(()=>{})}return pics.get(u)};
-const rowCars=r=>[race.cars[r*2],race.cars[r*2+1]].filter(Boolean),fetchRow=r=>r>=0&&rowCars(r).forEach(c=>{pic(FULL(c.code));pic(TOP(c))}),rowReady=r=>rowCars(r).every(c=>pic(FULL(c.code)).complete&&pic(TOP(c)).complete);
-let tar='';   // the tarmac under the cars, drawn once
-function tarmac(){if(tar)return tar;const c=document.createElement('canvas'),W=c.width=378,H=c.height=700,g=c.getContext('2d');g.fillStyle='#1c1e23';g.fillRect(0,0,W,H);for(let i=0;i<26000;i++){const v=20+Math.random()*50|0;g.fillStyle=`rgba(${v},${v},${v+3},.55)`;g.fillRect(Math.random()*W,Math.random()*H,1.6,1.6)}
-  for(const x of[70,136,242,308]){const q=g.createLinearGradient(x-20,0,x+20,0);q.addColorStop(0,'transparent');q.addColorStop(.5,'rgba(0,0,0,.42)');q.addColorStop(1,'transparent');g.fillStyle=q;g.fillRect(x-20,0,40,H)}return tar=c.toDataURL('image/jpeg',.85)}
-export function openGrid(){show('grid');const n=Math.ceil(race.cars.length/2),s=GP.current(),p=race.cars[0],q=race.cars[1];
-  intro={r:n-1,n,t:performance.now(),w:performance.now(),right:q?(q.x-p.x)*Math.sin(p.h)-(q.y-p.y)*Math.cos(p.h)>0:true};for(let r=n-1;r>=0;r--)fetchRow(r);
-  el().innerHTML=`<div class="rv"><div class="rvi"><div class="rvh l"></div><div class="rvh r"></div><div class="rvt" style="background-image:url(${tarmac()})"></div><header><h1>${s.sprint?'Sprint grid':'Starting grid'}</h1><p>${esc(GP.gpName())}</p></header><div class="rvn"><b></b><div>${'<i></i>'.repeat(n)}</div></div><button class="rvs" data-skipi><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Skip</button></div></div>`;
+const rowCars=r=>[race.cars[r*2],race.cars[r*2+1]].filter(Boolean),fetchRow=r=>r>=0&&rowCars(r).forEach(c=>pic(FULL(c.code))),rowReady=r=>rowCars(r).every(c=>pic(FULL(c.code)).complete);
+// faint diagonal streaks behind it all, always the same ones
+const streaks=()=>{let q=9,d='';const n=()=>(q=q*16807%2147483647)/2147483647;for(let i=0;i<60;i++){const x=n()*2100-100,y=n()*1080,w=30+n()*110,h=60+n()*170;d+=`<path d="M${x|0} ${y+h|0}l${h*.75|0} ${-h|0}h${w|0}l${-h*.75|0} ${h|0}z" opacity="${(.008+n()*.022).toFixed(3)}"/>`}return`<svg class="rvx" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" fill="#fff">${d}</svg>`};
+const BARS='<i class="rvr t"></i><i class="rvr t b"></i><i class="rvr d"></i><i class="rvr d b"></i>';
+export function openGrid(){show('grid');const n=Math.ceil(race.cars.length/2),s=GP.current(),name=s.sprint?'Sprint grid':'Starting grid',now=performance.now();
+  intro={r:n-1,n,t:now,w:now,title:now};for(let r=n-1;r>=0;r--)fetchRow(r);
+  el().innerHTML=`<div class="rv"><div class="rvi">${streaks()}<div class="rvh l"></div><div class="rvh r"></div><div class="rvc2">${BARS}<b class="rvv">${name}</b>${race.cars.map((c,i)=>{const q=i>>1;return`<div class="rvq ${i%2?'e':'o'}" data-i="${i}" style="--y:${(q<5?38+q*54:610+(q-5)*52)+(i%2?36:0)}"><b>${i+1}</b><img src="${logo(c.team)}" alt=""><span>${esc(c.code)}</span></div>`}).join('')}</div>
+    <div class="rvtt">${streaks()}${BARS}<div><p>${esc(GP.gpName())}</p><h1>${name}</h1><em>${esc(race.track.info.name)}</em></div></div><button class="rvs" data-skipi><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Skip</button></div></div>`;
   gridShot();overlayFocus()}
 function endIntro(){if(!intro)return;intro=null;const v=box.querySelector('.rv');gridShot();paintGrid();if(v){v.classList.add('bye');box.appendChild(v);setTimeout(()=>v.remove(),650)}}
-function paintIntro(){const s=GP.current(),k=intro.r*2,L=[race.cars[k],race.cars[k+1]],pole=GP.timeOf(race.cars[0].code,s),v=box.querySelector('.rv');if(!v)return;intro.on=true;
+function paintIntro(){const s=GP.current(),k=intro.r*2,L=[race.cars[k],race.cars[k+1]],v=box.querySelector('.rv');if(!v)return;intro.on=true;v.classList.add('go');
   // the picture before this one stays under it until it is covered
   const put=(host,html,ms)=>{for(const o of[...host.children])if(o.classList.contains('out'))o.remove();else{o.classList.add('out');setTimeout(()=>o.remove(),ms)}host.insertAdjacentHTML('beforeend',html)};
-  const half=(c,i)=>{if(!c)return'<div class="rvp none"></div>';const t=GP.timeOf(c.code,s),T=team(c.team),me=c===race.player;return`<div class="rvp" style="--c:${BACK[c.team]||T.color};--d:${i?.16:0}s"><b class="rvb">${k+i+1}</b><img class="rvf" src="${FULL(c.code)}" alt=""><u></u>
-    <div class="rvm"><small><img src="${logo(c.team)}" alt="">${esc(T.name)}${me?'<mark>You</mark>':''}</small><h2${surname(c.name).length>9?' class="long"':''}>${esc(surname(c.name))}</h2><i></i><p>${t?fmtT(t):'No time'}<span>${k+i===0?s.sprint?'Sprint pole':'Pole position':t&&pole?'+'+(t-pole).toFixed(3):''}</span></p></div></div>`};
-  const l=intro.right?0:1;put(v.querySelector('.rvh.l'),half(L[l],l),900);put(v.querySelector('.rvh.r'),half(L[1-l],1-l),900);
-  put(v.querySelector('.rvt'),`<div class="rvg" style="background-image:url(${tarmac()})">${L.map((c,i)=>c?`<div class="rvc ${(i===0)===intro.right?'a':'b'} ${i?'two':'one'}"><s><em>${k+i+1}</em></s><img src="${TOP(c)}" alt=""></div>`:'').join('')}</div>`,900);
-  v.querySelector('.rvn b').textContent=intro.r?`Row ${intro.r+1}`:'Front row';v.querySelectorAll('.rvn i').forEach((n,i)=>n.classList.toggle('on',i<intro.n-intro.r))}
+  const half=(c,i)=>{if(!c)return'<div class="rvp none"></div>';const t=GP.timeOf(c.code,s),[,n,o]=ord(k+i+1).match(/(\d+)(\w+)/),sn=surname(c.name),first=c.name.slice(0,c.name.length-sn.length).trim();return`<div class="rvp" style="--c:${tcl(c.team)};--d:${i?.14:0}s"><img class="rvf" src="${FULL(c.code)}" alt=""><u></u>
+    <div class="rvm"><small>${esc(first)}${c===race.player?'<mark>You</mark>':''}</small><h2${sn.length>8?' class="long"':''}>${esc(sn)}</h2><p>${t?fmtT(t):'No time'}</p></div>
+    <b class="rvb">${n}<sup>${o}</sup></b><div class="rvw"><span>${esc(team(c.team).name)}</span><img src="${logo(c.team)}" alt=""></div><s></s></div>`};
+  put(v.querySelector('.rvh.l'),half(L[0],0),900);put(v.querySelector('.rvh.r'),half(L[1],1),900);
+  v.querySelectorAll('.rvq').forEach(q=>{const r=+q.dataset.i>>1;q.classList.toggle('on',r>=intro.r);q.classList.toggle('now',r===intro.r)})}
 // a row starts when its pictures are there (or after a moment without them)
-function introFrame(){const now=performance.now();if($('set').style.display==='block'){const d=now-(intro.last||now);intro.t+=d;intro.w+=d;intro.last=now;return}intro.last=now;
+function introFrame(){const now=performance.now();if($('set').style.display==='block'){const d=now-(intro.last||now);intro.t+=d;intro.w+=d;intro.title+=d;intro.last=now;return}intro.last=now;
+  if(now-intro.title<TITLE)return;
   if(!intro.on){if(rowReady(intro.r)||now-intro.w>2500){intro.t=now;paintIntro()}return}
   if(now-intro.t<ROW+(intro.r?0:900))return;if(!intro.r)return endIntro();intro.r--;intro.on=false;intro.w=now}
 function gridShot(){const a=race.cars[0];

@@ -2,7 +2,7 @@
 // limiter on (80 km/h), stop in its team's box, new tyres (and a new front wing when it's broken), back out to the exit.
 // The pit lane is described by the circuit (info.pit): a path of [track sample (unwrapped past the line), lateral m]
 // points, the box row, and where the speed limit starts / ends.
-import{COMPOUND}from'./physics.js';
+import{COMPOUND,WB,steerMax,latGrip,tyreGrip,dmgGrip,wheelPenalty}from'./physics.js';
 import{tyreFor,weatherCall}from'./conditions.js';
 import{TEAMS}from'./data/teams.js';
 
@@ -10,6 +10,17 @@ const unwrap=(T,i,from)=>{let u=i;while(u<from-T.N/2)u+=T.N;return u};
 // lateral offset of the pit lane at a (fractional) track position
 export function pitLat(T,u){const P=T.info.pit.path;if(u<=P[0][0])return P[0][1];
   for(let k=0;k<P.length-1;k++){const[a,la]=P[k],[b,lb]=P[k+1];if(u<=b)return la+(lb-la)*(u-a)/(b-a)}return P[P.length-1][1]}
+
+// info.pit.smooth (Spa, whose lane opens in the middle of a bend): the way in as a line on the ground, a point every half metre.
+// The car follows it by distance: across a bend the samples of the track lie far apart, and steering by them cut the corner
+function laneIn(T){if(T.__laneIn)return T.__laneIn;const I=T.info.pit,R=[],L=[];for(let u=I.path[0][0];u<=I.limit[0]+16;u+=.05){const i=Math.floor(u),f=u-i,l=pitLat(T,u),A=T.pts[T.M(i)],B=T.pts[T.M(i+1)],n=T.nrm(i),m=T.nrm(i+1);
+    R.push([A[0]+(B[0]-A[0])*f+(n[0]+(m[0]-n[0])*f)*l,A[1]+(B[1]-A[1])*f+(n[1]+(m[1]-n[1])*f)*l])}
+  let left=0;L.push(R[0]);for(let k=1;k<R.length;k++){let a=R[k-1];const b=R[k];let d=Math.hypot(b[0]-a[0],b[1]-a[1]);while(left+d>=.5){const q=(.5-left)/d;a=[a[0]+(b[0]-a[0])*q,a[1]+(b[1]-a[1])*q];L.push(a);d=Math.hypot(b[0]-a[0],b[1]-a[1]);left=0}left+=d}
+  const h=L.map((_,k)=>{const a=L[Math.max(0,k-1)],b=L[Math.min(L.length-1,k+1)];return Math.atan2(b[1]-a[1],b[0]-a[0])});
+  const r=h.map((_,k)=>{const a=Math.max(0,k-5),b=Math.min(h.length-1,k+5),d=h[b]-h[a];return(b-a)*.5/Math.max(1e-3,Math.abs(Math.atan2(Math.sin(d),Math.cos(d))))});return T.__laneIn={L,h,r}}
+// where a car is on it: k the nearest point, off metres to the right of it, dh how far it points away from it
+function onLaneIn(T,c){const{L,h}=laneIn(T);let k=0,d=1e18;for(let i=0;i<L.length;i++){const e=(L[i][0]-c.x)**2+(L[i][1]-c.y)**2;if(e<d){d=e;k=i}}
+  let dh=c.h-h[k];dh=Math.atan2(Math.sin(dh),Math.cos(dh));return{k,off:(c.y-L[k][1])*Math.cos(h[k])-(c.x-L[k][0])*Math.sin(h[k]),dh}}
 
 // tyres for the rest of the race: the softest compound that lasts (to the cliff) the laps that are left
 export function pickCompound(R,c){const wx=(R.wx&&weatherCall(R,c))||tyreFor(R,c);if(wx!=='mid')return wx;const left=Math.max(1,R.laps-c.lap-(c.prog%R.track.N)/R.track.N),k0=R.wx&&R.wx.mode!=='dry'?0.65:0.95;   // a race with rain has stops enough: fit slicks that go to the end
@@ -96,19 +107,26 @@ export function pitControl(c,R,dt){
     // the player in the pit lane: taken where the lane is clear of the race track (7 m out) if called; not called, only from
     // info.pit.own, deep in the lane, so running wide out of the last corner is not a pit stop. To its box if the car can
     // still stop there, else straight through and out. Not along the exit
-    const at=c.ai?I.path[0][0]:I.take??I.path[0][0];
+    const at=c.ai&&!I.smooth?I.path[0][0]:I.take??I.path[0][0];
     const inLane=u>=(c.boxReq||c.ai?at:I.own??at)&&u<I.box.to&&Math.abs(pitLat(T,u))>=7&&Math.abs((c.s||0)-pitLat(T,u))<4;
     // info.pit.near: only a car within so many metres of the lane's mouth (one stopped in the run-off opposite stays out)
     const by=I.near==null||Math.abs((c.s||0)-pitLat(T,u))<I.near;
-    if(!c.done&&!c.dnf&&((c.boxReq&&by&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai)))){
+    let take=(c.boxReq&&by&&u>=at-1&&u<at+2)||(inLane&&(c.boxReq||!c.ai));
+    // info.pit.smooth: called, from any point of the way in the car can still be steered from; not called, as soon as the whole car is
+    // over the track's white line, between the lines of the lane and pointing down it (running wide points along the track)
+    if(I.smooth&&!c.done&&!c.dnf){take=false;if(u>=at-1&&u<I.box.to&&(c.boxReq||!c.ai)){const q=onLaneIn(T,c),edge=T.paint.r[T.M(Math.round(u))]+1;
+      take=u<I.limit[0]?c.boxReq?u<at+2?Math.abs(q.off)<I.near:Math.abs(q.off)<4&&Math.abs(q.dh)<.6:c.s>edge&&Math.abs(q.off)<3&&Math.abs(q.dh)<.3:inLane}}
+    if(!c.done&&!c.dnf&&take){
       const bu=boxOf(T,c),room=(bu-u)*T.step-PARK_IN+(R.sess?parkAt(T,c).al:0);c.pit={phase:room>2.5&&(c.ai||sp*sp<110+2*20*room)?'in':'out',boxU:bu};
       if(!c.ai)c.pit.from={u,ds:(c.s||0)-pitLat(T,u),L:Math.max(6,I.limit[0]-3-u)};   // ease across from where the car is
+      if(I.smooth&&u<I.limit[0]){const q=onLaneIn(T,c);c.pit.on={k:q.k,off:q.off}}
 c.inPit=true;c.boxReq=false;
       if(!c.nextComp&&!R.sess)c.nextComp=pickCompound(R,c)}
     else return null}
   const P=c.pit,box=P.boxU,lim=I.limit;
   // knocked away from the lane's mouth: the stop is off, it carries on and comes in next lap (it used to drive across a barrier)
-  if(I.near!=null&&c.ai&&P.phase==='in'&&u<lim[0]&&Math.abs((c.s||0)-pitLat(T,u))>I.near+6){c.pit=null;c.inPit=false;c.boxReq=true;return null}
+  const way=I.smooth&&P.phase!=='tunnel'&&u<lim[0]+8?onLaneIn(T,c):null;
+  if(I.near!=null&&c.ai&&P.phase==='in'&&u<lim[0]&&(way?Math.abs(way.off)>I.near:Math.abs((c.s||0)-pitLat(T,u))>I.near+6)){c.pit=null;c.inPit=false;c.boxReq=true;return null}
   if(P.phase==='garage'||P.phase==='leave'||P.phase==='stop'||P.phase==='back')return garageStep(c,R,dt);
   // ---- scripted: park nose-in at the garage / stopped / reverse out ----
   if(P.phase==='park'){const rem=P.C.len-P.d;P.v=Math.max(2,Math.min(P.v-1.5*dt,Math.sqrt(2*5*rem)));P.d+=P.v*dt;
@@ -144,12 +162,16 @@ c.pit=null;c.inPit=false;c.nextComp=null}
   const Ld=Math.max(6,sp*0.6)/T.step,ua=u+Ld,F=P.from,ft=F?Math.min(1,(ua-F.u)/F.L):1,lat=pitLat(T,ua)+(F?F.ds*(1-ft*ft*(3-2*ft)):0);
   const k=T.M(Math.round(ua)),q=T.pts[k],n=T.nrm(k),tx=q[0]+n[0]*lat,ty=q[1]+n[1]*lat;
   let al=Math.atan2(ty-c.y,tx-c.x)-c.h;while(al>Math.PI)al-=2*Math.PI;while(al<-Math.PI)al+=2*Math.PI;
-  const steer=Math.max(-1,Math.min(1,al*2.2));
+  let steer=Math.max(-1,Math.min(1,al*2.2));
+  if(way){const{L,h}=laneIn(T),D=Math.max(5,sp*.42),m=Math.min(L.length-1,way.k+Math.round(D*2)),O=P.on,f=O?Math.min(1,(m-O.k)/70):1,off=O?O.off*(1-f*f*(3-2*f)):0;   // eased onto the line over 35 m
+    let a=Math.atan2(L[m][1]+Math.cos(h[m])*off-c.y,L[m][0]-Math.sin(h[m])*off-c.x)-c.h;a=Math.atan2(Math.sin(a),Math.cos(a));steer=Math.max(-1,Math.min(1,Math.atan(2*Math.sin(a)/D*WB)/steerMax(sp)))}
   // speed: limiter between the lines, walking pace to turn into the box, racing speed outside
   let want=80;const inLimit=u>=lim[0]&&u<=lim[1];if(inLimit)want=I.speed;
   else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
   // a tight bend in the entry lane (info.pit.bend: from, to, speed): slow enough for it, slower on worn or flat tyres
   if(I.bend&&u<I.bend[1]){const b=I.bend,g=c.flat&&c.flat.some(Boolean)?.72:c.tw&&Math.min(...c.tw)<.1?.85:1,v=b[2]*g;want=Math.min(want,Math.sqrt(v*v+2*11*Math.max(0,(b[0]-u)*T.step)))}
+  // the bends of the way in at the grip there is (rain, worn tyres), braked for in time
+  if(way){const{r}=laneIn(T),g=c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip*.8;for(let k=way.k;k<r.length&&k<way.k+90;k++){const v=latGrip(12)*g*r[k];if(v<900)want=Math.min(want,Math.sqrt(v+2*9*g*Math.max(0,(k-way.k)*.5-2)))}}
   if(R.sess)for(const o of R.cars){if(o===c||!o.pit||(o.pit.phase!=='in'&&o.pit.phase!=='out'&&!(o.pit.phase==='park'&&o.pit.d<12)&&!(o.pit.phase==='leave'&&o.pit.d>5)))continue;const g=(unwrap(T,o.idx+(o.t||0),I.path[0][0])-u)*T.step;const ov=Math.hypot(o.vx,o.vy);if(g>0&&g<45)want=Math.min(want,Math.sqrt(ov**2+2*7*Math.max(0,g-8.5)));if(g>0&&g<6.5)want=Math.min(want,Math.max(3,ov-4))}   // a queue for the garages: keep a car's length
   // a race: on the way out in single file. Cars pass through each other in the pit lane, so two that left their boxes together drove
   // inside one another, and knocked each other (and the next one) the moment they were handed back to the track

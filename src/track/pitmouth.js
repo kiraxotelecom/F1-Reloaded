@@ -6,7 +6,7 @@
 // the pit path, metres to the right of the path]. Every list may be left out.
 // guide: a kerb and the line it stands on, both cut from ONE smoothed curve so they touch everywhere: p points in the world [x, z] or l track
 // points, both on the OUTER edge of the line; side 1 right -1 left; pre/post: metres the curve is drawn on before the first and after the last point; kerb/line:
-// [from, to] in metres along it (from the end when negative); sm: more smoothing; own: the model's own line there goes out; col: colour of the line
+// [from, to] in metres along it (from the end when negative); sm: more smoothing; own: the model's own line there goes out (from: only this many metres on, so the two overlap); col: colour of the line
 // A line is a list of [track sample, metres from the middle of the track] points, joined as a smooth curve
 import * as THREE from 'three';
 const CHUNK=.2;   // samples between two rows (1 m)
@@ -39,7 +39,7 @@ export function buildPitMouth(T,root,roadY){if(!T.info.pit||!T.info.pit.mouth)re
     const G=R.map((_,i)=>{const sm=q.sm||40,r=Math.min(Math.ceil(2*Math.sqrt(sm)),i,R.length-1-i);let x=0,z=0,t=0;for(let k=-r;k<=r;k++){const e=Math.exp(-k*k/sm);x+=R[i+k][0]*e;z+=R[i+k][1]*e;t+=e}return[x/t,z/t]}),C=[G[0]];let left=.5;   // a point every half metre
     for(let i=1;i<G.length;i++){let a=G[i-1];const b=G[i];let d=Math.hypot(b[0]-a[0],b[1]-a[1]);while(d>=left){const f=left/d;a=[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f];C.push(a);d-=left;left=.5}left-=d}
     const nn=C.map((c,i)=>{const a=C[Math.max(0,i-1)],b=C[Math.min(C.length-1,i+1)],L=Math.hypot(b[0]-a[0],b[1]-a[1]);return[-(b[1]-a[1])/L*q.side,(b[0]-a[0])/L*q.side]});return{...q,C,nn}});
-  const onGuide=(x,z)=>GU.some(q=>q.own&&q.C.some((c,i)=>i<q.C.length-5&&(c[0]-x)**2+(c[1]-z)**2<.16));
+  const onGuide=(x,z)=>GU.some(q=>q.own&&q.C.some((c,i)=>i>=(q.from||0)*2&&i<q.C.length-5&&(c[0]-x)**2+(c[1]-z)**2<.16));
   const zones=M.zones,place=(x,z)=>{for(const[a,b]of zones){const c=T.M(Math.round((a+b)/2)),p=T.pts[c];if((x-p[0])**2+(z-p[1])**2>((b-a)*step*.5+60)**2)continue;const r=T.project(x,z,c);let u=r.i+(r.t||0);while(u<a-N/2)u+=N;while(u>b+N/2)u-=N;return[u,r.s]}return null};
 
   // ---- out with the old paint; the pit asphalt ends at the track's edge ----
@@ -80,11 +80,14 @@ export function buildPitMouth(T,root,roadY){if(!T.info.pit||!T.info.pit.mouth)re
   for(const[a,b,L0,L1]of M.pave){const n0=S('pave').pos.length/3;band('pave',a,b,curve(L0),curve(L1),.02,10);   // lifted over the bumps of the turf around each point
     const p=S('pave').pos;for(let i=n0;i<p.length/3;i++){const x=p[i*3],z=p[i*3+2],y=p[i*3+1]-.02;let m=y;for(const[d,e]of[[.5,0],[-.5,0],[0,.5],[0,-.5],[.35,.35],[-.35,-.35],[.35,-.35],[-.35,.35]]){const q=roadY(x+d,z+e,y);if(q!=null&&q-y<.35)m=Math.max(m,q)}p[i*3+1]=m+(M.lift??.025);S('pave').uv[i*2]=x*.098;S('pave').uv[i*2+1]=z*.098}}
   // guide kerbs with their lines
-  GU.forEach(({side,C,nn,raise,w=.5,lw=.15,kerb=[0,1e9],line:ln,col},gi)=>{const flip=side<0,n=C.length-1,rng=([a,b])=>[a<0?n+a*2:a*2,b<0?n+b*2:Math.min(n,b*2)].map(x=>Math.max(0,Math.min(n,Math.round(x))));
+  GU.forEach(({side,C,nn,raise,even,w=.5,lw=.15,kerb=[0,1e9],line:ln,col},gi)=>{const flip=side<0,n=C.length-1,rng=([a,b])=>[a<0?n+a*2:a*2,b<0?n+b*2:Math.min(n,b*2)].map(x=>Math.max(0,Math.min(n,Math.round(x))));
     let y=mid(0).e;{let e=1e9;for(let i=0;i<N;i++){const d=(T.pts[i][0]-C[0][0])**2+(T.pts[i][1]-C[0][1])**2;if(d<e){e=d;y=T.elev[i]}}}const Y=C.map(c=>(y=ground(c[0],c[1],y,0)[1]));
     const up=i=>raise?(M.lift??.025)*1.3*Math.max(0,Math.min(1,(raise-i/2)/4)):0;   // over new tarmac, for its first `raise` metres
-    const row=(s,i,X)=>{for(const[d,h]of X){s.pos.push(...ground(C[i][0]+nn[i][0]*d,C[i][1]+nn[i][1]*d,Y[i],h+up(i)));s.uv.push(0,0)}};
-    if(ln){const[a,b]=rng(ln),s=S('gline'+(col==null?'':gi));for(let i=a;i<=b;i++){const m=s.pos.length/3;row(s,i,[[-lw,M.pave.length?.034:.018],[0,M.pave.length?.034:.018]]);if(i<b)s.idx.push(...(flip?[m,m+2,m+1,m+1,m+2,m+3]:[m,m+1,m+2,m+1,m+3,m+2]))}}
+    // even: the ground under the line evened out, over all its layers, so it runs level where they meet; its ends lie on the model's own line
+    const E=even&&(()=>{const H=C.map((c,i)=>Math.max(...(i<8||i>n-8?[-lw,-lw*.7]:[-lw,-lw/2,0]).map(d=>ground(c[0]+nn[i][0]*d,c[1]+nn[i][1]*d,Y[i],0)[1]))),X=H.map((_,i)=>Math.max(...H.slice(Math.max(0,i-3),i+4)));
+      return X.map((_,i)=>{let y=0,t=0;for(let k=Math.max(0,i-10);k<=Math.min(n,i+10);k++){const e=Math.exp(-((k-i)**2)/30);y+=X[k]*e;t+=e}const f=Math.min(1,i/5,(n-i)/5);return H[i]+(Math.max(y/t,H[i])-H[i])*f})})();
+    const row=(s,i,X)=>{for(const[d,h]of X){const q=ground(C[i][0]+nn[i][0]*d,C[i][1]+nn[i][1]*d,Y[i],h+up(i));if(E&&d<w-.05)q[1]=E[i]+h;s.pos.push(...q);s.uv.push(0,0)}};
+    if(ln){const[a,b]=rng(ln),s=S('gline'+(col==null?'':gi));for(let i=a;i<=b;i++){const m=s.pos.length/3;row(s,i,[[-lw,M.pave.length&&!E?.034:.018],[0,M.pave.length&&!E?.034:.018]]);if(i<b)s.idx.push(...(flip?[m,m+2,m+1,m+1,m+2,m+3]:[m,m+1,m+2,m+1,m+3,m+2]))}}
     const[a,b]=rng(kerb),X=i=>{const t=Math.min(1,.2+Math.min(i-a,b-i)*.16);return[[-.012,M.pave.length?.033:.014],[.09*t,Math.max(.045*t,M.pave.length?.035:0)],[(w-.12)*t,.06*t],[w*t,.012]]};
     for(let i=a;i<b;i++){const s=S((i-a)%4<2?'kerb_red':'kerb_white'),m=s.pos.length/3;row(s,i,X(i));row(s,i+1,X(i+1));for(let k=0;k<3;k++)s.idx.push(m+k,m+k+1,m+k+4,m+k+1,m+k+5,m+k+4)}});
   // tarmac up to the barrier: the wall is measured, so no sand shows between them

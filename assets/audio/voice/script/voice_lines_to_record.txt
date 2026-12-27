@@ -1,0 +1,1185 @@
+F1 RELOADED: VOICE LINES TO RECORD
+27 December 2026
+
+To record: 46 engineer lines again in Ninja, plus 129 new engineer lines and 59 new commentary lines.
+Start with E1 to E4: the game already uses those lines today.
+
+How it works:
+- The name in [brackets] is the file name. [eng_P1] becomes eng_P1.mp3
+- Copy only the line under the brackets into the voice tool.
+- Engineer clips go in   assets/audio/voice/ninja/
+- Commentary clips go in assets/audio/voice/david/
+- One file per line, no music. The game adds the radio sound to the engineer.
+- New lines stay silent until the clip is there and switched on in the game.
+
+Marks:
+  NEW                     never recorded
+  RECORD AGAIN IN NINJA   exists in Titan, same words, same name
+  ALREADY RECORDED        listed only so you can check
+
+================================================================
+ENGINEER          voice: NINJA
+================================================================
+
+----------------------------------------------------------------
+E1. RECORD AGAIN IN NINJA: positions (now in Titan)
+----------------------------------------------------------------
+
+[eng_P1]  RECORD AGAIN IN NINJA
+P one.
+
+[eng_P2]  RECORD AGAIN IN NINJA
+P two.
+
+[eng_P3]  RECORD AGAIN IN NINJA
+P three.
+
+[eng_P4]  RECORD AGAIN IN NINJA
+P four.
+
+[eng_P5]  RECORD AGAIN IN NINJA
+P five.
+
+[eng_P6]  RECORD AGAIN IN NINJA
+P six.
+
+[eng_P7]  RECORD AGAIN IN NINJA
+P seven.
+
+[eng_P8]  RECORD AGAIN IN NINJA
+P eight.
+
+[eng_P9]  RECORD AGAIN IN NINJA
+P nine.
+
+[eng_P10]  RECORD AGAIN IN NINJA
+P ten.
+
+[eng_P11]  RECORD AGAIN IN NINJA
+P eleven.
+
+[eng_P12]  RECORD AGAIN IN NINJA
+P twelve.
+
+[eng_P13]  RECORD AGAIN IN NINJA
+P thirteen.
+
+[eng_P14]  RECORD AGAIN IN NINJA
+P fourteen.
+
+[eng_P15]  RECORD AGAIN IN NINJA
+P fifteen.
+
+[eng_P16]  RECORD AGAIN IN NINJA
+P sixteen.
+
+[eng_P17]  RECORD AGAIN IN NINJA
+P seventeen.
+
+[eng_P18]  RECORD AGAIN IN NINJA
+P eighteen.
+
+[eng_P19]  RECORD AGAIN IN NINJA
+P nineteen.
+
+[eng_P20]  RECORD AGAIN IN NINJA
+P twenty.
+
+[eng_P21]  RECORD AGAIN IN NINJA
+P twenty one.
+
+[eng_P22]  RECORD AGAIN IN NINJA
+P twenty two.
+
+
+----------------------------------------------------------------
+E2. RECORD AGAIN IN NINJA: damage, retirement, finish (now in Titan)
+----------------------------------------------------------------
+
+[eng_dmg_01]  RECORD AGAIN IN NINJA
+We can see front wing damage. How does the car feel?
+
+[eng_dmg_02]  RECORD AGAIN IN NINJA
+Front wing is gone. Box, box.
+
+[eng_dmg_03]  RECORD AGAIN IN NINJA
+Rear wing damage. You'll be slow on the straights.
+
+[eng_dmg_04]  RECORD AGAIN IN NINJA
+Floor damage. We're losing downforce.
+
+[eng_dmg_05]  RECORD AGAIN IN NINJA
+Suspension damage. The car will pull to one side.
+
+[eng_dmg_06]  RECORD AGAIN IN NINJA
+Damage looks okay. Keep going.
+
+[eng_dmg_07]  RECORD AGAIN IN NINJA
+Are you okay? Talk to me.
+
+[eng_dmg_08]  RECORD AGAIN IN NINJA
+Wheel gone. Stop the car safely.
+
+[eng_dnf_01]  RECORD AGAIN IN NINJA
+I'm sorry, we have to retire the car.
+
+[eng_dnf_02]  RECORD AGAIN IN NINJA
+Box the car. Box the car. We're done today.
+
+[eng_dnf_03]  RECORD AGAIN IN NINJA
+That's it, I'm afraid. Not our day. We'll come back stronger.
+
+[eng_dnf_04]  RECORD AGAIN IN NINJA
+Stop the car. Stop the car.
+
+[eng_dnf_05]  RECORD AGAIN IN NINJA
+Unlucky. You drove brilliantly. Sorry, mate.
+
+[eng_win_01]  RECORD AGAIN IN NINJA
+Yes! P one! You've won the race!
+
+[eng_win_02]  RECORD AGAIN IN NINJA
+That's P one, mate! Get in there!
+
+[eng_win_03]  RECORD AGAIN IN NINJA
+Race winner! What a drive. Absolutely brilliant.
+
+[eng_pod_01]  RECORD AGAIN IN NINJA
+P two! Fantastic job. Podium!
+
+[eng_pod_02]  RECORD AGAIN IN NINJA
+P three! That's a podium. Well done.
+
+[eng_pole_01]  RECORD AGAIN IN NINJA
+Pole position! That's pole, mate!
+
+[eng_fl_01]  RECORD AGAIN IN NINJA
+Fastest lap! Purple, purple!
+
+[eng_fin_01]  RECORD AGAIN IN NINJA
+Good points today. Well driven.
+
+[eng_fin_02]  RECORD AGAIN IN NINJA
+Chequered flag. Good job, cool down lap now.
+
+[eng_fin_03]  RECORD AGAIN IN NINJA
+Tough one today. We learn and go again.
+
+[eng_pb_01]  RECORD AGAIN IN NINJA
+Purple sector. Keep that up.
+
+
+----------------------------------------------------------------
+E3. NEW: red flag (the game already has the place for these)
+----------------------------------------------------------------
+
+[eng_red_01]  NEW
+Red flag, red flag. The session is suspended. Slow down, no overtaking, follow the cars back to the grid.
+
+[eng_red_02]  NEW
+Standing restart. Same as the start. Tyres warm, and focus on your launch.
+
+
+----------------------------------------------------------------
+E4. NEW: rain, single lines
+----------------------------------------------------------------
+
+The game shows these as text today, without a voice.
+
+[eng_wx_01]  NEW
+Heavy rain now. Careful, it is very wet out there.
+
+[eng_wx_02]  NEW
+Rain is getting heavier. Full wets are the tyre for this.
+
+[eng_wx_03]  NEW
+Rain is easing off. Intermediates soon.
+
+[eng_wx_04]  NEW
+Rain is easing off. Stay out, we wait for slicks.
+
+[eng_wx_05]  NEW
+Too much water for these tyres. Box, box for full wets.
+
+[eng_wx_06]  NEW
+Heavy rain is about to hit. Box, box for full wets.
+
+[eng_wx_07]  NEW
+The track is drying. Box, box for inters.
+
+[eng_wx_08]  NEW
+Rain is about to hit. Box, box for inters.
+
+[eng_wx_09]  NEW
+Still too wet for slicks. Box, box for inters.
+
+
+----------------------------------------------------------------
+E5. NEW: rain forecast, first half
+----------------------------------------------------------------
+
+Played together with one line from E6: "Rain expected in two laps." + "Plan to box for inters."
+Say them flat, as the first half of a message.
+
+[eng_wxf_rain3]  NEW
+Rain expected in three laps.
+
+[eng_wxf_rain2]  NEW
+Rain expected in two laps.
+
+[eng_wxf_rain1]  NEW
+Rain expected within a lap.
+
+[eng_wxf_heavy3]  NEW
+Heavy rain expected in three laps.
+
+[eng_wxf_heavy2]  NEW
+Heavy rain expected in two laps.
+
+[eng_wxf_heavy1]  NEW
+Heavy rain expected within a lap.
+
+[eng_wxf_end3]  NEW
+Rain ending in three laps.
+
+[eng_wxf_end2]  NEW
+Rain ending in two laps.
+
+[eng_wxf_end1]  NEW
+Rain ending within a lap.
+
+[eng_wxf_ease3]  NEW
+Rain easing in three laps.
+
+[eng_wxf_ease2]  NEW
+Rain easing in two laps.
+
+[eng_wxf_ease1]  NEW
+Rain easing within a lap.
+
+
+----------------------------------------------------------------
+E6. NEW: rain forecast, second half
+----------------------------------------------------------------
+
+[eng_wxt_plan_slick]  NEW
+Plan to box for slicks.
+
+[eng_wxt_plan_inter]  NEW
+Plan to box for inters.
+
+[eng_wxt_plan_wet]  NEW
+Plan to box for full wets.
+
+[eng_wxt_ready_slick]  NEW
+Be ready to box for slicks.
+
+[eng_wxt_ready_inter]  NEW
+Be ready to box for inters.
+
+[eng_wxt_ready_wet]  NEW
+Be ready to box for full wets.
+
+[eng_wxt_dry_plan]  NEW
+Plan to box for slicks once the line dries.
+
+[eng_wxt_dry_ready]  NEW
+Be ready to box when the line dries.
+
+[eng_wxt_comeback]  NEW
+Stay out, these tyres will come back to you.
+
+[eng_wxt_late]  NEW
+Too late to stop, stay on these tyres.
+
+[eng_wxt_care]  NEW
+Look after these tyres.
+
+[eng_wxt_stay]  NEW
+We stay out.
+
+[eng_wxt_cometo]  NEW
+These tyres will come to you.
+
+[eng_wxt_fornow]  NEW
+Stay on these tyres for now.
+
+[eng_wxt_home]  NEW
+We may stay out, bring it home.
+
+[eng_wxt_right]  NEW
+You are on the right tyre.
+
+[eng_wxt_short]  NEW
+It will not last, we plan to stay out.
+
+[eng_wxt_planstay]  NEW
+We plan to stay out.
+
+
+----------------------------------------------------------------
+E7. NEW: formation lap and start
+----------------------------------------------------------------
+
+[eng_form_01]  NEW
+Radio check. Loud and clear?
+
+[eng_form_02]  NEW
+Formation lap. Get some heat into the tyres and brakes.
+
+[eng_form_03]  NEW
+Weave, weave. Front tyres are still a bit cold.
+
+[eng_form_04]  NEW
+Tyre temperatures look good.
+
+[eng_form_05]  NEW
+It is wet out there. Take it easy, feel the grip.
+
+[eng_form_06]  NEW
+Keep your distance to the car ahead.
+
+[eng_form_07]  NEW
+Last corner now. Find your grid box, nice and slow.
+
+[eng_form_08]  NEW
+You are in the box. Clutch ready. Watch the lights.
+
+[eng_form_09]  NEW
+Good luck. Bring it home.
+
+[eng_form_10]  NEW
+You start from pole. Clean launch, then control it.
+
+[eng_form_11]  NEW
+Good launch. Good launch.
+
+[eng_form_12]  NEW
+Careful into turn one, it will be busy.
+
+
+----------------------------------------------------------------
+E8. NEW: overtake and boost
+----------------------------------------------------------------
+
+The two old D R S lines (eng_drs_01, eng_drs_02) are out of date for this season. These take their place.
+
+[eng_ot_01]  NEW
+Overtake is ready. You are within one second.
+
+[eng_ot_02]  NEW
+Overtake, overtake. Use it now.
+
+[eng_ot_03]  NEW
+Overtake mode is on. Send it.
+
+[eng_ot_04]  NEW
+You are just out of range. Close the gap first.
+
+[eng_ot_05]  NEW
+Boost is ready.
+
+[eng_ot_06]  NEW
+Boost now. All of it.
+
+[eng_ot_07]  NEW
+Car behind has overtake. Defend.
+
+
+----------------------------------------------------------------
+E9. NEW: battery
+----------------------------------------------------------------
+
+[eng_batt_01]  NEW
+Battery is low. Charge it under braking.
+
+[eng_batt_02]  NEW
+Battery is empty. No boost for now.
+
+[eng_batt_03]  NEW
+Battery is charging.
+
+[eng_batt_04]  NEW
+Battery is back. You can use it.
+
+[eng_batt_05]  NEW
+Save the battery for the main straight.
+
+
+----------------------------------------------------------------
+E10. NEW: pit stop
+----------------------------------------------------------------
+
+[eng_pit_01]  NEW
+Pit entry now. We have the car.
+
+[eng_pit_02]  NEW
+Box is cancelled. Stay out.
+
+[eng_pit_03]  NEW
+Softs are going on.
+
+[eng_pit_04]  NEW
+Mediums are going on.
+
+[eng_pit_05]  NEW
+Hards are going on.
+
+[eng_pit_06]  NEW
+Inters are going on.
+
+[eng_pit_07]  NEW
+Full wets are going on.
+
+[eng_pit_08]  NEW
+New front wing as well.
+
+[eng_pit_09]  NEW
+We serve the penalty first. Hold it, hold it.
+
+[eng_pit_10]  NEW
+Slow stop. Sorry about that.
+
+[eng_pit_11]  NEW
+Pit exit is clear. Go, go.
+
+[eng_pit_12]  NEW
+Car coming out of the pits ahead of you.
+
+[eng_pit_13]  NEW
+Your team mate is in the box. We have to wait.
+
+
+----------------------------------------------------------------
+E11. NEW: gaps and race
+----------------------------------------------------------------
+
+[eng_race_01]  NEW
+Car behind is within one second.
+
+[eng_race_02]  NEW
+Car ahead is within one second. Go get him.
+
+[eng_race_03]  NEW
+You are catching the car ahead.
+
+[eng_race_04]  NEW
+He is pulling away. Stay patient.
+
+[eng_race_05]  NEW
+Clear track ahead. Head down.
+
+[eng_race_06]  NEW
+Gap behind is safe.
+
+[eng_race_07]  NEW
+You are leading the race. Control it.
+
+[eng_race_08]  NEW
+Half distance.
+
+[eng_race_09]  NEW
+Five laps to go.
+
+[eng_race_10]  NEW
+Three laps to go.
+
+[eng_race_11]  NEW
+Two laps to go.
+
+[eng_race_12]  NEW
+Car ahead has just pitted.
+
+[eng_race_13]  NEW
+Good pace. Keep these lap times coming.
+
+
+----------------------------------------------------------------
+E12. NEW: flags and track limits
+----------------------------------------------------------------
+
+Sector two and the last warning are already recorded.
+
+[eng_flag_04]  NEW
+Yellow flag, sector one. No overtaking.
+
+[eng_flag_05]  NEW
+Yellow flag, sector three. No overtaking.
+
+[eng_flag_06]  NEW
+Track is clear. Back to racing.
+
+[eng_flag_07]  NEW
+Track limits, first warning.
+
+[eng_flag_08]  NEW
+Debris on the track. Keep your eyes open.
+
+[eng_flag_09]  NEW
+Stay behind. No overtaking.
+
+
+----------------------------------------------------------------
+E13. NEW: penalties
+----------------------------------------------------------------
+
+[eng_pen_01]  NEW
+We have a five second penalty.
+
+[eng_pen_02]  NEW
+We have a ten second penalty. Sorry.
+
+[eng_pen_03]  NEW
+We serve the penalty at the next stop.
+
+[eng_pen_04]  NEW
+No stop left, so it is added to your race time.
+
+[eng_pen_05]  NEW
+That contact is under investigation.
+
+[eng_pen_06]  NEW
+Racing incident. No penalty for us.
+
+[eng_pen_07]  NEW
+The other car has the penalty. Not your fault.
+
+[eng_pen_08]  NEW
+Penalty served. We move on.
+
+[eng_pen_09]  NEW
+You passed under the flag. That is a penalty.
+
+
+----------------------------------------------------------------
+E14. NEW: practice and qualifying
+----------------------------------------------------------------
+
+eng_ses_04 is the first half of a message: "Good lap. That puts us" + "P four."
+
+[eng_ses_01]  NEW
+Okay, out you go. Track is clear.
+
+[eng_ses_02]  NEW
+Out lap. Build the tyre temperature.
+
+[eng_ses_03]  NEW
+Next lap is the one. Push.
+
+[eng_ses_04]  NEW
+Good lap. That puts us
+
+[eng_ses_05]  NEW
+No improvement on that one.
+
+[eng_ses_06]  NEW
+Lap time deleted. Track limits.
+
+[eng_ses_07]  NEW
+Traffic ahead. Leave yourself a gap.
+
+[eng_ses_08]  NEW
+Fast car behind. Let it go by.
+
+[eng_ses_09]  NEW
+We are in the drop zone. We need a lap.
+
+[eng_ses_10]  NEW
+You are safe for now.
+
+[eng_ses_11]  NEW
+Five minutes left.
+
+[eng_ses_12]  NEW
+One minute left. This is the last lap.
+
+[eng_ses_13]  NEW
+Chequered flag. Bring it back to the garage.
+
+[eng_ses_14]  NEW
+We are through to Q two.
+
+[eng_ses_15]  NEW
+We are through to Q three.
+
+[eng_ses_16]  NEW
+We are out in this one. Sorry, mate.
+
+[eng_ses_17]  NEW
+Box, box. Back to the garage.
+
+[eng_ses_18]  NEW
+The crew is ready when you are.
+
+
+----------------------------------------------------------------
+E15. NEW: one tip for each circuit
+----------------------------------------------------------------
+
+[eng_trk_mz]  NEW
+Long straights here. Save the battery for them.
+
+[eng_trk_ba]  NEW
+It is hard on the rear tyres here. Look after them.
+
+[eng_trk_ym]  NEW
+Two long straights here. Be ready to use overtake.
+
+[eng_trk_mb]  NEW
+The walls are close here. No risks early on.
+
+[eng_trk_sp]  NEW
+Long lap, and the weather changes fast. Stay sharp.
+
+
+----------------------------------------------------------------
+E16. ALREADY RECORDED in Ninja, nothing to do
+----------------------------------------------------------------
+
+[eng_box_01]  ALREADY RECORDED
+Box, box. Box this lap.
+
+[eng_box_02]  ALREADY RECORDED
+Box box, box box.
+
+[eng_box_03]  ALREADY RECORDED
+Okay, we're boxing this lap. Confirm.
+
+[eng_box_04]  ALREADY RECORDED
+Box next lap. Box next lap.
+
+[eng_box_05]  ALREADY RECORDED
+Stay out, stay out. We're not stopping.
+
+[eng_box_06]  ALREADY RECORDED
+Pit lane speed limiter. Limiter on.
+
+[eng_box_07]  ALREADY RECORDED
+Good stop. Push now, push.
+
+[eng_posup_01]  ALREADY RECORDED
+Nice move. Keep it clean.
+
+[eng_posup_02]  ALREADY RECORDED
+Great overtake. Gap behind is one second.
+
+[eng_posup_03]  ALREADY RECORDED
+Good job, that's another place.
+
+[eng_posup_04]  ALREADY RECORDED
+Lovely move. Now build the gap.
+
+[eng_posup_05]  ALREADY RECORDED
+Yes! Nicely done. Next car is two seconds ahead.
+
+[eng_posdn_01]  ALREADY RECORDED
+We lost a place. Stay calm, get it back.
+
+[eng_posdn_02]  ALREADY RECORDED
+He's past. Let it go, we've got the pace.
+
+[eng_posdn_03]  ALREADY RECORDED
+Defend the inside next lap.
+
+[eng_tyre_01]  ALREADY RECORDED
+Tyres are going off. Manage the rears.
+
+[eng_tyre_02]  ALREADY RECORDED
+Front left is graining. Look after it.
+
+[eng_tyre_03]  ALREADY RECORDED
+These tyres are done. We need to box.
+
+[eng_tyre_04]  ALREADY RECORDED
+Tyres are in the window. You're free to push.
+
+[eng_tyre_05]  ALREADY RECORDED
+Puncture. Puncture. Bring it back slowly.
+
+[eng_tyre_06]  ALREADY RECORDED
+Careful, you've got a flat. Box this lap.
+
+[eng_rain_01]  ALREADY RECORDED
+Rain expected in five minutes.
+
+[eng_rain_02]  ALREADY RECORDED
+Light rain at turn one. Be careful.
+
+[eng_rain_03]  ALREADY RECORDED
+Rain is getting heavier. Box for inters.
+
+[eng_rain_04]  ALREADY RECORDED
+Rain is ending. Track is drying.
+
+[eng_rain_05]  ALREADY RECORDED
+Track is dry now. Box for slicks.
+
+[eng_drs_01]  ALREADY RECORDED
+D R S enabled.
+
+[eng_drs_02]  ALREADY RECORDED
+D R S is available. You're within one second.
+
+[eng_drs_03]  ALREADY RECORDED
+Overtake mode available. Use it.
+
+[eng_drs_04]  ALREADY RECORDED
+Battery is full. Deploy on the straight.
+
+[eng_push_01]  ALREADY RECORDED
+Push push. Everything you've got.
+
+[eng_push_02]  ALREADY RECORDED
+Okay, push now. This is the lap.
+
+[eng_push_03]  ALREADY RECORDED
+Gap to the car ahead is one point two. You can catch him.
+
+[eng_push_04]  ALREADY RECORDED
+Lift and coast. Save fuel.
+
+[eng_push_05]  ALREADY RECORDED
+Bring it home. Bring it home.
+
+[eng_push_06]  ALREADY RECORDED
+Last lap. Last lap. Keep it on the road.
+
+[eng_vsc_01]  ALREADY RECORDED
+V S C, V S C. Keep the delta positive.
+
+[eng_vsc_02]  ALREADY RECORDED
+V S C ending. Get ready.
+
+[eng_sc_01]  ALREADY RECORDED
+Safety car, safety car. Slow down.
+
+[eng_sc_02]  ALREADY RECORDED
+Safety car in this lap. Get your tyres warm.
+
+[eng_sc_03]  ALREADY RECORDED
+Green flag. Green flag. Go, go.
+
+[eng_flag_01]  ALREADY RECORDED
+Yellow flag, sector two. No overtaking.
+
+[eng_flag_02]  ALREADY RECORDED
+Track limits warning. Careful at the chicane.
+
+[eng_flag_03]  ALREADY RECORDED
+Black and white flag. One more and it's a penalty.
+
+
+================================================================
+COMMENTARY        voice: DAVID
+================================================================
+
+----------------------------------------------------------------
+C1. NEW: formation lap, any circuit
+----------------------------------------------------------------
+
+[com_form_01]  NEW
+The formation lap is under way.
+
+[com_form_02]  NEW
+Twenty two cars, one lap to get everything ready.
+
+[com_form_03]  NEW
+They weave from side to side, putting heat into the tyres.
+
+[com_form_04]  NEW
+Brakes warm, tyres warm, and every driver looking for grip.
+
+[com_form_05]  NEW
+The safety car follows the field around.
+
+[com_form_06]  NEW
+The safety car leads them away in these conditions.
+
+[com_form_07]  NEW
+It is very wet out there. The first corner will be a real test.
+
+[com_form_08]  NEW
+The front row is coming back to the grid.
+
+[com_form_09]  NEW
+One by one, they find their grid boxes.
+
+[com_form_10]  NEW
+The grid is almost full. The lights are next.
+
+[com_form_11]  NEW
+Months of work, and now it comes down to the start.
+
+
+----------------------------------------------------------------
+C2. NEW: Monza
+----------------------------------------------------------------
+
+"Welcome to Monza, the Temple of Speed!" (com_mz_01) is already recorded.
+
+[com_mz_day]  NEW
+Sunshine over the royal park, and Monza is ready to race.
+
+[com_mz_rain]  NEW
+Rain in the royal park today. Monza, on a wet track.
+
+[com_mz_05]  NEW
+This is the fastest lap of the season, and it all starts here.
+
+[com_mz_06]  NEW
+Through the first chicane, a corner that catches someone every year.
+
+[com_mz_07]  NEW
+Down the back straight, under the trees.
+
+[com_mz_08]  NEW
+Round the last corner, and the grandstands are on their feet.
+
+
+----------------------------------------------------------------
+C3. NEW: Bahrain
+----------------------------------------------------------------
+
+[com_ba_01]  NEW
+Welcome to Bahrain, where the desert meets the racetrack!
+
+[com_ba_02]  NEW
+Welcome to Sakhir! Heat, sand, and a very fast grid.
+
+[com_ba_day]  NEW
+A hot afternoon in the desert, and the track is baking.
+
+[com_ba_dusk]  NEW
+The sun goes down over the desert, and the lights come on.
+
+[com_ba_night]  NEW
+Night in the desert, and Bahrain shines under the floodlights.
+
+[com_ba_rain]  NEW
+Rain in the desert! Nobody expected this today.
+
+[com_ba_03]  NEW
+Past the tower and down to turn one, the best place to overtake.
+
+[com_ba_04]  NEW
+The wind brings sand onto the track, so grip changes every lap.
+
+[com_ba_05]  NEW
+Through the last corner, and back to the grid.
+
+
+----------------------------------------------------------------
+C4. NEW: Yas Marina
+----------------------------------------------------------------
+
+[com_ym_01]  NEW
+Welcome to Yas Marina, the jewel of Abu Dhabi!
+
+[com_ym_02]  NEW
+Welcome to Abu Dhabi! Yachts in the harbour, and racing cars on the island.
+
+[com_ym_day]  NEW
+Bright sunshine over the marina this afternoon.
+
+[com_ym_dusk]  NEW
+The sun sets over the marina. What a place to go racing.
+
+[com_ym_night]  NEW
+Yas Marina glows in the night, and the grid is ready.
+
+[com_ym_rain]  NEW
+Rain at Yas Marina! That is a rare sight.
+
+[com_ym_03]  NEW
+Through the hairpin, and onto the long straight.
+
+[com_ym_04]  NEW
+Past the harbour now, with the yachts right beside the track.
+
+[com_ym_05]  NEW
+Under the hotel, one of the great views in racing.
+
+
+----------------------------------------------------------------
+C5. NEW: Marina Bay, Singapore
+----------------------------------------------------------------
+
+[com_mb_01]  NEW
+Welcome to Singapore, the race through the heart of the city!
+
+[com_mb_02]  NEW
+Welcome to Marina Bay! Bright lights, close walls, no room for mistakes.
+
+[com_mb_dusk]  NEW
+Evening falls over the bay, and the city lights come on.
+
+[com_mb_night]  NEW
+Singapore at night, and the skyline is on fire with light.
+
+[com_mb_rain]  NEW
+A tropical downpour in Singapore! The streets are soaked.
+
+[com_mb_03]  NEW
+Along Raffles Boulevard, with the walls only a hand away.
+
+[com_mb_04]  NEW
+Over the old Anderson Bridge, narrow and full of history.
+
+[com_mb_05]  NEW
+Along the water now, past the big wheel, and back to the grid.
+
+[com_mb_06]  NEW
+It is hot, it is humid, and it is the hardest race of the year for a driver.
+
+
+----------------------------------------------------------------
+C6. NEW: Spa-Francorchamps
+----------------------------------------------------------------
+
+Say: La Source = "La Soorss", Eau Rouge = "Oh Roozh", Raidillon = "Ray-dee-yon", Pouhon = "Poo-on".
+
+[com_sp_01]  NEW
+Welcome to Spa, the great roller coaster of the Ardennes!
+
+[com_sp_02]  NEW
+Welcome to Belgium! Seven kilometres of hills, forest and pure speed.
+
+[com_sp_day]  NEW
+Blue sky over the Ardennes, and Spa looks magnificent.
+
+[com_sp_late]  NEW
+A golden afternoon in the forest, with long shadows on the track.
+
+[com_sp_rain]  NEW
+Rain in the Ardennes. At Spa, you always bring a coat.
+
+[com_sp_03]  NEW
+Round La Source, and down the hill they go.
+
+[com_sp_04]  NEW
+Eau Rouge and Raidillon! Look at that climb!
+
+[com_sp_05]  NEW
+Along the Kemmel straight, with the forest on both sides.
+
+[com_sp_06]  NEW
+Down through Pouhon, one of the bravest corners in racing.
+
+[com_sp_07]  NEW
+Out of the last chicane, and back to the grid.
+
+
+----------------------------------------------------------------
+C7. NEW: rain, any circuit
+----------------------------------------------------------------
+
+com_rain_01 says "here at Monza", so it is wrong at the other four circuits. com_rain_02 takes its place there.
+
+[com_rain_02]  NEW
+The rain is starting to fall!
+
+[com_rain_03]  NEW
+The rain is getting heavier. This changes everything!
+
+[com_rain_04]  NEW
+The rain has stopped, and a dry line is starting to appear.
+
+
+----------------------------------------------------------------
+C8. NEW: red flag (the game already has the place for these)
+----------------------------------------------------------------
+
+[com_red_01]  NEW
+Red flag! The race has been suspended!
+
+[com_red_02]  NEW
+And we'll have a standing restart. The cars line up on the grid once more.
+
+
+----------------------------------------------------------------
+C9. ALREADY RECORDED, nothing to do
+----------------------------------------------------------------
+
+[com_start_01]  ALREADY RECORDED
+And it's lights out, and away we go!
+
+[com_start_02]  ALREADY RECORDED
+A great start from the front row!
+
+[com_start_03]  ALREADY RECORDED
+Chaos into turn one!
+
+[com_start_04]  ALREADY RECORDED
+Clean getaway, they all make it through.
+
+[com_ovt_01]  ALREADY RECORDED
+He goes for the gap, and he's through!
+
+[com_ovt_02]  ALREADY RECORDED
+What a move! Around the outside!
+
+[com_ovt_03]  ALREADY RECORDED
+Down the inside, side by side, and he takes it!
+
+[com_ovt_04]  ALREADY RECORDED
+D R S does the job there, an easy pass.
+
+[com_ovt_05]  ALREADY RECORDED
+Wheel to wheel, neither giving an inch!
+
+[com_crash_01]  ALREADY RECORDED
+Oh, and there's contact!
+
+[com_crash_02]  ALREADY RECORDED
+He's in the wall! Big crash!
+
+[com_crash_03]  ALREADY RECORDED
+Debris everywhere, that's a wheel off!
+
+[com_crash_04]  ALREADY RECORDED
+Spun around, he's facing the wrong way!
+
+[com_crash_05]  ALREADY RECORDED
+That's a puncture, he'll have to limp back.
+
+[com_crash_06]  ALREADY RECORDED
+He's out of the race. Heartbreak.
+
+[com_off_01]  ALREADY RECORDED
+Wide at the chicane, into the gravel!
+
+[com_vsc_01]  ALREADY RECORDED
+We have a virtual safety car.
+
+[com_sc_01]  ALREADY RECORDED
+The safety car has been deployed.
+
+[com_sc_02]  ALREADY RECORDED
+The safety car comes in, and we're racing again!
+
+[com_fl_01]  ALREADY RECORDED
+Fastest lap of the race!
+
+[com_pit_01]  ALREADY RECORDED
+He's in the pits, a quick stop!
+
+[com_tyre_01]  ALREADY RECORDED
+Those tyres are falling apart.
+
+[com_rain_01]  ALREADY RECORDED
+The rain is starting to fall here at Monza!
+
+[com_fin_01]  ALREADY RECORDED
+And he takes the chequered flag. Victory!
+
+[com_fin_02]  ALREADY RECORDED
+What a race! An incredible win!
+
+[com_fin_03]  ALREADY RECORDED
+Last lap! Can he hold on?
+
+[com_fin_04]  ALREADY RECORDED
+A podium finish for the young driver!
+
+[com_fin_05]  ALREADY RECORDED
+Into the final lap, everything to play for!
+
+[com_mz_01]  ALREADY RECORDED
+Welcome to Monza, the Temple of Speed!
+
+[com_mz_02]  ALREADY RECORDED
+Flat out down the main straight, over three hundred and forty kilometres per hour.
+
+[com_mz_03]  ALREADY RECORDED
+Heavy braking into the first chicane.
+
+[com_mz_04]  ALREADY RECORDED
+Through Parabolica and onto the main straight!
+
+[com_name_VER]  ALREADY RECORDED
+Verstappen.
+
+[com_name_HAD]  ALREADY RECORDED
+Hadjar.
+
+[com_name_LAW]  ALREADY RECORDED
+Lawson.
+
+[com_name_LIN]  ALREADY RECORDED
+Lindblad.
+
+[com_name_RUS]  ALREADY RECORDED
+Russell.
+
+[com_name_ANT]  ALREADY RECORDED
+Antonelli.
+
+[com_name_LEC]  ALREADY RECORDED
+Leclerc.
+
+[com_name_HAM]  ALREADY RECORDED
+Hamilton.
+
+[com_name_NOR]  ALREADY RECORDED
+Norris.
+
+[com_name_PIA]  ALREADY RECORDED
+Piastri.
+
+[com_name_ALO]  ALREADY RECORDED
+Alonso.
+
+[com_name_STR]  ALREADY RECORDED
+Stroll.
+
+[com_name_GAS]  ALREADY RECORDED
+Gasly.
+
+[com_name_COL]  ALREADY RECORDED
+Colapinto.
+
+[com_name_ALB]  ALREADY RECORDED
+Albon.
+
+[com_name_SAI]  ALREADY RECORDED
+Sainz.
+
+[com_name_OCO]  ALREADY RECORDED
+Ocon.
+
+[com_name_BEA]  ALREADY RECORDED
+Bearman.
+
+[com_name_HUL]  ALREADY RECORDED
+Hulkenberg.
+
+[com_name_BOR]  ALREADY RECORDED
+Bortoleto.
+
+[com_name_PER]  ALREADY RECORDED
+Perez.
+
+[com_name_BOT]  ALREADY RECORDED
+Bottas.
+
+[com_t_lead]  ALREADY RECORDED
+takes the lead!
+
+[com_t_pass]  ALREADY RECORDED
+is through!
+
+[com_t_out]  ALREADY RECORDED
+is out of the race!
+
+[com_t_spin]  ALREADY RECORDED
+has spun!
+
+[com_t_win]  ALREADY RECORDED
+wins the race!
+
+[com_t_fl]  ALREADY RECORDED
+sets the fastest lap!
+
+[com_t_pit]  ALREADY RECORDED
+comes into the pits.
+
