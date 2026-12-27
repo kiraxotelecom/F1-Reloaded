@@ -76,7 +76,7 @@ export const INTRO=6;   // seconds of grid fly-over before the start lights, whe
 // w (a race weekend, weekend.js): {order: driver codes from pole, laps, sess: a practice / qualifying session instead of a race}
 // how far the wings stand from the usual angle (render.js turns them)
 export const wingOf=s=>({f:((s&&s.fw)??6)-6,r:((s&&s.rw)??6)-6});   // how far each wing stands from the balanced car
-export function resetRace(track=race.track,again=false,w=null){race.wk=w;race.sess=null;
+export function resetRace(track=race.track,again=false,w=null){race.wk=w&&w.free?null:w;race.sess=null;   // w.free: Race now, set up in the garage first; not a weekend
   const q=+new URLSearchParams(location.search).get('grid');
   const n=w&&w.order?w.order.length:Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
   const entries=ai.map(d=>({d,ai:true}));
@@ -101,8 +101,8 @@ export function resetRace(track=race.track,again=false,w=null){race.wk=w;race.se
   resetFlags(race);resetPenalties(race);
   // weather: a wet race starts on the tyre that suits it (the AI always; the player's own choice stands, except when the
   // weather was left to chance and the choice is wrong for the day)
-  resetWeather(race,cfg.weather||'dry',cfg.raceLen);race.wetAt=wetAt;
-  {const w=race.wx.line,fit=bestNow(w);for(const c of cars){c.wetHere=w;if(isSlick(fit)?isSlick(c.comp):c.comp===fit)continue;if(c.ai||cfg.weather==='mixed'||cfg.wxRnd){c.comp=isSlick(fit)?'mid':fit;if(c.plan)c.plan.stops=[]}}}
+  resetWeather(race,cfg.weather||'dry',cfg.raceLen);race.wetAt=wetAt;if(w&&w.wx)race.wx=w.wx;   // w.wx: the weather that was there in the garage
+  {const tyre=w&&w.tyre,w0=race.wx.line,fit=bestNow(w0);for(const c of cars){c.wetHere=w0;if(!c.ai&&tyre){c.comp=tyre;continue}if(isSlick(fit)?isSlick(c.comp):c.comp===fit)continue;if(c.ai||cfg.weather==='mixed'||cfg.wxRnd){c.comp=isSlick(fit)?'mid':fit;if(c.plan)c.plan.stops=[]}}}
   for(const k in mateIdx)delete mateIdx[k];
   if(w&&w.sess){startSession(race,w.sess);return}
   race.form=startForm(race,again);
@@ -148,9 +148,9 @@ export function updateRace(dt,ctl){
   if(p.done){const u=coolDown(p,R);steer=u.steer;gas=u.gas;brake=u.brake}   // after the flag: a slow cool-down lap, driven for you
   if(p.dnf){gas=0;brake=0.5;steer=0}   // retired: the car rolls to a stop
   // stop called where the pit lane opens in the middle of a corner (info.pit.hand, Spa's Bus Stop): the car is driven for the player
-  // from the braking zone on, so it doesn't have to be threaded through the chicane first
+  // from just before the braking zone, so it doesn't have to be threaded through the chicane first
   const H=R.track.info.pit,was=p.handed;p.handed=!!(H&&H.hand&&p.boxReq&&!p.pit&&!p.done&&!p.dnf&&p.idx>=H.hand&&p.idx<(H.take??H.path[0][0])+1&&Math.abs(p.s||0)<9);
-  if(p.handed){if(!was){p.brain=null;p.skill=.95;p.cons=.98;p.aggr=.2;p.pace=.94}const u=aiControl(p,R.track,R.cars,dt);if(!was)p.brain.hold=0;steer=u.steer;gas=u.gas;brake=u.brake}
+  if(p.handed){if(!was){p.brain=null;p.skill=.98;p.cons=.99;p.aggr=.2;p.pace=.98}const u=aiControl(p,R.track,R.cars,dt);if(!was)p.brain.hold=0;steer=u.steer;gas=u.gas;brake=u.brake}
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
   if(!p.done&&!p.pit&&!p.handed){const b=autoBrake(p,R.track,cfg.assist);if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}

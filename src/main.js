@@ -32,9 +32,9 @@ let resetting=false,paused=false,inMenu=true,endShown=false,autoShown=false,last
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{if(race.form||pitCam.next(race.player))return;cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
-const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=gpo.on==='grid';if(gpo.on)overlayFocus();last=performance.now()},onQuit:()=>race.wk&&GP.weekend()?quitSession():toMenu(),onRestart:()=>race.sess?backToGarage():newRace()});
+const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=gpo.on==='grid';if(gpo.on)overlayFocus();last=performance.now()},onQuit:()=>quitRace(),onRestart:()=>race.sess?backToGarage():newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false),onSession:startSession,onSkip:skipSession,onLeaveWeekend:()=>freeTrack()});
-setHandlers({end:endSession,start:()=>{closeOverlay();$('game').focus&&document.activeElement.blur();paused=false;last=performance.now()},quit:()=>quitSession(),grid:toGrid});
+setHandlers({end:endSession,start:()=>{closeOverlay();$('game').focus&&document.activeElement.blur();paused=false;last=performance.now()},quit:()=>quitRace(),grid:()=>race.sess&&race.sess.free?toFormation():toGrid()});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 // call / cancel a pit stop, and choose its tyres (until the car stops in its box); keyboard and controller
 function toggleBox(){const p=race.player;if(race.state!=='race'||!p||p.pit||p.done||p.dnf)return;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq&&!race.sess?pickCompound(race,p):null}
@@ -46,7 +46,7 @@ addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'|
   if(gpo.on){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){e.preventDefault();overlayMove(...D);return}   // the garage panel and the starting grid
     if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){if(!e.defaultPrevented)openPause();return}}
   if(race.form&&!e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();skipForm();return}   // formation lap: straight to the start lights
-  if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key)&&!race.wk)newRace();
+  if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key)&&!race.wk&&!race.sess)newRace();
   // tyre choice for the stop: 1 soft, 2 medium, 3 hard, 4 inter, 5 wet (until the car stops in its box)
   {const p=race.player,n=['1','2','3','4','5'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=TY5[n]}
   if(isBound('box',e.key))toggleBox();
@@ -111,7 +111,10 @@ async function startSession(){
 function toGrid(){if(resetting||!race.sess||race.sess.type!=='prep')return;closeOverlay();resetRace(race.track,true,GP.raceOptions(GP.current()));resetCamera();endShown=false;endAt=0;acc=0;paused=true;openGrid();last=performance.now()}
 // back to the weekend's timetable; the circuit stays loaded for the next session
 function toWeekend(id){closeOverlay();hideResults();$('end').classList.remove('on');endShown=false;endAt=0;inMenu=true;setMeshes([]);race.gen++;Object.assign(race,{state:'idle',cars:[],player:null,sess:null,wk:null,form:null});drawHud(hudCtx,view,race);GP.release();menu.open(id?'gpr':'gp',id)}
-const quitSession=()=>{if(!resetting)toWeekend()};
+const quitSession=()=>{if(!resetting)toWeekend()},quitRace=()=>race.wk&&GP.weekend()?quitSession():toMenu();
+// Race now: out of the garage and straight into the formation lap. Same cars, places and weather, with the setup and tyres chosen there
+function toFormation(){if(resetting||!race.sess||!race.sess.free)return;const p=race.player,w={free:true,order:race.cars.map(c=>c.code),tyre:p.comp,wx:race.sess.wx};
+  closeOverlay();resetRace(race.track,false,w);resetCamera();endShown=false;endAt=0;acc=0;paused=false;last=performance.now()}
 // the player wants to go on: the others finish the session on paper
 function endSession(){if(race.sess&&!race.sess.over)settle(race)}
 function backToGarage(){const p=race.player;if(race.sess&&p&&!(p.pit&&p.pit.phase==='garage'))toGarage(p,race)}
@@ -124,7 +127,7 @@ async function skipSession(){const W=GP.weekend(),t=race.track&&race.track.info.
 async function startRace(id,lucky=false){
   goLandscape();const motion=cfg.steer==='tilt'?askMotion():null;
   closeOverlay();GP.release();freeTrack();if(lucky)holdCfg({track:id,wxRnd:true,todRnd:true,weather:cfg.weather,tod:cfg.tod});rollTod(trackInfo(id));rollWeather();await openLoading(trackInfo(id));
-  try{if(!await switchTrack(id))return;stepLoading(.1);await readyRace(stepLoading);await motion;menu.close()}finally{closeLoading()}
+  try{if(!await switchTrack(id,trackInfo(id).pit?{free:true,sess:{id:'now',name:'Race',type:'prep',free:true,len:1e7,cut:0}}:null))return;stepLoading(.1);await readyRace(stepLoading);await motion;menu.close()}finally{closeLoading()}
   inMenu=false;paused=false;acc=0;last=performance.now();
 }
 // race -> menu: free the circuit and the cars

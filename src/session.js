@@ -27,7 +27,7 @@ export function simLap(T,c,o){const e=lapEstimate(T,c,o),k=1.006+(1-(c.cons??.93
 export function startSession(R,o){
   const T=R.track,S=R.sess={...o,left:o.len,flag:false,over:false,overT:0,ref:0,bestSec:[1/0,1/0,1/0],news:[]};
   Object.assign(R,{state:'race',raceT:0,goT:-100,laps:9999,intro:0,form:null,finished:false,won:false,tyreScale:.8});
-  if(R.wx){R.wx.plan=[]}
+  if(R.wx){S.wx={...R.wx,plan:R.wx.plan.slice()};R.wx.plan=[]}   // S.wx: the race's own weather, for a race that starts from the garage
   const seat={};for(const c of R.cars){c.bay=(seat[c.team]=(seat[c.team]??-1)+1)%2?-1:1;
     c.q={kind:'garage',best:null,sec:null,bestSec:[1/0,1/0,1/0],laps:[],clean:false,del:false,offT:0,at:0,runs:0,left:0,pace:c.pace||1,done:false,over:false,repair:0};
     c.laps=[];c.best=null;c.bestSec=[null,null,null];c.er=1;c.stops=0;c.dmgK=c.ai?.6:1;putInGarage(c,R)}

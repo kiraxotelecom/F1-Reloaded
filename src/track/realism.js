@@ -260,6 +260,10 @@ export async function applyRealism(T,root,maxAniso=8){
   const fence=buildPitFence(T);if(fence){root.parent.add(fence.group);own.push(fence)}
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const mouth=T.info.pit&&T.info.pit.mouth?buildPitMouth(T,root,surfaceSampler(roadMeshes.concat(paved.filter(o=>/^(service|runoff|paving|concrete)/.test(o.material.name)&&o.material.name!=='concrete')))):null;if(mouth){root.parent.add(mouth.group);own.push(mouth)}
+  // the drawn tarmac of the pit lane (T.__surfY knows the race track only): the topmost of road, lane and run-off, near the lane
+  if(UL&&T.info.pit&&paved.length){const P=T.info.pit.path,S=new Set(),C=6;for(let u=P[0][0]-6;u<=P[P.length-1][0]+30;u+=.5){const i=T.M(Math.round(u)),p=T.pts[i],n=T.nrm(i),sd=Math.sign(T.info.pit.box.lat);for(let l=-6;l<=34;l+=3)S.add(Math.floor((p[0]+n[0]*l*sd)/C)+','+Math.floor((p[1]+n[1]*l*sd)/C))}
+    const own=[];if(mouth)mouth.group.traverse(o=>{if(o.isMesh&&/pave/.test(o.name))own.push(o)});
+    const f=surfaceSampler(roadMeshes.concat(paved.filter(o=>/^(service|runoff|paving|street)/.test(o.material.name)),own),(x,z)=>S.has(Math.floor(x/C)+','+Math.floor(z/C)));T.__pitY=(x,z,near)=>f(x,z,near+.4)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;
   // a plain dark layer 10 cm under the grass: hairline gaps between its pieces show this instead of the pale sky below, and anything real always covers it
   for(const n of cf.under||[]){const m=root.getObjectByName(n);if(!m)continue;const mt=new THREE.MeshLambertMaterial({color:new THREE.Color(.075,.17,.03)}),u=new THREE.Mesh(m.geometry,mt);

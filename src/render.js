@@ -296,22 +296,22 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     let zb=c.zs??c.z;const T=race.track;
     let roadP=null,roadR=null;   // from the four tyre points; when a point misses the road mesh, keep the last tilt
     if(c.floor!=null){zb=c.zSurf=c._rb=c.floor;c._ro=0;c._rs=null;roadP=roadR=0}   // in the garage
-    else if(T&&T.__surfY){const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
-      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){let y=T.__surfY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null&&Math.abs(y-c.z)>1)y=null;Y.push(y);if(y!=null){sum+=y;n++}}   // another road far above / below (an underpass, a bridge) is not this one
+    else if(T&&T.__surfY){const SY=c.inPit&&T.__pitY||T.__surfY;const fx=Math.cos(c.h),fz=Math.sin(c.h);let sum=0,n=0;const Y=[];
+      for(const[a,b]of[[1.7,0.8],[1.7,-0.8],[-1.8,0.8],[-1.8,-0.8]]){let y=SY(c.x+fx*a-fz*b,c.y+fz*a+fx*b,c.z);if(y!=null&&Math.abs(y-c.z)>1)y=null;Y.push(y);if(y!=null){sum+=y;n++}}   // another road far above / below (an underpass, a bridge) is not this one
       // road height under the tyres, lightly smoothed (~0.06 s): the circuit mesh is stepped, and snapping to it every frame
       // bobbed the car ~1 cm a frame on smooth tarmac; the suspension heave (kerbs, bumps) is added on top, unsmoothed
       // when fewer than 3 points hit the road mesh: the physics ground plus the last known offset to the visible road (it
       // used to fall back to the physics height alone, a few cm off - switching between the two was the car's bounce)
       {const heave=Math.max(-0.012,Math.min(0.02,((c.zs??c.z)-c.z)*0.35));let base;
         if(n>=3){base=sum/n;c._ro=base-c.z}else base=c.z+(c._ro||0);
-        if(T.info.hills){const o=base-c.z;c._rs=c._rs==null||Math.abs(o-c._rs)>.6?o:c._rs+(o-c._rs)*(1-Math.exp(-rdt/.06));c._rb=c.z+c._rs}   // climbing 12 m a second, the height itself must not lag: only its offset from the ground is smoothed
+        if(T.info.hills){const o=base-c.z;c._rs=c._rs==null||Math.abs(o-c._rs)>.6||(SY!==T.__surfY&&n>=3)?o:c._rs+(o-c._rs)*(1-Math.exp(-rdt/.06));c._rb=c.z+c._rs}   // climbing 12 m a second, the height itself must not lag: only its offset from the ground is smoothed
         else c._rb=c._rb==null||Math.abs(base-c._rb)>0.6?base:c._rb+(base-c._rb)*(1-Math.exp(-rdt/0.06));c.zSurf=c._rb;zb=c._rb+heave}
       // body tilt from the same four tyre points on the visible road (the physics ground's bumps rocked the car)
-      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2,sl=T.info.hills?(Y[0]+Y[1]-Y[2]-Y[3])/4:0;for(let j=0;j<4;j++){const e=med+(j<2?sl:-sl);if(Math.abs(Y[j]-e)>0.035)Y[j]=e}   // a point on a kerb / raised marking
+      if(n===4){const md=[...Y].sort((a,b)=>a-b),med=(md[1]+md[2])/2,sl=T.info.hills?(Y[0]+Y[1]-Y[2]-Y[3])/4:0;if(SY===T.__surfY)for(let j=0;j<4;j++){const e=med+(j<2?sl:-sl);if(Math.abs(Y[j]-e)>0.035)Y[j]=e}   // a point on a kerb / raised marking (the pit lane has none, and Spa's is banked)
         roadR=Math.atan(((Y[1]+Y[3])-(Y[0]+Y[2]))/2/1.6);
         // (info.hills: a steep lap on a smooth own-built road, where the tilt has to keep up with the slope)
         // pitch over 16 m: the circuit mesh is terraced (flat steps and short ramps), so a wheelbase-long baseline rocked the car
-        const pb=T.info.hills?3:8;let yf=T.__surfY(c.x+fx*pb,c.y+fz*pb,c.z),yr=T.__surfY(c.x-fx*pb,c.y-fz*pb,c.z);const mx=T.info.hills?2.6:1.5;if(yf!=null&&Math.abs(yf-c.z)>mx)yf=null;if(yr!=null&&Math.abs(yr-c.z)>mx)yr=null;
+        const pb=T.info.hills?3:8;let yf=SY(c.x+fx*pb,c.y+fz*pb,c.z),yr=SY(c.x-fx*pb,c.y-fz*pb,c.z);const mx=T.info.hills?2.6:1.5;if(yf!=null&&Math.abs(yf-c.z)>mx)yf=null;if(yr!=null&&Math.abs(yr-c.z)>mx)yr=null;
         roadP=yf!=null&&yr!=null?Math.atan((yf-yr)/(2*pb)):Math.atan(((Y[0]+Y[1])-(Y[2]+Y[3]))/2/3.5)}}
     {if(roadP==null&&c._rp==null){roadP=c.pitch||0;roadR=c.roll||0}
      const k=1-Math.exp(-rdt*(T&&T.info.hills?16:3.2));if(roadP!=null){c._rp=c._rp==null?roadP:c._rp+(roadP-c._rp)*k;c._rr=c._rr==null?roadR:c._rr+(roadR-c._rr)*k}roadP=c._rp;roadR=c._rr}
@@ -445,8 +445,8 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);
   if(noDraw)return;
   bloom.enabled=fine();if(usePost())composer.render();else renderer.render(scene,camera);
-  // water on the lens (lens.js): the rain, and the spray of a car close ahead
-  {const W=race.wx;if(W&&W.mode!=='dry'&&p){const v=air?0:Math.hypot(p.vx,p.vy);let near=0;if(W.line>.2&&v>25)for(const c of cars){if(c===p||c.gone)continue;const dx=c.x-p.x,dy=c.y-p.y,f=dx*Math.cos(p.h)+dy*Math.sin(p.h),l=Math.abs(-dx*Math.sin(p.h)+dy*Math.cos(p.h));if(f>3&&f<45&&l<5)near=Math.max(near,1-f/45)}
+  // water on the lens (lens.js): the rain, and the spray of a car close ahead; none under the garage roof (p.floor)
+  {const W=race.wx;if(W&&W.mode!=='dry'&&p&&p.floor==null){const v=air?0:Math.hypot(p.vx,p.vy);let near=0;if(W.line>.2&&v>25)for(const c of cars){if(c===p||c.gone)continue;const dx=c.x-p.x,dy=c.y-p.y,f=dx*Math.cos(p.h)+dy*Math.sin(p.h),l=Math.abs(-dx*Math.sin(p.h)+dy*Math.cos(p.h));if(f>3&&f<45&&l<5)near=Math.max(near,1-f/45)}
     (lens||=createLens(renderer)).draw(rdt,W.rain*(air?.35:1),v,near*Math.min(1,W.line*1.4))}}
   // mirror pass
   const pm=p&&meshes[cars.indexOf(p)];

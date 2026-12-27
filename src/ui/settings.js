@@ -97,7 +97,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
   paintBinds();
   $('inv').addEventListener('change',e=>{cfg.inv=e.target.checked;sync()});
   let from=null;
-  function show(inRace,grid){from=document.activeElement;open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('st-w').textContent=inRace?ses?'Session paused':'Race paused':'';$('st-b').textContent=$('close').textContent=ses?'Keep driving':grid?'Back to the grid':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace&&!grid?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
+  function show(inRace,grid){from=document.activeElement;open=true;el.style.display='block';const wk=inRace&&race.wk,ses=inRace&&race.sess;$('st-w').textContent=inRace?ses&&!ses.free?'Session paused':'Race paused':'';$('st-b').textContent=$('close').textContent=ses&&ses.free?'Back to the garage':ses?'Keep driving':grid?'Back to the grid':inRace?'Back to race':'Back';$('quit').textContent=wk?'Back to the weekend':'Quit to menu';$('restart').textContent=ses?'To the garage':'Restart race';$('quit').style.display=inRace?'':'none';$('restart').style.display=inRace&&!grid&&!(ses&&ses.free)?'':'none';onOpen(inRace);sync();showTilt();if(inRace)$('close').focus({preventScroll:true})}
   $('S').addEventListener('pointerdown',e=>{e.preventDefault();show(true)});
   sync();
   return{open:show};

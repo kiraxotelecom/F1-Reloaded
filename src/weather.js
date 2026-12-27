@@ -76,7 +76,8 @@ export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=nul
   // w: {rain, cloud, wet}; cars: race.cars; camera: this frame's camera; level: quality name
   function update(dt,w,cars,camera,level){const L=LEVEL[level]||LEVEL.high;look(w.rain,w.cloud);dome.position.copy(camera.position);
     // rain
-    rainM.visible=w.rain>.02;if(first){pc.copy(camera.position);first=false}cv.copy(camera.position).sub(pc).divideScalar(Math.max(dt,1e-3));pc.copy(camera.position);if(cv.length()>140)cv.set(0,0,0);
+    rainM.visible=w.rain>.02&&!cars.some(c=>!c.ai&&c.floor!=null);   // the player stands in the garage: no rain indoors
+    if(first){pc.copy(camera.position);first=false}cv.copy(camera.position).sub(pc).divideScalar(Math.max(dt,1e-3));pc.copy(camera.position);if(cv.length()>140)cv.set(0,0,0);
     _v.set(1.5,-mix(8,11,w.rain),.8);off.addScaledVector(_v,dt);const U=rainM.material.uniforms;U.uT.value.copy(off);U.uC.value.copy(camera.position);U.uV.value.copy(_v).addScaledVector(cv,-.55);U.uL.value=mix(.02,.03,w.rain);U.uA.value=mix(.32,.85,w.rain);
     U.uCol.value.setScalar(mix(.68,.72,w.rain));rainM.geometry.instanceCount=Math.round(L.n*Math.min(1,.15+w.rain*.85));
     // spray

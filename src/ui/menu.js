@@ -4,7 +4,7 @@ import{WEATHER}from'../conditions.js';
 import{padButtons,activePad,padDir,DIR}from'../input.js';
 import{focusables as inside,pick,stepRange}from'./nav.js';
 import{cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps,AI_LEVELS}from'../state.js';
-import{profile,levelOf}from'../rewards.js';
+import{profile,levelOf,levelSpan}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo,tod as timeOf}from'../data/tracks.js';
@@ -40,11 +40,12 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
   root.innerHTML=`
 <section class="scr" id="m-main"><div class="hbg"></div><div class="hbg"></div><div class="hsc"></div><i class="hbar"></i><i class="hbar r"></i><i class="hbar b"></i><i class="hbar b r"></i>
  <div class="logo"><img class="mk" src="assets/ui/logo.jpg" alt="F1"><span>RELOADED</span></div>
- <div class="hme"><span id="h-lv"></span><button class="gear spk" data-mute></button><button class="gear" data-settings aria-label="Settings">${svg('set')}</button></div>
+ <div class="hme"><div class="hlv" id="h-lv"></div><button class="gear spk" data-mute></button></div>
  <nav class="hm" aria-label="Main menu">
   <button class="hb" data-now style="--i:0"><b>Race now</b><small class="always" id="h-sub"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
   <button class="hb" data-go="gp" style="--i:1"><b>Grand Prix</b><small id="h-gp"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
-  <button class="hop" data-go="opts" style="--i:2">Change driver, rivals and race length ›</button></nav>
+  <button class="hb" data-settings style="--i:2"><b>Settings</b><small>Controls, driving aids, picture and sound</small></button>
+  <button class="hop" data-go="opts" style="--i:3">Change driver, rivals and race length ›</button></nav>
  <p class="hsn">Career, Championship and 2-Player come later</p>
  <div class="hky"><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="pad">✥</kbd><span>Move</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Select</span></div>
  <div class="hnm" id="h-cap"></div></section>
@@ -103,13 +104,17 @@ ${hubHTML()}
   let gp=false,step=0,sure=0,after=null;   // gp: choosing for a Grand Prix weekend; step: 0 race, 1 tyres, 2 car
   const team=()=>TEAMS[teamIdx()];
 
+  // the corner: level, coins and how far it is to the next level
+  const COIN='<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#e8a90c" stroke="#ffe27a" stroke-width="1.6"/><circle cx="15" cy="15" r="9.6" fill="#ffd21f"/><path d="M12 20 15 10h4L16 20z" fill="#9a6a00"/></svg>',num=n=>Math.round(n).toLocaleString('en-US');
+  function paintLevel(c,plate=c){const l=levelOf(profile.xp),[a,b]=levelSpan(l),e=$('h-lv');e.style.setProperty('--c',c);e.style.setProperty('--p',plate);   // plate: a darker one where the team's colour is too pale under white letters
+    e.title=`${num(b-profile.xp)} XP to level ${l+1}`;e.innerHTML=`<div class="n"><small>Level</small><b class="wd">${l}</b></div><div class="r"><p>${COIN}<strong class="wd" aria-label="${num(profile.coins)} coins">${profile.coins<1e6?num(profile.coins):(Math.floor(profile.coins/1e4)/100).toFixed(2)+'M'}</strong></p><u><i style="width:${Math.max(0,Math.min(100,(profile.xp-a)/(b-a)*100))}%"></i></u></div>`}
   function show(name,arg){
     root.querySelectorAll('[data-mode]').forEach(e=>e.textContent=gp?'Grand Prix':'Race now');
     if(name!=='setup')tunnel.stop();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
     const P=drv();
     if(name==='main'){const T=TEAMS.find(t=>t.id===P.team)||team(),[first,...rest]=P.name.split(' ');
-      $('h-lv').textContent='Level '+levelOf(profile.xp);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
+      paintLevel(NAMEC[T.id]||T.color,{racing_bulls:'#7d9bee',cadillac:'#666e78'}[T.id]);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
       const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';hero(P.code);
       gpShow();
