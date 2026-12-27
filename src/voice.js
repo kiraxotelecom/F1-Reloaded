@@ -59,25 +59,29 @@ const Q=[];let busyUntil=0,curR=null;
 const boxAfterOut=(ch,ids)=>ch==='eng'&&curR&&curR.player&&curR.player.dnf&&!ids.every(id=>/^eng_dnf_0[1345]$|^eng_dmg_08$/.test(id));
 const anyBusy=()=>busyUntil>performance.now();
 // still(): optional check run again just before a queued line plays (drops it if the moment has passed)
+const told={};   // engineer line -> when it was last heard
 export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn||boxAfterOut(ch,ids))return;const now=performance.now();
+  if(ch==='eng'&&prio<3&&now-(told[ids[0]]??-1e9)<30000&&!/^eng_(P|flag)/.test(ids[0]))return;   // just said, by itself or as an answer
   if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now,still});return}
   busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
-async function play(ch,ids){const C=CH[ch],c=audio();if(!c)return;await init();C.busy=busyUntil=performance.now()+8000;
-  const bs=(await Promise.all(ids.map(load))).filter(Boolean);
+let cur={ch:null,src:[]},turn=0;   // who is talking now; a newer line takes the turn from one still loading
+async function play(ch,ids,ask=null){const C=CH[ch],c=audio(),me=++turn;if(!c)return;cur={ch,src:[]};await init();if(me!==turn)return;C.busy=busyUntil=performance.now()+8000;
+  const bs=(await Promise.all(ids.map(load))).filter(Boolean);if(me!==turn)return;
   voiceLog.push({ch,ids,ok:bs.length,t:+(performance.now()/1000).toFixed(1)});if(voiceLog.length>60)voiceLog.shift();const words=ch==='eng'?ids.map(i=>i[0]==='#'?i.slice(1):lineText[i]).filter(Boolean).join(' '):'';
+  if(ch==='eng')for(const i of ids)told[i]=performance.now();
   if(!bs.length&&!ids.some(i=>i[0]==='#')){C.busy=busyUntil=0;next();return}
   if(c.state==='suspended')c.resume().catch(()=>{});   // don't wait: if the browser hasn't unlocked audio yet, the queue must still move on
   const vol=ch==='eng'?(cfg.vEng??0.9):(cfg.vCom??0.75);let t=c.currentTime+0.06;
   if(ch==='eng')squelch(t,0.25*vol),t+=0.06;
-  for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);t+=b.duration+0.08}
+  for(const b of bs){const s=c.createBufferSource();s.buffer=b;const g=c.createGain();g.gain.value=vol*(ch==='eng'?1.25:1);s.connect(g);g.connect(ch==='eng'?engBus:comBus);s.start(t);cur.src.push(s);t+=b.duration+0.08}
   if(!bs.length)t+=1.6+words.length*0.045;   // not recorded: time to read it
-  if(ch==='eng'){for(const f of radioListeners)f({text:words,ids,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
+  if(ch==='eng'){for(const f of radioListeners)f({text:words,ids,ask,dur:t-c.currentTime,start:performance.now()+60});squelch(t,0.2*vol);comDuck.gain.setTargetAtTime(0.4,c.currentTime,0.08);comDuck.gain.setTargetAtTime(1,t+0.1,0.25)}
   C.busy=busyUntil=performance.now()+(t-c.currentTime)*1000+350;setTimeout(next,(t-c.currentTime)*1000+380)}
 function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<3&&now-Q[i].t>(Q[i].prio>=2?9000:5000))Q.splice(i,1);
   if(!Q.length)return;busyUntil=now+8000;   // must-say lines (prio 3) never go stale
   Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);let n=Q.shift();
   while(n&&((n.still&&!n.still())||boxAfterOut(n.ch,n.ids)))n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
-export function stopVoices(){Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
+export function stopVoices(){turn++;Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
 
 // ---- what to say ----
 const pick=(...a)=>a[Math.random()*a.length|0];
@@ -91,10 +95,18 @@ const slowCorner=(R,c)=>targetSpeed(R.track,c.idx,c.gr||1)<34;   // chicanes / s
 const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
 function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
   fast:null,tyre:0,boxReq:false,inPit:false,boxSug:false,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map(),
-  inv:new Set(),dec:(R.decisions||[]).length,outs:new Set(),ph:null,low:false,shot:null,said:new Set(),grid:position(p)}}
+  inv:new Set(),dec:(R.decisions||[]).length,outs:new Set(),ph:null,low:false,shot:null,said:new Set(),asked:{},grid:position(p)}}
 
 // weather on the radio: what the radar has coming (3, 2, 1 laps ahead), when it changes, and when to box for it
 const TY={mid:'slick',inter:'inter',wet:'wet'};
+// the radar's next change, n laps ahead (d exactly), and what we would do then
+function forecast(R,p,n,d,late){
+  const W=R.wx,nx=W.plan[0],inter=p.comp==='inter',rainT=inter||p.comp==='wet',go=weatherCall(R,p,0.015,d+(nx.rain<W.target?1:0.2)),nl=W.plan[1]&&!W.plan[1].rain;   // what we would do then
+  const[a,b]=!nx.rain?['end',!rainT?'comeback':late?'late':n===3?'care':n===2?'dry_plan':'dry_ready']
+        :nx.rain<W.target?['ease',late?'stay':go?'plan_'+TY[go]:inter?'cometo':'fornow']
+        :[nx.rain>0.7?'heavy':'rain',late?'home':go?(n===1?'ready_':'plan_')+TY[go]:rainT?'right':nl?'short':'planstay'];
+  return[`eng_wxf_${a}${n}`,'eng_wxt_'+b]}
+const boxFor=(W,p,k)=>k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'eng_wx_05':'eng_wx_06'):p.comp==='inter'||p.comp==='wet'?'eng_wx_07':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'eng_wx_08':'eng_wx_09';
 function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.wx||(S.wx={n:0,at:null,said:9,call:null}),nx=W.plan[0],lapsLeft=R.laps-p.prog/R.track.N,inter=p.comp==='inter',wet=p.comp==='wet',rainT=inter||wet;
   if(W.ev&&W.ev.n!==st.n){st.n=W.ev.n;const{from,to}=W.ev;
     if(!from&&to){say('eng',[to>0.7?'eng_wx_01':'eng_rain_02'],3);say('com',[R.track.info.id==='monza'?pick('com_rain_01','com_rain_02'):'com_rain_02'],2)}
@@ -103,16 +115,11 @@ function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.w
   if(nx&&nx.at!==st.at){st.at=nx.at;st.said=9}
   if(nx&&R.raceT>12){const d=nx.at-(W.lead||0),n=Math.ceil(d),late=lapsLeft-d<3;
     if(n===4&&d>3.2&&!W.target&&st.said>4){st.said=4;say('eng',['eng_rain_01'],2)}
-    else if(n>=1&&n<=3&&n<st.said){st.said=n;
-      const go=weatherCall(R,p,0.015,d+(nx.rain<W.target?1:0.2)),nl=W.plan[1]&&!W.plan[1].rain;   // what we would do then
-      const[a,b]=!nx.rain?['end',!rainT?'comeback':late?'late':n===3?'care':n===2?'dry_plan':'dry_ready']
-        :nx.rain<W.target?['ease',late?'stay':go?'plan_'+TY[go]:inter?'cometo':'fornow']
-        :[nx.rain>0.7?'heavy':'rain',late?'home':go?(n===1?'ready_':'plan_')+TY[go]:rainT?'right':nl?'short':'planstay'];
-      say('eng',[`eng_wxf_${a}${n}`,'eng_wxt_'+b],2)}}
+    else if(n>=1&&n<=3&&n<st.said){st.said=n;say('eng',forecast(R,p,n,d,late),2)}}
   // box now (again after a while if the driver stays out)
   const k=W.call;if(k!==st.call){st.call=k;st.t=0}
   if(k&&!p.boxReq&&!p.inPit&&!R.flag&&R.raceT>20&&performance.now()>(st.t||0)){st.t=performance.now()+75000;
-    say('eng',[k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'eng_wx_05':'eng_wx_06'):rainT?'eng_wx_07':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'eng_wx_08':'eng_wx_09'],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
+    say('eng',[boxFor(W,p,k)],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 // ---- the formation lap: the commentator talks about what the camera shows (shots: formation.js), the engineer comes in on the player's car ----
 const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'};
@@ -173,6 +180,40 @@ function raceRadio(R,p){if(p.done||p.dnf)return;const now=performance.now(),ph=p
     else if(G.ga>7&&cool('clear',300))chat(['eng_race_05']);else if(G.gb>6&&cool('safe',400))chat(['eng_race_06']);
     else if(er>.3&&er<.55&&cool('save',150))chat(['eng_batt_05'])}}
 
+// ---- the radio button: the driver asks, the engineer answers with what matters most now; press again for the next subject ----
+// a subject: [name, urgent, what the driver says, the answer]; no answer = nothing to say about it now
+function subjects(R,p){const W=R.wx,X=R.sess,q=p.q,L=[],add=(k,urgent,asks,...ids)=>{ids=ids.filter(i=>i&&where[i]);if(ids.length)L.push({k,urgent,ask:pick(...asks),ids})};
+  const w=p.tw?Math.min(...p.tw):1,d=p.dmg||{},er=p.er??1,rainT=p.comp==='inter'||p.comp==='wet',id=PRE[R.track.info.id];
+  if(R.form){add('check',0,['Radio check.'],'eng_form_01');add('heat',0,['How are the tyres?'],W&&W.rain>.05?'eng_form_05':'eng_form_03');add('gap',0,['Anything else?'],'eng_form_06');return L}
+  const Y=(R.ylw||[]).findIndex(v=>v>0);
+  add('flag',1,['What is happening?'],R.flag==='red'?'eng_red_01':R.flag==='sc'?R.flagEnding?'eng_sc_02':'eng_sc_01':R.flag==='vsc'?R.flagEnding?'eng_vsc_02':'eng_vsc_01':Y>=0?['eng_flag_04','eng_flag_01','eng_flag_05'][Y]:null);
+  add('dmg',1,['How bad is the damage?','Is the car okay?'],p.flat&&p.flat.some(Boolean)?'eng_tyre_06':d.fw>=.85?'eng_dmg_02':d.su>=.25?'eng_dmg_05':d.fw>=.25?'eng_dmg_01':d.rw>=.25?'eng_dmg_03':d.fl>=.25?'eng_dmg_04':null);
+  if(!X&&p.pen)add('pen',1,['What about the penalty?'],R.pits&&R.laps-p.lap>2&&!p.inPit?'eng_pen_03':'eng_pen_04');
+  if(W&&!X){const k=W.call,nx=W.plan[0],t=nx?nx.at-(W.lead||0):9,n=Math.ceil(t);
+    if(k&&!p.boxReq&&!p.inPit)add('wx',1,['What tyre do we need?'],boxFor(W,p,k));else if(n>=1&&n<=3)add('wx',0,['What is the weather doing?','Any rain coming?'],...forecast(R,p,n,t,R.laps-p.prog/R.track.N-t<3));else if(W.rain>.05&&rainT)add('wx',0,['Are we on the right tyre?'],'eng_wxt_right')}
+  if(X){const P=q.best?order(R).indexOf(p)+1:0,quali=X.type!=='practice'&&X.cut;
+    if(P)add('pos',0,['Where are we?','What position is that?'],'eng_P'+P,quali?P>X.cut?'eng_ses_09':P<=X.cut-4?'eng_ses_10':null:null);
+    add('run',0,['What is the plan?'],X.flag?'eng_ses_13':p.boxReq?'eng_ses_17':q.kind==='out'?'eng_ses_02':q.kind==='fast'?'eng_push_02':null);
+    add('time',0,['How long is left?'],X.flag?null:X.left<=60?'eng_ses_12':X.left>270&&X.left<330?'eng_ses_11':null)}
+  else{const G=near(R,p),P=position(p),left=R.laps-p.lap;
+    add('pos',0,['Where are we?','What position am I in?'],'eng_P'+P,P===1?'eng_race_07':null);
+    add('gap',0,['How far is the car ahead?'],P===1?null:G.ga<1?p.otAvail&&er>.2&&!R.flag?'eng_ot_01':'eng_race_02':G.ga<1.5?'eng_push_03':G.ga>7?'eng_race_05':null);
+    add('back',0,['What about the car behind?'],G.gb<1?'eng_race_01':G.gb>4&&G.gb<1e6?'eng_race_06':null);
+    add('laps',0,['How many laps to go?'],{5:'eng_race_09',3:'eng_race_10',2:'eng_race_11',1:'eng_push_06'}[left])}
+  add('tyre',w<.3,['How are the tyres?','How do the tyres look?'],w<.3?'eng_tyre_03':w<.55?'eng_tyre_01':'eng_tyre_04');
+  add('batt',0,['How is the battery?'],er>.95?'eng_drs_04':er<=.01?'eng_batt_02':er<.12?'eng_batt_01':(p.erRate||0)>.02?'eng_batt_03':er>.6?'eng_batt_04':'eng_batt_05');
+  if(!X&&!R.flag&&p.lap>0)add('pace',0,['How is my pace?'],p.laps&&p.laps.length>1&&p.laps.at(-1)===p.best?'eng_race_13':'eng_push_01');
+  if(id)add('track',0,['Any tips for this track?'],'eng_trk_'+id);
+  return L}
+// the button (main.js). The commentator stops for it; while the engineer is talking the question waits until he has finished
+export function askRadio(R){const p=R&&R.player;if(!cfg.voiceOn||!S||S.gen!==R.gen||!p||p.dnf||p.done||!(R.state==='race'||R.form)||(p.pit&&p.pit.phase==='garage'))return false;
+  if(anyBusy()&&cur.ch!=='com'){if(performance.now()-(S.askT||-1e9)>1500)S.want=performance.now();return false}const L=subjects(R,p);if(!L.length)return false;
+  const now=performance.now(),A=S.asked,late=s=>s.urgent&&now-(A[s.k]??-1e9)>45000,last=s=>Math.max(A[s.k]??-1,told[s.ids[0]]??-1);let s=L.find(late);if(!s)s=L.reduce((a,b)=>last(b)<last(a)?b:a);
+  A[s.k]=S.askT=now;S.want=0;const c=audio(),me=++turn;for(const n of cur.src)try{n.stop()}catch(e){}
+  cur={ch:'eng',src:[]};busyUntil=now+9000;if(c){if(c.state==='suspended')c.resume().catch(()=>{});squelch(c.currentTime+.02,.25*(cfg.vEng??.9))}
+  for(const f of radioListeners)f({text:'',ids:s.ids,ask:s.ask,dur:0,start:now});
+  setTimeout(()=>{if(me!==turn)return;if(!S||S.gen!==R.gen||p.dnf){busyUntil=0;next();return}play('eng',s.ids,s.ask)},1100);return true}
+
 // ---- practice and qualifying ----
 function sessVoice(R,p){const X=R.sess,q=p.q;if(!q||X.type==='prep')return;const L=q.laps,quali=X.type!=='practice',sp=Math.hypot(p.vx,p.vy),O=()=>order(R).indexOf(p)+1;
   const V=S.ses||(S.ses={kind:q.kind,n:L.length,left:X.left,go:false,late:false,del:false,flag:false,over:false,box:false});
@@ -197,6 +238,7 @@ export function updateVoice(R,dt,paused){
   init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
   curR=R;const p=R.player,now=performance.now();
+  if(S.want&&!anyBusy()&&!Q.length){const t=S.want;S.want=0;if(now-t<9000)askRadio(R)}
   if(R.sess)return sessVoice(R,p);
   if(R.form)return formVoice(R,p);
   // red flag: the field back on the grid for a standing restart
@@ -222,7 +264,7 @@ export function updateVoice(R,dt,paused){
   if(p.lap!==S.lap){S.lap=p.lap;
     const left=R.laps-p.lap,togo={5:'eng_race_09',3:'eng_race_10',2:'eng_race_11'}[left],id=R.track.info.id,tip={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'}[id],quick=p.lap>2&&p.laps&&p.laps.at(-1)===p.best;
     if(p.done||R.flag);
-    else if(p.lap===1&&tip&&left>2)say('eng',['eng_trk_'+tip],2);
+    else if(p.lap===1&&tip&&left>2&&!S.asked.track)say('eng',['eng_trk_'+tip],2);
     else if(R.laps>=6&&p.lap===Math.round(R.laps/2))say('eng',['eng_race_08'],1);
     else if(togo&&R.laps>left+1)say('eng',[togo],2);
     else if(quick&&cool('pace',120))say('eng',['eng_race_13'],1);

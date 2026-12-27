@@ -32,7 +32,7 @@ body.cockpit #helmet{display:block}
 #L{left:max(18px,env(safe-area-inset-left));bottom:150px;width:72px;height:72px;line-height:68px}#R{left:calc(max(18px,env(safe-area-inset-left)) + 84px);bottom:150px;width:72px;height:72px;line-height:68px}
 body.tilt #L,body.tilt #R{display:none}
 .top{position:fixed;top:10px;width:48px;height:48px;line-height:44px;font-size:14px;bottom:auto}
-#K{left:calc(50% - 54px)}#S{left:calc(50% + 6px);font-size:22px}
+#K{left:calc(50% - 84px)}#V{left:calc(50% - 24px);font-size:11px}#S{left:calc(50% + 36px);font-size:22px}
 
 #dbg{position:fixed;left:50%;top:66px;transform:translateX(-50%);font:12px/1.35 monospace;color:#7fff7f;background:rgba(0,0,0,.6);padding:4px 8px;border-radius:4px;white-space:pre;pointer-events:none}
 #set{z-index:20}
@@ -504,7 +504,7 @@ body:not(.pad) .ponly,body.pad .konly{display:none!important}body.pad kbd.key{di
 .hr-who{position:absolute;right:calc(12*var(--u));top:calc(11*var(--u));text-align:right}.hr-who b{display:block;font:900 calc(27*var(--u))/1 var(--uf);font-stretch:150%;letter-spacing:-.03em;color:var(--t)}.hr-who span{display:block;margin-top:calc(4*var(--u));font:800 calc(26*var(--u))/1 var(--uf);font-stretch:135%;letter-spacing:-.015em}
 .hr-num{position:absolute;left:calc(12*var(--u));bottom:calc(8*var(--u));font:900 calc(100*var(--u))/.8 var(--uf);font-stretch:128%;letter-spacing:-.02em}.hr-num s{position:absolute;left:0;bottom:0;text-decoration:none;color:transparent;-webkit-text-stroke:calc(3*var(--u)) color-mix(in srgb,var(--t) 40%,#fff)}.hr-num u{position:relative;text-decoration:none;background:linear-gradient(180deg,var(--t),color-mix(in srgb,var(--t) 74%,#fff));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hr-top img{position:absolute;right:calc(14*var(--u));bottom:calc(14*var(--u));width:calc(56*var(--u));height:calc(56*var(--u))}
-.hr-tx{padding:calc(18*var(--u)) calc(14*var(--u));text-align:right;font:600 calc(20*var(--u))/1.22 var(--uf);font-stretch:128%;text-transform:uppercase;text-wrap:balance}.hr-tx p{margin:0}.h-radio.long .hr-tx{font-size:calc(16.5*var(--u))}.hr-tx .d{display:none;margin-top:calc(12*var(--u));color:var(--t)}.h-radio.rep .hr-tx .d{display:block;animation:hrd .3s ease both}@keyframes hrd{from{opacity:0;transform:translateY(8px)}}
+.hr-tx{padding:calc(18*var(--u)) calc(14*var(--u));text-align:right;font:600 calc(20*var(--u))/1.22 var(--uf);font-stretch:128%;text-transform:uppercase;text-wrap:balance}.hr-tx p{margin:0}.h-radio.long .hr-tx{font-size:calc(16.5*var(--u))}.hr-tx .d{display:none;margin-top:calc(12*var(--u));color:var(--t)}.h-radio.ask .hr-tx{display:flex;flex-direction:column-reverse}.h-radio.ask .hr-tx .d{display:block;margin:0}.h-radio.ask .hr-tx p:not(.d):not(:empty){margin-top:calc(12*var(--u));animation:hrd .3s ease both}.h-radio.rep .hr-tx .d{display:block;animation:hrd .3s ease both}@keyframes hrd{from{opacity:0;transform:translateY(8px)}}
 .h-banner{left:50%;top:28%;transform:translate(-50%,-10px);text-align:center;opacity:0;transition:opacity .3s,transform .4s cubic-bezier(.2,.8,.2,1)}
 .h-banner.on{opacity:1;transform:translate(-50%,0)}
 .h-banner b{display:block;font:italic 900 calc(54*var(--u))/1 var(--ff);text-transform:uppercase;letter-spacing:1px;text-shadow:0 4px 24px rgba(0,0,0,.6)}
@@ -791,7 +791,7 @@ html.wf :is(.wd,.hb b,.hme span,#m-main .logo,.dno,.dti,.dlv,.dgo,.cnm,:is(#m-se
 </style></head><body><div id="game">
 <canvas id="gl"></canvas><div id="helmet"></div><canvas id="c"></canvas>
 <div class="btn" id="L">◀</div><div class="btn" id="R">▶</div>
-<div class="btn top" id="K">CAM</div><div class="btn top" id="S">⚙</div><div class="pedal" id="B" aria-label="Brake"></div><div class="pedal" id="G" aria-label="Throttle"></div>
+<div class="btn top" id="K">CAM</div><div class="btn top" id="V" aria-label="Talk to the engineer">RADIO</div><div class="btn top" id="S">⚙</div><div class="pedal" id="B" aria-label="Brake"></div><div class="pedal" id="G" aria-label="Throttle"></div>
 <div id="end"></div>
 <div id="menu"></div>
 <div id="set"><i class="hbar"></i><i class="hbar r"></i><h1 class="dti">Settings</h1><div class="st-tp"><span class="wd" id="st-w"></span><button data-mute></button></div>

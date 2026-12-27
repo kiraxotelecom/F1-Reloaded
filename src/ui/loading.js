@@ -25,7 +25,7 @@ function tipFor(){
   if(cfg.weather==='light')return'Light rain: be gentle on the throttle out of corners';
   if(gp&&gp.type==='practice')return'Try a setup, then come back to the garage and change it';
   const L=['Brake in a straight line, then turn in'];
-  if(!matchMedia('(pointer:coarse)').matches)for(const[a,t]of[['boost','Hold # to use the battery on a straight'],['overtake','Hold # within a second of the car ahead to overtake'],['cam','Press # to change the camera']]){const b=btn(a);if(b)L.push(t.replace('#',b))}
+  if(!matchMedia('(pointer:coarse)').matches)for(const[a,t]of[['boost','Hold # to use the battery on a straight'],['overtake','Hold # within a second of the car ahead to overtake'],['cam','Press # to change the camera'],['radio','Press # to talk to your engineer']]){const b=btn(a);if(b)L.push(t.replace('#',b))}
   return L[(tipN+++1)%L.length]}
 
 let gp=null;   // a weekend session: {kick, name, day, type, cut, min}
