@@ -19,7 +19,7 @@ const FORMAT={
 // how many go on from Qualifying 1 and 2, by the number of cars in the weekend
 export const FIELDS=[10,16,22];const CUTS={10:[7,5],16:[12,8],22:[16,10]},made={};
 const formatOf=(id,n=22)=>made[id+n]??=FORMAT[SPRINTS.includes(id)?'sprint':'normal'].map(s=>s.type==='quali'?{...s,cut:/1/.test(s.id)?CUTS[n][0]:/2/.test(s.id)?CUTS[n][1]:0}:s);
-export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix'};
+export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix',mara_de_aris:'Uganda Grand Prix'};
 
 let W=null;try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===V&&trackInfo(s.track)&&!trackInfo(s.track).soon&&DRIVERS.some(d=>d.code===s.driver)){W=s;W.setup={tyre:'mid',...fitSetup(W.setup)};
   // weekends saved when there were two or three practice sessions

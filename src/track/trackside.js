@@ -161,11 +161,14 @@ FLAGS.bahrain=[[.56,(g,w,h)=>{g.fillStyle='#c8102e';g.fillRect(0,0,w,h);g.fillSt
 FLAGS.marina_bay=[[.5,(g,w,h)=>{bars('#e8112d','#f6f6f6')(g,w,h);g.fillStyle='#f6f6f6';g.beginPath();g.arc(w*.16,h*.25,h*.17,0,7);g.fill();g.fillStyle='#e8112d';g.beginPath();g.arc(w*.195,h*.25,h*.165,0,7);g.fill();g.fillStyle='#f6f6f6';for(let i=0;i<5;i++){const a=i*1.2566-1.5708;g.beginPath();g.arc(w*.24+Math.cos(a)*h*.1,h*.26+Math.sin(a)*h*.1,h*.028,0,7);g.fill()}}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#0b1f6e','#fff','MINDSTRIKE')],...FLAGS.uae.slice(3)];
 // Spa: black, yellow, red
 FLAGS.spa=[[.5,(g,w,h)=>['#0c0c0c','#fdda24','#ef3340'].forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*w/3,0,w/3+1,h)})],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#f2c200','#111','MINDSTRIKE')],...FLAGS.uae.slice(3)];
+// Kampala: black, yellow and red twice over, the crested crane on a white disc
+FLAGS.mara_de_aris=[[.62,(g,w,h)=>{bars('#0c0c0c','#fcdc04','#d90000','#0c0c0c','#fcdc04','#d90000')(g,w,h);g.fillStyle='#f6f6f6';g.beginPath();g.arc(w/2,h/2,h*.215,0,7);g.fill();g.strokeStyle='#3a3d42';g.lineWidth=h*.05;g.lineCap='round';g.beginPath();g.moveTo(w*.475,h*.62);g.quadraticCurveTo(w*.54,h*.5,w*.5,h*.4);g.stroke();g.strokeStyle='#d9a514';g.lineWidth=h*.02;for(let i=-2;i<3;i++){g.beginPath();g.moveTo(w*.5,h*.39);g.lineTo(w*.5+i*h*.035,h*.32);g.stroke()}g.fillStyle='#d90000';g.fillRect(w*.505,h*.41,h*.04,h*.06)}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#f2c200','#111','MINDSTRIKE')],...FLAGS.uae.slice(3)];
+FLAGS.mara_de_aris.room=11;   // m2 to a moving fan: big stands, painted rows fill up the rest
 function standFlags(root,names,T,D){
   const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;
     for(let t=0;t<nt;t++){const id=k=>ix?ix.getX(t*3+k):t*3+k;A.fromBufferAttribute(P,id(0)).applyMatrix4(o.matrixWorld);B.fromBufferAttribute(P,id(1)).applyMatrix4(o.matrixWorld);C.fromBufferAttribute(P,id(2)).applyMatrix4(o.matrixWorld);
-      const ar=n.crossVectors(B.clone().sub(A),C.clone().sub(A)).length()/2;n.normalize();if(n.y<0)n.negate();for(const[L,m2]of[[spots,34],[people,4.4]]){let k=ar/m2;k=Math.floor(k)+(rnd()<k%1?1:0);
+      const ar=n.crossVectors(B.clone().sub(A),C.clone().sub(A)).length()/2;n.normalize();if(n.y<0)n.negate();for(const[L,m2]of[[spots,34],[people,D.room||4.4]]){let k=ar/m2;k=Math.floor(k)+(rnd()<k%1?1:0);
       while(k-->0){let u=rnd(),v=rnd();if(u+v>1){u=1-u;v=1-v}L.push([A.x+(B.x-A.x)*u+(C.x-A.x)*v,A.y+(B.y-A.y)*u+(C.y-A.y)*v,A.z+(B.z-A.z)*u+(C.z-A.z)*v,Math.atan2(n.x,n.z)])}}}});
   if(!spots.length)return null;
   const N=D.length,cv=document.createElement('canvas');cv.width=N*192;cv.height=128;const g=cv.getContext('2d');D.forEach(([,f],i)=>{g.save();g.beginPath();g.rect(i*192,0,192,128);g.clip();g.translate(i*192,0);f(g,192,128);g.restore()});

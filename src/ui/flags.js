@@ -17,6 +17,7 @@ const F={
   SGP:`<rect width="30" height="20" fill="#fff"/><rect width="30" height="10" fill="#ee2536"/><circle cx="6.6" cy="5" r="3.7" fill="#fff"/><circle cx="8.3" cy="5" r="3.7" fill="#ee2536"/>`+[0,1,2,3,4].map(i=>{const a=i*1.2566-1.5708,P=[];for(let k=0;k<10;k++){const b=k*.6283-1.5708,r=k%2?.4:1;P.push((9.9+2.2*Math.cos(a)+r*Math.cos(b)).toFixed(2)+' '+(5.1+2.2*Math.sin(a)+r*Math.sin(b)).toFixed(2))}return`<path d="M${P.join('L')}z" fill="#fff"/>`}).join(''),
   UAE:H('#00732f','#fff','#000')+'<rect width="8" height="20" fill="#f00"/>',
   GBR:UJ(30,20),
+  UGA:H('#000','#fcdc04','#d90000','#000','#fcdc04','#d90000')+'<circle cx="15" cy="10" r="4" fill="#fff"/><path d="M13.6 8.2q-.8-1 .3-1.4.9 0 .7 1.3l.5 1.3q2.4 0 2.3 2l-1.7 0 .1 1.6-.5 0-.2-1.6q-1.6-.3-1.5-3.2z" fill="#3a3d45"/><path d="M13.9 6.6l-.7-.7.9.3.2-.8.2.8.8-.3-.6.7z" fill="#d9a400"/>',
   AUS:`<rect width="30" height="20" fill="#012169"/>${UJ(15,10)}${star(7.5,15.5,1.8,'#fff')}${star(22.5,4,1,'#fff')}${star(19.5,9,1,'#fff')}${star(25.5,8,1,'#fff')}${star(22.5,16,1.1,'#fff')}`,
   NZL:`<rect width="30" height="20" fill="#012169"/>${UJ(15,10)}${star(22.5,4.5,1.1,'#c8102e')}${star(19.5,9.5,1.1,'#c8102e')}${star(25.5,8.5,1.1,'#c8102e')}${star(22.5,16,1.2,'#c8102e')}`,
 };

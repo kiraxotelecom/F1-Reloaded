@@ -1183,3 +1183,48 @@ sets the fastest lap!
 [com_t_pit]  ALREADY RECORDED
 comes into the pits.
 
+
+----------------------------------------------------------------
+C8. NEW: Mara de Aris (order of commentator_3.txt)
+----------------------------------------------------------------
+
+[com_md_01]  ALREADY RECORDED
+Welcome to Mara de Aris, in the heart of Kampala, the Pearl of Africa!
+
+[com_md_02]  ALREADY RECORDED
+Welcome to Uganda! Green hills, a great lake, and a crowd that never sits down.
+
+[com_md_day]  ALREADY RECORDED
+Bright sunshine over Kampala, and every stand is full.
+
+[com_md_late]  ALREADY RECORDED
+Golden evening light over Lake Victoria. What a place to go racing!
+
+[com_md_rain]  ALREADY RECORDED
+Rain over Kampala. And when it rains here, it really pours.
+
+[com_md_03]  ALREADY RECORDED
+Down to Namaganda, the first corner, with fans on both sides of the road.
+
+[com_md_04]  ALREADY RECORDED
+Here is Nanozi, right below the great mosque on the hill.
+
+[com_md_05]  ALREADY RECORDED
+Asante, at the Clock Tower. Fans up on the flyover, and cars racing underneath!
+
+[com_md_06]  ALREADY RECORDED
+Out of Awregum, and along Lake Victoria, between the palm trees.
+
+[com_md_07]  ALREADY RECORDED
+And this is Namuli, the great bridge over the lake. The pride of Uganda!
+
+[com_md_08]  ALREADY RECORDED
+Through Nakibuuka, the last corner, and back to the grid.
+
+
+----------------------------------------------------------------
+E16. NEW: tip for Mara de Aris (engineer_5.txt)
+----------------------------------------------------------------
+
+[eng_trk_md]  ALREADY RECORDED
+Heavy braking into turn one. Then save some battery for the bridge.

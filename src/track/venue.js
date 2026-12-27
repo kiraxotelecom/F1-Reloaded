@@ -33,6 +33,9 @@ const DUSK_SG={...NIGHT_SG,wheel_column:{c:[.34,.32,.36],glow:.06},wheel_steel:{
 LOOK.marina_bay={night:NIGHT_SG,day:NIGHT_SG,dusk:DUSK_SG,infield:.16,palms:true,haze:true,walls:true,lampH:10.4,lampR:62,dryGloss:.72,street:'streetlamp',bay:[-350,4,100,520],show:{wheel:{at:[345,90,-150],n:[-.613,-.79],r:73.2,c:[.46,.22,1]},beamC:[.30,.42,1],beams:[[20,209,589,-.55,.35,620],[24,209,578,-.15,-.10,700],[77,209,488,-.30,.12,720],[80,209,480,.25,-.30,660],[110,209,382,-.10,.20,700],[112,209,372,.50,-.45,600]]},layer:{ground:-6,grass:-4,contact:3,street_marks:3,line_yellow:2,manhole:2}};
 // Spa: green forest country, grey run-off, red and yellow paint; the lap climbs 100 m
 LOOK.spa={day:{crowd:{cut:.4,r:.95,gain:[1.45,1.42,1.4]},concrete_wall:{gain:[1.2,1.2,1.2]},grass:{},ground:{mead:[.040,.078,.018],r:1},forest:{mead:[.018,.024,.009],r:1},concrete:{c:[.5,.495,.48]},service:{c:[.09,.09,.092],grain:.6},paving:{c:[.13,.128,.125],grain:.6},line:{c:[.82,.82,.81]},runoff_grey:{c:[.135,.131,.126],grain:.9,paint:1},runoff_dark:{c:[.075,.075,.077],grain:.8},runoff_green:{c:[.024,.165,.088],grain:.9,paint:1},runoff_red:{c:[.44,.035,.025],grain:.7,paint:1},runoff_yellow:{c:[.62,.41,.035],grain:.7,paint:1},runoff_black:{c:[.020,.020,.023],grain:.7,paint:1},runoff_white:{c:[.60,.60,.58],grain:.7,paint:1},seats:{gain:[.75,.75,.75]},seats_blue:{gain:[.75,.75,.75]},seats_grey:{gain:[.75,.75,.75]},pit_glass:{glass:.9},rail_steel:{cut:.5},rail_grn:{cut:.5},red_roof:{r:.95,env:.35}},night:{},haze:true,layer:{ground:-6,grass:-4}};
+// Mara de Aris (Kampala): green hills on red earth, the lake, black-yellow-red paint
+const LAKE_BR=[112.0,436.0,-0.9880,-0.1547,0,230.0,-95.0,325.0];
+LOOK.mara_de_aris={...LOOK.spa,palms:true,palmNear:484,noShade:/^(props_lo|wire|ink_|ledge|leaves|roof_flat|rust_roof|bridge_(rail|cable|socket)|rail_glass|gold_|town|deck_wood)/,paths:{file:'mara_earth.webp',x:-1300,z:-1100,size:2600},lake:{file:'mara_lake.webp',box:[-1300,150,2600,800],bridge:LAKE_BR},day:{...LOOK.spa.day,ground:{mead:[.050,.098,.020],earth:[.175,.070,.036],r:1},frond:{c:[.86,1.22,.62]},water:{c:[.010,.043,.050],r:.10,water:1},runoff_teal:{c:[.008,.17,.17],grain:.7,paint:1}}};
 const LAYER={sand:-3,ground:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1,runoff_sand:1,service:1,art_tri:1,art_swirl:1,art_gold:1,art_multi:1,art_red:1,art_calli:1,art_script:1};
 const FL=1.6;   // brightest value the light map can hold
 
@@ -70,7 +73,7 @@ const SPEC=(rg,bump,k='1.')=>`#include <lights_fragment_end>
 function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||mt.userData.kerb||mt.name==='water');const hill=night&&U.flood.fRel;
   const own=Object.prototype.hasOwnProperty.call(mt,'customProgramCacheKey'),was=own?mt.customProgramCacheKey:null,prev=own||Object.prototype.hasOwnProperty.call(mt,'onBeforeCompile')?mt.onBeforeCompile:null,grain=(GRAIN[mt.name]||o.paint)&&U.aCol;
   const G=o.gain&&mt.map?new THREE.Vector3(...o.gain):null,A=G?new THREE.Vector3(...(o.add||[0,0,0])):null;const wat=o.water&&U.sand;const mead=o.mead&&U.sand,dune=o.dune&&U.sand,wall=o.wall&&U.rel,glass=o.glass,back=o.back,leaf=mt.name==='leafy'||mt.name==='frond'&&mt.userData.palm;if(!night&&!G&&!grain&&!dune&&!mead&&!wall&&!glass&&!back&&!leaf&&!wat&&!o.dim)return;
-  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},mead?{...U.sand,sTint:{value:new THREE.Vector3(...o.mead)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm}:{});const hot=wat&&night&&U.hot,bay=wat&&night&&U.bay;if(bay)Object.assign(sh.uniforms,U.bay.u);
+  mt.onBeforeCompile=(sh,r)=>{prev&&prev.call(mt,sh,r);Object.assign(sh.uniforms,U.flood,night?{fWet:U.aWet}:{},shine?U.lamps.u:{},grain?{gA:U.aCol,gN:U.aNrm,gV:U.aAvg,gW:U.aWet}:{},G?{vGain:{value:G},vAdd:{value:A}}:{},dune?{...U.sand,sTint:{value:new THREE.Vector3(...o.dune)}}:{},mead?{...U.sand,sTint:{value:new THREE.Vector3(...o.mead)}}:{},wall?{...U.rel,...(dune?{}:U.sand)}:{},wat?{...U.sand,uTm:U.tm,...(U.lake||{})}:{});const hot=wat&&night&&U.hot,bay=wat&&night&&U.bay;if(bay)Object.assign(sh.uniforms,U.bay.u);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vFW;').replace('#include <project_vertex>','#include <project_vertex>\n{vec4 fw=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfw=instanceMatrix*fw;\n#endif\nvFW=(modelMatrix*fw).xyz;}');
     let f=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec3 vFW;${night?'uniform sampler2D fMap;uniform vec3 fBox,fAmb;uniform float fWet;'+(hill?'uniform sampler2D fRel;uniform vec2 fSpan;':'')+(shine?`uniform vec4 sM[${NM}];uniform float sK;`:''):''}${grain?'uniform sampler2D gA,gN;uniform float gV,gW;':''}${G?'uniform vec3 vGain,vAdd;':''}`);
     if(G)f=f.replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=diffuseColor.rgb*vGain+vAdd;');
@@ -79,7 +82,7 @@ function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||m
   {float n=dot(texture2D(gA,vFW.xz/1.6).rgb+texture2D(gA,vFW.xz/4.3+.53).rgb,vec3(.15,.295,.055))/gV,b=texture2D(gA,vFW.xz/37.+.2).g/gV;diffuseColor.rgb*=mix(1.,n,${(.5*(o.grain??1)).toFixed(3)})*(.82+.18*b)*(1.-.4*gW);}`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(max(roughnessFactor,.8),.25,gW);')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec3 tn=texture2D(gN,vFW.xz/1.6).xyz*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*GN*(1.-gW),0.,-tn.y*GN*(1.-gW),0.)).xyz);}'.replace(/GN/g,(.45*(o.grain??1)).toFixed(3)));
-    f=extras(f,{dune,mead,wall:wall&&o.wall,glass,back,leaf,wat});
+    if(mead&&o.earth&&U.earth)Object.assign(sh.uniforms,U.earth);f=extras(f,{dune,mead,earth:mead&&o.earth,paths:mead&&o.earth&&U.earth,bare:U.earth&&'.74,.60',wall:wall&&o.wall,glass,back,leaf,wat,lake:wat&&!!U.lake});
     if(night)f=f.replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>
   vec2 fq=(vFW.xz-fBox.xy)*fBox.z;float fy=vFW.y${hill?'-(fSpan.x+fSpan.y*texture2D(fRel,fq).r)':''};float floodK=texture2D(fMap,fq).r*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(${hill?'11.,25.':'16.,44.'},fy)*.9)*smoothstep(${hill?'-16.,-8.':'-6.,-1.'},fy);${U.street?`vec3 streetK=vec3(1.,.63,.33)*(texture2D(fMap,fq).g*${FL.toFixed(2)}*step(abs(fq.x-.5),.5)*step(abs(fq.y-.5),.5)*(1.-smoothstep(7.,22.,fy)));`:''}`)
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );','getDirectionalLightInfo( directionalLight, directLight );\n\t\tdirectLight.color*=floodK'+(U.street?'+streetK':'')+';'))
@@ -91,21 +94,44 @@ function patch(mt,o,U,night){const shine=night&&U.lamps&&(SHINY.test(mt.name)||m
     if(bay)f=f.replace('#include <common>','#include <common>\nuniform samplerCube bMap;uniform vec4 bAt;').replace('#include <emissivemap_fragment>',BAY).replace('#include <lights_fragment_end>','radiance=vec3(0.);\n#include <lights_fragment_end>');
     if(shine)f=f.replace('#include <lights_fragment_end>',mt.name==='water'?SPEC('.24','1.','2.6'):SPEC('.37','.5'));
     sh.fragmentShader=f};
-  const key=(night?hill?'H':'N':'D')+(U.street?'c':'')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(mead?'e':'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':U.bay?'b':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
+  const key=(night?hill?'H':'N':'D')+(U.street?'c':'')+(U.lamps?'k':'')+(shine?'s':'')+(G?'g':'')+(grain?'a'+(o.grain??''):'')+(dune?'d':'')+(mead?'e'+(o.earth||'')+(o.earth&&U.earth?'p':''):'')+(wall?'w'+o.wall:'')+(glass?'l'+o.glass:'')+(back?'b':'')+(leaf?'f':'')+(o.dim?'m'+o.dim:'')+(wat?'~'+(U.hot?'h':U.bay?'b':U.lake?'k':''):'');mt.customProgramCacheKey=()=>(was?was.call(mt):prev?prev.toString():'')+'|venue2'+key;mt.needsUpdate=true}
 
 // Bahrain's surfaces. dune: wind-blown sand (fine grain, ripples, stony patches, pale yellow) in place of the blurred aerial
 // picture; wall: shade and dust where a wall meets the ground, faint rain streaks; glass: dark panes mirror the sky; back:
 // the back of a board is plain (the print read backwards); leaf: palm leaves lit as one soft crown
+// the lake: wind waves of four sizes with calm and ruffled patches, muddy shallows and a lapping edge, and the shore and
+// the bridge mirrored in it. kMap: red = height of the land, green = metres of water before the land (40 = 1).
+// kBr: a point of the bridge and its direction; kTw: the towers and the ends of the deck, metres from that point.
+function lakeWater(f,nor){
+  nor.push(`vec2 kw=vFW.xz;float kd=length(vViewPosition),kg=.5+.5*smoothstep(.93,1.07,sG(kw/430.+uTm*.0011)*.6+sG(kw.yx/170.-uTm*.0016)*.4);
+  vec2 kq=(kw-kBox.xy)*kBox.zw;float kin=step(abs(kq.x-.5),.5)*step(abs(kq.y-.5),.5);vec4 kS=mix(vec4(0.,1.,0.,1.),texture2D(kMap,kq),kin);float kM=kS.g*40.;
+  vec2 kN=vec2(0.);{mat2 r=mat2(.8,.6,-.6,.8);vec2 a=kw,b=r*kw,c=r*b;
+   vec2 n1=texture2D(sNrm,c/71.+uTm*vec2(.011,.004)).xy*2.-1.,n2=texture2D(sNrm,b/27.+uTm*vec2(-.013,.017)).xy*2.-1.,n3=texture2D(sNrm,a/10.3+uTm*vec2(.024,.019)).xy*2.-1.,n4=texture2D(sNrm,c/3.7+uTm*vec2(-.05,.035)).xy*2.-1.;
+   kN=n1*.13+n2*.22/(1.+kd*.0012)+n3*.30*kg/(1.+kd*.004)+n4*.20*kg/(1.+kd*.025);}
+  kN*=(.35+.65*kg)*(.45+.55*smoothstep(0.,14.,kM));normal=normalize(normal+(viewMatrix*vec4(kN.x,0.,-kN.y,0.)).xyz);
+  roughnessFactor=mix(.15,.30,clamp(kd/800.,0.,1.))+.10*(kg-.5);
+  {float sh=1.-smoothstep(1.,26.,kM+(sG(kw/19.)-1.)*9.);diffuseColor.rgb=mix(diffuseColor.rgb*(.8+.4*sG(kw/260.+.3)),vec3(.085,.088,.040),sh*.75);
+   float lap=kM-1.6-1.1*sin(uTm*.55+sG(kw/13.)*9.);float fo=(1.-smoothstep(0.,1.5,abs(lap)))*smoothstep(.92,1.12,sG(kw/2.3+uTm*.02))*kin;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.62,.62,.58),fo*.55);roughnessFactor=mix(roughnessFactor,.8,fo*.6);}`);
+  return f.replace('#include <common>','#include <common>\nuniform sampler2D kMap;uniform vec4 kBox,kBr,kTw;').replace('#include <lights_fragment_end>',`{vec3 kV=normalize(vFW-cameraPosition),wN=inverseTransformDirection(normal,viewMatrix),R=reflect(kV,normalize(vec3(wN.x*.7,wN.y,wN.z*.7)));R.y=max(R.y,.004);float hit=0.,ht=0.,t=6.;
+   if(kin>.5)for(int i=0;i<7;i++){vec4 q=texture2D(kMap,kq+R.xz*t*kBox.zw);float h=q.r*60.-5.+9.*smoothstep(.09,.13,q.r),y=R.y*t,k=(1.-smoothstep(h-3.,h+1.,y))*step(.05,q.r);if(k>hit){hit=k;ht=y/max(h,1.);}t*=1.75;}
+   vec3 land=mix(vec3(.030,.044,.017),vec3(.055,.085,.030),ht);radiance=mix(radiance,land*KSUN,hit*.88);
+   vec2 bn=vec2(-kBr.w,kBr.z),rel=vFW.xz-kBr.xy;float sd=dot(rel,bn),dn=dot(R.xz,bn),e=sd>0.?13.:-13.,tb=(e-sd)/(abs(dn)<1e-3?1e-3:dn);
+   if(tb>0.||abs(sd)<13.){tb=max(tb,0.);float al=dot(rel+R.xz*tb,kBr.zw),y=R.y*tb,on=step(kTw.z,al)*step(al,kTw.w),sf=.6+tb*.006;
+    float deck=smoothstep(7.4-sf,7.4+sf,y)*(1.-smoothstep(10.6-sf,10.6+sf,y))*on,tw=min(abs(al-kTw.x),abs(al-kTw.y)),to=(1.-smoothstep(2.5-sf*.4,2.5+sf,tw))*(1.-smoothstep(62.,68.,y));
+    if(abs(sd)<13.)deck=1.;radiance=mix(radiance,vec3(.17,.16,.14)*KSUN,max(deck,to)*.85);}
+  }\n#include <lights_fragment_end>`.replace(/KSUN/g,'2.2'))}
 function extras(f,k){
   const com=[],nor=[];
   if(k.wat)com.push('uniform float uTm;');if(k.dune||k.mead||k.wall||k.wat)com.push('uniform sampler2D sCol,sNrm;uniform float sAvg;');
-  if(k.dune||k.mead)com.push('uniform vec3 sTint;float sG(vec2 p){return texture2D(sCol,p).g/sAvg;}');
+  if(k.lake)com.push('float sG(vec2 p){return texture2D(sCol,p).g/sAvg;}');
+  if(k.paths)com.push('uniform sampler2D eMap;uniform vec3 eBox;');if(k.dune||k.mead)com.push('uniform vec3 sTint;float sG(vec2 p){return texture2D(sCol,p).g/sAvg;}');
   if(k.wall)com.push('uniform sampler2D rMap;uniform vec3 rBox;uniform vec2 rSpan;');
   if(com.length)f=f.replace('#include <common>','#include <common>\n'+com.join('\n'));
   // meadow: lush and dry patches, tufts close by, darker damp hollows
   if(k.mead){f=f.replace('#include <color_fragment>',`#include <color_fragment>
   {vec2 dp=vFW.xz;float mB=sG(dp/210.+.13)*.55+sG(dp/67.+.71)*.45,mM=sG(dp/19.+.37),g1=sG(dp/1.3),g2=sG(dp/4.7+.41),mF=1./(1.+dot(vViewPosition,vViewPosition)*.00004);
-   vec3 c=mix(sTint,sTint*vec3(1.75,1.20,1.15),smoothstep(.96,1.16,mB+.35*(mM-1.)));c=mix(c,c*vec3(.62,.70,.66),smoothstep(1.02,.84,mB+.3*(g2-1.)));
+   vec3 c=mix(sTint,sTint*vec3(1.75,1.20,1.15),smoothstep(.96,1.16,mB+.35*(mM-1.)));c=mix(c,c*vec3(.62,.70,.66),smoothstep(1.02,.84,mB+.3*(g2-1.)));${k.earth?`
+   {float up=dot(normalize(vNormal),viewMatrix[1].xyz);c=mix(c,vec3(${k.earth.map(v=>v.toFixed(3))}),clamp(smoothstep(1.05,1.12,sG(dp/53.+.55)*.55+sG(dp/13.+.21)*.45+(1.-up)*${k.bare?'.35':'1.1'})+smoothstep(${k.bare||'.90,.80'},up),0.,1.)*mix(.55,.95,smoothstep(.9,1.1,g2)));${k.paths?`float pe=texture2D(eMap,(dp-eBox.xy)*eBox.z).r;pe=smoothstep(.18,.62,pe+(g2-1.)*.35+(mM-1.)*.3);c=mix(c,vec3(${k.earth.map(v=>(v*1.12).toFixed(3))})*mix(.8,1.15,g1*.5),pe*.92);`:''}}`:''}
    diffuseColor.rgb=c*mix(1.,g1,.55*mF)*mix(1.,g2,.55)*mix(1.,mM,.4);}`);
     nor.push(`{vec2 dp=vFW.xz;float fd=1./(1.+dot(vViewPosition,vViewPosition)*.0004);vec2 t=(texture2D(sNrm,dp/1.3).xy*2.-1.)*1.1*fd+(texture2D(sNrm,dp/4.7+.41).xy*2.-1.)*.8*(.3+.7*fd)+(texture2D(sNrm,dp/37.).xy*2.-1.)*.5;normal=normalize(normal+(viewMatrix*vec4(t.x,0.,-t.y,0.)).xyz);}`)}
   if(k.dune){f=f.replace('#include <color_fragment>',`#include <color_fragment>
@@ -120,7 +146,7 @@ function extras(f,k){
    float st=texture2D(sCol,vec2((vFW.x-vFW.z)*.31,vFW.y*.018)).g/sAvg,n=st;
    float ao=mix(1.,mix(.58,1.,smoothstep(-.1,1.7,hg)),side);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.74,.54),side*(1.-smoothstep(.1,1.1+.5*n,hg))*.6)*ao*mix(1.,clamp(st,.7,1.15),.34*side);}`);
   // harbour water: two sheets of small waves drifting across each other, calmer far away
-  if(k.wat)nor.push(`{vec2 w=vFW.xz;float fd=1./(1.+dot(vViewPosition,vViewPosition)*.00002);vec2 t=(texture2D(sNrm,w/9.+uTm*vec2(.016,.010)).xy+texture2D(sNrm,w.yx/23.-uTm*vec2(.007,.011)).xy*1.2-1.1)*.22*fd;normal=normalize(normal+(viewMatrix*vec4(t.x,0.,-t.y,0.)).xyz);}`);
+  if(k.lake)f=lakeWater(f,nor);else if(k.wat)nor.push(`{vec2 w=vFW.xz;float fd=1./(1.+dot(vViewPosition,vViewPosition)*.00002);vec2 t=(texture2D(sNrm,w/9.+uTm*vec2(.016,.010)).xy+texture2D(sNrm,w.yx/23.-uTm*vec2(.007,.011)).xy*1.2-1.1)*.22*fd;normal=normalize(normal+(viewMatrix*vec4(t.x,0.,-t.y,0.)).xyz);}`);
   if(nor.length)f=f.replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+nor.join('\n'));
   if(k.glass)f=f.replace('#include <metalnessmap_fragment>',`#include <metalnessmap_fragment>
   {float pane=1.-smoothstep(.02,.09,max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)));pane*=${(+k.glass).toFixed(2)};roughnessFactor=mix(roughnessFactor,.07,pane);metalnessFactor=mix(metalnessFactor,1.,pane);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.36,.40),pane);}`);
@@ -178,8 +204,8 @@ function nightShow(o,k,own){const g=new THREE.Group();g.name='show';const add=(g
 
 // copies of one thing, in blocks of ground so far ones are skipped
 // palms well away from the track get the light version, where the model does not already do so
-function farPalms(root,T){const I=T.model.inst;if(I.palm_far||!I.palm)return I;const node=root.children.find(o=>/^palm\d*$/.test(o.name));if(!node)return I;const far=node.clone();far.name='palm_far';root.add(far);
-  const near=p=>{for(let i=0;i<T.N;i+=4){const q=T.pts[i];if((q[0]-p[0])**2+(q[1]-p[2])**2<6400)return true}return false};return{...I,palm:I.palm.filter(near),palm_far:I.palm.filter(p=>!near(p))}}
+function farPalms(root,T,R2=6400){const I=T.model.inst;if(I.palm_far||!I.palm)return I;const node=root.children.find(o=>/^palm\d*$/.test(o.name));if(!node)return I;const far=node.clone();far.name='palm_far';root.add(far);
+  const near=p=>{for(let i=0;i<T.N;i+=4){const q=T.pts[i];if((q[0]-p[0])**2+(q[1]-p[2])**2<R2)return true}return false};return{...I,palm:I.palm.filter(near),palm_far:I.palm.filter(p=>!near(p))}}
 function copies(root,inst){const g=new THREE.Group();g.name='copies';const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4(),B=280;root.updateMatrixWorld(true);
   for(const[name,L]of Object.entries(inst||{})){const node=root.children.find(o=>new RegExp('^'+name+'\\d*$').test(o.name));if(!node){console.warn('no',name);continue}
     const parts=[];node.traverse(o=>{if(o.isMesh)parts.push(o)});node.parent.remove(node);const by=new Map();for(const p of L){const k=Math.floor(p[0]/B)+','+Math.floor(p[2]/B);(by.get(k)||by.set(k,[]).get(k)).push(p)}
@@ -191,15 +217,17 @@ export function dressVenue(T,root,UA,extra=[],US=null){
   const night=!!T.info.env.night,own=[],LK=LOOK[T.id]||LOOK.yas_marina,fm=night?floodMap(T,LK.infield,LK.lampH,LK.lampR,LK.street&&[...T.model.inst[LK.street],...(T.model.glow||[]).map(q=>[q[0],0,q[1]])]):null,U={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet,flood:night?{fMap:{value:fm.t},fBox:{value:fm.box},fAmb:{value:new THREE.Color(...(T.info.env.floodAmb||[.5,.52,.56]))}}:{}};if(fm)own.push(fm.t);
   if(fm&&T.model.relief){const R=reliefMap(T,fm.box);U.flood.fRel={value:R.t};U.flood.fSpan={value:new THREE.Vector2(R.lo,R.span)};own.push(R.t)}
   U.tm={value:0};U.street=night&&!!LK.street;U.hot=night&&LK.mirror;if(night&&LK.bay)U.bay=bayMirror(LK.bay,own);if(night&&T.info.env.gloss)U.lamps=lampSpec(T,T.info.env.gloss,LK.lampH,LK.dryGloss!=null&&UA.aWet,LK.dryGloss);
+  if(LK.lake){const q=LK.lake,t=new THREE.TextureLoader().load('assets/tracks/'+q.file);t.flipY=false;t.anisotropy=4;own.push(t);const[a,b,w,h]=q.box,B=q.bridge;U.lake={kMap:{value:t},kBox:{value:new THREE.Vector4(a,b,1/w,1/h)},kBr:{value:new THREE.Vector4(B[0],B[1],B[2],B[3])},kTw:{value:new THREE.Vector4(B[4],B[5],B[6],B[7])}}}
+  if(LK.paths){const q=LK.paths,t=new THREE.TextureLoader().load('assets/tracks/'+q.file);t.flipY=false;t.anisotropy=4;own.push(t);U.earth={eMap:{value:t},eBox:{value:new THREE.Vector3(q.x,q.z,1/q.size)}}}
   if(LK.haze&&US){U.sand={sCol:US.sCol,sNrm:US.sNrm,sAvg:US.sAvg};
     if(T.model.relief||LK.walls){const b=T.bounds,pad=220,x0=b.minx-pad,z0=b.miny-pad,box=fm?fm.box:new THREE.Vector3(x0,z0,1/(Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad)),R=U.flood.fRel?{t:U.flood.fRel.value,lo:U.flood.fSpan.value.x,span:U.flood.fSpan.value.y}:reliefMap(T,box);
       U.rel={rMap:{value:R.t},rBox:{value:box},rSpan:{value:new THREE.Vector2(R.lo,R.span)}};if(!U.flood.fRel)own.push(R.t)}
     if(!night)root.add(hazeDome(own))}
   if(night&&LK.show)root.add(nightShow(LK.show,tod.v==='dusk'?.45:1,own));
-  const inst=LK.palms?farPalms(root,T):T.model.inst;if(LK.palms)betterPalms(root,own);
+  const inst=LK.palms?farPalms(root,T,LK.palmNear):T.model.inst;if(LK.palms)betterPalms(root,own);
   root.add(copies(root,inst));const done=new Set();
   const dress=o=>{if(!o.isMesh)return;const m=o.material;if(!m.isMeshStandardMaterial)return;if(U.lamps&&!Object.hasOwn(o,'onBeforeRender'))o.onBeforeRender=U.lamps.tick;if(m.name==='water'){const f=U.lamps&&U.lamps.tick;o.onBeforeRender=(...a)=>{U.tm.value=performance.now()/1000%3600;U.bay&&U.bay.shoot(a[0],a[1],o);f&&f(...a)}}const n=m.name,L=LK.layer?.[n]??LAYER[n],d=(night?LK[tod.v]||LK.night:LK.day)[n]||{};if(d.hide)o.visible=false;
-    o.receiveShadow=true;if(night||L!=null||/^(fence|led_panes|water|hotel_rooms|hotel_fin|hotel_rail|yas_(rail|boxes|glass|led|screen|paint|emblem|flag)|tent_rim|tower_rim|shell_bars|pod_.*)$/.test(n))o.castShadow=false;else if(!T.model.road.includes(o.name))o.castShadow=o.castShadow!==false&&!(LK.palms&&o.parent?.name==='copies'&&o.userData.far);
+    o.receiveShadow=true;if(night||L!=null||LK.noShade&&LK.noShade.test(n)||/^(fence|led_panes|water|hotel_rooms|hotel_fin|hotel_rail|yas_(rail|boxes|glass|led|screen|paint|emblem|flag)|tent_rim|tower_rim|shell_bars|pod_.*)$/.test(n))o.castShadow=false;else if(!T.model.road.includes(o.name))o.castShadow=o.castShadow!==false&&!(LK.palms&&o.parent?.name==='copies'&&o.userData.far);
     if(done.has(m))return;done.add(m);
     if(!night||d.glow!=null)m.emissiveIntensity=d.glow||0;{if(d.flat){m.map=null;m.emissiveMap=null}if(d.c)m.color.setRGB(...d.c);if(d.e){m.emissive.setRGB(...d.e);m.emissiveMap=null}if(d.tint)m.emissive.setRGB(...d.tint);if(d.r!=null)m.roughness=d.r;if(d.a!=null)m.opacity=d.a;if(d.env!=null)m.envMapIntensity=d.env}
     if(L!=null){m.polygonOffset=true;m.polygonOffsetFactor=-L;m.polygonOffsetUnits=-4*L}

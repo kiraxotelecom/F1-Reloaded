@@ -3,6 +3,7 @@
 //  - yas_marina: swept white portal under a diamond grid shell with light points, like the W Hotel
 //  - bahrain: two sandstone wind towers carrying a red beam with the flag's white serrated edge (five points, five lights)
 //  - marina_bay: double helix beam like the bridge on the bay, on two steel trees that light up at night
+//  - mara_de_aris: two woven baskets that open into the crested crane's golden crown, a beam in black, yellow and red
 //  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
@@ -163,7 +164,34 @@ function spa(K,own,{L,R,cx}){
   for(const s of[-1,1])K.box(oak,.18,.75,.18,cx+s*1.9,7.25,0);
   return[5.85,-.1,steel,oak]}
 
-const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa};
+// Mara de Aris: baskets as they are woven in Uganda, the crane's crown on top
+function crane(g,x,y,r,f=1){   // head of a grey crowned crane, looking left (f 1) or right (-1)
+  g.save();g.translate(x,y);g.scale(f,1);g.lineCap='round';g.strokeStyle='#f3b91c';g.lineWidth=r*.045;for(let i=0;i<15;i++){const a=-2.55+i*.135,q=r*(.92+.08*(i%2));g.beginPath();g.moveTo(r*.12,-r*.2);g.lineTo(r*.12+Math.cos(a+.75)*q,-r*.2+Math.sin(a+.75)*q);g.stroke();g.fillStyle='#ffe08a';g.beginPath();g.arc(r*.12+Math.cos(a+.75)*q,-r*.2+Math.sin(a+.75)*q,r*.035,0,7);g.fill()}
+  g.fillStyle='#8f979f';g.beginPath();g.moveTo(r*.05,r*.1);g.quadraticCurveTo(r*.62,r*.3,r*.34,r*1.05);g.lineTo(r*.86,r*1.05);g.quadraticCurveTo(r*.92,r*.2,r*.3,-r*.18);g.fill();
+  g.fillStyle='#0b0c0e';g.beginPath();g.ellipse(-r*.04,-r*.12,r*.34,r*.22,-.12,0,7);g.fill();g.fillStyle='#f7f7f5';g.beginPath();g.ellipse(r*.12,-r*.02,r*.19,r*.17,0,0,7);g.fill();g.fillStyle='#d01a1a';g.beginPath();g.ellipse(r*.2,-r*.13,r*.1,r*.05,-.3,0,7);g.fill();g.beginPath();g.ellipse(-r*.02,r*.2,r*.07,r*.12,.2,0,7);g.fill();
+  g.fillStyle='#2b2e33';g.beginPath();g.moveTo(-r*.3,-r*.18);g.lineTo(-r*.82,r*.02);g.lineTo(-r*.26,r*.04);g.fill();g.fillStyle='#e9f3fb';g.beginPath();g.arc(-r*.02,-r*.13,r*.055,0,7);g.fill();g.fillStyle='#000';g.beginPath();g.arc(-r*.02,-r*.13,r*.026,0,7);g.fill();g.restore()}
+function mara(K,own,{L,R,cx}){
+  const cv=document.createElement('canvas');cv.width=1024;cv.height=1024;{const g=cv.getContext('2d'),C=['#dcc08a','#2a1a12','#b9521d','#e4cb98','#8c1d16','#e2a126'];const n=8,bh=1024/12;
+    for(let k=-2;k<14;k++){g.fillStyle=C[((k%6)+6)%6];g.beginPath();for(let i=0;i<=n*2;i++)g.lineTo(i*1024/(n*2),k*bh+(i%2?bh*.95:0));for(let i=n*2;i>=0;i--)g.lineTo(i*1024/(n*2),(k+1)*bh+1+(i%2?bh*.95:0));g.fill()}
+    for(let y=0;y<1024;y+=13){g.fillStyle='rgba(0,0,0,.28)';g.fillRect(0,y,1024,3);g.fillStyle='rgba(255,240,210,.10)';g.fillRect(0,y+5,1024,3);for(let x=(y/13%2)*6;x<1024;x+=12){g.fillStyle='rgba(0,0,0,.13)';g.fillRect(x,y+3,2,10)}}}
+  const wt=new THREE.CanvasTexture(cv);wt.colorSpace=THREE.SRGBColorSpace;wt.wrapS=wt.wrapT=THREE.RepeatWrapping;wt.anisotropy=8;own.push(wt);
+  const weave=std(0xffffff,.82,0,{map:wt}),gold=std(0xd9a11e,.32,.65),dark=std(0x17181b,.5,.4),conc=std(0x8f8a80,.92),blk=std(0x0d0d0f,.5),yel=std(0xf4c80a,.5),red=std(0xc51316,.5),W=L-R,Y=8.75,BH=1.75,D=.62;
+  for(const x of[R,L]){const o=x===L?1:-1,X=x+o*.35;
+    K.add(conc,new THREE.CylinderGeometry(1.05,1.2,.6,24),X,.3,0);
+    const pr=[[.80,.6],[.66,2],[.60,3.6],[.64,5.4],[.80,7.2],[1.05,8.7],[1.34,9.9]].map(p=>new THREE.Vector2(...p)),lt=new THREE.LatheGeometry(new THREE.SplineCurve(pr).getPoints(28),32);{const u=lt.attributes.uv;for(let i=0;i<u.count;i++)u.setXY(i,u.getX(i)*2,u.getY(i)*3)}K.add(weave,lt,X,0,0);
+    for(const[r,y]of[[.83,.66],[1.37,9.9]])K.add(gold,new THREE.TorusGeometry(r,.06,8,36).rotateX(Math.PI/2),X,y,0);K.add(dark,new THREE.CircleGeometry(1.33,32).rotateX(-Math.PI/2),X,9.86,0);
+    // the crown: fine golden feathers that spread, each with a bright tip
+    for(let i=0;i<44;i++){const a=i*2.39996,q=Math.sqrt((i+.5)/44),e=1.45-q*.95,l=2.5+.25*(i%3),A=V(X+Math.cos(a)*.28*q,9.85,Math.sin(a)*.28*q),B=V(X+Math.cos(a)*Math.cos(e)*l,9.85+Math.sin(e)*l,Math.sin(a)*Math.cos(e)*l);K.rod(gold,A,B,.022,5);K.add(gold,new THREE.IcosahedronGeometry(.065,1),B.x,B.y,B.z)}}
+  // the beam: a slim box, the flag's colours above and below the name
+  const x0=R+.2,w=W-.4;K.box(dark,w,BH,D*2-.06,cx,Y,0);for(const[m,y,h]of[[blk,BH/2+.27,.18],[yel,BH/2+.09,.18],[red,-BH/2-.09,.18]])K.box(m,w,h,D*2+.1,cx,Y+y,0);
+  const n=Math.floor(w/.62);for(let i=0;i<n;i++)for(const z of[-D-.02,D+.02]){const a=x0+w*i/n,b=x0+w*(i+1)/n,g=new THREE.BufferGeometry(),y=Y-BH/2-.18,P=[a,y,z,b,y,z,(a+b)/2,y-.42,z],q=[...P,...P.slice(0,3),...P.slice(6),...P.slice(3,6)];g.setAttribute('position',new THREE.Float32BufferAttribute(q,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(new Array(12).fill(0),2));g.computeVertexNormals();K.add([blk,yel,red][i%3],g)}
+  const face=a=>art(own,w,BH,(g,W2,h)=>{g.fillStyle='#0c0d10';g.fillRect(0,0,W2,h);for(const s of[0,1]){const x=q=>s?W2-q:q;['#0c0c0c','#fcdc04','#d90000'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.moveTo(x(W2*.17+i*h*.3),0);g.lineTo(x(W2*.17+i*h*.3+h*.3),0);g.lineTo(x(W2*.17+i*h*.3-h*.15),h);g.lineTo(x(W2*.17+i*h*.3-h*.45),h);g.fill()});crane(g,x(W2*.085),h*.62,h*.4,s?-1:1)}
+    words(g,a,W2/2,h*.43,h*.5,'#fff','900',W2*.44);words(g,'MARA DE ARIS  ·  KAMPALA',W2/2,h*.82,h*.17,'#f6cf2b','700',W2*.44)});
+  K.add(face('KIRAVAULT'),new THREE.PlaneGeometry(w,BH).rotateY(Math.PI),cx,Y,-D-.02);K.add(face("LA' MARA"),new THREE.PlaneGeometry(w,BH),cx,Y,D+.02);
+  for(const s of[-1,1])K.box(dark,.12,.9,.12,cx+s*2,7.45,0);
+  return[5.95,-.15,dark,gold]}
+
+const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];

@@ -16,7 +16,7 @@ import{portraitSheet,drawPortrait,hasPortrait}from'./portraits.js';
 
 const FONT='"Gill Sans","Gill Sans MT",Optima,"Segoe UI",sans-serif';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a);
-const SKY={monza:'#697284',bahrain:'#4d3a68',yas_marina:'#292a6c',marina_bay:'#04050b',spa:'#54749f'};   // the sky above the picture behind the podium
+const SKY={monza:'#697284',bahrain:'#4d3a68',yas_marina:'#292a6c',marina_bay:'#04050b',spa:'#54749f',mara_de_aris:'#5b6c9d'};   // the sky above the picture behind the podium
 const SMILE=[{mouthSmileLeft:0.95,mouthSmileRight:0.95,jawOpen:0.28,cheekSquintLeft:0.5,cheekSquintRight:0.5,eyeSquintLeft:0.3,eyeSquintRight:0.3,browInnerUp:0.2},
   {mouthSmileLeft:0.55,mouthSmileRight:0.55,cheekSquintLeft:0.25,cheekSquintRight:0.25},{mouthSmileLeft:0.5,mouthSmileRight:0.5,cheekSquintLeft:0.2,cheekSquintRight:0.2}];
 const DOWN={mouthFrownLeft:0.5,mouthFrownRight:0.5,browDownLeft:0.35,browDownRight:0.35,browInnerUp:0.25,mouthPressLeft:0.3,mouthPressRight:0.3,eyeLookDownLeft:0.25,eyeLookDownRight:0.25};
@@ -262,7 +262,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
         W.push([x,z,fan?-1:x>1.1&&u<.62?(u<.31?1:2):0,mid?(R()<.5?'clap':r>2&&R()<.4?'film':'fist2'):fan?(x>-1.9?FA[2+(R()*4|0)]:FA[R()*7|0]):AC[R()*5|0],.92+R()*.1])}
       const P=W.map(([x,z,w,act,scale],i)=>{const m=new Person(sys,{team:w<0?0:un.indexOf(ids[w]),tone:(i*.37)%1,eng:w<0?2:.3,x,y:GY,z,h:-Math.PI/2+x*.1,scale,k:14});m.act=act;m.tx=x;m.tz=z;m.th=m.h;m.look=.08;m.big=i<6?1:0;return m});
       // scarves and flags of the fans, in the colours of the race
-      const TC=K.tri||['#c4161c','#f4f4f4','#c4161c'],cloth=(w,h,V2)=>B({side:THREE.DoubleSide,color:new THREE.Color().setScalar(.13),map:cv(w,h,(x,a,b)=>TC.forEach((c,i)=>{x.fillStyle=c;V2?x.fillRect(i*a/3,0,a/3+1,b):x.fillRect(0,i*b/3,a,b/3+1)}))}),sm=cloth(16,96,false),fm=cloth(96,64,true),pm=M(0x3a3a3c,.5,.2);
+      const TC=K.tri||['#c4161c','#f4f4f4','#c4161c'],cloth=(w,h,V2)=>B({side:THREE.DoubleSide,color:new THREE.Color().setScalar(.13),map:cv(w,h,(x,a,b)=>K.flag?V2?K.flag(x,0,0,a,b):[0,1,2,3,4].forEach(i=>K.flag(x,0,i*b/5,a,b/5)):TC.forEach((c,i)=>{x.fillStyle=c;V2?x.fillRect(i*a/3,0,a/3+1,b):x.fillRect(0,i*b/3,a,b/3+1)}))}),sm=cloth(16,96,false),fm=cloth(96,64,true),pm=M(0x3a3a3c,.5,.2);
       const props=P.filter(m=>m.act==='scarf'||m.act==='flag').map(m=>{const g=new THREE.Group(),s=m.act==='scarf';let o,b;if(s)o=add(new THREE.PlaneGeometry(1,.17,12,1),sm,0,0,0,g);else{add(new THREE.CylinderGeometry(.008,.01,.95,6),pm,0,.4,0,g);o=add(new THREE.PlaneGeometry(.5,.34,10,1).translate(.25,.68,0),fm,0,0,0,g)}b=o.geometry.attributes.position.array.slice();sys.root.add(g);return{m,g,o,b,s}});
       // a phone that really films the podium
       const pr=keep(new THREE.WebGLRenderTarget(384,216,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter})),pc=new THREE.PerspectiveCamera(30,16/9,.1,150),phs=P.filter(m=>m.act==='film').map(m=>{const g=new THREE.Group();add(new THREE.BoxGeometry(.165,.08,.009),M(0x0a0b0d,.35,.6),0,0,0,g);add(new THREE.PlaneGeometry(.154,.0866*.82),B({map:pr.texture}),0,0,.0052,g);sys.root.add(g);return{m,g}});

@@ -8,7 +8,7 @@ import{tod}from'./data/tracks.js';
 import{order,canStart}from'./session.js';
 import{gapTo,targetSpeed}from'./ai.js';
 
-const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_4:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_names:'david'};
+const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_4:'ninja',engineer_5:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_3:'david',commentator_names:'david'};
 const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
 export const lineText={};
@@ -124,10 +124,11 @@ function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.w
     say('eng',[boxFor(W,p,k)],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 // ---- the formation lap: the commentator talks about what the camera shows (shots: formation.js), the engineer comes in on the player's car ----
-const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'};
-const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02']};
+const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp',mara_de_aris:'md'};
+const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02'],mara_de_aris:['com_md_01','com_md_02']};
 const PLACE={monza:{t1:'com_mz_06',heli:'com_mz_07',parabolica:'com_mz_08'},bahrain:{t1:'com_ba_03',heli:'com_ba_04',arrive:'com_ba_05'},yas_marina:{hairpin:'com_ym_03',tail:'com_ym_04',drone:'com_ym_05'},
-  marina_bay:{weave:'com_mb_03',ride:'com_mb_04',drone:'com_mb_05',tail:'com_mb_06'},spa:{source:'com_sp_03',drone:'com_sp_04',weave:'com_sp_05',pouhon:'com_sp_06',arrive:'com_sp_07'}};
+  marina_bay:{weave:'com_mb_03',ride:'com_mb_04',drone:'com_mb_05',tail:'com_mb_06'},spa:{source:'com_sp_03',drone:'com_sp_04',weave:'com_sp_05',pouhon:'com_sp_06',arrive:'com_sp_07'},
+  mara_de_aris:{stands:'com_md_03',mosque:'com_md_04',clock:'com_md_05',weave:'com_md_06',drone:'com_md_07',arrive:'com_md_08'}};
 function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=s;const id=R.track.info.id,k=PRE[id],still=()=>R.form===F&&F.shot===s,wet=!!(R.wx&&R.wx.rain>.05);
   const 
     once=(ch,a)=>{const L=a.filter(x=>x&&!S.said.has(x));if(L.length){const x=pick(...L);S.said.add(x);say(ch,[x],2,still)}},com=(...a)=>once('com',a),eng=(...a)=>once('eng',a),place=(PLACE[id]||{})[s.id];
@@ -288,7 +289,7 @@ export function updateVoice(R,dt,paused){
   if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8&&!R.cars.some(c=>c.done)){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2,()=>R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0])===lead)}
   // laps
   if(p.lap!==S.lap){S.lap=p.lap;
-    const left=R.laps-p.lap,togo={5:'eng_race_09',3:'eng_race_10',2:'eng_race_11'}[left],id=R.track.info.id,tip={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'}[id],quick=p.lap>2&&p.laps&&p.laps.at(-1)===p.best;
+    const left=R.laps-p.lap,togo={5:'eng_race_09',3:'eng_race_10',2:'eng_race_11'}[left],id=R.track.info.id,tip=PRE[id],quick=p.lap>2&&p.laps&&p.laps.at(-1)===p.best;
     if(p.done||R.flag);
     else if(p.lap===1&&tip&&left>2&&!S.asked.track)say('eng',['eng_trk_'+tip],2);
     else if(R.laps>=6&&p.lap===Math.round(R.laps/2))say('eng',['eng_race_08'],1);

@@ -7,7 +7,8 @@ const NAMES={spa:[[330,'La Source'],[1080,'Eau Rouge'],[2370,'Les Combes'],[3850
   monza:[[680,'Rettifilo'],[1250,'Curva Grande'],[2050,'Roggia'],[2420,'Lesmo 1'],[4000,'Ascari'],[5080,'Parabolica']],
   bahrain:[[494,'Turn 1'],[1281,'Turn 4'],[2024,'Turn 8'],[2493,'Turn 10'],[3884,'Turn 13'],[4677,'Turn 14']],
   marina_bay:[[330,'Sheares'],[1750,'Memorial'],[2850,'Turn 10'],[3150,'Anderson Bridge'],[4600,'Turn 18']],
-  yas_marina:[[400,'Turn 1'],[1470,'Turn 5'],[2690,'Chicane'],[3750,'Turn 9'],[4376,'Hotel'],[5121,'Turn 16']]};
+  yas_marina:[[400,'Turn 1'],[1470,'Turn 5'],[2690,'Chicane'],[3750,'Turn 9'],[4376,'Hotel'],[5121,'Turn 16']],
+  mara_de_aris:[[320,'Namaganda'],[890,'Nanozi'],[1240,'Asante'],[1940,'Awregum'],[2340,'Mubiru',1],[2790,'Namuli',1],[3550,'Kirabo C II'],[4665,'Nakibuuka']]};   // 1: a straight, the name stays where it is
 const ease=k=>1-Math.pow(1-k,3),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 function prepare(d,T){
@@ -21,7 +22,7 @@ function prepare(d,T){
   const C=new Float32Array(n);for(let i=0;i<n;i++){C[i]=cv(i);v[i]=Math.min(90,Math.sqrt(26/Math.max(C[i]*(1-.0052/Math.max(C[i],.006)),.0004)))}
   for(let p=0;p<2;p++){for(let i=n-1;i>=0;i--)v[i]=Math.min(v[i],Math.sqrt(v[(i+1)%n]**2+2*38*step));for(let i=0;i<n;i++){const u=v[i];v[(i+1)%n]=Math.min(v[(i+1)%n],Math.sqrt(u*u+2*Math.min(12,900/Math.max(u,1)-.0012*u*u)*step))}}
   const tm=new Float32Array(n+1);for(let i=0;i<n;i++)tm[i+1]=tm[i]+step/Math.max(12,v[i]);
-  const names=(NAMES[T.id]||[]).map(([m,t])=>{const j=Math.round(m/step);let q=j,m2=-1;for(let i=j-Math.round(110/step);i<=j+110/step;i++){const w=(i+n)%n;if(C[w]>m2){m2=C[w];q=w}}return{i:q,t}});
+  const names=(NAMES[T.id]||[]).map(([m,t,st])=>{const j=Math.round(m/step);if(st)return{i:j%n,t};let q=j,m2=-1;for(let i=j-Math.round(110/step);i<=j+110/step;i++){const w=(i+n)%n;if(C[w]>m2){m2=C[w];q=w}}return{i:q,t}});
   const cut=[0,Math.round(T.sectors[0]*n),Math.round(T.sectors[1]*n),n],seg=Math.max(2,Math.round(n/380)),S=[];
   for(let i=0;i<n;i+=seg){const j=Math.min(n,i+seg);S.push({i,j:j%n,m:(i+j)/2,s:i<cut[1]?0:i<cut[2]?1:2,z:0})}
   return{n,P,side,v,tm,names,cut,S,seg,rise}}
