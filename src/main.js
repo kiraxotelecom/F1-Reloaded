@@ -111,7 +111,7 @@ async function startSession(){
   finally{closeLoading()}
   last=performance.now()}
 // race day: from the garage to the grid. The cars and the circuit are there already
-function toGrid(){if(resetting||!race.sess||race.sess.type!=='prep')return;closeOverlay();resetRace(race.track,true,GP.raceOptions(GP.current()));resetCamera();endShown=false;endAt=0;acc=0;paused=true;openGrid();last=performance.now()}
+function toGrid(){if(resetting||!race.sess||race.sess.type!=='prep')return;closeOverlay();resetRace(race.track,false,GP.raceOptions(GP.current()));resetCamera();endShown=false;endAt=0;acc=0;paused=true;openGrid();last=performance.now()}
 // back to the weekend's timetable; the circuit stays loaded for the next session
 function toWeekend(id){closeOverlay();hideResults();$('end').classList.remove('on');endShown=false;endAt=0;inMenu=true;setMeshes([]);race.gen++;Object.assign(race,{state:'idle',cars:[],player:null,sess:null,wk:null,form:null});drawHud(hudCtx,view,race);GP.release();menu.open(id?'gpr':'gp',id)}
 const quitSession=()=>{if(!resetting)toWeekend()},quitRace=()=>race.wk&&GP.weekend()?quitSession():toMenu();

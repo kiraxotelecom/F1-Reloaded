@@ -4,9 +4,11 @@
 // updateVoice() watches the race each frame and turns what happens into lines.
 import{weatherCall}from'./conditions.js';
 import{cfg,position}from'./state.js';
+import{tod}from'./data/tracks.js';
+import{order,canStart}from'./session.js';
 import{gapTo,targetSpeed}from'./ai.js';
 
-const FOLDER={engineer_1:'ninja',engineer_2:'titan',engineer_positions:'titan',commentator_1:'david',commentator_names:'david'};
+const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_names:'david'};
 const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
 export const lineText={};
@@ -18,7 +20,7 @@ function init(){if(ready)return ready;
       const tx=await fetch(`assets/audio/voice/script/${k}.txt`).then(r=>r.text()).catch(()=>'');
       const lines=tx.split(/\n\s*\n/).map(l=>l.trim().replace(/\s*\.\.\.$/,'')).filter(Boolean);
       lines.forEach((l,i)=>{const id=ids[i];if(!id)return;const n=id_num(id);
-        lineText[id]=n?`P${n}.`:l.replace(/\bD R S\b/g,'DRS').replace(/\bV S C\b/g,'VSC').replace(/\bP (one|two|three)\b/g,(_,w)=>'P'+{one:1,two:2,three:3}[w])})}}catch(e){}})();
+        lineText[id]=n?`P${n}.`:l.replace(/\bD R S\b/g,'DRS').replace(/\bV S C\b/g,'VSC').replace(/\b(P|Q) (one|two|three)\b/g,(_,l,w)=>l+{one:1,two:2,three:3}[w])})}}catch(e){}})();
   return ready}
 const id_num=id=>(id.match(/^eng_P(\d+)$/)||[])[1];
 // the radio panel (hud.js) listens: {text, ids, dur} while the engineer talks; radioLevel() = live loudness 0..1
@@ -88,40 +90,121 @@ function gaps(R,p){const T=R.track,v=Math.max(15,Math.hypot(p.vx,p.vy));let a=In
 const slowCorner=(R,c)=>targetSpeed(R.track,c.idx,c.gr||1)<34;   // chicanes / slow corners (< ~120 km/h)
 const cool=(k,s)=>{const n=performance.now();if((S.cd[k]||0)>n)return false;S.cd[k]=n+s*1000;return true};
 function fresh(R){const p=R.player;return{gen:R.gen,state:R.state,cd:{},pos:position(p),posT:0,posSaid:position(p),lead:null,leadT:0,leadSaid:null,lap:p.lap,boost:false,
-  fast:null,tyre:0,boxReq:false,inPit:false,boxSug:false,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map()}}
+  fast:null,tyre:0,boxReq:false,inPit:false,boxSug:false,flat:[0,0,0,0],lost:[0,0,0,0],dmg:{...p.dmg},contact:{},dnf:new Set(),flag:null,flagEnding:false,off:false,surf:p.surf,done:false,spin:new Set(),intro:false,dsum:new Map(),
+  inv:new Set(),dec:(R.decisions||[]).length,outs:new Set(),ph:null,low:false,shot:null,said:new Set(),grid:position(p)}}
 
 // weather on the radio: what the radar has coming (3, 2, 1 laps ahead), when it changes, and when to box for it
+const TY={mid:'slick',inter:'inter',wet:'wet'};
 function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.wx||(S.wx={n:0,at:null,said:9,call:null}),nx=W.plan[0],lapsLeft=R.laps-p.prog/R.track.N,inter=p.comp==='inter',wet=p.comp==='wet',rainT=inter||wet;
   if(W.ev&&W.ev.n!==st.n){st.n=W.ev.n;const{from,to}=W.ev;
-    if(!from&&to){say('eng',to>0.7?['#Heavy rain now. Careful, it is very wet out there.']:['eng_rain_02'],3);say('com',['com_rain_01'],2)}
-    else if(!to)say('eng',['eng_rain_04'],3);
-    else say('eng',[to>from?'#Rain is getting heavier. Full wets are the tyre for this.':weatherCall(R,p,0.015,1)==='inter'?'#Rain is easing off. Intermediates soon.':'#Rain is easing off. Stay out, we wait for slicks.'],3)}
+    if(!from&&to){say('eng',[to>0.7?'eng_wx_01':'eng_rain_02'],3);say('com',[R.track.info.id==='monza'?pick('com_rain_01','com_rain_02'):'com_rain_02'],2)}
+    else if(!to){say('eng',['eng_rain_04'],3);say('com',['com_rain_04'],2)}
+    else{say('eng',[to>from?'eng_wx_02':weatherCall(R,p,0.015,1)==='inter'?'eng_wx_03':'eng_wx_04'],3);if(to>from)say('com',['com_rain_03'],2)}}
   if(nx&&nx.at!==st.at){st.at=nx.at;st.said=9}
-  if(nx&&R.raceT>12){const d=nx.at-(W.lead||0),n=Math.ceil(d),late=lapsLeft-d<3,L=n===1?'within a lap':`in ${n} laps`;
+  if(nx&&R.raceT>12){const d=nx.at-(W.lead||0),n=Math.ceil(d),late=lapsLeft-d<3;
     if(n===4&&d>3.2&&!W.target&&st.said>4){st.said=4;say('eng',['eng_rain_01'],2)}
-    else if(n>=1&&n<=3&&n<st.said){st.said=n;let t;
-      const go=weatherCall(R,p,0.015,d+(nx.rain<W.target?1:0.2)),NM={mid:'slicks',inter:'inters',wet:'full wets'},nl=W.plan[1]&&!W.plan[1].rain;   // what we would do then
-      if(!nx.rain)t=`Rain ending ${L}. `+(!rainT?'Stay out, these tyres will come back to you.':late?'Too late to stop, stay on these tyres.':n===3?'Look after these tyres.':n===2?'Plan to box for slicks once the line dries.':'Be ready to box when the line dries.');
-      else if(nx.rain<W.target)t=`Rain easing ${L}. `+(late?'We stay out.':go?`Plan to box for ${NM[go]}.`:inter?'These tyres will come to you.':'Stay on these tyres for now.');
-      else t=`${nx.rain>0.7?'Heavy rain':'Rain'} expected ${L}. `+(late?'We may stay out, bring it home.':go?`${n===1?'Be ready':'Plan'} to box for ${NM[go]}.`:rainT?'You are on the right tyre.':nl?'It will not last, we plan to stay out.':'We plan to stay out.');
-      say('eng',['#'+t],2)}}
+    else if(n>=1&&n<=3&&n<st.said){st.said=n;
+      const go=weatherCall(R,p,0.015,d+(nx.rain<W.target?1:0.2)),nl=W.plan[1]&&!W.plan[1].rain;   // what we would do then
+      const[a,b]=!nx.rain?['end',!rainT?'comeback':late?'late':n===3?'care':n===2?'dry_plan':'dry_ready']
+        :nx.rain<W.target?['ease',late?'stay':go?'plan_'+TY[go]:inter?'cometo':'fornow']
+        :[nx.rain>0.7?'heavy':'rain',late?'home':go?(n===1?'ready_':'plan_')+TY[go]:rainT?'right':nl?'short':'planstay'];
+      say('eng',[`eng_wxf_${a}${n}`,'eng_wxt_'+b],2)}}
   // box now (again after a while if the driver stays out)
   const k=W.call;if(k!==st.call){st.call=k;st.t=0}
   if(k&&!p.boxReq&&!p.inPit&&!R.flag&&R.raceT>20&&performance.now()>(st.t||0)){st.t=performance.now()+75000;
-    say('eng',[k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'#Too much water for these tyres. Box, box for full wets.':'#Heavy rain is about to hit. Box, box for full wets.'):rainT?'#The track is drying. Box, box for inters.':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'#Rain is about to hit. Box, box for inters.':'#Still too wet for slicks. Box, box for inters.'],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
+    say('eng',[k==='mid'?'eng_rain_05':k==='wet'?(W.rain>0.1?'eng_wx_05':'eng_wx_06'):rainT?'eng_wx_07':W.rain>0.1?'eng_rain_03':W.plan[0]&&W.plan[0].rain?'eng_wx_08':'eng_wx_09'],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
+
+// ---- the formation lap: the commentator talks about what the camera shows (shots: formation.js), the engineer comes in on the player's car ----
+const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'};
+const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02']};
+const PLACE={monza:{t1:'com_mz_06',heli:'com_mz_07',parabolica:'com_mz_08'},bahrain:{t1:'com_ba_03',heli:'com_ba_04',arrive:'com_ba_05'},yas_marina:{hairpin:'com_ym_03',tail:'com_ym_04',drone:'com_ym_05'},
+  marina_bay:{weave:'com_mb_03',ride:'com_mb_04',drone:'com_mb_05',tail:'com_mb_06'},spa:{source:'com_sp_03',drone:'com_sp_04',weave:'com_sp_05',pouhon:'com_sp_06',arrive:'com_sp_07'}};
+function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=s;const id=R.track.info.id,k=PRE[id],still=()=>R.form===F&&F.shot===s,wet=!!(R.wx&&R.wx.rain>.05);
+  const 
+    once=(ch,a)=>{const L=a.filter(x=>x&&!S.said.has(x));if(L.length){const x=pick(...L);S.said.add(x);say(ch,[x],2,still)}},com=(...a)=>once('com',a),eng=(...a)=>once('eng',a),place=(PLACE[id]||{})[s.id];
+  if(s.id==='grid'){say('com',[pick(...(WELCOME[id]||['com_form_01']))],2);return eng('eng_form_01')}
+  if(s.id==='away'){const L=R.track.info.times||[],sky=`com_${k}_${wet?'rain':L.includes(tod.v)?tod.v:L[0]||'day'}`;return com(where[sky]?sky:'com_form_01',id==='monza'&&!wet?'com_mz_05':null)}
+  if(s.id==='box')return eng(p===R.cars[0]?'eng_form_10':'eng_form_08',R.cars.indexOf(p)>5?'eng_form_12':'eng_form_09');
+  if(place){com(place);if(s.id==='arrive')eng('eng_form_07');return}
+  if(s.who==='player')return eng(...(wet?['eng_form_05']:['eng_form_02','eng_form_03','eng_form_04','eng_form_06']));
+  if(s.id==='weave')return com('com_form_03');
+  if(s.id==='pitin')return com('com_form_07');
+  if(s.id==='arrive'){com('com_form_08');return eng('eng_form_07')}
+  if(s.id==='scin')return com('com_form_09','com_form_10','com_form_11');
+  if(s.who==='sc')return com(F.wet?'com_form_06':'com_form_05');
+  com(F.k<4?'com_form_01':null,wet?null:'com_form_04',R.cars.length===22?'com_form_02':null)}
+
+// ---- what the engineer sees in the race: gaps, battery, the stop, flags and penalties. Chatter (1) waits for a quiet radio ----
+const chat=(ids,s=22)=>{if(anyBusy()||!cool('chat',s))return false;say('eng',ids,1);return true};
+function near(R,p){const T=R.track,v=Math.max(15,Math.hypot(p.vx,p.vy));let a=null,b=null,ga=1e9,gb=1e9;
+  for(const o of R.cars){if(o===p||!live(R,o)||o.inPit)continue;const d=gapTo(p,o,T);if(d>0){if(d<ga){ga=d;a=o}}else if(-d<gb){gb=-d;b=o}}return{a,b,ga:ga/v,gb:gb/v}}
+function raceRadio(R,p){if(p.done||p.dnf)return;const now=performance.now(),ph=p.pit?p.pit.phase:null;
+  // the stop: what goes on the car, a penalty served first, a team-mate in the way, the way out
+  if(ph!==S.ph){const was=S.ph;S.ph=ph;
+    if(ph==='park'){S.served=(p.pen||0)>0;const n={soft:3,mid:4,hard:5,inter:6,wet:7}[p.nextComp];say('eng',S.served?['eng_pit_09']:[n?'eng_pit_0'+n:null,p.dmg&&p.dmg.fw>=.25?'eng_pit_08':null],2)}
+    else if(ph==='pull'&&was==='box'){const t=p.pitDone?p.pitDone.t:0;S.slowStop=t>4.2;say('eng',[S.slowStop?'eng_pit_10':S.served?'eng_pen_08':'eng_pit_11'],2)}}
+  if(ph==='in'&&Math.hypot(p.vx,p.vy)<1.5&&R.cars.some(o=>o!==p&&o.pit&&o.pit.boxU===p.pit.boxU&&(o.pit.phase==='box'||o.pit.phase==='park'))&&cool('stack',60))say('eng',['eng_pit_13'],2);
+  // penalties and investigations
+  for(const I of R.incidents||[])if(I.mine&&I.shown&&!I.done&&!S.inv.has(I)){S.inv.add(I);say('eng',['eng_pen_05'],2,()=>!I.done)}
+  const D=R.decisions||[];for(;S.dec<D.length;S.dec++){const d=D[S.dec],left=R.laps-p.lap;
+    if(d.c===p&&d.sec)say('eng',[/^OVERTAKING UNDER/.test(d.why)?'eng_pen_09':d.sec>=10?'eng_pen_02':'eng_pen_01',R.pits&&left>2&&!p.inPit?'eng_pen_03':'eng_pen_04'],3);
+    else if(d.c===p&&d.kind==='none')say('eng',['eng_pen_06'],2);
+    else if(d.o===p&&d.sec)say('eng',['eng_pen_07'],2)}
+  // battery
+  const er=p.er??1;if(p.erEmpty&&cool('empty',45))say('eng',[(p.erRate||0)>.02?'eng_batt_03':'eng_batt_02'],1);
+  else if(er<.12&&!S.low&&!p.erEmpty){S.low=true;if(cool('low',90))say('eng',['eng_batt_01'],1)}
+  if(S.low&&er>.6){S.low=false;if(!R.flag&&cool('back',90))say('eng',[pick('eng_batt_04','eng_ot_05')],1)}
+  if(p.otTry&&!R.flag&&cool('otno',30))say('eng',['eng_ot_04'],1);
+  if(p.pit||now<(S.gT||0))return;S.gT=now+400;
+  // gaps, twice a second; the same car must still be there for a trend
+  const G=near(R,p),car=G.a;
+  if(R.flag){if((R.flag==='sc'||R.flag==='vsc')&&G.ga<.5&&R.raceT-(R.flagAt||0)>15&&cool('hold',60))say('eng',['eng_flag_09'],1);S.trend=null;return}
+  if(S.ahead&&S.ahead!==car&&S.ahead.inPit&&live(R,S.ahead)&&S.aheadG<6&&cool('pitted',25))say('eng',['eng_race_12'],1);
+  if(car&&S.outs.has(car)&&G.ga<4){S.outs.delete(car);if(cool('rejoin',40))say('eng',['eng_pit_12'],1)}
+  for(const o of R.cars)if(o!==p){if(o.inPit)S.outs.add(o);else if(o!==car)S.outs.delete(o)}
+  S.ahead=car;S.aheadG=G.ga;if(R.raceT<30)return;
+  if(R.cars.some(c=>c.debrisT!=null&&R.raceT-c.debrisT<1.5)&&cool('debris',60))say('eng',['eng_flag_08'],1);
+  if(G.gb<1&&!S.nb){S.nb=true;chat([pick('eng_race_01','eng_ot_07')])}else if(G.gb>1.8)S.nb=false;
+  if(G.ga<1&&!S.na){S.na=true;chat([p.otAvail&&er>.2?pick('eng_ot_01','eng_ot_02'):'eng_race_02'])}else if(G.ga>1.8)S.na=false;
+  if(!S.trend||S.trend.car!==car)S.trend={car,g:G.ga,t:now};
+  else if(now-S.trend.t>15000){const d=G.ga-S.trend.g;S.trend={car,g:G.ga,t:now};
+    if(G.ga>1.2&&G.ga<6&&d<-.5){if(cool('catch',60))chat(['eng_race_03'])}else if(G.ga>1.5&&G.ga<8&&d>.8){if(cool('away',90))chat(['eng_race_04'])}
+    else if(position(p)===1&&G.gb>2){if(p.lap>0&&cool('leads',150))chat(['eng_race_07'])}
+    else if(G.ga>7&&cool('clear',300))chat(['eng_race_05']);else if(G.gb>6&&cool('safe',400))chat(['eng_race_06']);
+    else if(er>.3&&er<.55&&cool('save',150))chat(['eng_batt_05'])}}
+
+// ---- practice and qualifying ----
+function sessVoice(R,p){const X=R.sess,q=p.q;if(!q||X.type==='prep')return;const L=q.laps,quali=X.type!=='practice',sp=Math.hypot(p.vx,p.vy),O=()=>order(R).indexOf(p)+1;
+  const V=S.ses||(S.ses={kind:q.kind,n:L.length,left:X.left,go:false,late:false,del:false,flag:false,over:false,box:false});
+  if(p.go&&!V.go)say('eng',['eng_ses_01'],2);V.go=!!p.go;
+  if(q.kind!==V.kind){const was=V.kind;V.kind=q.kind;V.late=false;if(q.kind==='garage'&&was!=='garage'&&!X.flag&&canStart(R))say('eng',['eng_ses_18'],1)}
+  if(q.kind==='out'&&!p.inPit){const f=(p.prog/R.track.N)%1;if(sp>20&&!V.out){V.out=true;say('eng',['eng_ses_02'],1)}if(f>.86&&f<.97&&!V.late){V.late=true;say('eng',['eng_ses_03'],2)}}else if(q.kind!=='out')V.out=false;
+  if(q.del&&!V.del)say('eng',['eng_ses_06'],3);V.del=!!q.del;
+  if(L.length>V.n){V.n=L.length;const l=L.at(-1);if(!l.del&&!X.flag){const P=O();say('eng',l.t===q.best?['eng_ses_04','eng_P'+P]:['eng_ses_05'],3);
+    if(quali&&X.cut&&P>X.cut&&cool('drop',80))say('eng',['eng_ses_09'],2);else if(quali&&X.cut&&P<=X.cut-4&&l.t===q.best&&cool('safe',120))say('eng',['eng_ses_10'],2)}}
+  if(q.best&&quali&&X.cut&&!X.flag&&O()>X.cut&&X.left>70&&cool('drop',80))say('eng',['eng_ses_09'],2);
+  if(V.left>300&&X.left<=300&&X.len>330)say('eng',['eng_ses_11'],2);if(V.left>60&&X.left<=60&&X.left>0&&!p.inPit)say('eng',['eng_ses_12'],2);V.left=X.left;
+  if(X.flag&&!V.flag&&!p.inPit)say('eng',['eng_ses_13'],3);V.flag=X.flag;
+  if(p.boxReq&&!V.box&&!X.flag)say('eng',['eng_ses_17'],2);V.box=!!p.boxReq;
+  if(X.over&&!V.over){V.over=true;if(quali&&X.cut)say('eng',[q.best&&O()<=X.cut?/1$/.test(X.id)?'eng_ses_14':'eng_ses_15':'eng_ses_16'],3)}
+  if(p.inPit||X.flag||sp<15)return;const T=R.track;
+  for(const o of R.cars){if(o===p||o.inPit||o.gone||o.ghost||!o.q)continue;const g=gapTo(p,o,T);
+    if(q.kind==='fast'&&g>0&&g/sp<2.5&&!o.q.clean&&cool('traffic',100))say('eng',['eng_ses_07'],2);
+    if(q.kind!=='fast'&&g<0&&o.q.clean&&-g/Math.max(20,Math.hypot(o.vx,o.vy))<3&&cool('letby',30))say('eng',['eng_ses_08'],2)}}
 
 export function updateVoice(R,dt,paused){
-  if(!R||!R.player||R.state==='idle'||R.sess){S=null;return}   // the engineer's and the commentator's lines are for the race
+  if(!R||!R.player||R.state==='idle'){S=null;return}
   init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
   curR=R;const p=R.player,now=performance.now();
-  // grid fly-over: welcome to the circuit
-  if(R.state==='count'&&R.intro>0&&!S.intro){S.intro=true;if(R.track&&R.track.info&&R.track.info.id==='monza')say('com',['com_mz_01'],2)}
+  if(R.sess)return sessVoice(R,p);
+  if(R.form)return formVoice(R,p);
   // red flag: the field back on the grid for a standing restart
   if(R.state==='count'&&R.restart&&!S.redGrid){S.redGrid=true;say('eng',['eng_red_02'],2);say('com',['com_red_02'],2)}
   // lights out
   if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
   if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5&&!R.flag)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
+  if(R.state==='race'&&R.raceT>6&&!S.away){S.away=true;if(position(p)<S.grid&&!R.restart&&!R.flag)say('eng',['eng_form_11'],1)}
   S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
   // player position (settled for a second before it's called)
   const pos=position(p);if(pos!==S.pos){S.pos=pos;S.posT=now}
@@ -134,14 +217,20 @@ export function updateVoice(R,dt,paused){
   // the lead changes hands
   const lead=R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0]);if(lead!==S.lead){S.lead=lead;S.leadT=now}
   if(S.leadSaid===null)S.leadSaid=lead;
-  if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2,()=>R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0])===lead)}
+  if(lead!==S.leadSaid&&now-S.leadT>1500&&R.raceT>8&&!R.cars.some(c=>c.done)){S.leadSaid=lead;if(cool('lead',12))say('com',[nameId(lead),'com_t_lead'],2,()=>R.cars.filter(c=>!c.dnf).reduce((a,c)=>c.prog>a.prog?c:a,R.cars[0])===lead)}
   // laps
   if(p.lap!==S.lap){S.lap=p.lap;
+    const left=R.laps-p.lap,togo={5:'eng_race_09',3:'eng_race_10',2:'eng_race_11'}[left],id=R.track.info.id,tip={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp'}[id],quick=p.lap>2&&p.laps&&p.laps.at(-1)===p.best;
+    if(p.done||R.flag);
+    else if(p.lap===1&&tip&&left>2)say('eng',['eng_trk_'+tip],2);
+    else if(R.laps>=6&&p.lap===Math.round(R.laps/2))say('eng',['eng_race_08'],1);
+    else if(togo&&R.laps>left+1)say('eng',[togo],2);
+    else if(quick&&cool('pace',120))say('eng',['eng_race_13'],1);
     if(R.laps>1&&p.lap===R.laps-1&&!p.done){say('eng',['eng_push_06'],2);say('com',[pick('com_fin_03','com_fin_05')],2)}
     else if(p.lap>0&&!p.done&&!R.flag&&Math.random()<0.5&&cool('push',40)){const G=gaps(R,p);
       say('eng',[G.ahead>0.9&&G.ahead<1.6?'eng_push_03':pick('eng_push_01','eng_push_02')],1)}}
   // overtake mode (within a second of the car ahead)
-  if(p.boost&&!S.boost&&R.raceT>25&&!R.flag&&!p.done&&!p.dnf&&Math.hypot(p.vx,p.vy)>50&&gaps(R,p).ahead<1.05&&cool('boost',60))say('eng',[pick('eng_drs_02','eng_drs_03')],1);
+  if(p.boost&&!S.boost&&R.raceT>25&&!R.flag&&!p.done&&!p.dnf&&Math.hypot(p.vx,p.vy)>50&&gaps(R,p).ahead<1.05&&cool('boost',60))say('eng',[p.boostMode==='ot'?pick('eng_ot_02','eng_ot_03'):p.otAvail?'eng_drs_03':'eng_ot_06'],1);
   S.boost=!!p.boost;
   // fastest lap of the race
   const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);
@@ -149,12 +238,12 @@ export function updateVoice(R,dt,paused){
     if(fl===p)say('eng',['eng_fl_01'],2),say('com',['com_fl_01'],1);else say('com',[nameId(fl),'com_t_fl'],1)}
   if(fl)S.fast={c:fl,t:fl.best};
   // pit stops: confirm the call, limiter on at the entry, 'good stop' on the way out; suggest one when the tyres go
-  if(p.boxReq&&!S.boxReq&&!p.dnf)say('eng',['eng_box_03'],2);S.boxReq=!!p.boxReq;
-  if(p.inPit&&!S.inPit){say('eng',['eng_box_06'],2);say('com',['com_pit_01'],1)}
-  if(!p.inPit&&S.inPit&&p.stops)say('eng',['eng_box_07'],2);S.inPit=!!p.inPit;
+  if(p.boxReq&&!S.boxReq&&!p.dnf&&!p.done)say('eng',['eng_box_03'],2);else if(!p.boxReq&&S.boxReq&&!p.pit&&!p.inPit&&!p.dnf&&!p.done)say('eng',['eng_pit_02'],2);S.boxReq=!!p.boxReq;
+  if(p.inPit&&!S.inPit){say('eng',[pick('eng_box_06','eng_pit_01')],2);say('com',['com_pit_01'],1)}
+  if(!p.inPit&&S.inPit&&p.stops&&!S.slowStop)say('eng',['eng_box_07'],2);S.inPit=!!p.inPit;
   if(R.pits&&!p.boxReq&&!p.inPit&&!S.boxSug&&p.tw&&Math.min(...p.tw)<0.3&&R.laps-p.lap>=1&&!p.done&&!p.dnf){S.boxSug=true;say('eng',[pick('eng_box_04','eng_tyre_03')],2)}
   if(p.stops&&p.tw&&Math.min(...p.tw)>0.9){S.boxSug=false;S.tyre=0}   // fresh tyres: the tyre calls can come again
-  weatherRadio(R,p);
+  weatherRadio(R,p);raceRadio(R,p);
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if(p.flat)for(let i=0;i<4;i++){
@@ -186,12 +275,13 @@ export function updateVoice(R,dt,paused){
     if(c.dnf&&!S.dnf.has(c)){S.dnf.add(c);if(c===p){say('com',['com_crash_06'],3);say('eng',[pick('eng_dnf_01','eng_dnf_03','eng_dnf_05')],2)}else say('com',[nameId(c),'com_t_out'],2)}}
   // off the road / track limits (player)
   if(p.surf==='s'&&S.surf!=='s'&&Math.hypot(p.vx,p.vy)>20&&slowCorner(R,p)&&cool('gravel',30))say('com',['com_off_01'],1);
-  if(p.tlNew){say('eng',[p.tlNew>=3?'eng_flag_03':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
-  // a local yellow in sector 2 (the one line recorded for it)
-  {const y=!!(R.ylw&&R.ylw[1]>0);if(y&&!S.ylw2&&!R.flag&&!p.done&&!p.dnf&&cool('ylw',25))say('eng',['eng_flag_01'],2);S.ylw2=y}
+  if(p.tlNew){say('eng',[p.tlNew>=3?'eng_flag_03':p.tlNew===1?'eng_flag_07':'eng_flag_02'],2);p.tlNew=0}   // track limits warnings (penalties.js)
+  // local yellows, and the all-clear once they are gone
+  {const Y=R.ylw||[0,0,0],was=S.ylw||(S.ylw=[0,0,0]);if(!p.done&&!p.dnf&&!R.flag){for(let k=0;k<3;k++)if(Y[k]>0&&!was[k]&&cool('ylw'+k,45)){S.warned=true;say('eng',[['eng_flag_04','eng_flag_01','eng_flag_05'][k]],2,()=>R.ylw[k]>0)}
+      if(S.warned&&!Y.some(v=>v>0)){S.warned=false;say('eng',['eng_flag_06'],1)}}else S.warned=false;for(let k=0;k<3;k++)was[k]=Y[k]>0}
   S.surf=p.surf;S.off=p.off;
   // race control
-  if(R.flag!==S.flag){for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')
+  if(R.flag!==S.flag){R.flagAt=R.raceT;for(let i=Q.length-1;i>=0;i--)if(Q[i].prio<2)Q.splice(i,1);   // a flag outranks chatter still waiting (e.g. 'clean getaway')
     if(R.flag==='vsc'){say('eng',['eng_vsc_01'],3);say('com',['com_vsc_01'],2)}
     else if(R.flag==='sc'){say('eng',['eng_sc_01'],3);say('com',['com_sc_01'],2)}
     else if(R.flag==='red'){say('eng',['eng_red_01'],3);say('com',['com_red_01'],3)}

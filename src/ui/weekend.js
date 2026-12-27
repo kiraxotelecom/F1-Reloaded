@@ -1,5 +1,5 @@
 // Grand Prix screens. In the menus: the weekend (timetable) and a session's result. Over the live picture (#gpo): the garage, with
-// the car setup and tyres between runs, and the starting grid. The rules are in weekend.js, the sessions in session.js.
+// the car setup and tyres between runs, and the grid introduction before the formation lap. The rules are in weekend.js, the sessions in session.js.
 import * as GP from '../weekend.js';
 import{race,cfg,saveCfg,wingOf,raceLaps}from'../state.js';
 import{setupFx,effects,EFFECTS}from'../setupfx.js';
@@ -10,10 +10,8 @@ import{DRIVERS}from'../data/drivers.js';
 import{team}from'../data/teams.js';
 import{trackInfo}from'../data/tracks.js';
 import{stories}from'../news.js';
-import{portraitTag}from'./portraits.js';
 import{flagSVG}from'./flags.js';
-import{photo,camera,mirror}from'../render.js';
-import * as THREE from 'three';
+import{photo,mirror}from'../render.js';
 import{focusables,pick,stepRange}from'./nav.js';
 import{esc,fmtT,surname,ord,TYRES,GRIP,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presets,movePresets,skyIcon,SETUP_DEFAULT,NAMEC,BACKDROP,clockAt}from'./parts.js';
 
@@ -100,7 +98,7 @@ const setSet=(k,v)=>{const s=SLIDERS.find(q=>q.k===k);mySetup()[k]=cfg.setup[k]=
 const setDone=()=>{movePresets(box,mySetup());paintFx();const p=race.player;if(p)p.wingT=performance.now();keepIt()};
 function el(){if(!box){box=document.createElement('div');box.id='gpo';$('game').appendChild(box);
   box.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;setSet(k,+e.target.value);setDone()});
-  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.gty)pickTyre(d.gty);if(d.gtab)setTab(+d.gtab);const pr=PRESETS.find(q=>q.id===d.preset);if(pr){for(const s of SLIDERS)if(cfg.setup[s.k]!==pr.v[s.k])setSet(s.k,pr.v[s.k]);setDone()}if(d.leave!=null)leave();if(d.endses!=null)cb.end&&cb.end();if(d.ff!=null){gpo.fast=!gpo.fast;sig=''}if(d.start!=null)cb.start&&cb.start();if(d.quit!=null)cb.quit&&cb.quit();if(d.togrid!=null)cb.grid&&cb.grid();if(d.skipi!=null)endIntro();
+  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.gty)pickTyre(d.gty);if(d.gtab)setTab(+d.gtab);const pr=PRESETS.find(q=>q.id===d.preset);if(pr){for(const s of SLIDERS)if(cfg.setup[s.k]!==pr.v[s.k])setSet(s.k,pr.v[s.k]);setDone()}if(d.leave!=null)leave();if(d.endses!=null)cb.end&&cb.end();if(d.ff!=null){gpo.fast=!gpo.fast;sig=''}if(d.quit!=null)cb.quit&&cb.quit();if(d.togrid!=null)cb.grid&&cb.grid();if(d.skipi!=null)endIntro();
     if(d.aid){cfg[d.aid]=d.v;saveCfg();box.querySelectorAll(`[data-aid="${d.aid}"]`).forEach(x=>x.classList.toggle('on',x.dataset.v===d.v))}})}
   return box}
 const applySetup=()=>{const p=race.player;if(p){p.su=handling(cfg.setup);p.wg=wingOf(cfg.setup)}};
@@ -111,7 +109,7 @@ export function setHandlers(h){cb=h}
 
 // ---- the garage ----
 const RUN=()=>{if(free())return[];const W=GP.weekend();return W.runs||(W.runs=[])};
-function pickTyre(k){const p=race.player;if(!p)return;if(mode==='grid'||(p.pit&&p.pit.phase==='garage'))p.comp=k;if(!free()){cfg.setup.tyre=GP.weekend().setup.tyre=k;GP.save()}sig='';box.querySelectorAll('[data-gty]').forEach(b=>b.classList.toggle(mode==='grid'?'sel':'on',b.dataset.gty===k))}
+function pickTyre(k){const p=race.player;if(!p)return;if(p.pit&&p.pit.phase==='garage')p.comp=k;if(!free()){cfg.setup.tyre=GP.weekend().setup.tyre=k;GP.save()}sig='';box.querySelectorAll('[data-gty]').forEach(b=>b.classList.toggle('on',b.dataset.gty===k))}
 function leave(){const p=race.player,S=race.sess;if(!p||!S||p.go||!canStart(race))return;if(release(p,race,p.comp)){runAt={at:race.raceT,setup:{...cfg.setup},comp:p.comp,n:p.q.laps.length};gpo.fast=false;sig=''}}
 // a run has ended: the best lap of it, with the setup that drove it
 function closeRun(){const p=race.player;if(!runAt||!p)return;const L=p.q.laps.slice(runAt.n).filter(l=>!l.del),t=L.length?Math.min(...L.map(l=>l.t)):null;was=Object.fromEntries(SLIDERS.map(s=>[s.k,runAt.setup[s.k]]));
@@ -172,14 +170,6 @@ function garageFrame(){if(prep())return prepFrame();const p=race.player,S=race.s
   say(S.flag?'The session is over. The last cars finish.':p.go?'Copy. The crew sends you out in a moment.':rep>0?'Heavy damage. The crew needs a moment.':wrong(p.comp)||(mine?`Last run ${fmtT(last.t)}. Change the car or go again.`:'Car is ready. Go out when you like.'))}
 
 // ---- the starting grid ----
-const _v=new THREE.Vector3();
-function paintGrid(){const p=race.player,s=GP.current(),k=bestNow(race.wx?race.wx.line:0),best=isSlick(k)?(GP.weekend().len<=5?'soft':'mid'):k,r=(c,i)=>{const t=GP.timeOf(c.code,s);return`<div class="${c===p?'myr':''}"><b>${i+1}</b>${portraitTag(c.code,'gf',`--tc:${team(c.team).color}`)}<span>${esc(surname(c.name))}</span><img src="${logo(c.team)}" alt=""><em>${t?fmtT(t):'No time'}</em></div>`};
-  el().innerHTML=`<div class="gshade"></div><div class="gttl"><h1>${s.sprint?'Sprint grid':'Starting grid'}</h1><p>${esc(GP.gpName())}, ${race.laps} laps</p></div>
-    <div class="gord"><div>${race.cars.map((c,i)=>i%2?'':r(c,i)).join('')}</div><div>${race.cars.map((c,i)=>i%2?r(c,i):'').join('')}</div></div>
-    ${race.cars.slice(0,4).map((c,i)=>`<div class="gtag${c===p?' myr':''}" data-i="${i}"><b style="background:${c===p?'#a30400':team(c.team).color}">${i+1}</b>${portraitTag(c.code,'gf',`--tc:${team(c.team).color}`)}<span>${esc(surname(c.name))}</span><img src="${logo(c.team)}" alt=""></div>`).join('')}
-    <div class="gty"><span>Your tyres</span>${TYRES.map(t=>`<button class="${p.comp===t.id?'sel':''}" data-gty="${t.id}" style="--c:${t.c}">${TYRE_SVG}${t.n}${t.id===best?'<small>Best</small>':''}</button>`).join('')}</div>
-    <div class="qb"><button class="gbtn" data-quit>Save and quit<small>Carry on later from here</small></button><button class="bigc" data-start>To the race ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Formation lap first</small></button></div>`;
-  requestAnimationFrame(()=>{const b=box.querySelector('[data-start]');b&&b.focus({preventScroll:true})})}
 // first a title card, then every row of the grid, two drivers at a time from the back to the front, as on the 2026 broadcast: odd
 // places on the left, even ones on the right, the twin red bars between them and beside those the grid so far
 const ROW=2900,TITLE=2400,FULL=c=>`assets/ui/drivers/full/${c}.webp`,tcl=t=>NAMEC[t]||team(t).color;
@@ -193,7 +183,8 @@ export function openGrid(){show('grid');const n=Math.ceil(race.cars.length/2),s=
   el().innerHTML=`<div class="rv"><div class="rvi">${streaks()}<div class="rvh l"></div><div class="rvh r"></div><div class="rvc2">${BARS}<b class="rvv">${name}</b>${race.cars.map((c,i)=>{const q=i>>1;return`<div class="rvq ${i%2?'e':'o'}" data-i="${i}" style="--y:${(q<5?38+q*54:610+(q-5)*52)+(i%2?36:0)}"><b>${i+1}</b><img src="${logo(c.team)}" alt=""><span>${esc(c.code)}</span></div>`}).join('')}</div>
     <div class="rvtt">${streaks()}${BARS}<div><p>${esc(GP.gpName())}</p><h1>${name}</h1><em>${esc(race.track.info.name)}</em></div></div><button class="rvs" data-skipi><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Skip</button></div></div>`;
   gridShot();overlayFocus()}
-function endIntro(){if(!intro)return;intro=null;const v=box.querySelector('.rv');gridShot();paintGrid();if(v){v.classList.add('bye');box.appendChild(v);setTimeout(()=>v.remove(),650)}}
+// the last pair (or Skip): straight into the formation lap, which opens under the fading picture
+function endIntro(){if(!intro)return;intro=null;const v=box.querySelector('.rv');cb.start&&cb.start();if(!v)return;box.classList.add('on');box.appendChild(v);v.classList.add('bye');setTimeout(()=>{v.remove();if(!mode)box.classList.remove('on')},650)}
 function paintIntro(){const s=GP.current(),k=intro.r*2,L=[race.cars[k],race.cars[k+1]],v=box.querySelector('.rv');if(!v)return;intro.on=true;v.classList.add('go');
   // the picture before this one stays under it until it is covered
   const put=(host,html,ms)=>{for(const o of[...host.children])if(o.classList.contains('out'))o.remove();else{o.classList.add('out');setTimeout(()=>o.remove(),ms)}host.insertAdjacentHTML('beforeend',html)};
@@ -209,16 +200,15 @@ function introFrame(){const now=performance.now();if($('set').style.display==='b
   if(now-intro.t<ROW+(intro.r?0:900))return;if(!intro.r)return endIntro();intro.r--;intro.on=false;intro.w=now}
 function gridShot(){const a=race.cars[0];
   photo.cam=c=>{const fx=Math.cos(a.h),fz=Math.sin(a.h),y=a.zVis??a.z,L=(f,s,h)=>[a.x+fx*f-fz*s,y+h,a.y+fz*f+fx*s];c.position.set(...L(15.5,-1.4,4.1));c.lookAt(...L(-10,2.9,.6));c.fov=36}}
-function gridFrame(){if(intro)return introFrame();camera.updateMatrixWorld();const W=innerWidth,H=innerHeight,K=[1,.95,.82,.76];box.querySelectorAll('.gtag').forEach(n=>{const i=+n.dataset.i,c=race.cars[i];_v.set(c.x,(c.zVis??c.z)+1.45,c.y).project(camera);n.style.left=(_v.x+1)/2*W+'px';n.style.top=(1-_v.y)/2*H+'px';n.style.transform=`translate(-50%,-100%) scale(${K[i]})`;n.style.transformOrigin='50% 100%';n.style.visibility=Math.abs(_v.x)<1&&_v.z<1?'':'hidden'})}
 
 // every frame of a session: the garage panel opens when the car stands in its garage
-export function overlayFrame(){const p=race.player,S=race.sess;if(mode==='grid'){gridFrame();return}
+export function overlayFrame(){const p=race.player,S=race.sess;if(mode==='grid'){if(intro)introFrame();return}
   const g=!!(S&&p&&p.pit&&p.pit.phase==='garage'&&race.state==='race'&&!S.over);
   if(g&&mode!=='garage'){closeRun();show('garage');sig='';paintGarage()}else if(!g&&mode==='garage')show(null);
   if(mode==='garage')garageFrame()}
 
 // keyboard and controller on these panels: up / down moves, left / right changes a slider or moves
-const MAIN='[data-leave]:not([disabled]),[data-start],[data-togrid],[data-skipi]';
+const MAIN='[data-leave]:not([disabled]),[data-togrid],[data-skipi]';
 export function overlayFocus(){const a=document.activeElement;if(mode&&!(a&&box.contains(a))){const b=box.querySelector(MAIN)||focusables(box)[0];b&&b.focus({preventScroll:true})}}
 export function overlayMove(dx,dy){if(!mode)return;const E=focusables(box),a=document.activeElement;
   if(!E.includes(a))return overlayFocus();
