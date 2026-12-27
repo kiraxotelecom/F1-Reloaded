@@ -13,6 +13,7 @@ html.wf #intro{font-family:"Reloaded UI","Segoe UI",Roboto,Helvetica,Arial,sans-
 #introbk{position:fixed;inset:0;z-index:89;background:#030304;transition:opacity ${FADE}ms cubic-bezier(.4,0,.3,1)}#introbk.out{opacity:0}#intro.out{mix-blend-mode:screen}#intro .st{opacity:0;transition:opacity .9s}#intro .st.on{opacity:1}
 #intro video{opacity:0}#intro video.on{opacity:1}
 #intro .pr{left:0;right:0;bottom:calc(92*var(--u));text-align:center;font-size:max(15px,calc(30*var(--u)));font-weight:600;color:#e9ebef;animation:inpr 2.6s ease-in-out .5s infinite both}
+#intro .sk{right:calc(72*var(--u));bottom:calc(50*var(--u));font-size:max(13px,calc(26*var(--u)));line-height:1.2;font-weight:600;color:#e9ebef;opacity:0;transition:opacity .6s}#intro .sk.on{opacity:.8}
 @keyframes inpr{0%,100%{opacity:.35}45%,60%{opacity:1}}
 #intro .ti{left:0;right:0;top:50%;margin-top:-.5em;text-align:center;font-size:min(9.25vw,17vh);font-weight:900;font-stretch:150%;font-variation-settings:"wdth" 150;line-height:1;white-space:nowrap;opacity:0;text-shadow:0 0 .4em #0008}
 html.wf #intro .ti{font-variation-settings:"opsz" 14;letter-spacing:.022em;font-size:min(8.6vw,17vh)}
@@ -31,13 +32,13 @@ export function playIntro(){
   const css=document.createElement('style');css.textContent=CSS;document.head.append(css);
   const el=document.createElement('div');el.id='intro';
   const bk=document.createElement('div');bk.id='introbk';   // the black behind it, apart: the film's light is laid over the menu while this fades
-  el.innerHTML=`${full?`<img class="st" alt=""><video playsinline preload="auto"></video><div class="pr">Press any button to start</div>`:''}<div class="ti" role="img" aria-label="F1 Reloaded"><span class="f">F1</span><span class="r">RELOADED</span></div><img class="by" src="${DIR}by.webp" alt="A game by Kirabo Isa Bilal">`;
+  el.innerHTML=`${full?`<img class="st" alt=""><video playsinline preload="auto"></video><div class="pr">Press any button to start</div><div class="sk">Press any button to skip</div>`:''}<div class="ti" role="img" aria-label="F1 Reloaded"><span class="f">F1</span><span class="r">RELOADED</span></div><img class="by" src="${DIR}by.webp" alt="A game by Kirabo Isa Bilal">`;
   document.getElementById('game').append(bk,el);
   const q=s=>el.querySelector(s),ti=q('.ti'),v=q('video');
   on=true;window.bindCapture=true;
   let stage='wait',raf=0,pad=null,t0=0,last=0,moved=0,titled=false,keyDown='';
 
-  function title(){if(titled)return;titled=true;
+  function title(){if(titled)return;titled=true;q('.sk')?.classList.remove('on');
     ti.animate([{opacity:0,transform:'scale(1.5)',filter:'blur(14px)'},{opacity:1,filter:'blur(0)',offset:.3},{opacity:1,transform:'scale(1)',filter:'blur(0)'}],{duration:900,easing:'cubic-bezier(.08,.8,.16,1)',fill:'forwards'});
     q('.by').animate([{opacity:0,transform:'translateY(45%)'},{opacity:1,transform:'none'}],{duration:700,easing:'ease-out',delay:full&&stage==='film'?2200:900,fill:'forwards'})}
   // the title flies onto the logo of the home screen, which plays its own entrance underneath
@@ -74,6 +75,7 @@ export function playIntro(){
     const gp=activePad(),B=gp?padButtons(gp).map(Boolean):[];if(on&&pad&&B.some((b,i)=>b&&!pad[i])){document.body.classList.add('pad');press()}pad=gp?B:pad&&[];
     if(stage==='brief'&&now-t0>3000)hand();
     if(stage==='film'){const t=v.currentTime;if(t!==moved){moved=t;last=now}
+      if(t>1.2&&t<TITLE)q('.sk').classList.add('on');   // in the black bar under the film, gone when the title arrives
       if(t>=TITLE)title();if(t>=HAND||v.ended)hand();
       else if(now-last>(t?2500:4000)&&!document.hidden)t>TITLE?hand():brief()}}   // the film is not coming: the title alone
   raf=requestAnimationFrame(tick);
