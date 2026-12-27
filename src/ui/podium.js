@@ -63,9 +63,14 @@ gl_FragColor*=al;
 }`;
 
 // entries: [{helmet,color,accent,team,num,nat},...] for P1, P2, P3; {out:true}: just the player, who retired
+// the three drivers and the crowd can be put together before there is a podium: results.js asks for it at the chequered flag
+let PRE=null;const preKey=L=>L.slice(0,3).map(c=>c.code).join(),crewOf=L=>{const ids=L.slice(0,3).map(e=>e.team),un=[...new Set(ids)];return ids.every(id=>KIT[id])?loadCrew(un.map(id=>KIT[id]),un.map(id=>palette(id)),un):null};
+const dropPre=()=>{if(PRE){PRE.dead=true;PRE.own.forEach(o=>o.dispose&&o.dispose());PRE=null}};
+export function prepPodium(entries){const k=preKey(entries);if(PRE&&PRE.k===k)return;dropPre();const P=PRE={k,own:[],figs:[],crew:null};let q=Promise.resolve();const then=f=>q=q.then(()=>new Promise(r=>setTimeout(r,60))).then(()=>P.dead?null:f());   // one after the other: the race is still on the screen
+  entries.slice(0,3).forEach((c,i)=>{(P.figs[i]=then(()=>loadDriver(P.own,{helmet:'none',code:c.code}))).catch(()=>0)});(P.crew=then(()=>crewOf(entries))).catch(()=>0)}
 export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}){const K=!out&&PODIUM[venue]||{},ad=(d,...a)=>sponsorTexture(swap&&swap[d]||d,...a);
   const canvas=document.createElement('canvas');canvas.className='podium';host.prepend(canvas);
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});renderer.debug.checkShaderErrors=false;   // asking for errors makes the page wait for every shader (slow on Windows)
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;
   const scene=new THREE.Scene(),own=[],pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();
   scene.environment=env;scene.environmentIntensity=out?0.6:K.env||0.5;
@@ -82,6 +87,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
   let S0=0;const act=!!K.trophy&&!out,since=()=>Math.max(0,t-S0),ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
   // the show, in seconds: lift, second and third raise theirs, trophies down, corks, all three on the top step
   const TL={lift:2.1,p2:6,p3:8,down:10,shake:11.5,pop:12.7,hit:15.2,face:17.6,group:19.4},seg=(a,b)=>ease((since()-a)/(b-a)),mid=(a,b,k=.35)=>seg(a,a+k)*(1-seg(b-k,b));
+  const pre=!out&&PRE&&PRE.k===preKey(entries)?PRE:null;if(pre){PRE=null;own.push({dispose(){pre.dead=true;pre.own.forEach(o=>o.dispose&&o.dispose())}})}else dropPre();
   let bg=null,fg=null,layoutFans=null,phones=[],foam=null,ready=!K.plate,warm=true;const loads=[];
   // bright strips in a dark room: what polished metal needs to look like metal
   let studio=null;if(K.trophy){const s=new THREE.Scene(),g=new THREE.BoxGeometry(1,1,1),m=(r,v,b)=>new THREE.MeshBasicMaterial({color:new THREE.Color(r,v,b),side:THREE.DoubleSide}),put=(x,y,z,a,b,c,t)=>{const o=new THREE.Mesh(g,t);o.position.set(x,y,z);o.scale.set(a,b,c);s.add(o)};
@@ -240,14 +246,14 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
         fragmentShader:'varying float o;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;gl_FragColor=vec4(mix(vec3(0.74,0.82,0.92),vec3(1.0),1.0-r),o*(1.0-r*r)*0.8);\n#include <colorspace_fragment>\n}'})),x=new THREE.Points(q,m);x.frustumCulled=false;x.renderOrder=5;scene.add(x);return{g,u}})}
 
   // ---------- drivers ----------
-  entries.slice(0,3).forEach((c,i)=>loads.push(loadDriver(own,{helmet:out?'hand':'none',code:c.code}).catch(e=>{console.warn('podium driver, falling back',e);return loadFigure('assets/drivers/podium.glb',own)}).then(f=>{if(dead)return;f.setColours(c);f.setExpression&&f.setExpression(out?DOWN:SMILE[i]);
+  entries.slice(0,3).forEach((c,i)=>loads.push((pre?pre.figs[i]:loadDriver(own,{helmet:out?'hand':'none',code:c.code})).catch(e=>{console.warn('podium driver, falling back',e);return loadFigure('assets/drivers/podium.glb',own)}).then(f=>{if(dead)return;f.setColours(c);f.setExpression&&f.setExpression(out?DOWN:SMILE[i]);
     if(out)f.root.rotation.y=0.18;else{f.root.position.set(STEP[i].x,STEP[i].h+0.005,0.05);f.root.rotation.y=[0,0.16,-0.16][i];
       const arm=armRig(f.root);if(arm){let cup;if(K.trophy){const q=K.trophy(ctx,i),sc=[1.08,.8,.7][i];cup=polish(q.g);cup.scale.setScalar(sc);f.own=q;f.sc=sc}else cup=trophy(i,i?0.82:1.05);f.root.add(cup);f.arm=arm;f.cup=cup}}
     f.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});scene.add(f.root);figs[i]=f}).catch(e=>console.warn('podium driver',e))));
   // ---------- the engineers below the podium: the winner's in the middle, the others' at their sides, seen from behind ----------
   let team3=null;const GY=-1.12;
   function engineers(){const ids=entries.slice(0,3).map(e=>e.team);if(!ids.every(id=>KIT[id]))return;const un=[...new Set(ids)];
-    loads.push(loadCrew(un.map(id=>KIT[id]),un.map(id=>palette(id)),un).then(sys=>{if(dead)return;sys.ox=sys.oy=sys.oz=0;scene.add(sys.root);sys.root.visible=false;for(const k in sys.L){own.push(sys.L[k].geometry,sys.L[k].material);sys.L[k].castShadow=false}
+    loads.push((pre?pre.crew:crewOf(entries)).then(sys=>{if(dead)return;sys.ox=sys.oy=sys.oz=0;scene.add(sys.root);sys.root.visible=false;for(const k in sys.L){own.push(sys.L[k].geometry,sys.L[k].material);sys.L[k].castShadow=false}
       for(const k of['suitA','helmA','helmM','skinT'])own.push(sys.U[k].value);own.push(sys.bt);
       sys.U.dim.value.set(.17,.25,.1);sys.U.fanC.value.forEach((q,i)=>q.set((K.shirts||SHIRT)[i%10]));
       // the front ones by hand: [x, z, whose, what he does, size]; then rows up to the stage. Fans fill the left (whose = -1), the teams the middle and the right, mixed where they meet
@@ -278,8 +284,13 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
           for(const{m,g}of phs){const a=m.hand[0],b=m.hand[1];g.position.set((a[0]+b[0])/2,(a[1]+b[1])/2+.07,(a[2]+b[2])/2-.02);g.rotation.set(-.12,-(m.h+Math.PI/2),0,'YXZ')}}}}).catch(e=>console.warn('podium engineers',e)))}
   if(act)engineers();
   // before the podium shows: everything of it is loaded, compiled and sent to the graphics card a piece at a time, so it does not freeze
-  if(!out&&K.trophy){warm=false;const next=()=>new Promise(r=>requestAnimationFrame(r)),limit=new Promise(r=>setTimeout(r,9000));
-    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;renderer.compile(scene,camera);const ms=new Set;scene.traverse(o=>o.material&&[].concat(o.material).forEach(m=>ms.add(m)));for(let i=0;i<240&&!dead&&[...ms].some(m=>{const p=renderer.properties.get(m).currentProgram;return p&&!p.isReady()});i++)await next();const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});let f0=performance.now();const pace=async()=>{if(performance.now()-f0>9){await next();f0=performance.now()}};for(const x of T){if(dead)return;renderer.initTexture(x);await pace()}
+  // every shader a scene needs, for the screen or for a picture: started together and waited for without holding up the page
+  const next=()=>new Promise(r=>requestAnimationFrame(r)),shaders=async(...L)=>{const ms=new Set;for(const[s,to]of L){renderer.setRenderTarget(to);renderer.compile(s,camera);s.traverse(o=>o.material&&[].concat(o.material).forEach(m=>ms.add(m)))}renderer.setRenderTarget(null);
+    const t0=performance.now(),busy=m=>{const p=renderer.properties.get(m).programs;return p&&[...p.values()].some(q=>!q.isReady())};while(!dead&&performance.now()-t0<12000&&[...ms].some(busy))await next()};
+  if(!out&&K.trophy){warm=false;const limit=new Promise(r=>setTimeout(r,15000));
+    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;await shaders([scene,null],...(team3?[[scene,R1],[bg,R1]]:[]));if(dead)return;const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});let f0=performance.now();const pace=async()=>{if(performance.now()-f0>9){await next();f0=performance.now()}};// a photo is unpacked beside the page, not in it
+      const send=async x=>{const im=x.image;let b=null;if(im instanceof HTMLImageElement&&im.width*im.height>2e5)try{b=await createImageBitmap(im,{premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:x.flipY?'flipY':'none'})}catch(e){}if(dead)return;if(b)x.image=b;renderer.initTexture(x);if(b){x.image=im;b.close()}};
+      for(const x of T){if(dead)return;await send(x);await pace()}
       const rs=figs.filter(Boolean).map(f=>f.root),one=()=>{renderer.shadowMap.needsUpdate=true;renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.render(scene,camera);renderer.setScissorTest(false)};   // first draw of each part, in one corner pixel
       rs.forEach(r=>r.visible=false);one();await next();for(const r of rs){if(dead)return;r.visible=true;one();await next()}
       if(team3){const c=team3.root;team3.step();for(const x of team3.tex){if(dead)return;if(x&&x.isTexture)renderer.initTexture(x);await pace()}c.visible=true;const vs=c.children.map(m=>m.visible);c.children.forEach(m=>m.visible=false);for(let i=0;i<c.children.length;i++){c.children[i].visible=vs[i];if(i<4||i%6===5||i===c.children.length-1){one();await next();if(dead)return}}team3.film();c.visible=false}})]).catch(e=>console.warn('podium warm-up',e)).finally(()=>warm=true)}

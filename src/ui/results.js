@@ -2,7 +2,7 @@
 // Retired: your race with the damage, or (T) the running order when you retired.
 import{fmt}from'../hud.js';
 import{team}from'../data/teams.js';
-import{createPodium}from'./podium.js';
+import{createPodium,prepPodium}from'./podium.js';
 import{raceRewards,profile,levelOf,levelSpan}from'../rewards.js';
 import{cfg}from'../state.js';
 import{raceTime,finishTime,classify,lapsRun,lapGap}from'../penalties.js';
@@ -25,6 +25,9 @@ const go=()=>`<button class="dgo" id="again">${wk?'Continue':'Race again'} <span
 const long=t=>t>=3600?`${Math.floor(t/3600)}:${String(Math.floor(t%3600/60)).padStart(2,'0')}:${(t%60).toFixed(3).padStart(6,'0')}`:fmt(t);
 const logo=c=>`assets/ui/teams/round/${c.team}.webp`,plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
+const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
+// at the chequered flag: the podium's people get ready while the flag is still on the screen
+export function prepResults(R){const p=R.player;if(p&&p.done&&!p.dnf)prepPodium(classify(R).filter(c=>!c.dnf).slice(0,3).map(look))}
 export function showResults(R){
   const p=R.player,T=R.track,out=!!p.dnf,order=classify(R),pos=order.indexOf(p)+1,lead=order[0],fin=!!p.done;   // penalties count, also against cars still coming home; retired cars last
   const v=Math.max(1,lead.prog/Math.max(1,R.raceT)),fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null),grid=c=>R.cars.indexOf(c)+1;   // fastest lap (purple); the cars are in grid order
@@ -54,7 +57,6 @@ export function showResults(R){
   <div class="low">${top.map((c,i)=>`<div class="l3${i?'':' w'}" style="--c:${NAMEC[c.team]||team(c.team).color}"><b class="wd">${i+1}</b><img src="${logo(c)}" alt=""><div><small class="wd">${esc(String(c.name||'').split(' ')[0])}</small><strong class="wd">${name(c)}</strong><em>${gap(c)}</em></div></div>`).join('')}</div>
   <div class="hky" id="r-keys">${keys(view)}</div><footer class="rbt">${go()}</footer>`;
   // last, so the 3D view can frame itself between the finished panels
-  const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
   requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;fit();podiumSound('crowd');podium=createPodium(E,top.map(look),{venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap,cue:k=>{if(view!=='pod'||gen!==R.gen)return;podiumSound(k);if((k==='lift'||k==='finale')&&T.info?.env?.fireworks)podiumSound('fireworks')}});
     // the names: only the driver the camera is on, all three in the wide shots
     const names=[...E.querySelectorAll('.low .l3')];let w=-1;const t0=performance.now();timer=setInterval(()=>{if(!podium)return;if(podium.over()||performance.now()-t0>45000){skipPodium();return}

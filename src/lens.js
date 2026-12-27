@@ -32,7 +32,7 @@ export function createLens(renderer){
         q=q*(1.06-.42*r*r)+vec3(.30)*pow(max(dot(n,normalize(vec2(-.5,.85))),0.),7.);gl_FragColor=vec4(q,a*.94);}`});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2,2),m);mesh.frustumCulled=false;const sc=new THREE.Scene();sc.add(mesh);const cam=new THREE.Camera();
   // rain 0..1, v: speed m/s, extra: spray from a car close ahead 0..1. Call after the frame is drawn, before the mirror
-  return{draw(dt,rain,v,extra=0){const to=Math.min(1,(rain>.03?.38+.62*rain:0)+extra*.35);k+=(to-k)*Math.min(1,dt/(to>k?2.5:5));if(k<.02)return;
+  return{draw(dt,rain,v,extra=0){const to=Math.min(1,(rain>.03?.12+.88*Math.max(rain*.45,(rain-.15)/.85):0)+extra*.35);k+=(to-k)*Math.min(1,dt/(to>k?2.5:5));if(k<.02)return;
       t+=dt*(1+Math.min(1,v/70));renderer.getDrawingBufferSize(size);const w=size.x|0,h=size.y|0;
       if(!copy||copy.image.width!==w||copy.image.height!==h){copy&&copy.dispose();copy=new THREE.FramebufferTexture(w,h);copy.minFilter=copy.magFilter=THREE.LinearFilter;U.tF.value=copy}
       renderer.copyFramebufferToTexture(zero,copy);U.uK.value=k;U.uT.value=t;U.uV.value=Math.min(1,v/70);U.uA.value=w/h;

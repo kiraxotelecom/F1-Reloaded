@@ -2,6 +2,7 @@
 // under rows of peaked tents with pointed arches at the back, the sun tower with its mosaic drum and tent top, the sandy pit
 // building with terraces and the podium platform, white pavilions on the marina, twin video screens and painted run-off art.
 // They take the place of the plain ones in the circuit's model; the seats and the crowd stay. Colours: venue.js.
+import{signText}from'../brand.js';
 import * as THREE from 'three';
 import{Mesh,canvas,dist,rooms}from'./hotel.js';
 import{yasPit}from'./yaspit.js';
@@ -21,7 +22,7 @@ const boxes=glow=>canvas(1024,128,(g,W,H)=>{seed=9;g.fillStyle=glow?'#000':'#b8a
 const mosaic=glow=>canvas(512,512,(g,W,H)=>{seed=21;g.fillStyle=glow?'#000':'#f1efe9';g.fillRect(0,0,W,H);const n=8,w=W/n,h=H/n;for(let r=0;r<n;r++)for(let q=-1;q<n+1;q++)for(const up of[0,1]){const x=(q+(r%2)*.5)*w,k=rnd(),c=k<.10?'#c3202c':k<.20?'#0f7a44':k<.30?'#17181a':null;if(!c&&!glow)continue;if(glow&&(c==='#17181a'))continue;g.fillStyle=glow?(c||'#6d6356'):c;const m=3;g.beginPath();if(up){g.moveTo(x+m*1.6,(r+1)*h-m);g.lineTo(x+w-m*1.6,(r+1)*h-m);g.lineTo(x+w/2,r*h+m*2)}else{g.moveTo(x+w/2+m*1.6,r*h+m);g.lineTo(x+w*1.5-m*1.6,r*h+m);g.lineTo(x+w,(r+1)*h-m*2)}g.fill()}
   if(!glow){g.strokeStyle='rgba(120,120,116,.7)';g.lineWidth=2.5;for(let r=0;r<n;r++){g.beginPath();g.moveTo(0,r*h);g.lineTo(W,r*h);g.stroke();for(let q=-1;q<=n;q++){const x=(q+(r%2)*.5)*w;g.beginPath();g.moveTo(x,(r+1)*h);g.lineTo(x+w/2,r*h);g.lineTo(x+w,(r+1)*h);g.stroke()}}}});
 const uae=()=>canvas(256,128,(g,W,H)=>{['#00732f','#f4f4f4','#101010'].forEach((c,i)=>{g.fillStyle=c;g.fillRect(0,i*H/3,W,H/3+1)});g.fillStyle='#d8000f';g.fillRect(0,0,W*.27,H)});
-const led=()=>canvas(2048,128,(g,W,H)=>{g.fillStyle='#0a0a0c';g.fillRect(0,0,W,H);g.fillStyle='#d5121e';for(const y of[6,24,42])g.fillRect(0,y,W,9);g.fillStyle='#fff';g.font='700 52px "Gill Sans",Optima,sans-serif';g.textAlign='center';g.textBaseline='middle';for(let k=0;k<4;k++)g.fillText(k%2?'YAS MARINA':'KIRAVAULT',(k+.5)*W/4,92)});
+const led=()=>canvas(2048,128,(g,W,H)=>{g.fillStyle='#0a0a0c';g.fillRect(0,0,W,H);g.fillStyle='#d5121e';for(const y of[6,24,42])g.fillRect(0,y,W,9);g.fillStyle='#fff';g.font='700 52px "Gill Sans",Optima,sans-serif';g.textAlign='center';g.textBaseline='middle';for(let k=0;k<4;k++)signText(g,k%2?'YAS MARINA':'KIRAVAULT',(k+.5)*W/4,92)});
 const wood=()=>canvas(256,256,(g,W,H)=>{seed=4;g.fillStyle='#b98a52';g.fillRect(0,0,W,H);for(let k=0;k<16;k++){g.fillStyle=`rgba(${rnd()<.5?'90,55,25':'235,190,130'},${.12+.15*rnd()})`;g.fillRect(k*16,0,16,H);g.fillStyle='rgba(60,35,15,.6)';g.fillRect(k*16,0,1.5,H)}});
 // the big screens: the timing page
 function page(){return canvas(1024,576,(g,W,H)=>{const G=g.createLinearGradient(0,0,W,H);G.addColorStop(0,'#0c1a3c');G.addColorStop(1,'#04060f');g.fillStyle=G;g.fillRect(0,0,W,H);g.fillStyle='#d5121e';g.fillRect(0,0,W,84);g.fillStyle='#fff';g.font='900 italic 52px Arial,sans-serif';g.textBaseline='middle';g.fillText('YAS MARINA',34,44);g.textAlign='right';g.font='700 34px Arial';g.fillText('LIVE',W-34,44);g.textAlign='left';

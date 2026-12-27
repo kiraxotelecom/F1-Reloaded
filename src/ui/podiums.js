@@ -1,5 +1,6 @@
 // The podium of each circuit: its trophy, wall, steps, light, sky and crowd. podium.js builds the scene and takes these in
 // place of its plain ones; a circuit without an entry keeps the plain podium.
+import{signText}from'../brand.js';
 import * as THREE from 'three';
 import{YEAR}from'../data/tracks.js';
 
@@ -79,7 +80,7 @@ function rail(c,P,n,H,mesh){const st=c.M(0xc9ced4,.25,.95),V3=(a,y)=>{const[x,z]
   if(mesh){const t=c.cv(64,64,(x,w,h)=>{x.clearRect(0,0,w,h);x.strokeStyle='rgba(225,230,236,.8)';x.lineWidth=3.5;x.beginPath();x.moveTo(0,0);x.lineTo(w,h);x.moveTo(w,0);x.lineTo(0,h);x.stroke()});t.wrapS=t.wrapT=THREE.RepeatWrapping;const g=surf(1,48,(v,b)=>{const q=V3(b*2-1,.06+v*(H-.1));return[q.x,q.y,q.z]});t.repeat.set(68,8);c.add(g,c.M(0xffffff,.4,.6,{map:t,transparent:true,opacity:.34,side:THREE.DoubleSide,depthWrite:false}));line(.06,.012)}else for(let i=1;i<6;i++)line(H*i/6,.005);
   for(let i=0;i<=n;i++){const q=V3(i/n*2-1,H/2);c.add(new THREE.CylinderGeometry(.017,.017,H,8),st,q.x,q.y,q.z)}}
 // white names on the dark front of the stage
-const fascia=(c,names,bg='#23252a',W=4096,H=256)=>c.cv(W,H,(x,w,h)=>{x.fillStyle=bg;x.fillRect(0,0,w,h);x.fillStyle='#f3f4f6';x.textAlign='center';x.textBaseline='middle';names.forEach((t,i)=>{fit(x,t,h*.34,w/names.length*.66,z=>`700 ${z}px ${FONT}`);x.fillText(t,(i+.5)*w/names.length,h*(h>400?.36:.53))})});
+const fascia=(c,names,bg='#23252a',W=4096,H=256)=>c.cv(W,H,(x,w,h)=>{x.fillStyle=bg;x.fillRect(0,0,w,h);x.fillStyle='#f3f4f6';x.textAlign='center';x.textBaseline='middle';names.forEach((t,i)=>{fit(x,t,h*.34,w/names.length*.66,z=>`700 ${z}px ${FONT}`);signText(x,t,(i+.5)*w/names.length,h*(h>400?.36:.53),w/names.length*.8)})});
 const NAMES=['KIRAVAULT',"LA' MARA",'MINDSTRIKE','KIRAVAULT','MINDSTRIKE',"LA' MARA",'KIRAVAULT'];
 
 // fireworks behind the stage: [x, y, colour] of each, one after the other
@@ -116,7 +117,7 @@ export const PODIUM={
         const n=6,row=(o,d,col)=>{x.fillStyle=col;for(const s of[0,1]){const X=v=>s?w-v*m:v*m;x.beginPath();x.moveTo(X(0),0);for(let i=0;i<n;i++){x.lineTo(X(o),i*h/n);x.lineTo(X(o+d),(i+.5)*h/n)}x.lineTo(X(o),h);x.lineTo(X(0),h);x.fill()}};row(.44,.42,'#c8102e');row(.29,.42,'#3a3136');row(.24,.42,'#f4f4f2');row(.06,.42,'#c8102e');
         const y=h-3.5*m,F=z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`;x.textBaseline='middle';x.textAlign='left';const X0=w/2-1.86*m;x.fillStyle='#f4f4f2';x.fillRect(X0,y-.2*m,.2*m,.4*m);x.fillStyle='#c8102e';x.beginPath();x.moveTo(X0+.62*m,y-.2*m);x.lineTo(X0+.16*m,y-.2*m);for(let i=0;i<4;i++){x.lineTo(X0+.28*m,y+(-.2+(i+.5)*.1)*m);x.lineTo(X0+.16*m,y+(-.2+(i+1)*.1)*m)}x.lineTo(X0+.62*m,y+.2*m);x.fill();
         x.fillStyle='#fff';fit(x,'BAHRAIN GRAND PRIX',.27*m,2.86*m,F);x.fillText('BAHRAIN GRAND PRIX',X0+.78*m,y-.06*m);x.font=`700 ${.13*m}px ${FONT}`;x.fillText('SAKHIR  '+YEAR,X0+.8*m,y+.15*m);
-        x.textAlign='center';for(let r=0;r<7;r++)for(let i=-3;i<=3;i++){const X=w/2+(i+(r%2?.5:0))*1.02*m,Y=h-(2.98-r*.42)*m,g=(i+r+9)%2;if(Math.abs(X-w/2)>2.1*m)continue;x.fillStyle=g?'#f1efe9':'#c8102e';x.beginPath();x.roundRect(X-.35*m,Y-.115*m,.7*m,.23*m,.02*m);x.fill();x.fillStyle=g?'#101d4e':'#fff';const T=g?'KIRAVAULT':"LA' MARA";fit(x,T,.125*m,.58*m,z=>`800 ${z}px ${FONT}`);x.fillText(T,X,Y+.005*m)}
+        x.textAlign='center';for(let r=0;r<7;r++)for(let i=-3;i<=3;i++){const X=w/2+(i+(r%2?.5:0))*1.02*m,Y=h-(2.98-r*.42)*m,g=(i+r+9)%2;if(Math.abs(X-w/2)>2.1*m)continue;x.fillStyle=g?'#f1efe9':'#c8102e';x.beginPath();x.roundRect(X-.35*m,Y-.115*m,.7*m,.23*m,.02*m);x.fill();x.fillStyle=g?'#101d4e':'#fff';const T=g?'KIRAVAULT':"LA' MARA";fit(x,T,.125*m,.58*m,z=>`800 ${z}px ${FONT}`);signText(x,T,X,Y+.005*m,.62*m)}
         lcd(x,w,h)});
       const curve=(o,y0,y1,k=1)=>surf(1,48,(v,b)=>{const X=(b-.5)*W*k;return[X,y0+v*(y1-y0),-1.98+.052*X*X+o]});c.add(curve(0,0,H),c.B({map:t,color:0xdadada,side:THREE.DoubleSide}));c.add(curve(-.1,-.05,H+.08,1.03),c.M(0x17181c,.4,.5,{side:THREE.DoubleSide}));
       const wh=c.B({color:new THREE.Color(2.6,.16,.2),side:THREE.DoubleSide});c.add(curve(.03,H,H+.035,1.02),wh);
@@ -138,7 +139,7 @@ export const PODIUM={
     shirts:['#f1efe9','#e9e9ea','#1f1f24','#0a9a9c','#ff7a14','#1c2f6b','#c4161c','#f1efe9','#2b2b33','#18a99b'],flags:['#00732f','#0a9a9c','#ffcf2e'],tri:['#d8000f','#00732f','#f4f4f4'],
     top:4.7,hi:4.95,nolamps:true,led:{y:4.4,w:1.2,h:.75,sp:.94,at(x){const X=x*.94;return[-1.55+1.02*Math.pow(1-Math.pow(Math.abs(X)/2.86,3),1/3)+.03,X*.13]}},
     // the balcony of the 2026 race: a black wall of white names, a column, and round its top a curved screen
-    wall(c,W,Z){const t=c.cv(2048,1024,(x,w,h)=>{x.fillStyle='#2b2d33';x.fillRect(0,0,w,h);stripes(x,w,h,22,['#e8141c'],.2);x.fillStyle='#f2f3f5';x.textAlign='center';x.textBaseline='middle';x.font=`700 58px ${FONT}`;for(let r=0;r<7;r++)for(let i=0;i<5;i++)x.fillText((r+i)%2?"LA' MARA":'KIRAVAULT',w*(i+.5)/5*.9+w*.05,170+r*128)});
+    wall(c,W,Z){const t=c.cv(2048,1024,(x,w,h)=>{x.fillStyle='#2b2d33';x.fillRect(0,0,w,h);stripes(x,w,h,22,['#e8141c'],.2);x.fillStyle='#f2f3f5';x.textAlign='center';x.textBaseline='middle';x.font=`700 58px ${FONT}`;for(let r=0;r<7;r++)for(let i=0;i<5;i++)signText(x,(r+i)%2?"LA' MARA":'KIRAVAULT',w*(i+.5)/5*.9+w*.05,170+r*128)});
       c.add(new THREE.BoxGeometry(6.5,3.2,.1),c.M(0x0b0c0f,.6,.2),0,1.6,-2.45);c.add(new THREE.PlaneGeometry(6.4,3.14),c.B({map:t,color:0xc4c4c8}),0,1.6,-2.39);
       const blk=c.M(0x34363d,.35,.3),H=1.42,Y=4.32,n=3,el=(a,k)=>{const C=Math.cos(a),S=Math.sin(a),q=Math.pow(Math.pow(Math.abs(C),n)+Math.pow(Math.abs(S),n),-1/n);return[C*q*2.86*k,-1.55+S*q*1.02*k]};
       c.add(new THREE.CylinderGeometry(.74,.74,3.7,48),blk,0,1.85,-1.55).receiveShadow=true;
@@ -168,7 +169,7 @@ export const PODIUM={
     wall(c,W,Z){const H=4.85,t=c.cv(2048,Math.round(2048*H/W),(x,w,h)=>{const m=w/W,q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#101f6a');q.addColorStop(.55,'#1735a8');q.addColorStop(1,'#0b1a62');x.fillStyle=q;x.fillRect(0,0,w,h);
         for(const s of[0,1]){const X=v=>s?w-v*m:v*m;[['#ffffff',0,.16],['#ffc82e',.24,.17],['#ffffff',.49,.06]].forEach(([k,o,l])=>{x.strokeStyle=k;x.lineWidth=l*m;x.beginPath();x.moveTo(X(-.1),h-(3.7-o)*m);x.bezierCurveTo(X(.85-o*.5),h-(3.1-o)*m,X(.05+o*.2),h-(1.9-o)*m,X(1.05-o*.4),h-(.9-o*.5)*m);x.bezierCurveTo(X(1.3-o*.3),h-.5*m,X(1.5-o*.4),h-.2*m,X(1.55-o*.3),h+.1*m);x.stroke()})}
         const y=h-3.52*m,F=z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`;x.textBaseline='middle';x.textAlign='center';x.fillStyle='#fff';fit(x,'SINGAPORE',.36*m,2.7*m,F);x.fillText('SINGAPORE',w/2,y-.05*m);x.fillStyle='#ffc82e';x.font=`700 ${.14*m}px ${FONT}`;x.fillText('GRAND PRIX  '+YEAR+'  ·  MARINA BAY',w/2,y+.24*m);
-        for(let r=0;r<6;r++)for(let i=-2;i<=2;i++){const X=w/2+(i+(r%2?.5:0))*1.02*m,Y=h-(2.88-r*.42)*m,g=(i+r+8)%2;if(Math.abs(X-w/2)>1.75*m)continue;fit(x,g?'KIRAVAULT':"LA' MARA",.15*m,.74*m,z=>`800 ${z}px ${FONT}`);x.fillStyle=g?'#ffffff':'#ffc82e';x.fillText(g?'KIRAVAULT':"LA' MARA",X,Y)}
+        for(let r=0;r<6;r++)for(let i=-2;i<=2;i++){const X=w/2+(i+(r%2?.5:0))*1.02*m,Y=h-(2.88-r*.42)*m,g=(i+r+8)%2;if(Math.abs(X-w/2)>1.75*m)continue;fit(x,g?'KIRAVAULT':"LA' MARA",.15*m,.74*m,z=>`800 ${z}px ${FONT}`);x.fillStyle=g?'#ffffff':'#ffc82e';signText(x,g?'KIRAVAULT':"LA' MARA",X,Y,.78*m)}
         lcd(x,w,h)});c.add(new THREE.BoxGeometry(W+.1,H+.08,.12),c.M(0x0c1022,.5,.3),0,H/2-.05,Z).receiveShadow=true;c.add(new THREE.PlaneGeometry(W,H),c.B({map:t,color:0xd8d8d8}),0,H/2-.05,Z+.064);
       const red=c.B({color:new THREE.Color(1.5,.012,.03)});c.add(new THREE.BoxGeometry(W+.1,.035,.05),red,0,H-.01,Z+.06);for(const s of[-1,1])c.add(new THREE.BoxGeometry(.035,H,.05),red,s*(W/2+.04),H/2-.04,Z+.06);
       const wire=c.M(0x20242c,.5,.5),paper=[c.B({color:new THREE.Color(1.15,.24,.05)}),c.B({color:new THREE.Color(.95,.80,.58)})],cap=c.M(0x2a1a10,.6,.2),n=13;c.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([...Array(n*2+1)].map((_,i)=>{const u=i/(n*2)*2-1;return new THREE.Vector3(u*(W/2+.3),H+.46-.10*Math.abs(Math.sin(i*Math.PI/2)),Z+.35)})),90,.006,6),wire);
@@ -196,7 +197,7 @@ export const PODIUM={
         [[2.35,.42,'#2b8a65',.13],[1.75,.6,'#1b6a4b',.17],[1.0,.85,'#0f4a34',.2],[.25,1.1,'#0a3324',.24]].forEach(([y0,hh,col,sp],k)=>{const g=X=>h-(y0+.26*Math.sin(X/m*(.9+k*.35)+k*2.1)+.12*Math.sin(X/m*2.3+k))*m;x.fillStyle=col;x.beginPath();x.moveTo(0,h);for(let X=0;X<=w;X+=16)x.lineTo(X,g(X));x.lineTo(w,h);x.fill();x.beginPath();for(let X=-20;X<w+40;X+=sp*m*(.7+R()*.6))fir(x,X,g(X)+.08*m,hh*m*(.55+R()*.5));x.fill();const a=x.createLinearGradient(0,h-(y0+.2)*m,0,h-(y0-.75)*m);a.addColorStop(0,'rgba(210,236,226,0)');a.addColorStop(1,`rgba(210,236,226,${.30-k*.06})`);x.fillStyle=a;x.fillRect(0,h-(y0+.2)*m,w,h)});
         const y=h-3.42*m,F=z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`;x.textBaseline='middle';x.textAlign='left';BEL.forEach((k,i)=>{x.fillStyle=k;const X=w/2-1.8*m+i*.17*m;x.beginPath();x.moveTo(X+.13*m,y-.2*m);x.lineTo(X+.27*m,y-.2*m);x.lineTo(X+.13*m,y+.2*m);x.lineTo(X-.01*m,y+.2*m);x.fill()});
         x.fillStyle='#fff';fit(x,'BELGIAN GRAND PRIX',.28*m,2.78*m,F);x.fillText('BELGIAN GRAND PRIX',w/2-1.05*m,y-.06*m);x.font=`700 ${.135*m}px ${FONT}`;x.fillText('SPA-FRANCORCHAMPS  '+YEAR,w/2-1.03*m,y+.16*m);
-        x.textAlign='center';for(let r=0;r<7;r++)for(let i=-3;i<=3;i++){const X=w/2+(i+(r%2?.5:0))*1.06*m,Y=h-(2.84-r*.42)*m,T=(i+r+9)%2?'KIRAVAULT':"LA' MARA";if(Math.abs(X-w/2)>2.42*m)continue;fit(x,T,.15*m,.76*m,z=>`800 ${z}px ${FONT}`);x.fillStyle=T[0]==='K'?'#ffffff':'#ffd21f';x.fillText(T,X,Y)}
+        x.textAlign='center';for(let r=0;r<7;r++)for(let i=-3;i<=3;i++){const X=w/2+(i+(r%2?.5:0))*1.06*m,Y=h-(2.84-r*.42)*m,T=(i+r+9)%2?'KIRAVAULT':"LA' MARA";if(Math.abs(X-w/2)>2.42*m)continue;fit(x,T,.15*m,.76*m,z=>`800 ${z}px ${FONT}`);x.fillStyle=T[0]==='K'?'#ffffff':'#ffd21f';signText(x,T,X,Y,.78*m)}
         lcd(x,w,h)});
       c.add(new THREE.PlaneGeometry(W,H),c.B({map:t,color:0xd8d8d8}),0,H/2,Z+.064);c.add(new THREE.BoxGeometry(W+.3,H+.2,.12),c.M(0x10211a,.6,.2),0,H/2,Z-.01).receiveShadow=true;
       const f=new THREE.Shape(),A=W/2+.42,T=H+.42,r=.62,a=W/2-.02,q=H-.02,i=.26;f.moveTo(-A,-.05);f.lineTo(A,-.05);f.lineTo(A,T-r);f.absarc(A-r,T-r,r,0,Math.PI/2);f.lineTo(-A+r,T);f.absarc(-A+r,T-r,r,Math.PI/2,Math.PI);f.closePath();

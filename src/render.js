@@ -259,6 +259,17 @@ const contacts=new Map();let fxCars=null;
 // card before the grid appears: shaders built side by side, pictures sent a few at a time, then one hidden full draw.
 // Doing this as things came into view froze the picture for up to 2.7 s before lights out.
 let noDraw=false,formOn=false;
+// The sun shadow draws everything with one shared material, and three.js notices only by chance that it needs another variant of
+// it (with or without a picture, one or two sides): that shader was then built in the middle of the race, often at the pit entry,
+// a long freeze on Windows. Every variant the scene can ask for is built here instead, and kept.
+let depthKeep=[];
+function shadowShaders(){if(!sun.castShadow||!sun.shadow.map)return null;const g=new THREE.Scene(),seen=new Set(),keep=[],SIDE={[THREE.FrontSide]:THREE.BackSide,[THREE.BackSide]:THREE.FrontSide,[THREE.DoubleSide]:THREE.DoubleSide};let pic=null;
+  scene.traverse(o=>{if(!pic&&o.isMesh&&o.material&&o.material.map&&o.material.map.image)pic=o.material.map});if(!pic)return null;
+  scene.traverse(o=>{if(!o.isMesh||!o.castShadow||o.customDepthMaterial||!o.geometry)return;for(const m of[].concat(o.material)){const side=m.shadowSide??SIDE[m.side],k=[side,!!o.isInstancedMesh,!!o.instanceColor,!!o.isSkinnedMesh,o.geometry.morphAttributes.position?.length||0].join();if(seen.has(k))continue;seen.add(k);
+    for(const map of[null,pic]){const d=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map,side});let c;
+      if(o.isInstancedMesh){c=new THREE.InstancedMesh(o.geometry,d,1);if(o.instanceColor)c.instanceColor=o.instanceColor}else if(o.isSkinnedMesh){c=new THREE.SkinnedMesh(o.geometry,d);c.skeleton=o.skeleton}else c=new THREE.Mesh(o.geometry,d);
+      if(o.morphTargetInfluences)c.morphTargetInfluences=o.morphTargetInfluences;g.add(c);keep.push(d)}}});
+  const fog=scene.fog;scene.fog=null;renderer.setRenderTarget(sun.shadow.map);let p;try{p=renderer.compileAsync(g,camera,scene)}finally{scene.fog=fog;renderer.setRenderTarget(null)}const old=depthKeep;depthKeep=keep;return p.finally(()=>old.forEach(m=>m.dispose()))}
 export async function prepareRace(cars,meshes,p,ck,onStep=()=>{},later=[]){
   const rest=()=>new Promise(r=>setTimeout(r,0)),limit=(pr,ms)=>Promise.race([Promise.resolve(pr).catch(()=>{}),new Promise(r=>setTimeout(r,ms))]);
   noDraw=true;try{renderFrame(cars,meshes,0,p,ck);await limit(Promise.all([scLoad,crewLoading()]),20000);renderFrame(cars,meshes,0,p,ck)}finally{noDraw=false}onStep(.15);await rest();
@@ -277,6 +288,8 @@ export async function prepareRace(cars,meshes,p,ck,onStep=()=>{},later=[]){
     const g=o.geometry;if(g&&g.isInstancedBufferGeometry&&!g.instanceCount){show(o);back.push([g,'instanceCount',0]);g.instanceCount=1}if(g&&g.drawRange.count===0){back.push([g.drawRange,'count',0]);g.drawRange.count=3}});
 scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite)){back.push([o,'frustumCulled',true]);o.frustumCulled=false}});
   try{for(const t of outs){renderer.setRenderTarget(t);renderer.render(scene,t===mirrorRT?mirrorCam:camera)}}finally{renderer.setRenderTarget(null);for(let i=back.length;i--;){const[o,k,v]=back[i];o[k]=v}}
+  const sh=shadowShaders();if(sh)await limit(sh,8000);
+  {let t=performance.now();for(const q of renderer.info.programs.slice()){q.getUniforms();if(performance.now()-t>30){await rest();t=performance.now()}}}   // a shader's first use costs time too: not in the race
   onStep(1)}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;

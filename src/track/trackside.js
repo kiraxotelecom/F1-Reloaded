@@ -1,4 +1,5 @@
 // Trackside life (PLAN Phase M stage 5): the start-light gantry over the grid and waving flags in the grandstands.
+import{signText}from'../brand.js';
 import * as THREE from 'three';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
 import{startU}from'../data/tracks.js';
@@ -11,7 +12,7 @@ import{hasGantry,buildGantry}from'./gantries.js';
 function banner(text,w,h,red=true){const cv=document.createElement('canvas');cv.width=2048;cv.height=Math.round(2048*h/w);const c=cv.getContext('2d');
   const g=c.createLinearGradient(0,0,0,cv.height);g.addColorStop(0,'#16181e');g.addColorStop(1,'#08090c');c.fillStyle=g;c.fillRect(0,0,cv.width,cv.height);
   if(red){c.fillStyle='#e10600';c.fillRect(0,0,cv.width,cv.height*0.07);c.fillRect(0,cv.height*0.93,cv.width,cv.height*0.07)}
-  c.font=`italic 900 ${Math.round(cv.height*0.52)}px Arial`;c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle';c.fillText(text,cv.width/2,cv.height*0.53);
+  c.font=`italic 900 ${Math.round(cv.height*0.52)}px Arial`;c.fillStyle='#ffffff';c.textAlign='center';c.textBaseline='middle';signText(c,text,cv.width/2,cv.height*0.53);
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 // the start line, the 22 boxes behind it and a chequered finish line, where the circuit's start and finish are apart
 // (info.grid.line); mat: the circuit's white road paint
@@ -150,7 +151,7 @@ export function plantFlags(root,names,T,kind){
 // flags over whole grandstands (one seating slope per stand, no crowd cards): held up on short poles among the seats.
 // designs: [share, painter(g, w, h)]
 const bars=(...c)=>(g,w,h)=>c.forEach((k,i)=>{g.fillStyle=k;g.fillRect(0,i*h/c.length,w,h/c.length+1)}),
-  word=(bg,fg,t)=>(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=fg;g.font=`900 ${Math.round(h*.3)}px Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillText(t,w/2,h/2,w*.86)};
+  word=(bg,fg,t)=>(g,w,h)=>{g.fillStyle=bg;g.fillRect(0,0,w,h);g.fillStyle=fg;g.font=`900 ${Math.round(h*.3)}px Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';signText(g,t,w/2,h/2,w*.86)};
 const FLAGS={uae:[[.5,(g,w,h)=>{bars('#00732f','#f4f4f4','#101010')(g,w,h);g.fillStyle='#d8000f';g.fillRect(0,0,w*.27,h)}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#0b1f6e','#fff','MINDSTRIKE')],
   [.09,(g,w,h)=>{g.fillStyle='#d40000';g.fillRect(0,0,w,h);g.fillStyle='#ffd400';g.fillRect(0,h*.78,w,h*.09)}],[.08,(g,w,h)=>{g.fillStyle='#ff8000';g.fillRect(0,0,w,h)}],[.05,(g,w,h)=>{g.fillStyle='#e9e9e9';g.fillRect(0,0,w,h);g.fillStyle='#10a59b';g.fillRect(0,h*.4,w,h*.2)}],
   [.04,bars('#1e41ff','#0a1440')],[.04,(g,w,h)=>{for(let y=0;y<4;y++)for(let x=0;x<6;x++){g.fillStyle=(x+y)%2?'#111':'#f4f4f4';g.fillRect(x*w/6,y*h/4,w/6+1,h/4+1)}}]]};

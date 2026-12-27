@@ -1,5 +1,6 @@
 // Sponsors: KiraVault (dark + light), MindStrike, La' Mara Image | Motion, Shanix Boutique & Collection. Board art is drawn on canvases at the
 // aspect ratio needed, used for our trackside boards and to repaint the circuit models' own billboards.
+import{signText}from'../brand.js';
 import{monzaBoards}from'./monza.js';
 import * as THREE from 'three';
 
@@ -35,7 +36,7 @@ function logoRow(g,w,h,id,name,fg){
   g.fillStyle=fg;g.textAlign='center';g.textBaseline='middle';
   let fs=h*0.58;g.font=`900 ${fs}px "Arial Black",Arial,sans-serif`;
   const room=w-(ok?2*(s+h*0.25):h*0.4);while(g.measureText(name).width>room&&fs>8){fs*=0.92;g.font=`900 ${fs}px "Arial Black",Arial,sans-serif`}
-  g.fillText(name,w/2,h*0.48);
+  signText(g,name,w/2,h*0.48,room);
   if(ok){g.drawImage(im,h*0.12,h*0.06,s,s);g.drawImage(im,w-h*0.12-s,h*0.06,s,s)}
 }
 
@@ -74,7 +75,14 @@ function atlasTexture(old,rects,tag){
   for(const id of Object.keys(IMG)){const im=img(id);if(!im.complete)im.addEventListener('load',draw)}
   cache.set(key,tex);return tex;
 }
+// our own circuits: one picture of eight long boards; the rows with the brand's name get its lettering. [row, ground, letters]
+const ROWS={yas_marina:[[0,'#00736f','#f4f6f6'],[4,'#007a4c','#f4f6f6'],[7,'#006a68','#f4f6f6']]};
+ROWS.bahrain=ROWS.marina_bay=[[0,'#0c0c0e','#f2f2f2'],[4,'#b30f16','#f8f4f2'],[5,'#101a42','#f2f4f8'],[6,'#e6e6e1','#a80f18']];
+function boardRows(old,rows){const S=1024,H=S/8,c=document.createElement('canvas');c.width=c.height=S;const g=c.getContext('2d');g.drawImage(old.image,0,0,S,S);g.textAlign='center';g.textBaseline='middle';
+  for(const[r,bg,fg]of rows){g.fillStyle=bg;g.fillRect(0,r*H,S,H);g.fillStyle=fg;g.font='900 100px Arial';signText(g,'KIRAVAULT',S/2,(r+.5)*H,S*.55)}
+  const t=new THREE.CanvasTexture(c);t.colorSpace=old.colorSpace;t.flipY=old.flipY;t.wrapS=old.wrapS;t.wrapT=old.wrapT;t.channel=old.channel;t.offset.copy(old.offset);t.repeat.copy(old.repeat);t.rotation=old.rotation;t.center.copy(old.center);t.anisotropy=8;return t}
 export function repaintBillboards(trackId,root,T){
+  if(ROWS[trackId]){const done=new Map();root.traverse(o=>{for(const m of o.isMesh?[].concat(o.material):[])if(m.name==='boards'&&m.map&&m.map.image)for(const k of['map','emissiveMap'])if(m[k]){if(!done.has(m[k]))done.set(m[k],boardRows(m[k],ROWS[trackId]));m[k]=done.get(m[k])}})}
   const map=MODEL_BILLBOARDS[trackId];if(!map)return 0;let n=0;
   root.updateMatrixWorld(true);
   if(T)root.traverse(o=>{if(o.isMesh)orientSigns(o,map,T)});

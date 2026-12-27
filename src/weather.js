@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 const R=Math.random,mix=(a,b,k)=>a+(b-a)*k,_c=new THREE.Color(),_v=new THREE.Vector3(),_d=new THREE.Vector3();
 // by Quality: rain streaks, spray puffs per car, how far away cars still throw spray (m)
-const LEVEL={low:{n:900,sp:10,far:80},medium:{n:2000,sp:22,far:150},high:{n:3200,sp:32,far:200},ultra:{n:4500,sp:44,far:280}};
+const LEVEL={low:{n:1300,sp:10,far:80},medium:{n:3200,sp:22,far:150},high:{n:5600,sp:32,far:200},ultra:{n:8000,sp:44,far:280}};
 
 // overcast sky, made once: a cloud layer seen in perspective, bright towards the horizon
 function cloudTex(){const W=1024,H=512,D=new Uint8Array(W*H*4),h=(x,y)=>{const s=Math.sin(x*127.1+y*311.7)*43758.5453;return s-Math.floor(s)};
@@ -19,10 +19,10 @@ function cloudTex(){const W=1024,H=512,D=new Uint8Array(W*H*4),h=(x,y)=>{const s
 // path as the camera sees it, so at speed the rain comes at you
 function rainMesh(){const N=LEVEL.ultra.n,g=new THREE.InstancedBufferGeometry(),q=new THREE.PlaneGeometry(1,1);g.index=q.index;g.setAttribute('position',q.attributes.position);
   const s=new Float32Array(N*4);for(let i=0;i<N*4;i++)s[i]=R();g.setAttribute('sd',new THREE.InstancedBufferAttribute(s,4));g.instanceCount=0;
-  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:{value:new THREE.Vector3()},uV:{value:new THREE.Vector3()},uC:{value:new THREE.Vector3()},uA:{value:.3},uL:{value:.03},uCol:{value:new THREE.Color(.72,.77,.83)}},
-    vertexShader:`attribute vec4 sd;uniform vec3 uT,uV,uC;uniform float uL;varying vec2 vX;varying float vF;const vec3 B=vec3(34.,16.,34.);
+  const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{uT:{value:new THREE.Vector3()},uV:{value:new THREE.Vector3()},uC:{value:new THREE.Vector3()},uA:{value:.3},uL:{value:.03},uW:{value:.007},uCol:{value:new THREE.Color(.72,.77,.83)}},
+    vertexShader:`attribute vec4 sd;uniform vec3 uT,uV,uC;uniform float uL,uW;varying vec2 vX;varying float vF;const vec3 B=vec3(34.,16.,34.);
       void main(){vec3 p=mod(sd.xyz*B+uT*(.85+.3*sd.w)-uC,B)-B*.5+uC;vec4 a=viewMatrix*vec4(p,1.),b=viewMatrix*vec4(p-uV*uL,1.);
-        vec2 d=b.xy-a.xy;float L=max(length(d),1e-3);vec2 px=vec2(-d.y,d.x)/L;vec4 mv=mix(a,b,position.x+.5);mv.xy+=px*position.y*max(.007,-mv.z*.002);
+        vec2 d=b.xy-a.xy;float L=max(length(d),1e-3);vec2 px=vec2(-d.y,d.x)/L;vec4 mv=mix(a,b,position.x+.5);mv.xy+=px*position.y*max(uW,-mv.z*uW*.29);
         vX=position.xy;vF=smoothstep(.7,2.5,-mv.z)*(1.-smoothstep(11.,17.,-mv.z))*(.5+.5*sd.w);gl_Position=projectionMatrix*mv;}`,
     fragmentShader:`uniform vec3 uCol;uniform float uA;varying vec2 vX;varying float vF;void main(){float a=(1.-smoothstep(.1,.5,abs(vX.y)))*(1.-abs(vX.x)*1.8)*vF*uA;if(a<.004)discard;gl_FragColor=vec4(uCol,a);
       #include <tonemapping_fragment>
@@ -51,6 +51,8 @@ const glowTex=()=>{const c=document.createElement('canvas');c.width=c.height=64;
 export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=null,own=null){   // haze: a circuit's own night rain haze {c:[r,g,b],far:[light,downpour]}
   // own: a circuit's own daylight in the rain, each [light rain, downpour]: sky, sun, hemi, sat, far (fog), fog (colours)
   const O={sky:[.95,.76],sun:[.8,.45],hemi:[.42,.62],sat:[1.02,.98],far:[1300,700],env:1,fog:[[.52,.56,.60],[.38,.41,.44]],...own};
+  // light rain keeps a bright, open sky and a long view; a downpour is dark and the far end of the straight disappears in it
+  O.sky=[O.sky[0]*1.12,O.sky[1]*.60];O.sun=[O.sun[0]*1.75,O.sun[1]*.45];O.hemi=[O.hemi[0]*1.12,O.hemi[1]*.80];O.sat=[O.sat[0]*1.06,O.sat[1]*.86];O.far=[O.far[0]*2.2,O.far[1]*.52];O.fog=[O.fog[0].map(v=>v*1.10),O.fog[1].map(v=>v*.68)];
   const tex=cloudTex();
   const dm=new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide,transparent:true,depthWrite:false,fog:false});
   dm.onBeforeCompile=s=>{s.vertexShader=s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngl_Position.z=gl_Position.w*.99999;')};   // always behind everything, never cut off by the far plane
@@ -62,10 +64,10 @@ export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=nul
   const P=[],off=new THREE.Vector3(),pc=new THREE.Vector3(),cv=new THREE.Vector3();let first=true,em=new WeakMap();
   function look(rain,k){const h=Math.max(0,(rain-.4)/.6);   // k: cloud cover 0..1, h: how far towards a downpour
     dm.opacity=k;dome.visible=k>0;dm.color.setScalar(mix(...O.sky,h)*(night?.045:1));scene.userData.wx=k*(.45+.55*h);
-    sun.intensity=mix(base.sun,night?base.sun*mix(.95,.8,h):mix(...O.sun,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
+    sun.intensity=mix(base.sun,night?base.sun*mix(1,.72,h):mix(...O.sun,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
     hemi.intensity=mix(base.hemi,night?base.hemi:mix(...O.hemi,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
     if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5&&!night?envs[Math.round(h*O.env)]:base.env;
-    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062])):_c.setRGB(...[0,1,2].map(i=>mix(O.fog[0][i],O.fog[1][i],h))),k);scene.fog.near=mix(base.near,mix(60,8,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],haze.far[1],h):mix(...O.far,h),k);
+    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062]).map((v,i)=>mix(v*.8,v*.4+[.085,.090,.102][i],h))):_c.setRGB(...[0,1,2].map(i=>mix(O.fog[0][i],O.fog[1][i],h))),k);scene.fog.near=mix(base.near,mix(120,4,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],520,h):mix(...O.far,h),k);
     grade.uniforms.sat.value=mix(base.g.sat,mix(...O.sat,h),k);grade.uniforms.con.value=mix(base.g.con,1.06,k);grade.uniforms.warm.value=mix(base.g.warm,-.015,k);
     spray.material.uniforms.uCol.value.setScalar(mix(.56,.42,h)*(night?.45:1))}
   function emit(c,wet,L,dt,cam){const v=Math.hypot(c.vx,c.vy);if(c.gone||c.inPit||v<14)return;const dd=Math.hypot(c.x-cam.x,c.y-cam.z);if(dd>L.far)return;
@@ -78,10 +80,10 @@ export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=nul
     // rain
     rainM.visible=w.rain>.02&&!cars.some(c=>!c.ai&&c.floor!=null);   // the player stands in the garage: no rain indoors
     if(first){pc.copy(camera.position);first=false}cv.copy(camera.position).sub(pc).divideScalar(Math.max(dt,1e-3));pc.copy(camera.position);if(cv.length()>140)cv.set(0,0,0);
-    _v.set(1.5,-mix(8,11,w.rain),.8);off.addScaledVector(_v,dt);const U=rainM.material.uniforms;U.uT.value.copy(off);U.uC.value.copy(camera.position);U.uV.value.copy(_v).addScaledVector(cv,-.55);U.uL.value=mix(.02,.03,w.rain);U.uA.value=mix(.32,.85,w.rain);
-    U.uCol.value.setScalar(mix(.68,.72,w.rain));rainM.geometry.instanceCount=Math.round(L.n*Math.min(1,.15+w.rain*.85));
+    _v.set(1.5,-mix(8,11,w.rain),.8);off.addScaledVector(_v,dt);const U=rainM.material.uniforms;U.uT.value.copy(off);U.uC.value.copy(camera.position);U.uV.value.copy(_v).addScaledVector(cv,-.55);const H=Math.max(0,(w.rain-.4)/.6);U.uL.value=mix(.016,.035,H);U.uW.value=mix(.0055,.009,H);U.uA.value=mix(.30,.85,H);
+    U.uCol.value.setScalar(mix(.68,.72,w.rain));rainM.geometry.instanceCount=Math.round(L.n*Math.min(1,w.rain*.45+.82*Math.max(0,(w.rain-.4)/.6)));
     // spray
-    for(const c of cars)emit(c,w.wet*(.65+.35*w.rain),L,dt,camera.position);
+    for(const c of cars)emit(c,w.wet*(.55+.75*Math.max(0,(w.rain-.4)/.6)),L,dt,camera.position);
     let n=0;const A=spray.geometry.attributes,dr=Math.exp(-dt*1.5);for(let i=P.length-1;i>=0;i--){const p=P[i];p.t+=dt;if(p.t>p.life){P[i]=P[P.length-1];P.pop();continue}p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vx*=dr;p.vz*=dr;p.vy*=Math.exp(-dt*1.2)}
     P.sort((a,b)=>(b.x-camera.position.x)**2+(b.z-camera.position.z)**2-(a.x-camera.position.x)**2-(a.z-camera.position.z)**2);
     for(const p of P){const q=p.t/p.life,s=p.s+p.g*Math.sqrt(q);A.iP.setXYZ(n,p.x,p.y+s*.18,p.z);A.iA.setXYZ(n,s,p.a*Math.min(1,p.t*14)*(1-q)*(1-q*.4),p.r+q*.6);n++}

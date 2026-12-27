@@ -94,8 +94,11 @@ export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
     const G=geo(S),nr=G.attributes.normal;let down=0;for(let k=0;k<nr.count;k++)if(nr.getY(k)<0)down++;
     if(down>nr.count/2){const ix=G.index.array;for(let k=0;k<ix.length;k+=3){const t=ix[k+1];ix[k+1]=ix[k+2];ix[k+2]=t}G.computeVertexNormals()}
     const m=new THREE.Mesh(G,mt);m.castShadow=m.receiveShadow=true;m.userData.shadowSet=true;m.name='sausage kerbs';g.add(m);own.push(G)}
-  T.__kerb=(x,z)=>{const gx=Math.floor(x/C),gz=Math.floor(z/C);let b=null,bd=.12;
-    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const o of hash.get((gx+i)+','+(gz+j))||[]){const dx=x-o[0],dz=z-o[1],w=(dx*o[2]+dz*o[3]+OFF)/(opt.along||o[7]?wide(o[4],o[5]):1);if(w<0||w>2)continue;const al=Math.abs(dx*-o[3]+dz*o[2]);if(al<bd){bd=al;b=[w,o]}}
+  const cells=new Map();   // per cell: every kerb piece in it and round it, gathered once (asked thousands of times when grass is planted)
+  T.__kerb=(x,z)=>{const gx=Math.floor(x/C),gz=Math.floor(z/C),ck=gx*65536+gz;let b=null,bd=.12,near=cells.get(ck);
+    if(near===undefined){near=[];for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)near.push(...hash.get((gx+i)+','+(gz+j))||[]);if(!near.length)near=null;cells.set(ck,near)}
+    if(!near)return null;
+    for(const o of near){const dx=x-o[0],dz=z-o[1],w=(dx*o[2]+dz*o[3]+OFF)/(opt.along||o[7]?wide(o[4],o[5]):1);if(w<0||w>2)continue;const al=Math.abs(dx*-o[3]+dz*o[2]);if(al<bd){bd=al;b=[w,o]}}
     if(!b)return null;const[w,o]=b,tp=Math.min(1,o[4]/1.6,(o[5]-o[4])/1.6);
     if(w>W){const d=Math.abs(w-SAUS.off)/(SAUS.w/2+.12);return o[6]&&d<1?{h:SAUS.h*Math.sqrt(1-d*d),w,s:1}:null}
     return{h:Math.max(0,(profile(w)+RH*ribAt(o[4])*ribW(w))*tp),w,s:0}};

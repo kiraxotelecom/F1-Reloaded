@@ -62,6 +62,7 @@ function build(T,scene){
     teams.push({id:tm.id,k,F:Fc,F0:F,Fc,G,W,crew,eng:W?[...eng,...W.p]:eng,state:'home',since:0,car:null,until:0,gear:null});
     // nobody walks through walls, benches or parked cars: round them, by the floor plan of the garage
     const t=teams[teams.length-1],c=Math.cos(F.h),n=Math.sin(F.h),nav=(m,now)=>{const dx=m.x-F.x,dz=m.z-F.z,gx=m.tx-F.x,gz=m.tz-F.z,q=nextStep(m.way||(m.way={}),t.inSess?planS():planR(),1|(t.parked||0),c*dx+n*dz,-n*dx+c*dz,c*gx+n*gz,-n*gx+c*gz,now);return q&&[wx(F,q[0],q[1]),wz(F,q[0],q[1])]};for(const m of[...Object.values(crew),...eng])m.nav=nav});
+  planR();   // the walking map of the garages: now, not when the first man sets off
   sinkGround(scene);if(T.info.id==='monza')cutFloor(scene,teams.map(t=>t.G.g));
 }
 // the terrain under the pit building must stay below the garage floors (Spa's slope came up through them as grass)
@@ -231,7 +232,7 @@ export function updatePitCrew(race,cars,meshes,camera,scene,now){
     if(run||active)for(const m of ppl){stepPerson(m,active?dt:t.acc,now)}
     if(t.gear&&t.gear.g.visible)carry(t);
     for(const m of ppl){m.vis=d<230;if((run||active||!m.done)&&m.vis){solve(S,m,now);m.done=true}}if(run||active)t.acc=0}
-  if(any){if(race.sess)drawTabs();else if(TAB)for(const m of TAB)m.visible=false;drawCrew(S,cam);drawBlobs(cam)}S.blob.visible=any;
+  if(any){if(race.sess)drawTabs();else if(TAB)for(const m of TAB)m.visible=false;{const P=race.player&&race.player.pit,go=!race.sess&&!(P&&/box|park|pull/.test(P.phase));drawCrew(S,cam,go?10:16)}drawBlobs(cam)}S.blob.visible=any;
 }
 // the car leaves with everything on it
 function resetCar(t,keep){if(t.gear)for(const d of t.gear.drum)d.visible=false;if(t.car)t.car.jackF=t.car.jackR=0;if(t.mesh){for(const[n]of WHEELS)for(const o of wheelNodes(t.mesh,n))o.visible=!(t.car&&t.car.lost&&t.car.lost[WHEELS.findIndex(w=>w[0]===n)])}if(t.gear){for(const w of t.gear.fresh)if(w){w.visible=false;w.userData.carry=null}for(const w of[t.gear.oldWing,t.gear.newWing])if(w)w.visible=false;if(!keep)for(const w of t.gear.old)if(w){w.visible=false;w.userData.carry=null}}}

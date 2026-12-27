@@ -12,7 +12,8 @@ import{drawHud}from'./hud.js';
 import{initSettings}from'./ui/settings.js';
 import{initMenu}from'./ui/menu.js';
 import{pitCam}from'./pitcam.js';
-import{showResults,hideResults,skipPodium,toggleOrder}from'./ui/results.js';
+import{prepResults,showResults,hideResults,skipPodium,toggleOrder}from'./ui/results.js';
+import{readyPodium}from'./ui/podready.js';
 import{openLoading,loadingRace,stepLoading,closeLoading}from'./ui/loading.js';
 import{initDebug}from'./debug.js';
 import{updateVoice,askRadio}from'./voice.js';
@@ -175,8 +176,9 @@ function frame(now){
   if(trackGroup){const L=trackGroup.userData.line;const lv=race.state==='race'&&!(race.player&&race.player.pit&&race.player.pit.phase==='garage');L.full.visible=lv&&cfg.line==='full';L.corners.visible=lv&&cfg.line==='corners';L.update&&L.update(race.player,race.cars);const RZ=trackGroup.userData.realism;RZ&&RZ.update&&RZ.update(race);
     if(RZ&&race.wx){const W=race.wx;RZ.setWetness(visWet(W.wet),W.wet>0?1-visWet(W.line)/visWet(W.wet):0)}}
   if(race.autoBrake!==autoShown){autoShown=race.autoBrake;$('B').classList.toggle('auto',autoShown)}
+  readyPodium(race,now);
   // finish: 2.6 s of chequered flag (HUD) before the results screen
-  if(race.state==='end'){if(!endAt)endAt=now}else endAt=0;
+  if(race.state==='end'){if(!endAt){endAt=now;prepResults(race)}}else endAt=0;
   const wantEnd=race.state==='end'&&now-endAt>show;   // longer under fireworks
   if(wantEnd!==endShown){endShown=wantEnd;if(endShown){for(const l of race.player.laps||[])GP.noteBest(race.track.info.id,l);showResults(race)}else hideResults();$('end').classList.toggle('on',endShown)}
   updateVoice(race,dt,paused||endShown);updateSfx(race,dt,camera,paused||endShown);updateFeel(race,now,paused||endShown);

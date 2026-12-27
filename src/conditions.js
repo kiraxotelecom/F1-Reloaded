@@ -7,7 +7,7 @@ export const LIGHT=0.4,LONG=30;          // the weather only changes in races of
 const LINE_DRY=0.0026,ROAD_DRY=0.0010;   // drying per second: soaked to slicks in ~5 minutes of no rain
 export const isSlick=k=>k!=='inter'&&k!=='wet';
 const wetFor=rain=>rain<LIGHT?rain/LIGHT*0.5:0.5+(rain-LIGHT)/(1-LIGHT)*0.5;   // where the road settles under steady rain
-export const visWet=w=>w<0.5?w*1.44:0.72+(w-0.5)*0.56;   // road wetness -> how it looks
+export const visWet=w=>w<0.5?w*1.04:0.52+(w-0.5)*0.96;   // road wetness -> how it looks
 
 export function resetWeather(R,mode='dry',pct=5){
   const r=Math.random,L=R.laps,long=pct>=LONG&&L>=10,from=(a,b)=>Math.max(4,L*(a+(b-a)*r())),plan=[];let rain;

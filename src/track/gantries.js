@@ -6,6 +6,7 @@
 //  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
+import{signText}from'../brand.js';
 import * as THREE from 'three';
 import{startU}from'../data/tracks.js';
 import{mergeGeometries}from'../../lib/addons/utils/BufferGeometryUtils.js';
@@ -35,7 +36,7 @@ class Kit{
 
 function art(own,w,h,paint,o={}){const cv=document.createElement('canvas');cv.width=2048;cv.height=Math.max(64,Math.round(2048*h/w));paint(cv.getContext('2d'),cv.width,cv.height);
   const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);return new THREE.MeshStandardMaterial({map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.35,roughness:.45,side:THREE.DoubleSide,...o})}
-const words=(g,s,x,y,px,c,o='900',w=1e4)=>{g.font=`${o} ${Math.round(px)}px Arial,sans-serif`;g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';g.fillText(s,x,y,w)};
+const words=(g,s,x,y,px,c,o='900',w=1e4)=>{g.font=`${o} ${Math.round(px)}px Arial,sans-serif`;g.fillStyle=c;g.textAlign='center';g.textBaseline='middle';signText(g,s,x,y,w)};
 
 // ---------- the light panel ----------
 const DX=1.02,ROW=.56;
