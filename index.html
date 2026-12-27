@@ -3,6 +3,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>F1 Reloaded</title>
+<script>/* Apple devices have the menu font (SF Pro); all others get Inter and, for the wide titles, Mona Sans Expanded */
+if(!/Mac|iPhone|iPad|iPod/.test(navigator.platform||navigator.userAgent)){document.documentElement.classList.add('wf');for(const f of['400 16px','900 expanded 16px'])document.fonts&&document.fonts.load(f+' "Reloaded UI"').catch(()=>{})}</script>
 <style>
 html,body{margin:0;height:100%;background:#0b121e;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;font-family:-apple-system,Helvetica,Arial,sans-serif}
 canvas{position:fixed;left:0;top:0;width:100%;height:100%}#c{pointer-events:none}
@@ -977,6 +979,12 @@ body.gpo #hud,body.gpo #ui{visibility:hidden}
 body.pad :is(#menu,#set,#gpo,#end) button:not(.bigc,.hb,.dt,.dgo,.dmx):focus,body.pad #set :is(.srng,.tgl input:focus+i):is(:focus,i){outline:3px solid #fff!important;outline-offset:3px!important}
 body.pad .bigc:focus{filter:brightness(1.15)}body.pad .bigc:focus::after{content:'';position:absolute;inset:0;background:#fff;--s:calc(24*var(--u));clip-path:polygon(evenodd,var(--s) 0,100% 0,100% 100%,0 100%,var(--s) 0,calc(var(--s) + 4px) 5px,calc(100% - 5px) 5px,calc(100% - 5px) calc(100% - 5px),7px calc(100% - 5px),calc(var(--s) + 4px) 5px)}
 body.pad .gs .bar:focus-within u{box-shadow:0 0 0 4px #fff,0 0 18px rgba(255,255,255,.6)}
+/* the bundled menu fonts (assets/ui/fonts, SIL Open Font License), see the script at the top */
+@font-face{font-family:"Reloaded UI";src:url(assets/ui/fonts/InterVariable.woff2) format("woff2");font-weight:100 900;font-stretch:100%;font-display:swap}
+@font-face{font-family:"Reloaded UI";src:url(assets/ui/fonts/MonaExpanded.woff2) format("woff2");font-weight:200 900;font-stretch:125% 150%;font-display:swap}
+html.wf,html.wf #menu :is(#m-main,#m-driver,#m-team,#m-setup){--ff:"Reloaded UI","Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+html.wf,html.wf body,html.wf :is(#menu,#end){font-family:var(--ff)}
+html.wf :is(.wd,.hb b,.hme span,#m-main .logo,.dno,.dti,.dlv,.dgo,.cnm,#m-setup .gs p em){letter-spacing:.022em!important;font-variation-settings:"opsz" 14!important}
 </style></head><body><div id="game">
 <canvas id="gl"></canvas><div id="helmet"></div><canvas id="c"></canvas>
 <div class="btn" id="L">◀</div><div class="btn" id="R">▶</div>

@@ -49,7 +49,7 @@ export function createPreview(){
     g.shadowColor='#ff1a0a';g.shadowBlur=40;g.fillStyle='#ffffff';g.fillText('RELOADED',380,320);g.shadowBlur=0;
     g.lineWidth=5;g.strokeStyle='#ff2a1a';g.strokeText('RELOADED',380,320);
     g.fillStyle='#e10600';g.beginPath();g.moveTo(380,352);g.lineTo(1960,352);g.lineTo(1945,368);g.lineTo(365,368);g.fill();
-    g.font='700 46px Arial,sans-serif';g.fillStyle='#c9ccd3';g.letterSpacing='14px';g.fillText('RACING CHAMPIONSHIP  //  EST. 2026',600,440)})}
+    g.font='700 46px Arial,sans-serif';g.fillStyle='#c9ccd3';g.letterSpacing='14px';g.fillText('RACING CHAMPIONSHIP  //  EST. 2027',600,440)})}
   function seamTex(){return canvasTex(2048,760,(g,W,H)=>{const m=W/14,Y=y=>H-y*m;   // 1 m = m px, y up from the floor
     const seam=(x1,y1,x2,y2)=>{g.strokeStyle='rgba(30,33,40,.55)';g.lineWidth=4;g.beginPath();g.moveTo(x1*m,Y(y1));g.lineTo(x2*m,Y(y2));g.stroke();
       g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=2;g.beginPath();g.moveTo(x1*m,Y(y1)-3);g.lineTo(x2*m,Y(y2)-3);g.stroke()};

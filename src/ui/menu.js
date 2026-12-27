@@ -118,7 +118,7 @@ ${hubHTML(hd,HINT(''))}
       const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';hero(P.code);
       gpShow();
-      {const w=GP.weekend(),s=w&&GP.current();$('h-gp').textContent=s?`Next: ${s.id==='R'?'the race':s.id==='S'?'the sprint':s.n||s.id} at the ${GP.gpName()}`:'A whole weekend: practice, qualifying and the race'}
+      {const w=GP.weekend(),s=w&&GP.current();$('h-gp').textContent=s?`Next: ${s.id==='R'?'the race':s.id==='S'?'the sprint':s.type==='practice'?'practice':s.id} at the ${GP.gpName()}`:'A whole weekend: practice, qualifying and the race'}
       requestAnimationFrame(()=>focusFirst())}
     else requestAnimationFrame(()=>{const s=root.querySelector('#m-driver.on .sel,#m-team.on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&(document.activeElement===document.body||!document.activeElement.offsetParent))s.focus({preventScroll:true})});
     if(name==='driver'){paintDriver(true)}

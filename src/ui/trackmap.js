@@ -74,9 +74,9 @@ export function createTrackMap(canvas,{active=()=>true}={}){
         const kmh=Math.round((M.v[ci]+(M.v[(ci+1)%n]-M.v[ci])*cf)*3.6);tag(px[0],px[1]+38*U,kmh+' km/h',U,1,'#e10600')}}
     g.globalCompositeOperation='source-over'}
   function spark(x,y,r){g.globalCompositeOperation='lighter';const G=g.createRadialGradient(x,y,0,x,y,r);G.addColorStop(0,'rgba(255,255,255,1)');G.addColorStop(.22,'rgba(255,255,255,.9)');G.addColorStop(.4,'rgba(255,120,90,.5)');G.addColorStop(1,'rgba(255,40,20,0)');g.fillStyle=G;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.globalCompositeOperation='source-over'}
-  function tag(x,y,text,U,al,bg){const fs=Math.max(11,12.5*U);g.globalAlpha=al;g.font=`800 ${fs}px -apple-system,"Segoe UI",Arial,sans-serif`;const tw=g.measureText(text).width,W=tw+fs*1.3,H=fs*1.75,l=cl(x-W/2,4,w-W-4),tp=cl(y-H,4,h-H-4);
+  function tag(x,y,text,U,al,bg){const fs=Math.max(11,12.5*U);g.globalAlpha=al;g.font=`800 ${fs}px -apple-system,"Reloaded UI","Segoe UI",Arial,sans-serif`;const tw=g.measureText(text).width,W=tw+fs*1.3,H=fs*1.75,l=cl(x-W/2,4,w-W-4),tp=cl(y-H,4,h-H-4);
     g.fillStyle=bg;g.beginPath();g.roundRect(l,tp,W,H,3);g.fill();g.fillStyle='#fff';g.textAlign='center';g.textBaseline='middle';g.fillText(text,l+W/2,tp+H/2+.5);g.globalAlpha=1;return[l,tp,W,H]}
-  function labels(at,U,al){const used=[],hit=(l,t,W,H)=>used.some(r=>l<r[0]+r[2]+5&&l+W+5>r[0]&&t<r[1]+r[3]+4&&t+H+4>r[1]),fs=Math.max(11,12.5*U);g.font=`800 ${fs}px -apple-system,"Segoe UI",Arial,sans-serif`;
+  function labels(at,U,al){const used=[],hit=(l,t,W,H)=>used.some(r=>l<r[0]+r[2]+5&&l+W+5>r[0]&&t<r[1]+r[3]+4&&t+H+4>r[1]),fs=Math.max(11,12.5*U);g.font=`800 ${fs}px -apple-system,"Reloaded UI","Segoe UI",Arial,sans-serif`;
     for(const N of M.names){const a=at(N.i),W=g.measureText(N.t).width+fs*1.3,H=fs*1.75,l=cl(a.x-W/2,4,w-W-4);let up=24*U;while(up<120*U&&hit(l,a.y-up-H,W,H))up+=10*U;const t=Math.max(4,a.y-up-H);if(hit(l,t,W,H))continue;used.push([l,t,W,H]);
       g.globalAlpha=al;g.strokeStyle='rgba(255,255,255,.6)';g.lineWidth=1.2;g.beginPath();g.moveTo(a.x,a.y-4*U);g.lineTo(a.x,t+H);g.stroke();g.fillStyle='#fff';g.beginPath();g.arc(a.x,a.y,3*U,0,7);g.fill();tag(a.x,t+H,N.t,U,al,'rgba(10,12,17,.86)')}
     g.globalAlpha=1}

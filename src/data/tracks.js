@@ -3,6 +3,7 @@
 // Centrelines: TUMFTM racetrack-database (LGPL-3.0), converted by tools/track2json.py.
 // circuits raced by day or by night (times): `env` is the look for the time chosen (tod.v, saved with the settings)
 export const tod={v:'night'};
+export const YEAR=2027;   // the season on boards and podiums
 const YAS={
   night:{night:true,stars:1,fireworks:true,skyRamp:[[0,.05,.032,.04],[.1,.012,.015,.042],[.5,.0015,.003,.01]],lamps:true,skySun:[.62,62],sun:[120,62],sunColor:0xf0f4ff,sunI:3.2,sky:0x05070f,fog:0x1a1420,fogNear:500,fogFar:5200,hemi:[0x5c6c9c,0x2c2824,0.4],exposure:1.05,floodAmb:[.40,.42,.47],gloss:.2,grade:{sat:1.15,con:1.17,warm:0,vig:0.25},ground:0x1a1712},
   // the Grand Prix starts at sunset: gold on the horizon, rose, then deep blue with the first stars

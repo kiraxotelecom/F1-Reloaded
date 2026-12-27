@@ -103,7 +103,7 @@ export function drawHud(ctx,view,R){
   const now=performance.now();
   if(raceGen!==R.gen){raceGen=R.gen;el.btk.__v=0;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
   // lap / timing
-  const lap=Math.min(p.lap+1,R.laps),SS=R.sess;cls(el.hud,'sess',!!SS);if(SS){const k=(SS.flag?0:Math.ceil(SS.left));set(el.lapn,p.q.best?'P'+(sessOrder(R).indexOf(p)+1):'–');set(el.lapt,String(R.cars.length));set(el.trk,SS.flag?'FLAG':`${k/60|0}:${String(k%60).padStart(2,'0')}`);set(el.kind,SS.id);set(el.lapw,'POS');const cut=SS.cut&&sessOrder(R)[SS.cut-1];set(el.need,cut?cut.q.best?fmt(cut.q.best):'No time yet':fmt(sessOrder(R)[0].q.best));set(el.needl,cut?'To go through':'Fastest')}
+  const lap=Math.min(p.lap+1,R.laps),SS=R.sess;cls(el.hud,'sess',!!SS);if(SS){const k=(SS.flag?0:Math.ceil(SS.left));set(el.lapn,p.q.best?'P'+(sessOrder(R).indexOf(p)+1):'–');set(el.lapt,String(R.cars.length));set(el.trk,SS.flag?'FLAG':`${k/60|0}:${String(k%60).padStart(2,'0')}`);set(el.kind,SS.type==='practice'?'FP':SS.id);set(el.lapw,'POS');const cut=SS.cut&&sessOrder(R)[SS.cut-1];set(el.need,cut?cut.q.best?fmt(cut.q.best):'No time yet':fmt(sessOrder(R)[0].q.best));set(el.needl,cut?'To go through':'Fastest')}
   else{set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());set(el.kind,'RACE');set(el.lapw,'LAP')}
   const lt=live&&!(SS&&p.inPit)?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
   const lastT=p.laps&&p.laps.length?p.laps[p.laps.length-1]:null;set(el.last,fmt(lastT));set(el.best,fmt(p.best));

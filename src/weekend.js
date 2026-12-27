@@ -13,8 +13,8 @@ export const SPRINTS=['marina_bay'];   // circuits with a sprint weekend in the 
 // Q2 and Q3 start with those who are still in: 22 -> 16 -> 10
 const P=(id,name,day)=>({id,name,day,type:'practice',len:9*M,cut:0}),QF=(id,name,day,len,cut,from)=>({id,name,day,type:'quali',len:len*M,cut,from});
 const FORMAT={
-  normal:[P('FP1','Practice 1','Friday'),P('FP2','Practice 2','Friday'),QF('Q1','Qualifying 1','Saturday',10,16),QF('Q2','Qualifying 2','Saturday',8,10,'Q1'),QF('Q3','Qualifying 3','Saturday',6,0,'Q2'),{id:'R',name:'Race',day:'Sunday',type:'race'}],
-  sprint:[P('FP1','Practice 1','Friday'),QF('SQ1','Sprint qualifying 1','Friday',8,16),QF('SQ2','Sprint qualifying 2','Friday',6,10,'SQ1'),QF('SQ3','Sprint qualifying 3','Friday',5,0,'SQ2'),{id:'S',name:'Sprint',day:'Saturday',type:'race',sprint:true},
+  normal:[P('FP1','Free practice','Friday'),QF('Q1','Qualifying 1','Saturday',10,16),QF('Q2','Qualifying 2','Saturday',8,10,'Q1'),QF('Q3','Qualifying 3','Saturday',6,0,'Q2'),{id:'R',name:'Race',day:'Sunday',type:'race'}],
+  sprint:[P('FP1','Free practice','Friday'),QF('SQ1','Sprint qualifying 1','Friday',8,16),QF('SQ2','Sprint qualifying 2','Friday',6,10,'SQ1'),QF('SQ3','Sprint qualifying 3','Friday',5,0,'SQ2'),{id:'S',name:'Sprint',day:'Saturday',type:'race',sprint:true},
     QF('Q1','Qualifying 1','Saturday',10,16),QF('Q2','Qualifying 2','Saturday',8,10,'Q1'),QF('Q3','Qualifying 3','Saturday',6,0,'Q2'),{id:'R',name:'Race',day:'Sunday',type:'race'}]};
 // how many go on from Qualifying 1 and 2, by the number of cars in the weekend
 export const FIELDS=[10,16,22];const CUTS={10:[7,5],16:[12,8],22:[16,10]},made={};
@@ -22,8 +22,8 @@ const formatOf=(id,n=22)=>made[id+n]??=FORMAT[SPRINTS.includes(id)?'sprint':'nor
 export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix'};
 
 let W=null;try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===V&&trackInfo(s.track)&&!trackInfo(s.track).soon&&DRIVERS.some(d=>d.code===s.driver)){W=s;W.setup={tyre:'mid',...fitSetup(W.setup)};
-  // weekends saved when there were three practice sessions
-  if(W.plan.some(p=>p.id==='FP3')){W.plan=W.plan.filter(p=>p.id!=='FP3');delete W.res.FP3;if(W.at>2)W.at--}}}catch(e){}
+  // weekends saved when there were two or three practice sessions
+  for(const[id,i]of[['FP3',2],['FP2',1]])if(W.plan.some(p=>p.id===id)){W.plan=W.plan.filter(p=>p.id!==id);delete W.res[id];if(W.at>i)W.at--}}}catch(e){}
 export const weekend=()=>W;
 export const save=()=>{try{W?localStorage.setItem(KEY,JSON.stringify(W)):localStorage.removeItem(KEY)}catch(e){}};
 // the choices of the menus come back once a session is left
