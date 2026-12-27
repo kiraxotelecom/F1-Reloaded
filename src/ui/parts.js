@@ -45,7 +45,16 @@ const L='stroke-linecap="round" fill="none"',I={
 I.dusk=I.late;
 export const icon=k=>`<svg viewBox="0 0 24 24">${I[k]||I.day}</svg>`;
 export const skyIcon=(wx,tod)=>icon(wx&&wx!=='dry'?wx:tod==='night'?'night':tod==='dusk'||tod==='late'?'late':'day');
-export const TOD={day:'Day',late:'Late',dusk:'Dusk',night:'Night'};
+// the start time on the clock that goes with each light of a circuit
+const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',late:'18:00'},marina_bay:{dusk:'19:00',night:'20:00'},yas_marina:{day:'14:00',dusk:'17:30',night:'20:00'}};
+export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
+// the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
+// Add more to a circuit and the screens fade from one to the next
+const PICS={bahrain:[['bahrain_gp_v2',46]],spa:[['spa_gp',70]],monza:[['monza_v2',0]],marina_bay:[['marina_bay_gp',52]],yas_marina:[['yas_marina_v3',12]]};
+export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
+export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');
+  const put=()=>{const my=id,[f,x]=PICS[id][i],src=`assets/ui/circuits/${f}.jpg`,m=new Image();m.onload=()=>{if(my!==id)return;const n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=bl.style.backgroundImage=`url(${src})`;L[n].style.setProperty('--px',x+'%');L[n].classList.add('on');L[1-n].classList.remove('on')};m.src=src};
+  return{show(t){if(!PICS[t])return;if(t!==id){id=t;i=0;put()}clearInterval(T);if(PICS[t].length>1)T=setInterval(()=>{if(document.hidden)return;i=(i+1)%PICS[id].length;put()},8000)},stop(){clearInterval(T)}}}
 
 // a row of coloured choices: [value, label, small line, colour, picture, text colour when chosen]
 export const choices=(name,list,cur)=>`<div class="sg cbx">${list.map(([v,l,sub,c,pic,k])=>`<button data-rs="${name}" data-v="${v}" class="${String(v)===String(cur)?'on':''}" style="--c:${c};--k:${k||'#fff'}">${pic}<span>${l}${sub?`<small>${sub}</small>`:''}</span></button>`).join('')}</div>`;
@@ -53,3 +62,4 @@ export const ring=p=>`<svg class="ci" viewBox="0 0 36 36"><circle cx="18" cy="18
 export const gridPic=n=>`<svg class="ci w" viewBox="0 0 66 22">${Array.from({length:22},(_,i)=>`<rect x="${(i>>1)*6+.5}" y="${i%2?13:3}" width="4" height="7" rx="1.2" fill="currentColor" fill-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
 export const steps=(n,m)=>`<svg class="ci" viewBox="0 0 36 36">${Array.from({length:m},(_,i)=>`<rect x="${i*(36/m)+1.5}" y="${26-i*(20/(m-1||1))}" width="${36/m-3.5}" height="${8+i*(20/(m-1||1))}" rx="1.5" fill="currentColor" fill-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
 export const chevrons=n=>`<svg class="ci w" viewBox="0 0 54 26">${[0,1,2].map(i=>`<path d="M${4+i*16} 3l11 10-11 10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
+export const NAMEC={red_bull:'#3560ff',racing_bulls:'#b3c9ff',williams:'#3f8cff',aston_martin:'#00b58a',alpine:'#1fa9ff',ferrari:'#ff2a3f',haas:'#ff3355',audi:'#ff3b2f',cadillac:'#e4e9f2'};   // team colours bright enough for big letters on the dark home screen

@@ -73,7 +73,8 @@ function done(id,list){W.res[id]=list;W.at++;
   // sessions the player is no longer in are run on paper, one after the other (finishOut)
   save()}
 export function finishSession(R){const s=current(),L=sessionResult(R),me=L.find(q=>q.code===W.driver);if(me&&me.t&&(!W.best||me.t<W.best))W.best=me.t;done(s.id,L);return s}
-export function finishRace(R){const s=current(),O=classify(R),lead=O[0];done(s.id,O.map(c=>({code:c.code,team:c.team,t:c.best,time:raceTime(c),laps:c.lap,dnf:!!c.dnf,stops:c.stops||0,pen:c.pen||0,gap:lead?(raceTime(c)??0)-(raceTime(lead)??0):0})));return s}
+export function finishRace(R){const s=current(),O=classify(R),lead=O[0];(W.dec??={})[s.id]=R.decisions.filter(d=>d.sec).map(d=>({lap:d.lap,c:d.c.code,o:d.o?d.o.code:null,sec:d.sec,why:d.why}));   // penalties, for the news
+  done(s.id,O.map(c=>({code:c.code,team:c.team,t:c.best,time:raceTime(c),laps:c.lap,dnf:!!c.dnf,why:c.dnf?c.dnfWhy||null:null,stops:c.stops||0,pen:c.pen||0,gap:lead?(raceTime(c)??0)-(raceTime(lead)??0):0})));return s}
 // a driver as the simulation needs him
 export function carOf(code){const d=DRIVERS.find(q=>q.code===code),me=code===W.driver,t=me?W.team:seatOf(d),T=team(t),A=AI_LEVELS[W.level]||AI_LEVELS.medium;
   return{code,team:t,pw:T.pw,gr:T.gr,skill:d.skill,cons:d.cons,aggr:Math.min(1,(d.aggr??.7)*(AI_AGGR[W.aggr]||AI_AGGR.medium).k),pace:A.pace}}

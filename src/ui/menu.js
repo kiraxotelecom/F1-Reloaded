@@ -14,9 +14,9 @@ import{effects,EFFECTS}from'../setupfx.js';
 import{rotateStart}from'../track/track.js';
 import{createTrackMap}from'./trackmap.js';
 import * as GP from'../weekend.js';
-import{hubHTML,paintHub,paintResult}from'./weekend.js';
+import{hubHTML,paintHub,paintHeadline,paintNews,paintResult}from'./weekend.js';
 import{flagSVG}from'./flags.js';
-import{esc,fmtT,TYRES,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,TOD,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
+import{BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRES,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
 
 const $=id=>document.getElementById(id);
 const cool=()=>cfg.weather==='heavy'?10:cfg.weather==='light'?7:0;   // rain cools the air (and the road, to near the air)
@@ -29,18 +29,12 @@ const ICON={
   fp:'<circle cx="12" cy="13" r="7"/><path d="M12 13V9M10 3h4M12 3v3"/>',
   set:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>',
   mp:'<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3 3-5 6-5s6 2 6 5M15 15c3 0 6 1.5 6 4.5"/>'};
-const HINT=sw=>`<div class="mhint">${sw?`<span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd>${sw}</span>`:''}<span><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd>Navigate</span><span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Select</span><span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd>Back</span><span class="ponly"><kbd class="pad">Start</kbd>Continue</span><span class="r">F1 Reloaded · fan-made prototype</span></div>`;
-const NAMEC={red_bull:'#3560ff',racing_bulls:'#b3c9ff',williams:'#3f8cff',aston_martin:'#00b58a',alpine:'#1fa9ff',ferrari:'#ff2a3f',haas:'#ff3355',audi:'#ff3b2f',cadillac:'#e4e9f2'};   // team colours bright enough for big letters on the dark home screen
 const svg=k=>`<svg viewBox="0 0 24 24">${ICON[k]}</svg>`;
-const hd=(title,sub,right='<div class="me"></div>')=>`<div class="hd"><button class="back" data-back aria-label="Back"></button>
-  <div class="ttl"><h1>${title}</h1><p>${sub}</p></div><div class="hr">${right}</div></div>`;
 // real teams, or any driver in any car
 const stat=(n,v)=>`<div class="st"><span>${n}</span><i><u style="width:${v}%"></u></i><b>${v}</b></div>`;
 const logo=id=>`assets/ui/teams/${id}.jpg`; // cropped from the players' own team-grid image
 const rating=v=>Math.round(60+(v-0.94)/0.06*39); // team pw/gr 0.94..1.00 -> 60..99
 
-// driver badge (top right of every menu screen): helmet, number, name, then level and coins (rewards.js)
-const meHTML=d=>`<i style="background:#${(+d.helmet).toString(16).padStart(6,'0')}"></i><div><b>#${d.num} ${esc(d.code)}</b><span>${esc(d.name)}</span></div><div class="mewal"><b>LV ${levelOf(profile.xp)}</b><span><em>●</em> ${profile.coins.toLocaleString()}</span></div>`;
 export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
   const root=$('menu');
   root.innerHTML=`
@@ -72,11 +66,12 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
  <div class="dg" id="t-strip"></div>
  <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change car</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Continue</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span><kbd class="key tc">Drag</kbd><kbd class="pad tc">R</kbd><span class="tc">Turn the car</span></div>
  <button class="dmx"></button></section>
-<section class="scr fs" id="m-track"><div class="wbg dim" id="k-bg"></div><div class="shd">${hd('Choose a circuit','')}</div>
- <div class="k5" id="k-strip"></div>
- <div class="kb"><section class="kp"><canvas class="mp" id="k-map"></canvas><div class="kf" id="k-info"></div></section><section class="kp" id="k-cfg"></section></div>
- <div class="sgo"><button class="bigc" data-cont id="k-go">Continue ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span id="k-next">Race setup</span></small></button></div>
- ${HINT('Switch circuit')}</section>
+<section class="scr" id="m-track">${BACKDROP}
+ <h1 class="dti wd">Choose your circuit</h1><span class="dlv wd" id="k-lv"></span>
+ <div class="tin" id="k-info"></div><canvas class="tmp" id="k-map"></canvas>
+ <div class="tow" id="k-cfg"></div><div class="tsm" id="k-strip"></div>
+ <button class="dgo wd" data-cont id="k-go">Continue <span>›</span></button>
+ <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change circuit</span><kbd class="key">T</kbd><kbd class="pad">X</kbd><span>Start time</span><kbd class="key">W</kbd><kbd class="pad">Y</kbd><span>Weather</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Continue</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span></div></section>
 <section class="scr" id="m-setup">
  <div class="dst"><div class="sgr"><i></i><s></s></div><div class="cnm wd" id="s-big"></div><i class="spc" id="s-pic"></i><canvas class="swt" id="s-air" width="1220" height="716"></canvas>
   <div class="stg f"><b class="wd" id="s-tf"></b>Front grip</div><div class="stg r"><b class="wd" id="s-tr"></b>Rear grip</div><div class="stg u">Floor suction<b class="wd" id="s-tu"></b></div></div>
@@ -86,7 +81,7 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
  <div class="sfo" id="s-foot"></div>
  <button class="dgo wd" data-cont id="s-go"></button>
  <div class="hky"><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change</span><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd><span>Step</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Continue</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span></div></section>
-${hubHTML(hd,HINT(''))}
+${hubHTML()}
 <div class="busy" id="m-busy"></div>`;
 
   const S=cfg.setup;
@@ -112,7 +107,7 @@ ${hubHTML(hd,HINT(''))}
     root.querySelectorAll('[data-mode]').forEach(e=>e.textContent=gp?'Grand Prix':'Race now');
     if(name!=='setup')tunnel.stop();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    const W=(name==='gp'||name==='gpr')&&GP.weekend(),P=W?DRIVERS.find(d=>d.code===W.driver)||drv():drv();root.querySelectorAll('.me').forEach(el=>el.innerHTML=meHTML(P));
+    const P=drv();
     if(name==='main'){const T=TEAMS.find(t=>t.id===P.team)||team(),[first,...rest]=P.name.split(' ');
       $('h-lv').textContent='Level '+levelOf(profile.xp);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
       const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
@@ -120,14 +115,15 @@ ${hubHTML(hd,HINT(''))}
       gpShow();
       {const w=GP.weekend(),s=w&&GP.current();$('h-gp').textContent=s?`Next: ${s.id==='R'?'the race':s.id==='S'?'the sprint':s.type==='practice'?'practice':s.id} at the ${GP.gpName()}`:'A whole weekend: practice, qualifying and the race'}
       requestAnimationFrame(()=>focusFirst())}
-    else requestAnimationFrame(()=>{const s=root.querySelector('#m-driver.on .sel,#m-team.on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&(document.activeElement===document.body||!document.activeElement.offsetParent))s.focus({preventScroll:true})});
+    else requestAnimationFrame(()=>{const s=root.querySelector(':is(#m-driver,#m-team,#m-track,#m-gpn).on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&(document.activeElement===document.body||!document.activeElement.offsetParent))s.focus({preventScroll:true})});
     if(name==='driver'){paintDriver(true)}
     if(name==='team'){paintTeam()}
     if(name==='track')showTrack(true);
     if(name==='setup'){step=0;fitTyre();openSetup()}
-    if(name==='gp'){sure=0;paintHub()}
-    if(name==='gpr'){after=!!arg&&arg[0]!=='=';paintResult(String(arg).replace('=',''),after)}
-    if(name!=='track'&&tmap)tmap.stop()
+    if(name==='gp'){sure=0;showHub()}else clearInterval(newsT);
+    if(name==='gpn')showNews(newsAt,true);
+    if(name==='gpr'){after=!!arg&&arg[0]!=='=';paintResult(String(arg).replace('=',''),after,'Level '+levelOf(profile.xp))}
+    if(name!=='track'){kPics.stop();if(tmap)tmap.map.stop()}if(name!=='gp'){gPics.stop();if(gmap)gmap.map.stop()}
   }
   // driver
   // driver: pick a real 2026 grid driver (custom drivers come with multiplayer); the team follows the driver
@@ -164,8 +160,9 @@ ${hubHTML(hd,HINT(''))}
   let focusT=0;const previewFocus=b=>{if(!b)return;clearTimeout(focusT);
     if(b.dataset.drv&&cur==='driver')focusT=setTimeout(()=>selectDriver(b.dataset.drv),140);
     else if(b.dataset.team&&cur==='team')focusT=setTimeout(()=>selectTeam(b.dataset.team),320);   // car GLBs load: wait for the skim to settle
-    else if(b.dataset.tk!=null&&cur==='track')focusT=setTimeout(()=>selectTrack(+b.dataset.tk),200)};
-  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv],[data-team],[data-tk]')));
+    else if(b.dataset.tk!=null&&cur==='track')focusT=setTimeout(()=>selectTrack(+b.dataset.tk),200);
+    else if(b.dataset.story!=null&&cur==='gpn')focusT=setTimeout(()=>{if(+b.dataset.story!==newsAt)showNews(+b.dataset.story)},140)};
+  root.addEventListener('focusin',e=>previewFocus(e.target.closest('[data-drv],[data-team],[data-tk],[data-story]')));
   // team
   $('t-strip').innerHTML=TEAMS.map(t=>`<button class="dt ct" data-team="${t.id}" style="--k:${NAMEC[t.id]||t.color}" aria-label="${esc(t.name)}"><i style="background-image:url(assets/ui/cars_studio/${t.id}_s.webp)"></i><img src="assets/ui/teams/round/${t.id}.webp" alt=""><s></s></button>`).join('');
   // the car's ratings: a rev counter for the overall score, three light columns for the rest; white marks are the grid average
@@ -206,20 +203,36 @@ ${hubHTML(hd,HINT(''))}
   // track
   const maps=new Map();
   const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${trackInfo(id)?.data||id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
-  // ---- the circuit screen: five picture cards, the circuit in 3D (trackmap.js), time of day and weather ----
-  $('k-strip').innerHTML=TRACKS.map((t,i)=>`<button class="kc" data-tk="${i}"><u style="background-image:url(assets/ui/circuits/${t.card||t.data||t.id}.jpg);--p:${t.id==='spa'?50:60}%"></u><div><b>${esc(t.name)}</b><span>${esc(t.id==='bahrain'?'Sakhir':t.country)}</span></div></button>`).join('');
-  let tmap=null,mapOf=null;
-  const opt=(attr,list,cur)=>list.map(([v,n,k])=>`<button class="ko${String(v)===String(cur)?' on':''}" ${attr}="${v}">${icon(k||v)}${n}</button>`).join('');
-  async function showTrack(){const T=TRACKS[trackIdx],my=++mapTok,air=(AIR[T.id]??24)-cool(),trk=air+(cool()?2:T.env.sun[1]>20?12:4),b=GP.bestLap(T.id);
-    root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('on',+b.dataset.tk===trackIdx));$('k-bg').style.backgroundImage=`url(assets/ui/circuits/${T.card||T.data||T.id}.jpg)`;
-    $('k-next').textContent=gp?'Weekend setup':'Race setup';
-    const info=d=>`<div><span>Length</span><b>${d?(d.length/1000).toFixed(3)+' km':'–'}</b></div><div><span>Turns</span><b>${TURNS[T.id]||'–'}</b></div><div><span>Grand Prix</span><b>${T.laps} laps</b></div><div class="bl"><span>Your best lap</span><b>${b?fmtT(b):'No time'}</b></div>`;
-    $('k-info').innerHTML=info(maps.get(T.id)&&maps.get(T.id).done);
-    $('k-cfg').innerHTML=`<div class="kr"><p>Time of day</p><div>${T.times?opt('data-tod',[...T.times.map(t=>[t,TOD[t]||t]),['random','Random']],cfg.todRnd?'random':T.times.includes(timeOf.v)?timeOf.v:T.times[0]):`<button class="ko on">${icon('day')}Afternoon</button>`}</div></div>
-      <div class="kr"><p>Weather</p><div>${opt('data-wx',[['dry','Dry','day'],['light','Light rain'],['heavy','Heavy rain'],['mixed','Changeable'],['random','Random']],cfg.wxRnd?'random':cfg.weather||'dry')}</div></div><p class="kq">${cfg.wxRnd||cfg.todRnd?'Random is new for every race':`Air ${air}°C, track ${trk}°C`}, ${gp?cfg.gpCars||22:Math.max(2,cfg.grid||2)} cars</p>`;
+  // ---- the circuit screen: the circuit in 3D (trackmap.js) and its facts, start time and weather, small pictures of all circuits ----
+  $('k-strip').innerHTML=TRACKS.map((t,i)=>`<button data-tk="${i}" aria-label="${esc(t.name)}" style="background-image:url(assets/ui/circuits/${t.card||t.data||t.id}.jpg)"><i>${t.flag}</i></button>`).join('');
+  const kPics=backPictures($('m-track')),gPics=backPictures($('m-gp'));
+  let tmap=null,gmap=null,drop='';   // drop: the list that is open, tod or wx
+  const WXL=[['random','Random'],['dry','Dry'],['light','Light rain'],['heavy','Heavy rain'],['mixed','Changing']];
+  const timesOf=T=>T.times?[...T.times.map(t=>[t,clockAt(T.id,t)]),['random','Random']]:[['day',clockAt(T.id)]],timeNow=T=>!T.times?'day':cfg.todRnd?'random':T.times.includes(timeOf.v)?timeOf.v:T.times[0],wxNow=()=>cfg.wxRnd?'random':cfg.weather||'dry';
+  const bigName=(el,w)=>{const h=el.querySelector('h2'),f=w*parseFloat(getComputedStyle(h).fontSize)/98/h.offsetWidth;if(f<1)h.style.fontSize=`calc(${98*f}*var(--u))`};
+  function paintSky(){const T=TRACKS[trackIdx],it=(k,name,L,v)=>{const[,n]=L.find(q=>q[0]===v)||L[0],ic=v=>icon(v==='dry'?'day':v),one=L.length<2;
+      return`<div>${drop===k?`<div class="tpo">${L.map(([o,l])=>`<button data-${k}="${o}" class="${o===v?'on':''}">${ic(o)}${l}</button>`).join('')}</div>`:''}<span>${name}</span><button class="tdr" data-drop="${k}" ${one?'disabled':''} aria-label="${name}: ${n}" aria-expanded="${drop===k}">${ic(v)}${n}${one?'':'<i></i>'}</button></div>`};
+    $('k-cfg').innerHTML=it('tod','Start time',timesOf(T),timeNow(T))+it('wx','Weather',WXL,wxNow())}
+  function setDrop(k){if(k==='tod'&&!TRACKS[trackIdx].times)return;const was=drop;drop=drop===k?'':k;paintSky();refocus(drop?`[data-${drop}].on`:`[data-drop="${was}"]`)}
+  function setTime(v){const L=TRACKS[trackIdx].times;if(!L)return;cfg.todRnd=v==='random';if(!cfg.todRnd)cfg.tod=timeOf.v=v;else if(!L.includes(timeOf.v))timeOf.v=L[0];saveCfg()}
+  // the wheel over start time or weather goes through the choices
+  $('k-cfg').addEventListener('wheel',e=>{const b=e.target.closest('#k-cfg>div'),d=b&&b.querySelector('[data-drop]');if(!d||d.disabled)return;e.preventDefault();const now=performance.now();if(now-(setDrop.t||0)<140||Math.abs(e.deltaY)<2)return;setDrop.t=now;
+    const k=d.dataset.drop,L=k==='tod'?timesOf(TRACKS[trackIdx]):WXL,v=k==='tod'?timeNow(TRACKS[trackIdx]):wxNow(),i=Math.max(0,Math.min(L.length-1,L.findIndex(q=>q[0]===v)+Math.sign(e.deltaY)));if(L[i][0]!==v){(k==='tod'?setTime:setWeather)(L[i][0]);paintSky()}},{passive:false});
+  async function drawMap(cv,T,get,on){const d=await mapData(T.id);if(!d||!on())return d;maps.get(T.id).done=d;const m=get();if(m.of!==T.id){m.of=T.id;m.map.set(d,T)}else m.map.wake();return d}
+  async function showTrack(){const T=TRACKS[trackIdx],my=++mapTok,d0=maps.get(T.id)&&maps.get(T.id).done;drop='';
+    root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));$('k-lv').textContent='Level '+levelOf(profile.xp);kPics.show(T.id);
     if(cfg.track!==T.id){cfg.track=T.id;saveCfg()}
-    const d=await mapData(T.id);if(my!==mapTok||!d||cur!=='track')return;const P=maps.get(T.id);P.done=d;$('k-info').innerHTML=info(d);
-    tmap??=createTrackMap($('k-map'),{active:()=>cur==='track'&&!setOpen()});if(mapOf!==T.id){mapOf=T.id;tmap.set(d,T)}else tmap.wake()}
+    const km=d=>d?(d.length/1000).toFixed(3)+' km':'–';
+    $('k-info').innerHTML=`<p class="tcy wd"><i>${T.flag}</i>${esc(T.id==='bahrain'?'Sakhir':T.country)}</p><h2 class="wd">${esc(T.name.replace(/-.*/,''))}</h2><div class="tfx"><div><span>Length</span><b class="wd" id="k-km">${km(d0)}</b></div><div><span>Turns</span><b class="wd">${TURNS[T.id]||'–'}</b></div><div><span>Grand Prix</span><b class="wd">${T.laps} laps</b></div></div>`;
+    bigName($('k-info'),690);paintSky();
+    const d=await drawMap($('k-map'),T,()=>tmap??={map:createTrackMap($('k-map'),{active:()=>cur==='track'&&!setOpen()})},()=>my===mapTok&&cur==='track');if(d&&my===mapTok&&$('k-km'))$('k-km').textContent=km(d)}
+  // the weekend, with the circuit drawn before the first session, and its news changing by itself
+  let newsAt=0,newsT=0;
+  function showHub(){const w=GP.weekend();if(!w)return;gPics.show(w.track);newsAt=0;paintHub('Level '+levelOf(profile.xp));bigName($('gp-b'),760);
+    clearInterval(newsT);newsT=setInterval(()=>{if(cur!=='gp'||document.hidden)return;newsAt=paintHeadline(newsAt+1)},6000);
+    if(!$('gp-map').hidden)drawMap($('gp-map'),trackInfo(w.track),()=>gmap??={map:createTrackMap($('gp-map'),{active:()=>cur==='gp'&&!setOpen()})},()=>cur==='gp')}
+  function showNews(i,load){newsAt=paintNews(i,load,'Level '+levelOf(profile.xp))}
+  function cycleNews(k){const n=root.querySelectorAll('#gn-s button').length;if(!n)return;showNews((newsAt+k+n)%n);refocus(`[data-story="${newsAt}"]`)}
   function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
   function setWeather(v){cfg.wxRnd=v==='random';if(cfg.wxRnd)v='dry';cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid';saveCfg()}
   function cycleTrack(k){const i=(trackIdx+k+TRACKS.length)%TRACKS.length;selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
@@ -268,7 +281,7 @@ ${hubHTML(hd,HINT(''))}
   function setStep(n){if(!gp&&n===1)n=step?0:2;step=Math.max(0,Math.min(2,n));paintSetup();$('s-go').focus({preventScroll:true})}
   let starting=false;   // a second press while the race loads does nothing
   async function start(id,lucky){if(starting)return;starting=true;busy('Loading '+trackInfo(id).name+'…');try{await onStart(id,lucky)}finally{starting=false;busy('')}}
-  root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const ds=b.dataset;
+  root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b&&drop&&cur==='track')setDrop(drop);if(!b||b.disabled)return;const ds=b.dataset;
     if(ds.go==='opts'){gp=false;show('driver')}   // what Race now uses: driver, car, rivals, length, car setup
     if(ds.go==='gp'){gp=true;show(GP.weekend()&&!GP.isOver()?'gp':'driver')}
     if(ds.settings!=null){onSettings();requestAnimationFrame(()=>{const c=$('close');c&&c.focus()})}
@@ -277,13 +290,17 @@ ${hubHTML(hd,HINT(''))}
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null)selectTrack(+ds.tk);
-    if(ds.wx){setWeather(ds.wx);await showTrack();refocus(`[data-wx="${ds.wx}"]`)}
+    if(ds.drop)setDrop(ds.drop);else if(drop&&!ds.wx&&!ds.tod){drop='';if(cur==='track')paintSky()}
+    if(ds.wx){setWeather(ds.wx);setDrop('wx')}
+    if(ds.tod){setTime(ds.tod);setDrop('tod')}
+    if(ds.news!=null)show('gpn');
+    if(ds.story)showNews(+ds.story);
     if(ds.tod){const L=TRACKS[trackIdx].times;cfg.todRnd=ds.tod==='random';if(!cfg.todRnd)cfg.tod=timeOf.v=ds.tod;else if(!L.includes(timeOf.v))timeOf.v=L[0];saveCfg();showTrack();refocus(`[data-tod="${ds.tod}"]`)}
     if(ds.step)setStep(+ds.step);
     if(ds.jump){if(ds.jump==='0')setStep(0);else show(ds.jump)}
-    if(ds.gpnew!=null){if(ds.sure==null&&!sure){sure=1;b.innerHTML='Sure?<small>This weekend is deleted</small>';return}GP.dropWeekend();onLeaveWeekend();gp=true;show('driver')}
+    if(ds.gpnew!=null){if(ds.sure==null&&!sure){sure=1;b.querySelector('span').textContent='Sure? This weekend is deleted';return}GP.dropWeekend();onLeaveWeekend();gp=true;show('driver');return}
     if(ds.gpgo!=null){busy('Loading '+trackInfo(GP.weekend().track).name+'…');try{await onSession()}finally{busy('')}return}
-    if(ds.gpskip!=null){b.disabled=true;onSkip()}
+    if(ds.gpskip!=null){b.disabled=true;b.textContent='Working out the times…';onSkip()}
     if(ds.gpres)show('gpr','='+ds.gpres);
     if(ds.gphub!=null){show('gp');return}
     if(ds.gpquit!=null){onLeaveWeekend();show('main')}
@@ -294,37 +311,41 @@ ${hubHTML(hd,HINT(''))}
   const refocus=q=>{const e=root.querySelector('.scr.on '+q);e&&e.focus({preventScroll:true})};
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
   const setOpen=()=>$('set').style.display==='block';
-  const scope=()=>setOpen()?$('set'):root.querySelector('.scr.on');
+  const scope=()=>setOpen()?$('set'):drop&&cur==='track'&&$('k-cfg').querySelector('.tpo')||root.querySelector('.scr.on');
   const focusables=()=>inside(scope());
   function focusFirst(){const s=root.querySelector('#m-main .hb.on')||root.querySelector(GP.weekend()?'#m-main [data-go=gp]':'#m-main .hb');if(!s)return;s.classList.add('on');s.focus({preventScroll:true})}
   function move(dx,dy){const els=focusables();if(!els.length)return;let a=document.activeElement;
     if(!els.includes(a)){a=['.hb.on','.sel','[data-cont]','.on'].map(q=>scope().querySelector(q)).find(e=>els.includes(e))||els[0];a.focus({preventScroll:true});mark(a);return}
     if(dy&&a.dataset.scroll!=null){const p=a.closest('.st-body'),t=p.scrollTop;p.scrollTop+=dy*130;if(p.scrollTop!==t)return}   // a page of text: up / down reads it
     if(a.closest('.strip'))a.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
-    let best=pick(els,a,dx,dy);if(best&&best.matches('.dt')&&!a.matches('.dt'))best=root.querySelector('.scr.on .dt.sel')||best;
+    let best=pick(els,a,dx,dy);if(best&&best.matches('.dt,.tsm button,.tnt button')&&!a.matches('.dt,.tsm button,.tnt button'))best=root.querySelector('.scr.on :is(.dt,.tsm button,.tnt button).sel')||best;
     // setup: into a row of choices means to the one chosen; along the row chooses
     {const row=best&&!setOpen()&&best.closest('#m-setup .sgm,#m-setup .t5,#m-setup .pre'),same=row&&row.contains(a);if(row&&!same)best=row.querySelector('.on')||best;else if(same&&!row.matches('.pre')){best.click();return}}
       // back to the row: to the driver or car chosen, not the nearest one
     if(best){best.focus({preventScroll:true});mark(best);previewFocus(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
-  function back(){if(setOpen()){$('close').click();return}if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(cur==='gpr'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
+  function back(){if(setOpen()){$('close').click();return}if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(drop&&cur==='track'){setDrop(drop);return}if(cur==='gpr'||cur==='gpn'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
   // one remembered selection on the main list: hover and keyboard focus are the same state
   function mark(b){if(!b||!b.matches('.hb'))return;root.querySelectorAll('.hb.on').forEach(x=>x!==b&&x.classList.remove('on'));b.classList.add('on')}
   root.addEventListener('focusin',e=>mark(e.target.closest('.hb')));
   root.addEventListener('pointerover',e=>{const b=e.target.closest('.hb');if(b&&!b.classList.contains('on')){b.focus({preventScroll:true});mark(b)}});
   const DIRS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
+  // one key (or a button of the gamepad) for the small things of a screen
+  const KEYS={track:{t:'[data-drop=tod]',w:'[data-drop=wx]','#2':'[data-drop=tod]','#3':'[data-drop=wx]'},gp:{s:'[data-gpskip]',p:'[data-news]',n:'[data-gpnew]','#2':'[data-gpskip]','#3':'[data-news]'}},press=q=>{const b=root.querySelector('.scr.on '+q);if(b&&!b.disabled)b.click()};
   // Enter (A) on the driver, team or circuit that is already chosen goes on to the next screen
-  const goOn=f=>{const c=f&&f.matches&&f.matches('[data-drv].sel,[data-team].sel,[data-tk].on,#m-setup [data-rs].on,#m-setup [data-tyre].on,#m-setup [data-preset].on,#m-setup input')&&root.querySelector('.scr.on [data-cont]');if(c)c.click();return!!c};
+  const goOn=f=>{const c=f&&f.matches&&f.matches('[data-drv].sel,[data-team].sel,[data-tk].sel,#m-setup [data-rs].on,#m-setup [data-tyre].on,#m-setup [data-preset].on,#m-setup input')&&root.querySelector('.scr.on [data-cont]');if(c)c.click();return!!c};
   addEventListener('keydown',e=>{if(!root.classList.contains('on')||$('m-busy').classList.contains('on')||window.bindCapture)return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
     else if(e.key==='Enter'&&!setOpen()&&a&&a.matches('[data-drv],[data-team],[data-tk],#m-setup [data-rs],#m-setup [data-tyre],#m-setup [data-preset],#m-setup input')&&(e.repeat||goOn(a)))e.preventDefault();
+    else if(!setOpen()&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.repeat&&KEYS[cur]&&KEYS[cur][e.key.toLowerCase()])press(KEYS[cur][e.key.toLowerCase()]);
+    else if((e.key==='q'||e.key==='e')&&cur==='gpn')cycleNews(e.key==='e'?1:-1);
     else if((e.key==='q'||e.key==='e')&&(cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()){({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:k=>setStep(step+k)})[cur](e.key==='e'?1:-1)}
     else if(e.key==='Escape'||(e.key==='Backspace'&&a.tagName!=='INPUT')){e.preventDefault();back()}});
   // gamepad: polled only while the menus are open
   let padRaf=0,padHeld='',padNext=0,padBtn=[];
   function pollPad(now){padRaf=requestAnimationFrame(pollPad);const gp=activePad();if(!gp)return;
     const B_=padButtons(gp),b=i=>!!B_[i],busyNow=$('m-busy').classList.contains('on');
-    if(window.bindCapture||(!root.classList.contains('on')&&!setOpen())){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7),b(9)];turn(0);return}   // racing: the race reads the pad
+    if(window.bindCapture||(!root.classList.contains('on')&&!setOpen())){padHeld='';padBtn=[b(0),b(1),b(4),b(5),b(6),b(7),b(9),b(2),b(3)];turn(0);return}   // racing: the race reads the pad
     const dir=busyNow?'':padDir(gp,B_);
     if(dir){document.body.classList.add('pad');
       if(dir!==padHeld||now>=padNext){if(scope()&&document.activeElement&&document.activeElement.type==='range'&&(dir==='l'||dir==='r')){stepRange(document.activeElement,dir==='r'?1:-1)}
@@ -336,12 +357,14 @@ ${hubHTML(hd,HINT(''))}
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
     if(setOpen()&&window.settingsTab){if(LB&&!padBtn[2])window.settingsTab(-1);if(RB&&!padBtn[3])window.settingsTab(1)}
     if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()&&!busyNow){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:k=>setStep(step+k)})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
+    if(cur==='gpn'&&!setOpen()){if(LB&&!padBtn[2])cycleNews(-1);if(RB&&!padBtn[3])cycleNews(1)}
+    if(KEYS[cur]&&!setOpen()&&!busyNow)for(const[i,k]of[[2,'#2'],[3,'#3']])if(b(i)&&!padBtn[i+5]){document.body.classList.add('pad');press(KEYS[cur][k])}
     if(A&&!padBtn[0]&&!busyNow){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f)){if(setOpen()||!goOn(f))f.click()}else move(0,1)}
     // Start = the screen's Continue / Start race button
     if(b(9)&&!padBtn[6]&&setOpen()&&root.classList.contains('on'))back();
     else if(b(9)&&!padBtn[6]&&!setOpen()&&cur!=='main'&&!busyNow){const c=root.querySelector('.scr.on [data-cont]');c&&c.click()}
     if(B&&!padBtn[1]&&!busyNow){document.body.classList.add('pad');back()}
-    padBtn=[A,B,LB,RB,LT,RT,b(9)]}
+    padBtn=[A,B,LB,RB,LT,RT,b(9),b(2),b(3)]}
   function turn(v){if(v)spin.by(v*9)}
   // car screen: drag the car to turn it
   {const el=$('t-spin');let lx=null;

@@ -9,51 +9,86 @@ import{order,release,canStart}from'../session.js';
 import{DRIVERS}from'../data/drivers.js';
 import{team}from'../data/teams.js';
 import{trackInfo}from'../data/tracks.js';
+import{stories}from'../news.js';
 import{portraitTag}from'./portraits.js';
 import{photo,camera,mirror}from'../render.js';
 import * as THREE from 'three';
 import{focusables,pick,stepRange}from'./nav.js';
-import{esc,fmtT,surname,ord,TYRES,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presets,movePresets,skyIcon,SETUP_DEFAULT}from'./parts.js';
+import{esc,fmtT,surname,ord,TYRES,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presets,movePresets,skyIcon,SETUP_DEFAULT,NAMEC,BACKDROP,clockAt}from'./parts.js';
 
 const $=id=>document.getElementById(id),drv=c=>DRIVERS.find(d=>d.code===c)||{name:c,code:c},logo=t=>`assets/ui/teams/round/${t}.webp`;
-const card=id=>{const T=trackInfo(id);return`assets/ui/circuits/${T.card||T.data||T.id}.jpg`};
 const tyreN=k=>(TYRES.find(t=>t.id===k)||TYRES[1]).n;
 const gapT=(q,L,i)=>q.dnf?'Out':q.time!=null?(i?(q.laps<L[0].laps?`+${L[0].laps-q.laps} lap${L[0].laps-q.laps>1?'s':''}`:'+'+q.gap.toFixed(3)):fmtT(q.time)):q.t==null?'No time':i&&L[0].t!=null?'+'+(q.t-L[0].t).toFixed(3):fmtT(q.t);
 const row=(q,i,L,me)=>`<div class="wo${q.code===me?' mine':''}"><b>${i+1}</b><i style="background:${team(q.team).color}"></i><img src="${logo(q.team)}" alt=""><span>${esc(surname(drv(q.code).name))}</span><em class="${q.dnf?'out':''}">${gapT(q,L,i)}</em></div>`;
 // what a session is about, in one line
 const goal=s=>{const nx=s.id.replace(/\d/,d=>+d+1);return s.type==='practice'?'Learn the circuit and try setups':s.type==='race'?s.sprint?'A short race for the start of the weekend':'The Grand Prix':s.cut?`Finish in the top ${s.cut} to reach ${nx}`:s.id==='SQ3'?'The fastest lap takes sprint pole':'The fastest lap takes pole position'};
-const field=(s,w)=>{const n=GP.carsIn(s,w);return`${n} cars${s.cut?`, ${n-s.cut} go out`:''}`};
 const label=s=>s.id==='R'?'Race':s.id==='S'?'Sprint':s.type==='practice'?'Practice':s.id;
 
-export const hubHTML=(hd,hint)=>`<section class="scr fs" id="m-gp"><div class="wbg dim" id="gp-bg"></div><div class="shd">${hd('<span id="gp-t"></span>','')}</div><div id="gp-b"></div>${hint}</section>
-<section class="scr fs" id="m-gpr"><div class="wbg dim" id="gr-bg"></div><div class="shd">${hd('<span id="gr-t"></span>','')}</div><div id="gr-b"></div>${hint}</section>`;
+export const hubHTML=()=>`<section class="scr" id="m-gp">${BACKDROP}
+ <h1 class="dti wd" id="gp-t"></h1><b class="dlv wd" id="gp-l"></b><div class="tin" id="gp-b"></div><canvas class="tmp" id="gp-map" hidden></canvas><div class="tnr" id="gp-r"></div>
+ <button class="tnw" data-news id="gp-n"></button><button class="tsk" id="gp-s"></button><button class="dgo wd" data-cont id="gp-go"></button><div class="twk" id="gp-w"></div>
+ <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Look at a session</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span id="gp-k"></span><b id="gp-ks"><kbd class="key">S</kbd><kbd class="pad">X</kbd><span>Skip</span></b><b id="gp-kn"><kbd class="key">P</kbd><kbd class="pad">Y</kbd><span>News</span></b><button class="hkb" data-gpnew id="gp-new"><kbd class="key">N</kbd><span></span></button><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Main menu</span></div></section>
+<section class="scr" id="m-gpn"><div class="dbg"></div><div class="dbg"></div><div class="tgl2"></div><div class="dst"><div class="dpc" id="gn-d"></div></div><div class="rzs"></div><i class="hbar"></i><i class="hbar r"></i>
+ <h1 class="dti wd">Paddock news</h1><b class="dlv wd" id="gn-l"></b><div class="tns" id="gn-b"></div><div class="tnt" id="gn-s"></div><p class="tfi">Quotes are fictional</p>
+ <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change story</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back to the weekend</span></div></section>
+<section class="scr" id="m-gpr"><div class="dbg"></div><div class="dbg"></div><div class="dcl"></div><div class="dst"><div class="rzn wd" id="gr-n"></div><div class="dpc" id="gr-d"></div></div><div class="rzs"></div><i class="hbar"></i><i class="hbar r"></i>
+ <h1 class="dti wd" id="gr-t"></h1><b class="dlv wd" id="gr-l"></b><div class="rz" id="gr-b"></div><div class="rzt" id="gr-h"></div>
+ <button class="dgo wd" data-cont data-gphub id="gr-go"></button><button class="rzq" data-gpquit id="gr-q">Save and quit</button>
+ <div class="hky"><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span id="gr-k"></span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>The weekend</span></div></section>`;
 
 // ---- the weekend ----
-export function paintHub(){const w=GP.weekend();if(!w)return;const F=GP.format(),s=GP.current(),T=trackInfo(w.track),long=F.length>7;
-  $('gp-bg').style.backgroundImage=`url(${card(w.track)})`;$('gp-t').textContent=GP.gpName();
-  const tl=F.map((q,i)=>{const r=w.res[q.id],k=GP.skyOf(q.id),me=r&&GP.placeIn(q.id),mine=me?r[me-1]:null,nx=q===s;
-    const a=r?(me?mine.sim?`P${me}, simulated`:mine.dnf?'Retired':`P${me}`:'Not in'):nx?`Next: ${q.type==='race'?GP.lapsOf(q)+' laps':GP.minutes(q)+' min'}`:q.type==='race'?GP.lapsOf(q)+' laps':GP.minutes(q)+' minutes',b=r?(mine&&!mine.dnf&&!long?fmtT(q.type==='race'?mine.t:mine.t):''):long?'':field(q,w);
-    return`<button class="${r?'done':nx?'next':''}" ${r?`data-gpres="${q.id}"`:nx?'data-gpgo':'disabled'}><b>${label(q)}</b>${skyIcon(k.wx,k.tod)}<span>${a}${b?`<br>${b}`:''}</span></button>`}).join('');
-  const last=[...F].reverse().find(q=>w.res[q.id]),L=last?w.res[last.id]:null,k=GP.skyOf(s?s.id:'R'),raceNext=s&&s.type==='race',G=raceNext?GP.gridFor(s):null;
-  const cutAt=last&&last.cut||0,list=raceNext&&!(last&&last.type==='race'&&!s.sprint&&false)?G.map((c,i)=>({code:c,team:c===w.driver?w.team:teamOf(c,w),t:GP.timeOf(c,s)})):L;
-  const std=list?`<section class="std${list.length>16?' full':''}"><h3>${raceNext?(s.sprint?'Sprint grid':'Starting grid'):s?`After ${label(last)}`:'Result'}</h3>${list.map((q,i)=>(cutAt&&!raceNext&&i===cutAt?'<div class="cutl"></div>':'')+(raceNext?row(q,0,[q],w.driver).replace('<b>1</b>',`<b>${i+1}</b>`):row(q,i,list,w.driver))).join('')}</section>`
-    :`<section class="std"><h3>This weekend</h3><p class="empty">${F.length>7?'Friday: one practice and sprint qualifying. Saturday: the sprint and qualifying. Sunday: the Grand Prix.':'One free practice to find a setup, then qualifying in three parts, then the race.'}</p><p class="empty">Any session can be skipped: your time is then worked out from your car and your driver.</p><p class="empty">The weekend is saved after every session.</p></section>`;
-  const me=s&&!GP.amIn(s)?0:1,fin=!s&&GP.placeIn('R'),fr=fin&&w.res.R[fin-1];
-  $('gp-b').innerHTML=`<div class="tl${long?' long':''}">${tl}</div><section class="ph" style="background-image:url(${card(w.track)})"><div><span><h2>${s?esc(s.name):fr.dnf?'Retired':fin===1?'Victory':`Finished ${ord(fin)}`}</h2><p>${s?goal(s):`${esc(surname(drv(w.driver).name))} at ${esc(T.name)}`}</p></span><em>${s?`${s.day} ${({late:'evening',dusk:'at dusk',night:'night'})[k.tod]||'afternoon'}<br>${WEATHER[k.wx]||'Dry'}`:`${GP.lapsOf(F[F.length-1])} laps`}</em></div></section>${std}
-    <div class="wft">${s?`<button class="gbtn lft" data-gpnew id="gp-new">New weekend<small>Leaves this one</small></button>${s.type==='race'?'':`<button class="gbtn sp" data-gpskip>Skip session<small>Your time is simulated</small></button>`}<button class="bigc" data-cont data-gpgo>${s.type==='race'?s.sprint?'Start sprint':'Start race':s.type==='practice'?'Practice':'Drive '+s.id} ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>To the garage</small></button>`
-      :`<button class="gbtn sp" data-back>Main menu</button><button class="bigc" data-cont data-gpnew data-sure>New weekend ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>Choose a circuit</small></button>`}</div>`}
+export function paintHub(level){const w=GP.weekend();if(!w)return;const F=GP.format(),s=GP.current(),T=trackInfo(w.track),me=w.driver,f=s||F[F.length-1],race=f.type==='race',k=GP.skyOf(f.id),last=[...F].reverse().find(q=>w.res[q.id]);
+  $('m-gp').style.setProperty('--c',NAMEC[w.team]||team(w.team).color);$('gp-t').textContent=GP.gpName();$('gp-l').textContent=level;
+  // the next session: when, what, what for
+  const fin=!s&&GP.placeIn('R'),fr=fin&&w.res.R[fin-1],G=s&&race?GP.gridFor(s):null,st=G?G.indexOf(me)+1:0;
+  const head=!s?fr.dnf?'Retired':fin===1?'Victory':`Finished ${ord(fin)}`:s.type==='practice'?'Practice':race?s.name:/^S/.test(s.id)?'Sprint qualifying':'Qualifying';
+  const sub=!s?`${surname(drv(me).name)} at ${T.name.replace(/-.*/,'')}`:race?st===1?'You start from pole':`You start ${ord(st)}`:(s.type==='quali'?s.id+': '+goal(s)[0].toLowerCase()+goal(s).slice(1):goal(s));
+  $('gp-b').innerHTML=`<p class="tcy wd"><i>${T.flag}</i>${f.day}, ${clockAt(w.track,k.tod)}</p><h2 class="wd">${esc(head)}</h2><p class="tgo">${esc(sub)}</p><div class="tfx"><div><span>Length</span><b class="wd">${race?GP.lapsOf(f)+' laps':GP.minutes(f)+' min'}</b></div><div><span>Weather</span><b class="wd">${{mixed:'Changing',light:'Light rain',heavy:'Heavy rain'}[k.wx]||'Dry'}</b></div><div><span>Cars</span><b class="wd">${GP.carsIn(f)}</b></div></div>`;
+  // the player and those around: the last result, before a race the grid
+  const L=G?G.map(c=>({code:c,team:c===me?w.team:teamOf(c,w),t:GP.timeOf(c,s)})):last?w.res[last.id]:null,i=L?L.findIndex(q=>q.code===me):-1,a=L?Math.max(0,Math.min(L.length-5,i-2)):0;$('gp-map').hidden=!!L;
+  $('gp-r').innerHTML=L?`<h4>${G?s.sprint?'Sprint grid':'Starting grid':s?`After ${last.type==='race'?'the sprint':last.type==='practice'?'practice':last.id}`:'Race result'}</h4>${L.slice(a,a+5).map((q,j)=>`<p class="${q.code===me?'me3':''}"><b>${a+j+1}</b><img src="${logo(q.team)}" alt=""><span>${esc(surname(drv(q.code).name))}</span><em>${G?q.t?fmtT(q.t):'No time':gapT(q,L,a+j)}</em></p>`).join('')}`:'';
+  // the timetable, day by day
+  const tile=q=>{const r=w.res[q.id],nx=q===s,p=r&&GP.placeIn(q.id),m=p?r[p-1]:null,y=GP.skyOf(q.id);
+    return`<button class="${r?'dn':nx?'nx':''}" ${r?`data-gpres="${q.id}"`:nx?'data-gpgo':'disabled'}><b class="wd">${label(q)}</b><span>${r?m?m.dnf?'Out':'P'+p:'–':q.type==='race'?GP.lapsOf(q)+' laps':GP.minutes(q)+' min'}</span>${r?'':skyIcon(y.wx,y.tod)}</button>`};
+  $('gp-w').className='twk'+(F.length>7?' long':'');$('gp-w').innerHTML=[...new Set(F.map(q=>q.day))].map(d=>`<section><h5>${d}</h5>${F.filter(q=>q.day===d).map(tile).join('')}</section>`).join('');
+  // the buttons
+  const go=$('gp-go'),sk=$('gp-s');for(const n of['data-gpgo','data-gpnew','data-sure'])go.removeAttribute(n);if(s)go.setAttribute('data-gpgo','');else{go.setAttribute('data-gpnew','');go.setAttribute('data-sure','')}
+  go.innerHTML=`${!s?'New weekend':race?s.sprint?'Start sprint':'Start race':s.type==='practice'?'Practice':'Drive '+s.id} <span>›</span>`;$('gp-k').textContent=!s?'New weekend':race?'Start':'Drive';
+  sk.disabled=false;sk.removeAttribute('data-gpskip');sk.removeAttribute('data-back');sk.hidden=!!s&&race;if(!s){sk.setAttribute('data-back','');sk.textContent='Main menu'}else if(!race){sk.setAttribute('data-gpskip','');sk.textContent='Skip session'}
+  $('gp-ks').hidden=!s||race;$('gp-new').hidden=!s;$('gp-new').querySelector('span').textContent='New weekend';paintHeadline(0)}
+const colour=t=>NAMEC[t]||team(t).color,face=(q,tag='div')=>`<${tag} class="ths" style="--t:${colour(q.tm)}"><i style="background-image:url(assets/ui/drivers/full/${q.d}.webp)"></i></${tag}>`;
+// one headline of the paddock news on the weekend screen; returns which one
+export function paintHeadline(n){const S=stories(GP.weekend()),b=$('gp-n');b.hidden=$('gp-kn').hidden=!S.length;if(!S.length)return 0;n%=S.length;const q=S[n];
+  b.innerHTML=`${face(q,'span')}<span><small>Paddock news</small><b>${esc(q.h)}</b><u>${S.map((_,i)=>`<i class="${i===n?'on':''}"></i>`).join('')}</u></span>`;b.setAttribute('aria-label','Paddock news: '+q.h);return n}
+// the news page
+export function paintNews(n,load,level){const S=stories(GP.weekend());if(!S.length)return 0;n=Math.min(n,S.length-1);const q=S[n],sec=$('m-gpn'),B=sec.querySelectorAll('.dbg'),k=B[0].classList.contains('on')?1:0;
+  sec.style.setProperty('--c',colour(q.tm));$('gn-l').textContent=level;B[k].style.backgroundImage=`url(assets/ui/home/bg/${q.tm}.webp)`;B[k].classList.add('on');B[1-k].classList.remove('on');$('gn-d').style.backgroundImage=`url(assets/ui/drivers/big/${q.d}.webp)`;
+  $('gn-b').innerHTML=`<div class="k"><img src="${logo(q.tm)}" alt="">${esc(q.k)}</div><h2 class="wd">${esc(q.h)}</h2><p>${esc(q.t)}</p><blockquote><p>“${esc(q.q)}”</p><footer>${esc(q.w)}</footer></blockquote>`;
+  if(load)$('gn-s').innerHTML=S.map((x,i)=>`<button data-story="${i}">${face(x,'span')}<b>${esc(x.h)}</b></button>`).join('');else for(const e of[$('gn-d'),$('gn-b')])e.getAnimations().forEach(a=>{a.cancel();a.play()});
+  $('gn-s').querySelectorAll('button').forEach((b,i)=>b.classList.toggle('sel',i===n));return n}
 const teamOf=(c,w)=>{for(const k in w.res){const q=w.res[k].find(q=>q.code===c);if(q)return q.team}return drv(c).team};
 
 // ---- the result of a session ----
-export function paintResult(id,after){const w=GP.weekend();if(!w)return;const s=GP.format().find(q=>q.id===id),L=w.res[id],R=s.type==='race',b=[0,1,2].map(k=>Math.min(...L.map(q=>q.s?q.s[k]:1/0))),i=L.findIndex(q=>q.code===w.driver),m=L[i],cut=s.cut||0,nx=GP.current();
-  $('gr-bg').style.backgroundImage=`url(${card(w.track)})`;$('gr-t').textContent=s.name+' result';
-  // purple: the quickest of all, green: that driver's own best, plain: slower than another of their laps
-  const sec=(q,k)=>q.s?`<s class="${q.s[k]===b[k]?'p':q.pb&&q.pb[k]?'g':'y'}">${q.s[k].toFixed(3)}</s>`:'<s class="y">–</s>';
-  const rows=L.map((q,j)=>`${cut&&j===cut?`<div class="qcut">Knocked out</div>`:''}<div class="qr${q===m?' myq':''}${cut&&j>=cut?' ko2':''}"><b>${j+1}</b><i style="background:${team(q.team).color}"></i><img src="${logo(q.team)}" alt=""><span>${esc(surname(drv(q.code).name))}</span>${R?`<s class="y">${q.laps} laps</s><s class="y">${q.stops} stop${q.stops===1?'':'s'}</s><s class="${q.t===Math.min(...L.map(x=>x.t||1/0))?'p':'y'}">${q.t?fmtT(q.t):'–'}</s>`:[0,1,2].map(k=>sec(q,k)).join('')}<em class="${q.dnf?'out':''}">${R?gapT(q,L,j):fmtT(q.t)}</em><em class="g2">${R?q.pen?`+${q.pen} s pen.`:'':j&&q.t!=null&&L[0].t!=null?'+'+(q.t-L[0].t).toFixed(3):''}</em></div>`).join('');
-  let me='';if(m){const mate=L.find(q=>q!==m&&q.team===m.team),d=x=>(x>0?'+':'−')+Math.abs(x).toFixed(3),kv=(a,v,c='')=>`<div class="wkv"><span>${a}</span><b class="${c}">${v}</b></div>`,next=id.replace(/\d/,x=>+x+1);
-    const line=R?(m.dnf?'Did not finish':i<3?'On the podium':`${ord(i+1)} at the flag`):!cut?(s.type==='practice'?(m.sim?'Simulated session':`${m.laps} lap${m.laps===1?'':'s'}`):i?`Starts ${ord(i+1)}`:'Pole position'):i<cut?`Through to ${next}${m.t&&L[cut]&&L[cut].t?`, ${(L[cut].t-m.t).toFixed(3)} s inside the cut`:''}`:`Out${m.t&&L[cut-1].t?`, ${(m.t-L[cut-1].t).toFixed(3)} s short`:''}. Starts ${ord(i+1)}`;
-    me=`<section class="qme" style="--tc:${team(m.team).color}">${portraitTag(m.code,'fc2')}<b>P${i+1}</b><div><h2>${esc(surname(drv(m.code).name))}</h2><p class="go2"${(cut&&i>=cut)||m.dnf?' style="color:#ff8b7d"':''}>${line}</p>${R?kv('Race time',gapT(m,L,i))+kv('Best lap',fmtT(m.t))+kv('Pit stops',m.stops):kv('Best lap',fmtT(m.t))+(m.t&&i?kv('To the fastest',d(m.t-L[0].t)):'')+(mate&&m.t&&mate.t?kv('To '+esc(surname(drv(mate.code).name)),d(m.t-mate.t)):'')+(m.del?kv(`Deleted lap${m.del>1?'s':''}`,`${m.del}, track limits`,'del'):'')}</div></section>`}
-  $('gr-b').innerHTML=`<div class="qt">${rows}</div>${me}<div class="wft">${after&&!GP.isOver(GP.weekend())?`<button class="gbtn sp" data-gpquit>Save and quit<small>Carry on later</small></button>`:''}<button class="bigc" data-cont data-gphub>${after?'Continue':'Back'} ›<small><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd>${after&&nx?label(nx)+' is next':'The weekend'}</small></button></div>`}
+export function paintResult(id,after,level=''){const w=GP.weekend();if(!w)return;const s=GP.format().find(q=>q.id===id),L=w.res[id],R=s.type==='race',b=[0,1,2].map(k=>Math.min(...L.map(q=>q.s?q.s[k]:1/0))),i=L.findIndex(q=>q.code===w.driver),m=L[i],cut=s.cut||0,nx=GP.current(),T=trackInfo(w.track);
+  const F=m||L[0],D=drv(F.code),sec=$('m-gpr'),name=c=>esc(surname(drv(c).name)),fast=Math.min(...L.map(x=>x.t||1/0));   // the player; the winner when he took no part
+  sec.style.setProperty('--c',NAMEC[F.team]||team(F.team).color);$('gr-t').textContent=`${s.name}, ${T.name}`;$('gr-l').textContent=level;
+  {const B=sec.querySelectorAll('.dbg'),n=B[0].classList.contains('on')?1:0;B[n].style.backgroundImage=`url(assets/ui/home/bg/${F.team}.webp)`;B[n].classList.add('on');B[1-n].classList.remove('on')}
+  $('gr-d').style.backgroundImage=`url(assets/ui/drivers/big/${F.code}.webp)`;
+  const no=$('gr-n'),pl=F.dnf?'DNF':'P'+(L.indexOf(F)+1);no.textContent=pl;no.style.fontSize=pl.length>2?`calc(${pl.length>3||F.dnf?270:300}*var(--u))`:'';
+  // purple: the quickest of all, green: that driver's own best, yellow: slower than another of their laps
+  const st=(q,k)=>q.s?`<s class="${q.s[k]===b[k]?'p':q.pb&&q.pb[k]?'g':''}">${q.s[k].toFixed(3)}</s>`:'<s class="n">–</s>',H=R?['Laps','Stops','Penalty','Best lap','Gap']:['Sector 1','Sector 2','Sector 3','Best lap','Gap'];
+  $('gr-b').innerHTML=`<div class="rzr hd2"><b></b><i></i><u></u><span>Driver</span>${H.slice(0,3).map(h=>`<s>${h}</s>`).join('')}<em>${H[3]}</em><em>${H[4]}</em></div>`+L.map((q,j)=>`${cut&&j===cut?'<div class="rzk">Knocked out</div>':''}<div class="rzr${q===m?' me2':''}${(cut&&j>=cut||q.dnf)&&q!==m?' ko':''}" style="--t:${team(q.team).color}"><b>${j+1}</b><i></i><img src="${logo(q.team)}" alt=""><span>${name(q.code)}</span>${R?`<s class="n">${q.laps}</s><s class="n">${q.stops}</s><s class="n">${q.pen?`+${q.pen} s`:'–'}</s><em>${q.t?`<s class="${q.t===fast?'p':'n'}">${fmtT(q.t)}</s>`:'–'}</em><em class="${q.dnf?'out':'g2'}">${gapT(q,L,j)}</em>`
+    :`${[0,1,2].map(k=>st(q,k)).join('')}<em>${q.t==null?'No time':fmtT(q.t)}</em><em class="g2">${j&&q.t!=null&&L[0].t!=null?'+'+(q.t-L[0].t).toFixed(3):''}</em>`}</div>`).join('');
+  // the headline, and one or two lines below it
+  let h,p='',lo=[];const df=x=>Math.abs(x).toFixed(3);
+  if(!m){h=R?`${surname(D.name)} wins`:`${surname(D.name)} fastest`}
+  else if(R){h=m.dnf?'Retired':i===0?s.sprint?'Sprint winner':'Grand Prix winner':i<3&&!s.sprint?'On the podium':`Finished ${ord(i+1)}`;if(!m.dnf)p=i?m.laps<L[0].laps?gapT(m,L,i):`${df(m.gap)} s behind ${surname(drv(L[0].code).name)}`:L[1]&&!L[1].dnf&&L[1].laps===m.laps?`${df(L[1].gap)} s ahead of ${surname(drv(L[1].code).name)}`:''}
+  else if(cut){const C=L[cut],E=L[cut-1];h=i<cut?`Through to ${id.replace(/\d/,x=>+x+1)}`:'Knocked out';p=i<cut?m.t&&C&&C.t?`${df(C.t-m.t)} s inside the cut`:'':`${m.t&&E.t?`${df(m.t-E.t)} s short. `:''}Starts ${ord(i+1)}`}
+  else if(s.type==='practice'){h=i?`${ord(i+1)} fastest`:'Fastest of all';p=m.t&&i?`${df(m.t-L[0].t)} s to ${surname(drv(L[0].code).name)}`:''}
+  else{h=i?`Starts ${ord(i+1)}`:s.id==='SQ3'?'Sprint pole':'Pole position';p=m.t&&i?`${df(m.t-L[0].t)} s to pole`:''}
+  if(m&&!R){const mate=L.find(q=>q!==m&&q.team===m.team);if(mate&&m.t&&mate.t)lo.push(`${df(m.t-mate.t)} s ${m.t<mate.t?'ahead of':'behind'} ${surname(drv(mate.code).name)}`);if(m.sim)lo.push('Simulated session');else if(m.laps!=null)lo.push(`${m.laps} lap${m.laps===1?'':'s'}`);if(m.del)lo.push(`${m.del} lap${m.del>1?'s':''} deleted`)}
+  $('gr-h').innerHTML=`<h2 class="wd">${esc(h)}</h2>${p?`<p>${esc(p)}</p>`:''}${lo.length?`<p class="lo">${esc(lo.join('  ·  '))}</p>`:''}`;
+  $('gr-go').innerHTML=`${after?'Continue':'Back'} <span>›</span>`;$('gr-k').textContent=after&&nx?`Next: ${label(nx).toLowerCase().replace(/q\d/,x=>x.toUpperCase()).replace(/^s(?=Q)/,'S')}`:after?'Continue':'Back';$('gr-q').hidden=!after||GP.isOver(w)}
 
 // ==== over the live picture ====
 let box=null,mode=null,cb={},was={},runAt=null,tick=0,sig='';

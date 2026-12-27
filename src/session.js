@@ -45,7 +45,8 @@ export function release(c,R,comp){const q=c.q;if(!c.pit||c.pit.phase!=='garage'|
   freshen(c);c.comp=comp||c.comp;c.go=true;q.kind='out';q.clean=false;q.del=false;q.runs++;c.er=1;return true}
 function freshen(c){c.tw=[1,1,1,1];c.flat=[0,0,0,0];c.lost=[0,0,0,0];c.dmg={fw:0,rw:0,fl:0,su:0}}
 // back in the garage at once (a crash, a car that is stuck, or the player's own wish)
-export function toGarage(c,R,repair=0){Object.assign(c,{dnf:false,dnfWhy:null,dnfT:0,dnfShown:false,ghost:false,fading:false,fade:0,gone:false,go:false,giveWay:null,launch:null,air:null,zs:undefined,wrongT:0,revT:0});freshen(c);putInGarage(c,R);
+export function toGarage(c,R,repair=0){if(repair&&c.dnf)c.q.crash=c.dnfWhy||'impact';   // for the news
+  Object.assign(c,{dnf:false,dnfWhy:null,dnfT:0,dnfShown:false,ghost:false,fading:false,fade:0,gone:false,go:false,giveWay:null,launch:null,air:null,zs:undefined,wrongT:0,revT:0});freshen(c);putInGarage(c,R);
   const q=c.q;q.kind='garage';q.clean=false;q.del=false;q.repair=repair?R.raceT+repair:0;if(c.ai)rest(c,R,repair)}
 
 export function order(R){return[...R.cars].sort((a,b)=>(a.q.best??1e9)-(b.q.best??1e9)||(a.q.bestAt??0)-(b.q.bestAt??0)||R.cars.indexOf(a)-R.cars.indexOf(b))}
@@ -122,7 +123,7 @@ export function settle(R){const S=R.sess,T=R.track,wet=R.wx?R.wx.line:0,comp=fas
   S.left=0;S.flag=S.over=true;return R}
 
 // the classification as plain data (saved with the weekend)
-export function sessionResult(R){return order(R).map(c=>({code:c.code,team:c.team,t:c.q.best,s:c.q.sec,pb:c.q.sec&&c.q.sec.map((x,k)=>x<=c.q.bestSec[k]+1e-6?1:0),laps:c.q.laps.filter(l=>!l.auto).length,del:c.q.laps.filter(l=>l.del).length}))}
+export function sessionResult(R){return order(R).map(c=>({code:c.code,team:c.team,t:c.q.best,s:c.q.sec,pb:c.q.sec&&c.q.sec.map((x,k)=>x<=c.q.bestSec[k]+1e-6?1:0),laps:c.q.laps.filter(l=>!l.auto).length,del:c.q.laps.filter(l=>l.del).length,...(c.q.crash?{crash:c.q.crash}:{})}))}
 // a whole session on paper, nothing driven. cars: {code, team, gr, pw, skill, cons, aggr, pace}
 export function simSession(T,cars,o,wet=0){const k=bestNow(wet),comp=isSlick(k)?'soft':k,L=cars.map(c=>{let b=null;const n=o.type==='practice'?3:2,S=[1/0,1/0,1/0];for(let i=0;i<n;i++){const e=simLap(T,c,{comp,wet});for(let k=0;k<3;k++)S[k]=Math.min(S[k],e.s[k]);if(!b||e.t<b.t)b=e}return{pb:b.s.map((x,k)=>x<=S[k]?1:0),code:c.code,team:c.team,t:b.t,s:b.s,laps:n*3,del:0,sim:true}});
   return L.sort((a,b)=>a.t-b.t)}
