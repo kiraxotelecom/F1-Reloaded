@@ -12,6 +12,8 @@ import{trackInfo}from'../data/tracks.js';
 import{stories}from'../news.js';
 import{flagSVG}from'./flags.js';
 import{photo,mirror}from'../render.js';
+import{radioBox}from'../hud.js';
+import{askRadio}from'../voice.js';
 import{focusables,pick,stepRange}from'./nav.js';
 import{esc,fmtT,surname,ord,TYRES,GRIP,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presets,movePresets,skyIcon,SETUP_DEFAULT,NAMEC,BACKDROP,clockAt}from'./parts.js';
 
@@ -98,7 +100,7 @@ const setSet=(k,v)=>{const s=SLIDERS.find(q=>q.k===k);mySetup()[k]=cfg.setup[k]=
 const setDone=()=>{movePresets(box,mySetup());paintFx();const p=race.player;if(p)p.wingT=performance.now();keepIt()};
 function el(){if(!box){box=document.createElement('div');box.id='gpo';$('game').appendChild(box);
   box.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;setSet(k,+e.target.value);setDone()});
-  box.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.gty)pickTyre(d.gty);if(d.gtab)setTab(+d.gtab);const pr=PRESETS.find(q=>q.id===d.preset);if(pr){for(const s of SLIDERS)if(cfg.setup[s.k]!==pr.v[s.k])setSet(s.k,pr.v[s.k]);setDone()}if(d.leave!=null)leave();if(d.endses!=null)cb.end&&cb.end();if(d.ff!=null){gpo.fast=!gpo.fast;sig=''}if(d.quit!=null)cb.quit&&cb.quit();if(d.togrid!=null)cb.grid&&cb.grid();if(d.skipi!=null)endIntro();
+  box.addEventListener('click',e=>{if(e.target.closest('[data-radio]'))return void askRadio(race);const b=e.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;if(d.gty)pickTyre(d.gty);if(d.gtab)setTab(+d.gtab);const pr=PRESETS.find(q=>q.id===d.preset);if(pr){for(const s of SLIDERS)if(cfg.setup[s.k]!==pr.v[s.k])setSet(s.k,pr.v[s.k]);setDone()}if(d.leave!=null)leave();if(d.endses!=null)cb.end&&cb.end();if(d.ff!=null){gpo.fast=!gpo.fast;sig=''}if(d.quit!=null)cb.quit&&cb.quit();if(d.togrid!=null)cb.grid&&cb.grid();if(d.skipi!=null)endIntro();
     if(d.aid){cfg[d.aid]=d.v;saveCfg();box.querySelectorAll(`[data-aid="${d.aid}"]`).forEach(x=>x.classList.toggle('on',x.dataset.v===d.v))}})}
   return box}
 const applySetup=()=>{const p=race.player;if(p){p.su=handling(cfg.setup);p.wg=wingOf(cfg.setup)}};
@@ -142,20 +144,27 @@ export function overlayTab(k){if(mode==='garage')setTab(tab+k,true)}
 function paintGarage(){const pr=prep(),p=race.player,R=pr?[]:RUN().slice(-3),N=RUN().length;tab=0;
   el().innerHTML=`<section id="g-scr" class="${pr?'':'ses'}" style="--c:${NAMEC[p.team]||team(p.team).color}"><div class="gsh"></div><i class="hbar"></i><i class="hbar r"></i><h1 class="dti wd">${esc(pr?'Garage':race.sess.name)}</h1>
    <div class="stp">${TABS.map((t,i)=>`<button data-gtab="${i}">${t}</button>`).join('')}</div><section class="spn"></section><div class="ginf"></div><div class="gfl"></div>
-   <div class="geng"><i></i><div><span>Race engineer</span><b></b></div></div>
+   <div class="grad" data-radio><div class="hr-top"><i class="hr-bg"></i><div class="hr-lv">${'<i></i>'.repeat(15)}</div><div class="hr-who"><b></b><span>RADIO</span></div><div class="hr-num"><s></s><u></u></div><img alt=""></div>
+    <div class="hr-tx"><p></p><p class="d"></p></div><small>${askKey()?`<kbd class="key">${esc(askKey())}</kbd>`:''}<kbd class="pad">${PADB[radioPad()]||'Pad '+(radioPad()+1)}</kbd>Ask</small></div>
    ${pr?'':`<div class="gtw"><div class="gtt"></div>${R.length?`<h5>Your runs</h5>${R.map((r,i)=>{const q=R[i-1]||RUN()[N-R.length-1],d=q&&q.t&&r.t?r.t-q.t:null,t=TYRES.find(x=>x.id===r.comp)||TYRES[1];return`<p style="--c:${t.c}">${TYRE_SVG}<span>${esc(r.s)}, wings ${r.wing.replace('/',' / ')}</span><span>${r.t?fmtT(r.t):'No time'}</span><em class="${d>0?'dn':''}">${d==null?'':(d<=0?'−':'+')+Math.abs(d).toFixed(3)}</em></p>`}).join('')}`:''}</div>`}
    <button class="dgo wd" ${pr?'data-togrid':'data-leave'}><div><b>${pr?free()?'Exit garage':'To the grid':''}</b><small>${pr?free()?'Formation lap next':'Setup done':''}</small></div><span>›</span></button>
    <div class="gsd">${pr?`<button data-quit>${free()?'Main menu':'Save and quit'}</button>`:'<button data-ff>Faster clock</button><button data-endses>End session</button>'}</div>
    <div class="hky"><kbd class="key">Q</kbd><kbd class="key">E</kbd><kbd class="pad">LB</kbd><kbd class="pad">RB</kbd><span>Section</span><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Select</span></div></section>`;
   paintTab();requestAnimationFrame(()=>{const b=box.querySelector(MAIN);b&&b.focus({preventScroll:true})})}
 const skyNow=()=>{const r=race.wx?race.wx.rain:0;return r>.7?'heavy':r>.05?'light':'dry'};
-const facts=L=>{box.querySelector('.ginf').innerHTML=L.map(([a,b])=>`<div><span>${esc(a)}</span><b class="wd">${esc(b)}</b></div>`).join('')},say=t=>{const b=box.querySelector('.geng b');if(b.textContent!==t)b.textContent=t};
+const facts=L=>{box.querySelector('.ginf').innerHTML=L.map(([a,b])=>`<div><span>${esc(a)}</span><b class="wd">${esc(b)}</b></div>`).join('')},say=t=>{said=t};
+// the engineer: the radio box of the race, always there; between two messages it holds the state of things. Its button asks him something
+let said='',rad=null;
+const PADB=['A','B','X','Y','LB','RB','LT','RT','Back','Start','L-stick','R-stick'],askKey=()=>{const k=cfg.binds.key.radio.find(Boolean);return k&&(k===' '?'Space':k[0].toUpperCase()+k.slice(1))};
+export const radioPad=()=>{const i=cfg.binds.pad.radio;return[-1,0,1,4,5,12,13,14,15].includes(i)?3:i};   // A, B, LB, RB and the d-pad work the panel itself: Y then
+function radFrame(){const n=box.querySelector('.grad');if(!n)return;if(!rad||rad.n!==n){const q=s=>n.querySelector(s);rad={n,rname:q('.hr-who b'),rnum:q('.hr-num'),rlogo:q('img'),rbg:q('.hr-bg'),rtext:q('.hr-tx p'),rrep:q('.d'),rwave:q('.hr-lv')}}
+  radioBox(n,rad,race.player,said||' ')}
 // the road and the tyres do not go together
 const wrong=k=>{const a=isSlick(k),b=isSlick(bestNow(lineWet()));return a===b?'':a?'The track is wet. These tyres will slide.':'The track is dry. Rain tyres will overheat.'};
 let early=0;   // the pictures of the grid introduction are fetched while the player is still in the garage
 function prepFrame(){if(!free()&&early!==race.gen){early=race.gen;for(let r=Math.ceil(race.cars.length/2)-1;r>=0;r--)fetchRow(r)}const p=race.player,s=free()?null:GP.current(),T=race.track.info,i=race.cars.indexOf(p),n=distance(),key='prep'+p.comp+tab;if(key===sig)return;sig=key;
   facts([[free()?T.name:GP.gpName(),!free()&&s.sprint?'Sprint':'Race'],['You start','P'+(i+1)],['Distance',n+(n===1?' lap':' laps')],['Weather',WEATHER[free()?skyNow():GP.skyOf(s.id).wx]||'Dry']]);
-  const hi=Math.round(tyreLaps(p.comp,T,n,lineWet())[1]),stops=Math.ceil(n/hi)-1;
+  const hi=Math.round(tyreLaps(p.comp,T,n,lineWet())[1]),stops=p.planStops=Math.ceil(n/hi)-1;   // planStops: the engineer says it too (voice.js)
   say(wrong(p.comp)||(tab===2?'Car is ready. Bring it to the grid.':stops<1?`${cap(MANY[p.comp])} can do the whole race.`:`${cap(MANY[p.comp])} last about ${hi} laps. Plan ${stops===1?'one stop':stops+' stops'}.`))}
 function garageFrame(){if(prep())return prepFrame();const p=race.player,S=race.sess,O=order(race),pos=O.indexOf(p)+1,q=p.q,rep=Math.ceil(q.repair-race.raceT),open=canStart(race)&&!S.flag;
   const key=[Math.ceil(S.left),pos,q.best,p.comp,p.go,rep>0?rep:0,open,gpo.fast,tab,O.map(c=>c.code+(c.inPit?1:0)).join('')].join('|');if(key===sig)return;sig=key;
@@ -205,7 +214,7 @@ function gridShot(){const a=race.cars[0];
 export function overlayFrame(){const p=race.player,S=race.sess;if(mode==='grid'){if(intro)introFrame();return}
   const g=!!(S&&p&&p.pit&&p.pit.phase==='garage'&&race.state==='race'&&!S.over);
   if(g&&mode!=='garage'){closeRun();show('garage');sig='';paintGarage()}else if(!g&&mode==='garage')show(null);
-  if(mode==='garage')garageFrame()}
+  if(mode==='garage'){garageFrame();radFrame()}}
 
 // keyboard and controller on these panels: up / down moves, left / right changes a slider or moves
 const MAIN='[data-leave]:not([disabled]),[data-togrid],[data-skipi]';

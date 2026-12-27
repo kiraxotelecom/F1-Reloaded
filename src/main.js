@@ -23,7 +23,7 @@ import{visWet}from'./conditions.js';
 import{updateMusic,unlockMusic}from'./music.js';
 import{playIntro,introOn}from'./ui/intro.js';
 import * as GP from'./weekend.js';
-import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTab,openGrid,closeOverlay}from'./ui/weekend.js';
+import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTab,openGrid,closeOverlay,radioPad}from'./ui/weekend.js';
 import{focusables,pick}from'./ui/nav.js';
 import{settle,toGarage}from'./session.js';
 
@@ -52,7 +52,7 @@ addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'&
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key)&&!race.wk&&!race.sess)newRace();
   // tyre choice for the stop: 1 soft, 2 medium, 3 hard, 4 inter, 5 wet (until the car stops in its box)
   {const p=race.player,n=['1','2','3','4','5'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=TY5[n];else if(isBound('tyreL',e.key))nextTyre(-1);else if(isBound('tyreR',e.key))nextTyre(1)}
-  if(isBound('box',e.key))toggleBox();if(isBound('radio',e.key)&&!e.repeat&&!paused&&!gpo.on)askRadio(race);
+  if(isBound('box',e.key))toggleBox();if(isBound('radio',e.key)&&!e.repeat&&!paused&&gpo.on!=='grid')askRadio(race);
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 // the pause panel; on the starting grid the race stays stopped behind it
 const openPause=()=>settings.open(true,gpo.on==='grid');
@@ -156,7 +156,7 @@ function frame(now){
     if((endShown||gpo.on)&&!set){if(dir&&(dir!==padHat||now>padHatT)){(endShown?endMove:overlayMove)(...DIR[dir]);padHatT=now+(dir===padHat?110:380)}padHat=dir}else padHat='x';
     if(endShown){if(document.body.classList.contains('pad')&&!$('end').contains(document.activeElement))$('again')?.focus({preventScroll:true});
       if(A){if(!skipPodium()){const a=document.activeElement;(a&&a.matches('#end button')?a:$('again')).click()}}else if(b)leaveEnd();else if(hit(2))toggleOrder();else if(hit(9)&&!skipPodium())again()}
-    else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(hit(4))overlayTab(-1);if(hit(5))overlayTab(1);if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
+    else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(gpo.on==='garage'&&hit(radioPad()))askRadio(race);if(hit(4))overlayTab(-1);if(hit(5))overlayTab(1);if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
     else if(race.form&&!paused&&A)skipForm();
     if(!endShown&&!gpo.on&&pad.cam&&!padCam&&!paused)cycleCam();if(!endShown&&!gpo.on&&pad.restart&&!padRestart&&!paused&&!race.wk)newRace();
     if(!endShown&&!paused&&!gpo.on){if(pad.box&&!padBox)toggleBox();

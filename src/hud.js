@@ -282,14 +282,16 @@ let radio=null,greenT=-1e9;
 const REPLY=[[/^eng_box_0[12]$/,'Okay, coming in.'],[/^eng_box_03$/,'Confirmed, coming in.'],[/^eng_box_04$/,'Copy, next lap.'],[/^eng_box_05$/,'Copy, staying out.'],[/^eng_box_07$/,'Great job, guys.'],[/^eng_posup/,'Thank you. Next one.'],[/^eng_posdn/,'Yeah, I will get it back.'],[/^eng_tyre_0[12]$/,'Copy, I feel it.'],[/^eng_tyre_03$/,'Yeah, they are gone.'],[/^eng_tyre_0[56]$/,'Copy, bringing it back.'],[/^eng_drs_0[23]$/,'Copy, going for it.'],[/^eng_push_0[1-3]$/,'Copy, pushing.'],[/^eng_push_06$/,'Copy, last lap.'],[/^eng_(vsc|sc)_01$/,'Copy, slowing down.'],[/^eng_(vsc|sc)_02$/,'Copy, I am ready.'],[/^eng_rain/,'Copy.'],[/^eng_flag/,'Understood.'],[/^eng_dmg_0[1-5]$/,'Yeah, I can feel it.'],[/^eng_dmg_0[67]$/,'Good to hear.'],[/^eng_dnf/,'Sorry, guys.'],[/^eng_win/,'Yes! Thank you, everyone!'],[/^eng_pod/,'Great job, everyone.'],[/^eng_fl_01$/,'Nice. The car feels great.'],[/^eng_fin/,'Thank you, guys.'],[/^eng_(wx|wxf)_/,'Copy.'],[/^eng_ot_0[1236]$/,'Copy, going for it.'],[/^eng_ot_07$/,'I see him.'],[/^eng_batt/,'Copy.'],[/^eng_pit_02$/,'Copy, staying out.'],[/^eng_pit_10$/,'What happened there?'],[/^eng_race_0[23]$/,'On it.'],[/^eng_race_07$/,'All under control.'],[/^eng_pen_0[12349]$/,'Understood.'],[/^eng_pen_0[67]$/,'Good.'],[/^eng_trk/,'Copy.'],[/^eng_ses_03$/,'Copy, pushing.'],[/^eng_ses_04$/,'Nice. The car feels good.'],[/^eng_ses_05$/,'I can find more.'],[/^eng_ses_1[45]$/,'Great job, guys.'],[/^eng_ses_16$/,'Sorry, guys.'],[/^eng_ses_/,'Copy.'],[/^#/,'Copy.']];
 onRadio(m=>{if(m.ask&&!m.text){radio={...m,rep:null,at:1/0,until:m.start+6000};return}   // the driver asks; the answer follows
   const id=(m.ids||[])[0]||'',r=!m.ask&&m.text&&m.text.length<=75?(REPLY.find(q=>q[0].test(id))||[])[1]:null,end=m.start+m.dur*1000;radio={...m,rep:r,at:end+350,until:end+(r?2900:1400)}});
-function radioFrame(R){
-  if(!el)return;const now=performance.now(),on=!!(radio&&now<radio.until&&R.player),n=el.radio;cls(n,'on',on);if(!on)return;
-  const p=R.player;
-  if(n.__key!==radio){n.__key=radio;n.style.setProperty('--t',tcol(p.team));set(el.rname,surname(p.name||p.code||'').toUpperCase());
-    for(const e of el.rnum.children)set(e,String(p.num??''));el.rlogo.src=`assets/ui/teams/round/${p.team}.webp`;el.rbg.style.backgroundImage=`url(assets/ui/drivers/big/${p.code}.webp)`;
-    set(el.rtext,radio.text?`"${radio.text}"`:'');cls(n,'long',radio.text.length>62);set(el.rrep,radio.ask||radio.rep?`"${radio.ask||radio.rep}"`:'');cls(n,'ask',!!radio.ask)}
-  const said=now>=radio.at;cls(n,'rep',said&&!!radio.rep);
+function radioFrame(R){if(el)radioBox(el.radio,el,R.player)}
+// the radio box, in the race and in the garage (ui/weekend.js). n = the box, e = its parts; idle = what it says while nobody talks (none: hidden)
+export function radioBox(n,e,p,idle=null){
+  const now=performance.now(),m=radio&&now<radio.until?radio:null,on=!!(p&&(m||idle));cls(n,'on',on);if(!on)return;
+  const key=m||idle;
+  if(n.__key!==key||n.__p!==p){n.__key=key;n.__p=p;n.style.setProperty('--t',tcol(p.team));set(e.rname,surname(p.name||p.code||'').toUpperCase());
+    for(const q of e.rnum.children)set(q,String(p.num??''));e.rlogo.src=`assets/ui/teams/round/${p.team}.webp`;e.rbg.style.backgroundImage=`url(assets/ui/drivers/big/${p.code}.webp)`;
+    const t=m?m.text:idle,d=m&&(m.ask||m.rep);set(e.rtext,t?`"${t}"`:'');cls(n,'long',t.length>62);set(e.rrep,d?`"${d}"`:'');cls(n,'ask',!!(m&&m.ask))}
+  const said=!!m&&now>=m.at;cls(n,'rep',said&&!!m.rep);
   // level bars: loudest in the middle of the voice, each with its own swing
-  const talk=now>=radio.start&&now<radio.start+radio.dur*1000;let lv=radio.ask&&!radio.text&&now<radio.start+1000?.4:talk?radioLevel():said&&radio.rep&&now<radio.at+1300?.4:0;if(talk&&lv<.02)lv=.25+.55*Math.abs(Math.sin(now*.013)*Math.sin(now*.0047+1.3));   // audio still locked: keep it alive
-  if(now-(n.__w||0)>70){n.__w=now;[...el.rwave.children].forEach((b,i)=>{b.style.transform=`scaleY(${Math.min(1,.07+lv*(.35+1.1*Math.abs(Math.sin(i*2.4+now*.006*(1+i%3*.35))))).toFixed(2)})`})}
+  const talk=m&&now>=m.start&&now<m.start+m.dur*1000;let lv=!m?0:m.ask&&!m.text&&now<m.start+1000?.4:talk?radioLevel():said&&m.rep&&now<m.at+1300?.4:0;if(talk&&lv<.02)lv=.25+.55*Math.abs(Math.sin(now*.013)*Math.sin(now*.0047+1.3));   // audio still locked: keep it alive
+  if(now-(n.__w||0)>70){n.__w=now;[...e.rwave.children].forEach((b,i)=>{b.style.transform=`scaleY(${Math.min(1,.07+lv*(.35+1.1*Math.abs(Math.sin(i*2.4+now*.006*(1+i%3*.35))))).toFixed(2)})`})}
 }

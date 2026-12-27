@@ -2,13 +2,13 @@
 // (assets/audio/voice/script/manifest.json says which script, and so which voice folder, each id belongs to).
 // The engineer goes through a radio filter with a squelch click; the commentator dips while the engineer talks.
 // updateVoice() watches the race each frame and turns what happens into lines.
-import{weatherCall}from'./conditions.js';
+import{weatherCall,bestNow,isSlick}from'./conditions.js';
 import{cfg,position}from'./state.js';
 import{tod}from'./data/tracks.js';
 import{order,canStart}from'./session.js';
 import{gapTo,targetSpeed}from'./ai.js';
 
-const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_names:'david'};
+const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_4:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_names:'david'};
 const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
 export const lineText={};
@@ -81,6 +81,8 @@ function next(){const now=performance.now();if(anyBusy())return;for(let i=Q.leng
   if(!Q.length)return;busyUntil=now+8000;   // must-say lines (prio 3) never go stale
   Q.sort((a,b)=>b.prio-a.prio||(a.ch==='eng'?0:1)-(b.ch==='eng'?0:1)||a.t-b.t);let n=Q.shift();
   while(n&&((n.still&&!n.still())||boxAfterOut(n.ch,n.ids)))n=Q.shift();if(!n){busyUntil=0;return}play(n.ch,n.ids)}
+// the line being spoken stops (a newer one makes it old news)
+function hush(){turn++;for(const n of cur.src)try{n.stop()}catch(e){}cur={ch:null,src:[]};Q.length=0;busyUntil=0}
 export function stopVoices(){turn++;Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}if(ctx&&ctx.state==='running')ctx.suspend().then(()=>ctx.resume())}
 
 // ---- what to say ----
@@ -185,6 +187,13 @@ function raceRadio(R,p){if(p.done||p.dnf)return;const now=performance.now(),ph=p
 function subjects(R,p){const W=R.wx,X=R.sess,q=p.q,L=[],add=(k,urgent,asks,...ids)=>{ids=ids.filter(i=>i&&where[i]);if(ids.length)L.push({k,urgent,ask:pick(...asks),ids})};
   const w=p.tw?Math.min(...p.tw):1,d=p.dmg||{},er=p.er??1,rainT=p.comp==='inter'||p.comp==='wet',id=PRE[R.track.info.id];
   if(R.form){add('check',0,['Radio check.'],'eng_form_01');add('heat',0,['How are the tyres?'],W&&W.rain>.05?'eng_form_05':'eng_form_03');add('gap',0,['Anything else?'],'eng_form_06');return L}
+  if(p.pit&&p.pit.phase==='garage'){const pre=X.type==='prep',k=bestNow(W?W.line:0),bad=isSlick(p.comp)!==isSlick(k),nx=pre&&X.wx&&X.wx.plan[0],n=nx?Math.ceil(nx.at):9,rep=q.repair>R.raceT,P=q.best?order(R).indexOf(p)+1:0;
+    if(rep)add('dmg',1,['How bad is the damage?'],'eng_gar_06');
+    add('tyre',bad,['What tyre do we need?','Are these the right tyres?'],bad?isSlick(p.comp)?'eng_gar_08':'eng_gar_09':PICK[p.comp],bad&&!isSlick(k)?PICK[k]:null);
+    if(pre){add('plan',0,['What is the plan?','How many stops?'],['eng_gar_15','eng_gar_16','eng_gar_17','eng_gar_18'][p.planStops]);if(nx&&nx.rain>0&&n<=3)add('wx',0,['Any rain coming?'],`eng_wxf_${nx.rain>.7?'heavy':'rain'}${Math.max(1,n)}`)}
+    else{if(P)add('pos',0,['Where are we?'],'eng_P'+P,X.cut?P>X.cut?'eng_ses_09':P<=X.cut-4?'eng_ses_10':null:null);if(q.laps.length)add('now',0,['What now?'],X.flag?'eng_gar_07':'eng_gar_04')}
+    if(!rep&&!bad&&!X.flag)add('ready',0,['Is the car ready?'],pre?'eng_gar_02':'eng_gar_01');
+    if(id)add('track',0,['Any tips for this track?'],'eng_trk_'+id);return L}
   const Y=(R.ylw||[]).findIndex(v=>v>0);
   add('flag',1,['What is happening?'],R.flag==='red'?'eng_red_01':R.flag==='sc'?R.flagEnding?'eng_sc_02':'eng_sc_01':R.flag==='vsc'?R.flagEnding?'eng_vsc_02':'eng_vsc_01':Y>=0?['eng_flag_04','eng_flag_01','eng_flag_05'][Y]:null);
   add('dmg',1,['How bad is the damage?','Is the car okay?'],p.flat&&p.flat.some(Boolean)?'eng_tyre_06':d.fw>=.85?'eng_dmg_02':d.su>=.25?'eng_dmg_05':d.fw>=.25?'eng_dmg_01':d.rw>=.25?'eng_dmg_03':d.fl>=.25?'eng_dmg_04':null);
@@ -206,7 +215,7 @@ function subjects(R,p){const W=R.wx,X=R.sess,q=p.q,L=[],add=(k,urgent,asks,...id
   if(id)add('track',0,['Any tips for this track?'],'eng_trk_'+id);
   return L}
 // the button (main.js). The commentator stops for it; while the engineer is talking the question waits until he has finished
-export function askRadio(R){const p=R&&R.player;if(!cfg.voiceOn||!S||S.gen!==R.gen||!p||p.dnf||p.done||!(R.state==='race'||R.form)||(p.pit&&p.pit.phase==='garage'))return false;
+export function askRadio(R){const p=R&&R.player;if(!cfg.voiceOn||!S||S.gen!==R.gen||!p||p.dnf||p.done||!(R.state==='race'||R.form))return false;
   if(anyBusy()&&cur.ch!=='com'){if(performance.now()-(S.askT||-1e9)>1500)S.want=performance.now();return false}const L=subjects(R,p);if(!L.length)return false;
   const now=performance.now(),A=S.asked,late=s=>s.urgent&&now-(A[s.k]??-1e9)>45000,last=s=>Math.max(A[s.k]??-1,told[s.ids[0]]??-1);let s=L.find(late);if(!s)s=L.reduce((a,b)=>last(b)<last(a)?b:a);
   A[s.k]=S.askT=now;S.want=0;const c=audio(),me=++turn;for(const n of cur.src)try{n.stop()}catch(e){}
@@ -214,11 +223,28 @@ export function askRadio(R){const p=R&&R.player;if(!cfg.voiceOn||!S||S.gen!==R.g
   for(const f of radioListeners)f({text:'',ids:s.ids,ask:s.ask,dur:0,start:now});
   setTimeout(()=>{if(me!==turn)return;if(!S||S.gen!==R.gen||p.dnf){busyUntil=0;next();return}play('eng',s.ids,s.ask)},1100);return true}
 
+// ---- in the garage: a word when you arrive, about the tyres you pick, and when you leave (what the panel shows: ui/weekend.js) ----
+const PICK={soft:'eng_gar_10',mid:'eng_gar_11',hard:'eng_gar_12',inter:'eng_gar_13',wet:'eng_gar_14'};
+function garVoice(R,p){const X=R.sess,q=p.q,pre=X.type==='prep',now=performance.now();
+  if(!p.pit||p.pit.phase!=='garage'){S.gar=null;return}
+  const slick=isSlick(p.comp),bad=slick!==isSlick(bestNow(R.wx?R.wx.line:0))?slick?'eng_gar_08':'eng_gar_09':null,plan=pre?['eng_gar_15','eng_gar_16','eng_gar_17','eng_gar_18'][p.planStops]:null;
+  let G=S.gar;if(!G){G=S.gar={t:now+1200,comp:p.comp,bad,go:false,over:!!X.flag,rep:q.repair>R.raceT,n:S.garN||0};S.garN=G.n+1;S.garL??=0}
+  const speak=(...ids)=>{hush();for(const i of ids)delete told[i];say('eng',ids,2)};
+  if(G.t&&now>=G.t){G.t=0;const L=q.laps||[],ran=L.length>S.garL,good=ran&&L.slice(S.garL).some(l=>!l.del&&l.t===q.best);S.garL=L.length;
+    if(X.flag)G.over=false;   // said just below
+    else if(G.rep)speak('eng_gar_06');else if(bad)speak(bad);
+    else if(pre)speak('eng_gar_02',plan);else if(!canStart(R));else if(!G.n)speak('eng_gar_01');else speak(good?'eng_gar_03':ran?'eng_gar_04':'eng_ses_18')}
+  if(G.t)return;
+  if(p.go&&!G.go){G.go=true;return speak(pick('eng_gar_05','eng_ses_01'))}
+  if(X.flag&&!G.over){G.over=true;if(!X.over&&!X.cut)return speak('eng_gar_07')}   // a cut: through or not comes next
+  if(p.comp!==G.comp){G.comp=p.comp;G.pick=now+450}   // the choice has to stand still for a moment
+  if(G.pick&&now>=G.pick){G.pick=0;G.bad=bad;return speak(PICK[p.comp],bad||(p.comp==='soft'&&plan==='eng_gar_15'?null:plan))}
+  if(!p.go&&!G.pick&&bad&&bad!==G.bad)speak(bad);G.bad=bad}   // the weather has changed
+
 // ---- practice and qualifying ----
-function sessVoice(R,p){const X=R.sess,q=p.q;if(!q||X.type==='prep')return;const L=q.laps,quali=X.type!=='practice',sp=Math.hypot(p.vx,p.vy),O=()=>order(R).indexOf(p)+1;
-  const V=S.ses||(S.ses={kind:q.kind,n:L.length,left:X.left,go:false,late:false,del:false,flag:false,over:false,box:false});
-  if(p.go&&!V.go)say('eng',['eng_ses_01'],2);V.go=!!p.go;
-  if(q.kind!==V.kind){const was=V.kind;V.kind=q.kind;V.late=false;if(q.kind==='garage'&&was!=='garage'&&!X.flag&&canStart(R))say('eng',['eng_ses_18'],1)}
+function sessVoice(R,p){const X=R.sess,q=p.q;if(!q)return;garVoice(R,p);if(X.type==='prep')return;const L=q.laps,quali=X.type!=='practice',sp=Math.hypot(p.vx,p.vy),O=()=>order(R).indexOf(p)+1;
+  const V=S.ses||(S.ses={kind:q.kind,n:L.length,left:X.left,late:false,del:false,flag:false,over:false,box:false});
+  if(q.kind!==V.kind){V.kind=q.kind;V.late=false}
   if(q.kind==='out'&&!p.inPit){const f=(p.prog/R.track.N)%1;if(sp>20&&!V.out){V.out=true;say('eng',['eng_ses_02'],1)}if(f>.86&&f<.97&&!V.late){V.late=true;say('eng',['eng_ses_03'],2)}}else if(q.kind!=='out')V.out=false;
   if(q.del&&!V.del)say('eng',['eng_ses_06'],3);V.del=!!q.del;
   if(L.length>V.n){V.n=L.length;const l=L.at(-1);if(!l.del&&!X.flag){const P=O();say('eng',l.t===q.best?['eng_ses_04','eng_P'+P]:['eng_ses_05'],3);
@@ -235,7 +261,7 @@ function sessVoice(R,p){const X=R.sess,q=p.q;if(!q||X.type==='prep')return;const
 
 export function updateVoice(R,dt,paused){
   if(!R||!R.player||R.state==='idle'){S=null;return}
-  init();if(!S||S.gen!==R.gen){S=fresh(R);Q.length=0;busyUntil=0;for(const C of Object.values(CH)){C.q=[];C.busy=0}}
+  init();if(!S||S.gen!==R.gen){S=fresh(R);hush();for(const C of Object.values(CH)){C.q=[];C.busy=0}}
   if(paused)return;
   curR=R;const p=R.player,now=performance.now();
   if(S.want&&!anyBusy()&&!Q.length){const t=S.want;S.want=0;if(now-t<9000)askRadio(R)}
