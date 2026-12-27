@@ -27,6 +27,7 @@ import * as GP from'./weekend.js';
 import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTab,openGrid,closeOverlay,radioPad}from'./ui/weekend.js';
 import{focusables,pick}from'./ui/nav.js';
 import{settle,toGarage}from'./session.js';
+import{showResume}from'./ui/resume.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
 let resetting=false,paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
@@ -34,7 +35,11 @@ let resetting=false,paused=false,inMenu=true,endShown=false,autoShown=false,last
 setQuality(cfg.quality);
 const debugTick=initDebug(renderer);
 const cycleCam=()=>{if(race.form||pitCam.next(race.player))return;cfg.cam=(cfg.cam+1)%4;saveCfg()};   // gameplay cameras 0-3; the wheel cam (4) is kept for replays / TV mode
-const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true},onClose(){paused=gpo.on==='grid';if(gpo.on)overlayFocus();last=performance.now()},onQuit:()=>quitRace(),onRestart:()=>race.sess?backToGarage():newRace()});
+// back from a pause: the race stands still for three more seconds. Not in the garage, on the grid, on the formation lap or once the player is out
+let hold=0,holdGen=0;
+const onTrack=()=>{const p=race.player;return!inMenu&&!resetting&&!endShown&&!gpo.on&&!race.form&&race.state==='race'&&!!p&&!p.dnf&&!p.done&&!(p.pit&&p.pit.phase==='garage')},endHold=()=>{hold=0;showResume(0)};
+function stepHold(dt){hold-=dt;if(hold>0&&race.gen===holdGen&&onTrack())return showResume(Math.ceil(hold));endHold();paused=gpo.on==='grid'}
+const settings=initSettings({onQuality:q=>setQuality(q),onOpen(){paused=true;endHold()},onClose(){paused=gpo.on==='grid';if(gpo.on)overlayFocus();last=performance.now();if(onTrack()){paused=true;hold=3;holdGen=race.gen}},onQuit:()=>quitRace(),onRestart:()=>race.sess?backToGarage():newRace()});
 const menu=initMenu({onStart:startRace,onSettings:()=>settings.open(false),onSession:startSession,onSkip:skipSession,onLeaveWeekend:()=>freeTrack()});
 setHandlers({end:endSession,start:()=>{closeOverlay();$('game').focus&&document.activeElement.blur();paused=false;last=performance.now()},quit:()=>quitRace(),grid:()=>race.sess&&race.sess.free?toFormation():toGrid()});
 $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});$('V').addEventListener('pointerdown',e=>{e.preventDefault();if(!inMenu&&!resetting&&!paused&&!endShown&&!gpo.on)askRadio(race)});
@@ -167,7 +172,7 @@ function frame(now){
   padWas=B.slice();padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
   if(inMenu)return;
   if(resetting){updateVoice(race,0,true);updateSfx(race,0,camera,true);last=now;return}   // silent behind the loading screen
-  const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;
+  const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;if(hold)stepHold(dt);
   const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000||gpo.intro;   // the results cover the whole screen once faded in: the race behind them stops running and drawing
   if(!paused&&!covered){acc+=gpo.fast?dt*4:dt;const ctl=readControls(),t0=performance.now();while(acc>=STEP){if(acc<2*STEP)keepPose(race.cars,race.sc);updateRace(STEP,ctl);acc-=STEP;if(gpo.fast&&performance.now()-t0>22&&acc>2*STEP)acc=2*STEP-1e-9}}
   if(race.sess&&!resetting){const S=race.sess;overlayFrame();if(S.flag&&!S.over&&gpo.on==='garage'){overT+=dt;if(overT>5)settle(race)}   // everybody else is finished on paper once the player is in
