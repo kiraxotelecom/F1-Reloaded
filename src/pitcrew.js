@@ -13,12 +13,13 @@ import{loadCrew,Person,pose,stepPerson,solve,drawCrew,MAX_PEOPLE}from'./crew.js'
 import{garageKit,buildGarage,buildStand,clearWall,gearMaterial,clearBays,cutFloor,liveScreens,STYLE}from'./garage.js';
 import{wheelUniforms,ownTyre,setTyre}from'./wheels.js';
 import{pitFx}from'./fx.js';
+import{gunSound}from'./sfx.js';
 import{floorPlan,parkedCars,nextStep}from'./crewnav.js';
 
-const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
+export const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
 // gloves, boots, helmet, helmet stripe, cap, spare
 const HELMET={red_bull:['#16224a','#e0202c'],racing_bulls:['#f2f3f6','#1f46c4'],mercedes:['#0c0e13','#00b8a0'],ferrari:['#b00a18','#f3f1ec'],mclaren:['#f0680c','#101216'],aston_martin:['#02514b','#b4d62a'],alpine:['#ee86b9','#0f6fbe'],williams:['#12284f','#e8ebf0'],haas:['#f0f0ee','#c01020'],audi:['#24262b','#c4190f'],cadillac:['#1a1c21','#dfe2e6']};
-const palette=id=>{const K=KITS[KIT[id]],h=HELMET[id];return[K.gloves[0],K.boots[0],h[0],h[1],K.cap[0],K.c[0]]};
+export const palette=id=>{const K=KITS[KIT[id]],h=HELMET[id];return[K.gloves[0],K.boots[0],h[0],h[1],K.cap[0],K.c[0]]};
 const WHEELS=[['wheel_FL',1.72,-1],['wheel_FR',1.72,1],['wheel_RL',-1.8,-1],['wheel_RR',-1.8,1]],RW=.36;   // car frame: x forward, z right
 const HP=Math.PI/2,PI=Math.PI,ez=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)},mix=(a,b,k)=>a+(b-a)*k;
 
@@ -133,7 +134,8 @@ function runStop(t,now,dt,camd){
     drum.visible=!shown;if(!shown){placed(drum,hx,hy+ly,hz-sd*.06,0);const g=mix(1,.45,ez(T1,T3,st));drum.userData.hot.color.setRGB(1.5*g,.26*g*g,.03*g)}
     // gun: held up as the car comes, lunges onto the nut, kicks while it turns, leans clear for the wheels, back on, then a hand up: done
     {const back=out||st>T4+.08,wait=ph!=='box',nr=wait?ez(4.5,.8,rem):1;go('g'+i,hx+(back&&!out?-.05:0),sd*(out?2.65:back?2.12:mix(2.02,1.88,nr)),face,out?2.4:4.4);gun.k=st>-1&&!out?26:10;
-      const eng=out?0:wait?0:st<T1?ez(-.02,.10,st):st<T3?1-ez(T1-.02,T1+.10,st)+ez(T3-.16,T3-.03,st):1-ez(T4,T4+.10,st),run=eng>.9&&(st>.10&&st<T1||st>T3-.02&&st<T4),kick=run?Math.sin(now*.19+i)*.009:0,tq=run?Math.sin(now*.11+i*2)*.07+.10:0,clear=st>T1&&st<T3-.05?bump(T1,T1+.14,T3-.2,T3-.05,st):0;
+      const eng=out?0:wait?0:st<T1?ez(-.02,.10,st):st<T3?1-ez(T1-.02,T1+.10,st)+ez(T3-.16,T3-.03,st):1-ez(T4,T4+.10,st),run=eng>.9&&(st>.10&&st<T1||st>T3-.02&&st<T4),kick=run?Math.sin(now*.19+i)*.009:0,tq=run?Math.sin(now*.11+i*2)*.07+.10:0,at_=run&&!gun.snd?W(hx,hy,hz):null,clear=st>T1&&st<T3-.05?bump(T1,T1+.14,T3-.2,T3-.05,st):0;
+      if(at_)gunSound(at_[0],at_[2],(st<T1?T1:T4)-st,i);gun.snd=run;
       const gz=mix(wait?mix(1.62,1.44,nr):1.52+.10*clear,Math.abs(hz)+.16+.39,eng)+Math.abs(kick),gx=hx-.10*clear+(1-eng)*.04,gy=hy-.09+ly*eng+(wait?mix(.42,.10,nr):.05*clear*(1-eng))+(1-eng)*(back?.12:0)+kick;
       if(out)gun.set(pose('stand',{hy:.95}));else gun.set(pose('kneel',{hy:.52-.03*eng,hp:-.10,ln:wait?mix(.10,.32,nr):mix(.30-.22*clear,.50,eng)+kick*2,tw:sd*(.10*clear)+tq*.35,ro:tq*.3}));
       const G=R.guns[i];if(there(gun)&&!out){const a=W(gx,gy-.02,sd*gz),b=W(gx+.02*sd,gy+.09,sd*(gz-.10));gun.hands(back?W(hx-.28*sd,1.62+.03*Math.sin(now*.012+i),sd*1.92):b,a);placed(G,gx,gy,sd*gz,face,0);G.rotation.x=tq*1.4;G.rotation.z=wait?mix(.5,.05,nr):-.18*clear}
@@ -330,7 +332,7 @@ function cornerWork(t,b,c,mesh,at,W,there,now,dt){
     if(w.st<3)w.at=false;if(w.st===0&&now>=w.t&&(!go||c.onCar!==b.comp))nxt();
     if((w.st===8||w.st===0&&!(now>w.t-900))&&!go){for(const q of wheelNodes(mesh,name))q.visible=true;if(o){o.visible=false;o.userData.carry=null}R.guns[i].visible=false;R.guns[i].userData.held=true;return}R.guns[i].visible=true;
     const g=at(gr,x0+sd*1.12,z,sd>0?PI:0,w.st&&w.st<8?2.4:1.6),n=C_(t,nr);g.k=16;g.set(pose('kneel',{hp:-.12,ln:.36}));
-    const on=w.st===1||w.st===7,G=R.guns[i];G.userData.held=true;if(there(g)){const sh=on?Math.sin(now*.16)*.004:0,gx=x0+sd*(on?.55:.82),y=hy-.09+ly+sh;g.hands(W(gx+sd*.10,y+.09,z-.02),W(gx,y-.02,z));G.userData.held=false;const p=W(gx,y,z);G.position.set(p[0],p[1],p[2]);G.rotation.set(0,-(F.h+(sd>0?PI:0)),0)}
+    const on=w.st===1||w.st===7,G=R.guns[i];G.userData.held=true;if(there(g)){const sh=on?Math.sin(now*.16)*.004:0,gx=x0+sd*(on?.55:.82),y=hy-.09+ly+sh;g.hands(W(gx+sd*.10,y+.09,z-.02),W(gx,y-.02,z));G.userData.held=false;const p=W(gx,y,z);if(on&&w.snd!==w.st){w.snd=w.st;gunSound(p[0],p[2],Math.max(.4,(w.t-now)/1000-.3),i)}if(!on)w.snd=0;G.position.set(p[0],p[1],p[2]);G.rotation.set(0,-(F.h+(sd>0?PI:0)),0)}
     // the wheel man
     if(w.st===3||w.st===4){const m=at(nr,rack[0],rack[1],HP,go?4:1.9);m.k=16;m.set(pose('stand',{hy:.93}));if(w.st===3){if(there(m))w.at=true;if(racked)nxt()}}
     else{const m=at(nr,x0+sd*(w.st===2||w.st===6?.98:1.35),z+.62*(w.st===2||w.st===6||w.st===5?.55:1.25),sd>0?PI:0,w.st===5?(go?4:1.9):1.8);m.k=16;m.set(pose(w.st===2||w.st===6?'ready':w.st===5?'stand':w.st===8||w.st===0?(i%2?'hips':'fold'):'ready',w.st===2||w.st===6?{hy:.74,ln:.5,hp:-.25}:{}));if(w.st===5&&there(m))nxt()}

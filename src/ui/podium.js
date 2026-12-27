@@ -10,10 +10,13 @@ import{flagSVG}from'./flags.js';
 import{PODIUM}from'./podiums.js';
 import{sponsorTexture}from'../track/sponsors.js';
 import{makeTeamCar}from'../cars.js';
+import{KIT,palette}from'../pitcrew.js';
+import{loadCrew,Person,pose as stance,stepPerson,solve,drawCrew}from'../crew.js';
 import{portraitSheet,drawPortrait,hasPortrait}from'./portraits.js';
 
 const FONT='"Gill Sans","Gill Sans MT",Optima,"Segoe UI",sans-serif';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a);
+const SKY={monza:'#697284',bahrain:'#4d3a68',yas_marina:'#292a6c',marina_bay:'#04050b',spa:'#54749f'};   // the sky above the picture behind the podium
 const SMILE=[{mouthSmileLeft:0.95,mouthSmileRight:0.95,jawOpen:0.28,cheekSquintLeft:0.5,cheekSquintRight:0.5,eyeSquintLeft:0.3,eyeSquintRight:0.3,browInnerUp:0.2},
   {mouthSmileLeft:0.55,mouthSmileRight:0.55,cheekSquintLeft:0.25,cheekSquintRight:0.25},{mouthSmileLeft:0.5,mouthSmileRight:0.5,cheekSquintLeft:0.2,cheekSquintRight:0.2}];
 const DOWN={mouthFrownLeft:0.5,mouthFrownRight:0.5,browDownLeft:0.35,browDownRight:0.35,browInnerUp:0.25,mouthPressLeft:0.3,mouthPressRight:0.3,eyeLookDownLeft:0.25,eyeLookDownRight:0.25};
@@ -42,6 +45,17 @@ const SHIRT=['#c4161c','#c4161c','#e9e9ea','#1c2f6b','#ff7a14','#18a99b','#1f1f2
 // ---------- lens blur (golden-angle disc) ----------
 const QUAD_VS='varying vec2 vU;void main(){vU=uv;gl_Position=vec4(position.xy,0.0,1.0);}';
 const BLUR_FS=`varying vec2 vU;uniform sampler2D tex;uniform vec2 rad;void main(){vec4 s=vec4(0.0);for(int i=0;i<28;i++){float f=float(i),r=sqrt((f+0.5)/28.0),a=f*2.39996;s+=min(texture2D(tex,vU+vec2(cos(a),sin(a))*r*rad),vec4(24.0));}gl_FragColor=s/28.0;}`;
+// drops on the lens: each shows the stand upside down, small and bright, with a dark rim
+const LENS_FS=`varying vec2 vU;uniform sampler2D tex;uniform float k,asp,uT;
+  vec3 h3(vec2 p){return fract(sin(vec3(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)),dot(p,vec2(419.2,371.9))))*43758.5453);}
+  void main(){gl_FragColor=vec4(0.0);for(int l=0;l<2;l++){float n=l==0?3.2:9.0;vec2 u=vec2(vU.x*asp,vU.y)*n+float(l)*3.7;u.y+=l==0?uT*0.05:0.0;vec2 c=floor(u),f=fract(u)-0.5;vec3 r=h3(c+float(l)*9.0);if(r.z>(l==0?0.4:0.28))continue;
+    vec2 d=f-(r.xy-0.5)*0.55;float a=atan(d.y,d.x);d.y*=0.82+0.1*step(0.0,d.y);float R=(0.05+r.z*0.3)*k*(1.0+0.1*sin(a*2.0+r.x*6.0)+0.05*sin(a*5.0+r.y*9.0)),q=length(d)/R;if(q>1.0)continue;
+    float bend=q*q*q;vec2 e=d/R;vec3 s=texture2D(tex,clamp(vU-e*0.16*vec2(1.0/asp,1.0)*(0.4+bend),0.0,1.0)).rgb;
+    float rim=smoothstep(0.55,1.0,q),lit=smoothstep(0.2,0.95,dot(e,normalize(vec2(0.3,-1.0))))*rim,sh=smoothstep(0.1,0.95,dot(e,normalize(vec2(-0.3,1.0))))*rim,sp=smoothstep(0.2,0.05,length(e-vec2(-0.34,0.42)));
+    gl_FragColor=vec4(s*(1.0-0.75*sh)+0.5*lit+0.9*sp,max(sp,max(0.5*lit,0.75*sh)+0.22*(1.0-rim))*smoothstep(1.0,0.86,q));}
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  }`;
 const COPY_FS=`varying vec2 vU;uniform sampler2D tex;uniform float al;void main(){gl_FragColor=texture2D(tex,vU);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
@@ -49,13 +63,13 @@ gl_FragColor*=al;
 }`;
 
 // entries: [{helmet,color,accent,team,num,nat},...] for P1, P2, P3; {out:true}: just the player, who retired
-export function createPodium(host,entries,{out=false,title='',swap,venue}={}){const K=!out&&PODIUM[venue]||{},ad=(d,...a)=>sponsorTexture(swap&&swap[d]||d,...a);
+export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}){const K=!out&&PODIUM[venue]||{},ad=(d,...a)=>sponsorTexture(swap&&swap[d]||d,...a);
   const canvas=document.createElement('canvas');canvas.className='podium';host.prepend(canvas);
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1;renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.autoClear=false;renderer.shadowMap.autoUpdate=false;
   const scene=new THREE.Scene(),own=[],pm=new THREE.PMREMGenerator(renderer),env=pm.fromScene(new RoomEnvironment(),0.04).texture;pm.dispose();
   scene.environment=env;scene.environmentIntensity=out?0.6:K.env||0.5;
-  const camera=new THREE.PerspectiveCamera(34,1,0.1,80);
+  const camera=new THREE.PerspectiveCamera(34,1,0.1,150);
   const keep=x=>{own.push(x);return x},M=(c,r=0.5,m=0.2,o={})=>keep(new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o})),B=o=>keep(new THREE.MeshBasicMaterial(o));
   const add=(geo,mat,x=0,y=0,z=0,to=scene)=>{const m=new THREE.Mesh(keep(geo),mat);m.position.set(x,y,z);to.add(m);return m};
   const cv=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=keep(new THREE.CanvasTexture(c));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
@@ -66,6 +80,8 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
   const STEP=out?[]:[{x:0,h:1.05},{x:-1.36,h:0.72},{x:1.36,h:0.48}].slice(0,Math.max(1,entries.length));
   const SH=K.shirts||SHIRT,ctx={add,M,B,cv,ad,ticks,keep,now:()=>t};   // what podiums.js builds with
   let S0=0;const act=!!K.trophy&&!out,since=()=>Math.max(0,t-S0),ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  // the show, in seconds: lift, second and third raise theirs, trophies down, corks, all three on the top step
+  const TL={lift:2.1,p2:6,p3:8,down:10,shake:11.5,pop:12.7,hit:15.2,face:17.6,group:19.4},seg=(a,b)=>ease((since()-a)/(b-a)),mid=(a,b,k=.35)=>seg(a,a+k)*(1-seg(b-k,b));
   let bg=null,fg=null,layoutFans=null,phones=[],foam=null,ready=!K.plate,warm=true;const loads=[];
   // bright strips in a dark room: what polished metal needs to look like metal
   let studio=null;if(K.trophy){const s=new THREE.Scene(),g=new THREE.BoxGeometry(1,1,1),m=(r,v,b)=>new THREE.MeshBasicMaterial({color:new THREE.Color(r,v,b),side:THREE.DoubleSide}),put=(x,y,z,a,b,c,t)=>{const o=new THREE.Mesh(g,t);o.position.set(x,y,z);o.scale.set(a,b,c);s.add(o)};
@@ -148,16 +164,19 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
     g.scale.setScalar(scale);g.traverse(o=>{if(o.isMesh)o.castShadow=true});return g}
 
   // flakes tumble in the shader: no per-frame uploads
-  function confetti(){const N=520,g=keep(new THREE.InstancedBufferGeometry()),q=new THREE.PlaneGeometry(0.045,0.075);own.push(q);g.index=q.index;g.setAttribute('position',q.attributes.position);
-    const a=new Float32Array(N*4),c=new Float32Array(N*3),CF=(K.confetti||['#ffcf4a','#ffffff','#e10600','#ffb52e','#d9dde4']).map(x=>new THREE.Color(x));
-    for(let i=0;i<N;i++){a.set([rnd(-4.5,4.5),rnd(0,7),rnd(-1.4,3.6),rnd(0,100)],i*4);CF[i%5].toArray(c,i*3)}
-    g.setAttribute('aP',new THREE.InstancedBufferAttribute(a,4));g.setAttribute('aC',new THREE.InstancedBufferAttribute(c,3));g.instanceCount=N;
-    const m=keep(new THREE.ShaderMaterial({uniforms:{uT},side:THREE.DoubleSide,vertexShader:`attribute vec4 aP;attribute vec3 aC;varying vec3 vC;uniform float uT;
-      void main(){float s=aP.w,y=mod(aP.y-uT*(0.45+fract(s*0.37)*0.6),7.0)-0.4;float a=uT*(2.0+fract(s*0.71)*4.0)+s,b=uT*1.7+s*2.0;vec3 p=position;
+  function confetti(){const N=1100,NB=620,g=keep(new THREE.InstancedBufferGeometry()),q=new THREE.PlaneGeometry(0.045,0.075);own.push(q);g.index=q.index;g.setAttribute('position',q.attributes.position);
+    const a=new Float32Array(N*4),c=new Float32Array(N*3),v=new Float32Array(N*3),CF=(K.confetti||['#ffcf4a','#ffffff','#e10600','#ffb52e','#d9dde4']).map(x=>new THREE.Color(x));
+    for(let i=0;i<N;i++){const s=i%2?1:-1,b=i<NB;a.set([b?s*3.3:rnd(-4.5,4.5),rnd(0,7),b?-1.1:rnd(-1.4,3.6),rnd(0,100)],i*4);if(b)v.set([-s*rnd(1.5,8),rnd(5.5,12.5),rnd(-.6,4.2)],i*3);CF[i%5].toArray(c,i*3)}
+    g.setAttribute('aP',new THREE.InstancedBufferAttribute(a,4));g.setAttribute('aC',new THREE.InstancedBufferAttribute(c,3));g.setAttribute('aV',new THREE.InstancedBufferAttribute(v,3));g.instanceCount=N;
+    const u={uT,uS:{value:-1}},m=keep(new THREE.ShaderMaterial({uniforms:u,side:THREE.DoubleSide,vertexShader:`attribute vec4 aP;attribute vec3 aC,aV;varying vec3 vC;uniform float uT,uS;
+      void main(){float s=aP.w,f=0.45+fract(s*0.37)*0.6;vec3 P;float on=1.0;
+      if(aV.y>0.0){float e=max(0.0,uS-fract(s*0.13)*0.22),k=1.0-exp(-e*2.6);P=aP.xyz+aV*k/2.6-vec3(0.0,f*max(0.0,e-0.45),0.0);on=step(0.001,e)*step(-0.4,P.y);}
+      else{float d=(uS-0.5)*f*1.25-aP.y;on=step(0.0,d);P=vec3(aP.x,6.6-mod(d,7.0),aP.z);}
+      float a=uT*(2.0+fract(s*0.71)*4.0)+s,b=uT*1.7+s*2.0;vec3 p=position*on;
       p=vec3(p.x,p.y*cos(a),p.y*sin(a));p=vec3(p.x*cos(b)+p.z*sin(b),p.y,-p.x*sin(b)+p.z*cos(b));
-      vC=aC*(0.35+0.9*abs(cos(a+0.6)));gl_Position=projectionMatrix*modelViewMatrix*vec4(p+vec3(aP.x+sin(uT*0.9+s)*0.3,y,aP.z),1.0);}`,
+      vC=aC*(0.35+0.9*abs(cos(a+0.6)));vec4 e=modelViewMatrix*vec4(P.x+sin(uT*0.9+s)*0.3*min(1.0,max(uS,0.0)),P.y,P.z,1.0);e.xyz+=(modelViewMatrix*vec4(p,0.0)).xyz*smoothstep(1.3,2.2,-e.z);gl_Position=projectionMatrix*e;}`,
       fragmentShader:'varying vec3 vC;void main(){gl_FragColor=vec4(vC,1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));
-    const x=new THREE.Mesh(g,m);x.frustumCulled=false;scene.add(x)}
+    const x=new THREE.Mesh(g,m);x.frustumCulled=false;scene.add(x);ticks.push(()=>u.uS.value=act?since()-TL.lift-.12:9)}
 
   function fans(N,to,light){const g=keep(fanGeometry()),I=new Float32Array(N*4),C=new Float32Array(N*3),S=new Float32Array(N*3),c=new THREE.Color();
     for(let i=0;i<N;i++){I.set([rnd(0,6.28),rnd(0.15,1),Math.random()<light.up?1:0,0],i*4);c.set(SH[Math.random()*SH.length|0]).multiplyScalar(rnd(0.75,1)).toArray(C,i*3);c.set(SKIN[Math.random()*SKIN.length|0]).toArray(S,i*3)}
@@ -202,7 +221,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
       phones=[2,8,15,20,27,39].map((i,k)=>{const m=new THREE.Group();add(body,bm,0,0,0,m);add(face,fm,0,0,.0062,m);for(const s of[-1,1])for(let j=0;j<3;j++){const f=add(fgr,hm,s*.05,-.055+j*.03,.006,m);f.rotation.z=Math.PI/2-s*.25}const a=add(new THREE.CapsuleGeometry(.036,.34,3,8),hm,.035,-.29,-.02,m);a.rotation.z=.12;fg.add(m);const p={i,m,y:.02+(k%3)*.05};ticks.push(()=>{m.rotation.z=Math.sin(t*1.1+k)*.05;m.rotation.y=Math.sin(t*.7+k*2)*.08});return p})}}
 
   // the circuit itself behind the stage: a picture taken there (assets/ui/podium), with flags and camera flashes in its stand
-  function plate(){const P=K.plate,tx=keep(new THREE.TextureLoader().load(`assets/ui/podium/${venue}.jpg`,()=>ready=true,undefined,()=>ready=true));tx.colorSpace=THREE.SRGBColorSpace;add(new THREE.PlaneGeometry(64,36),B({map:tx,color:new THREE.Color().setScalar(P.k)}),0,P.y,-30,bg);if(K.back)K.back(ctx,bg);
+  function plate(){const P=K.plate,tx=keep(new THREE.TextureLoader().load(`assets/ui/podium/${venue}.jpg`,()=>ready=true,undefined,()=>ready=true));tx.colorSpace=THREE.SRGBColorSpace;tx.wrapS=THREE.MirroredRepeatWrapping;const pg=new THREE.PlaneGeometry(64*3.4,36*2.6),pu=pg.attributes.uv;for(let i=0;i<pu.count;i++)pu.setXY(i,(pu.getX(i)-.5)*3.4+.5,(pu.getY(i)-.5)*2.6+.5);add(pg,B({map:tx,color:new THREE.Color().setScalar(P.k)}),0,P.y,-30,bg);const sk=SKY[venue]||'#5a6478';add(new THREE.PlaneGeometry(240,60),keep(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,color:new THREE.Color().setScalar(P.k),map:cv(4,512,(g,w,h)=>{const q=g.createLinearGradient(0,h,0,0);q.addColorStop(0,sk+'00');q.addColorStop(.055,sk);g.fillStyle=q;g.fillRect(0,0,w,h)})})),0,P.y+12+30,-29.6,bg);if(K.back)K.back(ctx,bg);
     const side=()=>(Math.random()<.5?-1:1)*rnd(6,24),[y0,y1]=P.at||[0,1];
     for(let i=0;i<P.n;i++){const pv=new THREE.Group();pv.position.set(side(),rnd(y0,y1),-29);pv.scale.setScalar(rnd(.8,1.15));bg.add(pv);
       if(i%3===0)K.tri.forEach((c,j)=>add(new THREE.PlaneGeometry(.42,.85,1,1),B({color:new THREE.Color(c),side:THREE.DoubleSide}),.21+j*.42,1.1,0,pv));else add(new THREE.PlaneGeometry(1.2,.8),B({color:new THREE.Color(P.flags[i%P.flags.length]),side:THREE.DoubleSide}),.6,1.1,0,pv);
@@ -211,13 +230,13 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
 
   // ---------- the bottles: the last act, all three spray ----------
   function spray(){const gl=M(0x0c2a16,.12,.1,{envMap:studio}),fo=M(0xe2b550,.3,1,{envMap:studio}),lb=M(0xffffff,.6,0,{map:cv(256,128,(g,w,h)=>{g.fillStyle='#f6f1e2';g.fillRect(0,0,w,h);g.fillStyle='#b98a2e';g.fillRect(0,8,w,5);g.fillRect(0,h-13,w,5);g.fillStyle='#14161b';g.textAlign='center';g.textBaseline='middle';g.font=`700 40px ${FONT}`;for(const x of[64,192])g.fillText('PODIUM',x,h/2,116)})});
-    const lt=(g,m,P)=>add(new THREE.LatheGeometry(P.map(p=>new THREE.Vector2(...p)),28),m,0,0,0,g).castShadow=true,N=3200;
+    const lt=(g,m,P)=>add(new THREE.LatheGeometry(P.map(p=>new THREE.Vector2(...p)),28),m,0,0,0,g).castShadow=true,N=5200;
     foam=[0,1,2].map(i=>{const g=new THREE.Group();lt(g,gl,[[0,0],[.05,0],[.056,.012],[.056,.2],[.048,.24],[.026,.285],[.02,.32]]);lt(g,fo,[[.027,.28],[.021,.315],[.02,.385],[.023,.388],[.023,.4],[0,.4]]);lt(g,lb,[[.0568,.06],[.0568,.17]]);g.visible=false;scene.add(g);
       const q=keep(new THREE.BufferGeometry()),a=new Float32Array(N*4);for(let k=0;k<N*4;k++)a[k]=Math.random();q.setAttribute('position',new THREE.BufferAttribute(new Float32Array(N*3),3));q.setAttribute('a',new THREE.BufferAttribute(a,4));
       const u={uT,uO:{value:V()},uD:{value:V()},uK:{value:0},uH:{value:600}},m=keep(new THREE.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,vertexShader:`attribute vec4 a;uniform float uT,uK,uH;uniform vec3 uO,uD;varying float o;
         void main(){float L=0.55+a.x*0.5,q=uT/L+a.y*7.0,s=fract(q)*L,b=floor(q)*L;float pu=0.72+0.28*sin((uT-s)*13.0);vec3 j=(vec3(a.z,a.w,fract(a.z*7.0+a.w*3.0))-0.5);
-        vec3 v=uD*(4.6*pu*(0.72+0.4*a.w))+j*(0.5+a.x*0.9);v.x+=sin((uT-s)*9.0)*0.35;v.y+=cos((uT-s)*11.0)*0.3;vec3 p=uO+v*s+vec3(0.0,-4.4*s*s,0.0);
-        o=uK*(1.0-s/L)*(0.35+0.65*a.z);vec4 e=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*e;gl_PointSize=uK<0.02?0.0:uH*(0.009+0.02*a.w*a.w+0.05*s)/-e.z;}`,
+        vec3 v=uD*(5.2*pu*(0.72+0.4*a.w))+j*(0.35+a.x*0.8);v.x+=sin((uT-s)*9.0)*0.35;v.y+=cos((uT-s)*11.0)*0.3;vec3 p=uO+v*s+vec3(0.0,-4.4*s*s,0.0);
+        o=uK*(1.0-s/L)*(0.35+0.65*a.z);vec4 e=modelViewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*e;gl_PointSize=uK<0.02?0.0:uH*(0.007+0.018*a.w*a.w+0.05*s)/-e.z;}`,
         fragmentShader:'varying float o;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;gl_FragColor=vec4(mix(vec3(0.74,0.82,0.92),vec3(1.0),1.0-r),o*(1.0-r*r)*0.8);\n#include <colorspace_fragment>\n}'})),x=new THREE.Points(q,m);x.frustumCulled=false;x.renderOrder=5;scene.add(x);return{g,u}})}
 
   // ---------- drivers ----------
@@ -225,33 +244,138 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
     if(out)f.root.rotation.y=0.18;else{f.root.position.set(STEP[i].x,STEP[i].h+0.005,0.05);f.root.rotation.y=[0,0.16,-0.16][i];
       const arm=armRig(f.root);if(arm){let cup;if(K.trophy){const q=K.trophy(ctx,i),sc=[1.08,.8,.7][i];cup=polish(q.g);cup.scale.setScalar(sc);f.own=q;f.sc=sc}else cup=trophy(i,i?0.82:1.05);f.root.add(cup);f.arm=arm;f.cup=cup}}
     f.root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.frustumCulled=false}});scene.add(f.root);figs[i]=f}).catch(e=>console.warn('podium driver',e))));
+  // ---------- the engineers below the podium: the winner's in the middle, the others' at their sides, seen from behind ----------
+  let team3=null;const GY=-1.12;
+  function engineers(){const ids=entries.slice(0,3).map(e=>e.team);if(!ids.every(id=>KIT[id]))return;const un=[...new Set(ids)];
+    loads.push(loadCrew(un.map(id=>KIT[id]),un.map(id=>palette(id)),un).then(sys=>{if(dead)return;sys.ox=sys.oy=sys.oz=0;scene.add(sys.root);sys.root.visible=false;for(const k in sys.L){own.push(sys.L[k].geometry,sys.L[k].material);sys.L[k].castShadow=false}
+      for(const k of['suitA','helmA','helmM','skinT'])own.push(sys.U[k].value);own.push(sys.bt);
+      sys.U.dim.value.set(.17,.25,.1);sys.U.fanC.value.forEach((q,i)=>q.set((K.shirts||SHIRT)[i%10]));
+      // the front ones by hand: [x, z, whose, what he does, size]; then rows up to the stage. Fans fill the left (whose = -1), the teams the middle and the right, mixed where they meet
+      const W=[[-.76,5.75,-1,'fist',1.02],[.74,5.7,0,'film',1],[-1.5,5.5,0,'both',1],[1.5,5.85,2,'fist',1],[-2.2,5.65,-1,'film',.98],[2.25,5.5,1,'clap',1.01]],AC=['fist','both','clap','film','clap'],FA=['scarf','flag','both','film','fist','clap','flag'];let sd=5;const R=()=>(sd=sd*16807%2147483647)/2147483647;
+      for(let r=0;r<5;r++)for(let c=0;c<17;c++){const z=5.02-r*.52+(R()-.5)*.16,x=(c-8+(r%2)*.5)*.56+(R()-.5)*.16;if(r===0&&Math.abs(x)<.3||R()<.05)continue;const fan=x<-.75-R()*.75||x>1.6&&R()<.12,mid=Math.abs(x)<1.25,u=R();
+        W.push([x,z,fan?-1:x>1.1&&u<.62?(u<.31?1:2):0,mid?(R()<.5?'clap':r>2&&R()<.4?'film':'fist2'):fan?(x>-1.9?FA[2+(R()*4|0)]:FA[R()*7|0]):AC[R()*5|0],.92+R()*.1])}
+      const P=W.map(([x,z,w,act,scale],i)=>{const m=new Person(sys,{team:w<0?0:un.indexOf(ids[w]),tone:(i*.37)%1,eng:w<0?2:.3,x,y:GY,z,h:-Math.PI/2+x*.1,scale,k:14});m.act=act;m.tx=x;m.tz=z;m.th=m.h;m.look=.08;m.big=i<6?1:0;return m});
+      // scarves and flags of the fans, in the colours of the race
+      const TC=K.tri||['#c4161c','#f4f4f4','#c4161c'],cloth=(w,h,V2)=>B({side:THREE.DoubleSide,color:new THREE.Color().setScalar(.13),map:cv(w,h,(x,a,b)=>TC.forEach((c,i)=>{x.fillStyle=c;V2?x.fillRect(i*a/3,0,a/3+1,b):x.fillRect(0,i*b/3,a,b/3+1)}))}),sm=cloth(16,96,false),fm=cloth(96,64,true),pm=M(0x3a3a3c,.5,.2);
+      const props=P.filter(m=>m.act==='scarf'||m.act==='flag').map(m=>{const g=new THREE.Group(),s=m.act==='scarf';let o,b;if(s)o=add(new THREE.PlaneGeometry(1,.17,12,1),sm,0,0,0,g);else{add(new THREE.CylinderGeometry(.008,.01,.95,6),pm,0,.4,0,g);o=add(new THREE.PlaneGeometry(.5,.34,10,1).translate(.25,.68,0),fm,0,0,0,g)}b=o.geometry.attributes.position.array.slice();sys.root.add(g);return{m,g,o,b,s}});
+      // a phone that really films the podium
+      const pr=keep(new THREE.WebGLRenderTarget(384,216,{type:THREE.HalfFloatType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter})),pc=new THREE.PerspectiveCamera(30,16/9,.1,150),phs=P.filter(m=>m.act==='film').map(m=>{const g=new THREE.Group();add(new THREE.BoxGeometry(.165,.08,.009),M(0x0a0b0d,.35,.6),0,0,0,g);add(new THREE.PlaneGeometry(.154,.0866*.82),B({map:pr.texture}),0,0,.0052,g);sys.root.add(g);return{m,g}});
+      let last=0,n=0;team3={root:sys.root,tex:[...['suitA','helmA','helmM','skinT'].map(k=>sys.U[k].value),sys.bt],film(){if(n++%3)return;pc.position.set(.6,.5,5.3);pc.lookAt(0,2.35,0);renderer.setRenderTarget(pr);renderer.setClearColor(0,1);renderer.clear();sys.root.visible=false;renderer.render(bg,pc);renderer.clearDepth();renderer.render(scene,pc);sys.root.visible=true},
+        step(){const now=t*1000,dt=Math.min(.1,Math.max(0,t-last)),s=since();last=t;const joy=Math.max(mid(TL.lift-.1,6.4,.3),mid(TL.group+.4,TL.group+5,.4));
+          P.forEach((m,i)=>{const q=Math.sin(t*(6.2+i*.23)+i*1.7),p=Math.abs(q),J=joy;let o={hp:-.3,ln:-.03},f2=Math.sin(t*2.6+i);
+            if(m.act==='fist')o={...o,bx:.18+.05*p,by:1.2+J*(.62+.2*p),bz:.3,ax:.16,ay:1.02,az:-.22,ln:-.03+.05*q*J,tw:.12*J};
+            else if(m.act==='both')o={...o,ax:.12,ay:1.15+J*(.66+.16*p),az:-.3,bx:.12,by:1.15+J*(.66+.16*p),bz:.3,hy:.95-.05*p*J};
+            else if(m.act==='clap')o={...o,ax:.34,ay:1.36,az:-.03-.1*p,bx:.34,by:1.36,bz:.03+.1*p};
+            else if(m.act==='film')o={...o,ax:.4,ay:1.62,az:-.075,bx:.4,by:1.62,bz:.075,hp:-.12};
+            else if(m.act==='fist2')o={...o,bx:.24,by:1.22+J*(.26+.12*p),bz:.27,ax:.16,ay:1.0,az:-.2};
+            else if(m.act==='scarf')o={...o,ax:.16,ay:1.2+J*.68,az:-.46-.04*f2,bx:.16,by:1.2+J*.68,bz:.46-.04*f2,ro:.07*f2};
+            else if(m.act==='flag')o={...o,bx:.3,by:1.3+J*.4,bz:.26+.07*f2,ax:.1,ay:1.0,az:-.2};
+            else o={...stance('fold'),hp:-.25};
+            m.y=GY+(/both|fist|scarf|flag/.test(m.act)?Math.max(0,q)*.07*J:0);m.set(stance('stand',o));stepPerson(m,dt,now);solve(sys,m,now)});
+          drawCrew(sys,camera.position,3.6);
+          for(const{m,g,o,b,s}of props){const a=m.hand[0],h=m.hand[1],A=o.geometry.attributes.position,ph=m.seed;if(s){const L=Math.hypot(h[0]-a[0],h[1]-a[1],h[2]-a[2])*1.12;g.position.set((a[0]+h[0])/2,(a[1]+h[1])/2+.02,(a[2]+h[2])/2);g.rotation.set(0,-Math.atan2(h[2]-a[2],h[0]-a[0]),Math.asin(Math.max(-1,Math.min(1,(h[1]-a[1])/L))),'YXZ');g.scale.set(L,1,1);for(let k=0;k<A.count;k++){const x=b[k*3];A.array[k*3+1]=b[k*3+1]-.09*(1-4*x*x)+.012*Math.sin(x*14+t*5+ph);A.array[k*3+2]=.02*Math.sin(x*11+t*4+ph)}}
+            else{g.position.set(h[0],h[1],h[2]);g.rotation.z=Math.sin(t*2.6+ph)*.32;g.rotation.y=Math.sin(t*1.9+ph)*.4;for(let k=0;k<A.count;k++){const x=b[k*3];A.array[k*3+2]=.09*x*Math.sin(x*9-t*9+ph)*1.6;A.array[k*3+1]=b[k*3+1]-.1*x*x}}A.needsUpdate=true}
+          for(const{m,g}of phs){const a=m.hand[0],b=m.hand[1];g.position.set((a[0]+b[0])/2,(a[1]+b[1])/2+.07,(a[2]+b[2])/2-.02);g.rotation.set(-.12,-(m.h+Math.PI/2),0,'YXZ')}}}}).catch(e=>console.warn('podium engineers',e)))}
+  if(act)engineers();
   // before the podium shows: everything of it is loaded, compiled and sent to the graphics card a piece at a time, so it does not freeze
   if(!out&&K.trophy){warm=false;const next=()=>new Promise(r=>requestAnimationFrame(r)),limit=new Promise(r=>setTimeout(r,9000));
-    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;renderer.compile(scene,camera);const ms=new Set;scene.traverse(o=>o.material&&[].concat(o.material).forEach(m=>ms.add(m)));for(let i=0;i<240&&!dead&&[...ms].some(m=>{const p=renderer.properties.get(m).currentProgram;return p&&!p.isReady()});i++)await next();const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});for(const x of T){if(dead)return;renderer.initTexture(x);await next()}
+    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;renderer.compile(scene,camera);const ms=new Set;scene.traverse(o=>o.material&&[].concat(o.material).forEach(m=>ms.add(m)));for(let i=0;i<240&&!dead&&[...ms].some(m=>{const p=renderer.properties.get(m).currentProgram;return p&&!p.isReady()});i++)await next();const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});let f0=performance.now();const pace=async()=>{if(performance.now()-f0>9){await next();f0=performance.now()}};for(const x of T){if(dead)return;renderer.initTexture(x);await pace()}
       const rs=figs.filter(Boolean).map(f=>f.root),one=()=>{renderer.shadowMap.needsUpdate=true;renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.render(scene,camera);renderer.setScissorTest(false)};   // first draw of each part, in one corner pixel
-      rs.forEach(r=>r.visible=false);one();await next();for(const r of rs){if(dead)return;r.visible=true;one();await next()}})]).catch(e=>console.warn('podium warm-up',e)).finally(()=>warm=true)}
-  // the ceremony runs one way: trophies first, champagne last. 0..1: cups down and bottles up, 11 s after the drivers appear, and so it stays;
-  // they spray in bursts
-  const party=()=>ease((since()-11)/1.5),burst=()=>{const q=since()-12.5,p=q%13;return q<0?0:ease(p/.4)*(1-ease((p-9)/1.2))};
-  // the bottle in both hands, pointing along d (in the driver's own space)
-  function bottle(i,r,o,d,k){const fm=foam[i];r.updateMatrixWorld();fm.g.visible=k>.55;fm.g.position.copy(r.localToWorld(o.clone()));const w=d.clone().transformDirection(r.matrixWorld);fm.g.quaternion.setFromUnitVectors(V(0,1,0),w);
-    fm.u.uO.value.copy(fm.g.position).addScaledVector(w,0.4);fm.u.uD.value.copy(w);fm.u.uK.value=Math.max(0,k-.9)*10*burst();fm.u.uH.value=renderer.domElement.height*1.6}
+      rs.forEach(r=>r.visible=false);one();await next();for(const r of rs){if(dead)return;r.visible=true;one();await next()}
+      if(team3){const c=team3.root;team3.step();for(const x of team3.tex){if(dead)return;if(x&&x.isTexture)renderer.initTexture(x);await pace()}c.visible=true;const vs=c.children.map(m=>m.visible);c.children.forEach(m=>m.visible=false);for(let i=0;i<c.children.length;i++){c.children[i].visible=vs[i];if(i<4||i%6===5||i===c.children.length-1){one();await next();if(dead)return}}team3.film();c.visible=false}})]).catch(e=>console.warn('podium warm-up',e)).finally(()=>warm=true)}
+  // ---------- the show: bodies ----------
+  // whole body: hips drop on bent knees with the feet planted, back and head turn, both arms reach (all in the driver's own space, z = forward)
+  function bodyRig(root){const g=n=>root.getObjectByName(n),B={};for(const n of['pelvis','spine_01','spine_02','spine_03','neck_01','head','thigh_l','calf_l','foot_l','thigh_r','calf_r','foot_r','clavicle_l','clavicle_r','upperarm_l','lowerarm_l','hand_l','upperarm_r','lowerarm_r','hand_r'])if(!(B[n]=g(n)))return null;
+    const F=[];for(const s of['l','r'])for(const f of['index','middle','ring','pinky','thumb'])for(const k of[1,2,3]){const b=g(`${f}_0${k}_${s}`);if(b)F.push({b,s,th:f==='thumb',k})}
+    const all=[...Object.values(B),...F.map(f=>f.b)],rest=all.map(b=>b.quaternion.clone()),P0=B.pelvis.position.clone(),q0=new THREE.Quaternion(),q1=new THREE.Quaternion(),q2=new THREE.Quaternion(),e=new THREE.Euler(),a=V(),b=V(),c=V();
+    root.updateMatrixWorld(true);const ri=root.getWorldQuaternion(new THREE.Quaternion()).invert(),foot={},fq={};for(const s of['l','r']){foot[s]=root.worldToLocal(B['foot_'+s].getWorldPosition(V()));fq[s]=ri.clone().multiply(B['foot_'+s].getWorldQuaternion(new THREE.Quaternion()))}
+    // turn a bone by an angle given in the driver's space
+    const turn=(n,x,y,z)=>{const o=B[n];root.getWorldQuaternion(q0);q1.setFromEuler(e.set(x,y,z,'YXZ'));q1.premultiply(q0).multiply(q0.invert());o.parent.getWorldQuaternion(q2);o.quaternion.premultiply(q2.clone().invert().multiply(q1).multiply(q2));o.updateMatrixWorld(true)};
+    const aim=(o,ch,to)=>{o.getWorldPosition(a);ch.getWorldPosition(b);b.sub(a).normalize();c.copy(to).sub(a).normalize();q1.setFromUnitVectors(b,c);o.getWorldQuaternion(q2);q1.multiply(q2);o.parent.getWorldQuaternion(q2).invert();o.quaternion.copy(q2.multiply(q1));o.updateMatrixWorld(true)};
+    const leg=(s,dy,dz)=>{const u=B['thigh_'+s],l=B['calf_'+s],f=B['foot_'+s],S=u.getWorldPosition(V()),E=l.getWorldPosition(V()),H=f.getWorldPosition(V()),A=S.distanceTo(E),C=E.distanceTo(H),T=root.localToWorld(foot[s].clone().add(V(0,dy,dz))),d=T.sub(S),L=Math.min(d.length(),(A+C)*.9995);d.normalize();
+      const x=(A*A-C*C+L*L)/(2*L),y=Math.sqrt(Math.max(0,A*A-x*x)),n=V(s==='l'?.22:-.22,0,1).transformDirection(root.matrixWorld);n.addScaledVector(d,-n.dot(d)).normalize();aim(u,l,S.clone().addScaledVector(d,x).addScaledVector(n,y));aim(l,f,S.clone().addScaledVector(d,L));
+      root.getWorldQuaternion(q0).multiply(fq[s]);f.parent.getWorldQuaternion(q2).invert();f.quaternion.copy(q2.multiply(q0));f.updateMatrixWorld(true)};
+    return p=>{all.forEach((o,i)=>o.quaternion.copy(rest[i]));B.pelvis.position.copy(P0);root.updateMatrixWorld(true);
+      a.copy(root.worldToLocal(B.pelvis.getWorldPosition(V()))).add(b.set(p.sway||0,-(p.down||0),-(p.down||0)*.35+(p.fwd||0)));B.pelvis.position.copy(B.pelvis.parent.worldToLocal(root.localToWorld(a.clone())));B.pelvis.updateMatrixWorld(true);
+      leg('l',p.fl||0,p.zl||0);leg('r',p.fr||0,p.zr||0);const L=(p.lean||0)/3,Y=(p.twist||0)/3,R=(p.roll||0)/3;for(const n of['spine_01','spine_02','spine_03'])turn(n,L,Y,R);
+      for(const s of['l','r']){const u=p.up&&p.up[s]||0;if(u)turn('clavicle_'+s,0,0,(s==='l'?1:-1)*u*.42)}
+      const h=p.head||[0,0,0];turn('neck_01',h[0]*.4,h[1]*.4,(h[2]||0)*.4);turn('head',h[0]*.6,h[1]*.6,(h[2]||0)*.6)}}
+  // hands: the palm lies on what it holds, the fingers close round it. h = {k: how much, c: where it touches, n: into the palm's side of it, d: the way the thumb points, r: how thick it is} or
+  // {k, n, f: the way the fingers point, r}; fist and open hands the same way with a curl. All in the driver's own space; p = where the wrist would go without it
+  function handRig(root,arm){const g=n=>root.getObjectByName(n),H={},q0=new THREE.Quaternion(),q1=new THREE.Quaternion(),m4=new THREE.Matrix4();root.updateMatrixWorld(true);
+    for(const s of['l','r']){const h=g('hand_'+s),el=g('lowerarm_'+s),at=n=>h.worldToLocal(g(n+'_'+s).getWorldPosition(V()));if(!h||!g('pinky_01_'+s)||!g('middle_03_'+s))return null;
+      const m1=at('middle_01'),f=m1.clone().normalize(),n=at('middle_03').sub(m1);n.addScaledVector(f,-n.dot(f)).normalize();const x=f.clone().cross(n),B=new THREE.Quaternion().setFromRotationMatrix(m4.makeBasis(x,f,n)),J=[];
+      for(const k of['index','middle','ring','pinky','thumb'])for(const j of[1,2,3]){const b=g(`${k}_0${j}_${s}`);if(!b)continue;let ax=x;if(k==='thumb'){const a=b.getWorldPosition(V()),c=j<3?g(`thumb_0${j+1}_${s}`).getWorldPosition(V()):a.clone().add(a.clone().sub(b.parent.getWorldPosition(V())));ax=h.worldToLocal(c).sub(h.worldToLocal(a)).normalize().cross(n.clone().multiplyScalar(.8).addScaledVector(x,s==='l'?.6:-.6)).normalize()}
+        J.push({b,j,th:k==='thumb',rest:b.quaternion.clone(),ax:ax.clone().applyQuaternion(h.getWorldQuaternion(q0).clone()).applyQuaternion(b.parent.getWorldQuaternion(q1).invert())})}
+      H[s]={h,el,B:B.invert(),J}}
+    return(s,p,pole,o)=>{const{h,el,B,J}=H[s];arm(s,p,pole);let k=o?o.k:0,cu=.08,ct=.05;
+      if(k>.001){const n=o.n.clone().normalize(),fa=root.worldToLocal(h.getWorldPosition(V())).sub(root.worldToLocal(el.getWorldPosition(V()))).normalize();let f;
+        if(o.f)f=o.f.clone();else{const d=o.d.clone();f=s==='l'?d.clone().cross(n):n.clone().cross(d);f.addScaledVector(fa,o.fa??.9)}
+        f.addScaledVector(n,-f.dot(n)).normalize();
+        if(o.c)arm(s,p.clone().lerp(o.c.clone().addScaledVector(n,-.03).addScaledVector(f,-.095),k),pole);
+        const nat=h.getWorldQuaternion(new THREE.Quaternion()),R=root.getWorldQuaternion(q0),wa=n.applyQuaternion(R),fw=f.applyQuaternion(R),to=new THREE.Quaternion().setFromRotationMatrix(m4.makeBasis(fw.clone().cross(wa),fw,wa)).multiply(B);
+        nat.slerp(to,k);h.parent.getWorldQuaternion(q1).invert();h.quaternion.copy(q1.multiply(nat));h.updateMatrixWorld(true);
+        cu+=((o.curl??Math.min(1.1,.034/(o.r+.012)))-cu)*k;ct+=((o.thumb??Math.min(.6,.018/(o.r+.012)))-ct)*k}
+      for(const j of J)j.b.quaternion.copy(j.rest).premultiply(q0.setFromAxisAngle(j.ax,j.th?ct*(j.j===1?1:.8):cu*(j.j===1?.8:1)))}}
+  const mixV=(a,b,k)=>a.clone().lerp(b,k),sm=x=>ease(x),FI=k=>({k,n:V(0,0,1),f:V(0,1,0),r:0,curl:1.35,thumb:.7}),spring=x=>x<=0?0:1-Math.exp(-7*x)*Math.cos(11*x);
+  const FACE={calm:{mouthSmileLeft:.45,mouthSmileRight:.45,cheekSquintLeft:.2,cheekSquintRight:.2},smile:{mouthSmileLeft:.95,mouthSmileRight:.95,jawOpen:.2,cheekSquintLeft:.55,cheekSquintRight:.55,eyeSquintLeft:.3,eyeSquintRight:.3,browInnerUp:.2},
+    shout:{mouthSmileLeft:.6,mouthSmileRight:.6,jawOpen:.72,cheekSquintLeft:.7,cheekSquintRight:.7,eyeSquintLeft:.5,eyeSquintRight:.5,browInnerUp:.35},duck:{mouthSmileLeft:.8,mouthSmileRight:.8,jawOpen:.12,cheekSquintLeft:.9,cheekSquintRight:.9,eyeSquintLeft:.9,eyeSquintRight:.9,eyeBlinkLeft:.85,eyeBlinkRight:.85}};
+  const look=(f,L)=>{const o={};for(const[k,w]of L)if(w>.001)for(const n in FACE[k])o[n]=(o[n]||0)+FACE[k][n]*w;const b=(t*.31+f.ph)%1;if(b<.035){o.eyeBlinkLeft=o.eyeBlinkRight=1}f.setExpression&&f.setExpression(o)};
+  // the bottle: o = its foot, d = where it points (world directions for the jet)
+  function bottle(i,r,o,d,on){const fm=foam[i];r.updateMatrixWorld();fm.g.visible=true;fm.g.position.copy(r.localToWorld(o.clone()));const w=d.clone().transformDirection(r.matrixWorld);fm.g.quaternion.setFromUnitVectors(V(0,1,0),w);
+    fm.u.uO.value.copy(fm.g.position).addScaledVector(w,0.4);fm.u.uD.value.copy(w);fm.u.uK.value=on;fm.u.uH.value=renderer.domElement.height*1.6*(34/camera.fov)}
   function pose(f,i){const r=f.root;
     if(out){r.rotation.y=0.18+Math.sin(t*0.35)*0.07;return}
-    if(!f.arm)return;const b=Math.sin(t*2.4)*0.5+0.5,q=f.own;
-    if(q){const w=q.hw*f.sc+0.035,ft=q.foot*f.sc;   // hands where this trophy is held
-      if(i===0){const k=foam?party():0,k1=ease(k/.55),k2=ease((k-.45)/.55),y=(1.84+b*0.06)*(1-k1)+1.2*k1,x=Math.sin(t*0.9)*0.05,z=0.2+0.14*k1;r.rotation.y=Math.sin(t*0.6)*0.16;   // cup down to the chest, then on to the step, and the bottle comes up
-        const A=V(w+x,y,z),C=V(-w+x,y,z),cp=V(x,y-ft+0.05,z+0.03);
-        if(k>0){const o=V(0.02,1.24+Math.sin(t*19)*0.018*k,0.36),d=V(Math.sin(t*0.9)*0.75,0.85,0.4).normalize();A.lerp(o.clone().addScaledVector(d,0.03),k2);C.lerp(o.clone().addScaledVector(d,0.25),k2);cp.lerp(V(0.42,0.002,0.36),k2);bottle(0,r,o,d,k)}
-        f.arm('l',A,V(0.8,1.4-0.5*k1,0.3-0.4*k1));f.arm('r',C,V(-0.8,1.4-0.4*k1,0.3-0.4*k1));f.cup.position.copy(cp);f.cup.rotation.y=q.still?Math.sin((t-Math.max(0,since()-11.5))*0.5)*0.3:(t-Math.max(0,since()-11.5))*0.25}
-      else{const k=party(),s=i===1?1:-1,y=1.06+b*0.015,A=i===1?V(0.13+w,1.08+ft-0.03,0.33):V(w,y+ft-0.03,0.34),C=i===1?V(-0.36+Math.sin(t*4.2)*0.09,1.76,0.14):V(-w,y+ft-0.03,0.34),cp=i===1?V(0.13,1.08,0.4):V(0,y,0.4);
-        if(foam){const sh=Math.sin(t*19+i)*0.018*k,o=V(s*0.02,1.2+sh,0.36),d=V(s*0.78,0.72+Math.sin(t*2.3+i)*0.1,0.16+Math.sin(t*1.7)*0.12).normalize(),h=o.clone().addScaledVector(d,0.03),n=o.clone().addScaledVector(d,0.25);
-          A.lerp(s>0?h:n,k);C.lerp(s>0?n:h,k);cp.lerp(V(-s*0.44,0.002,0.36),Math.min(1,k*1.25));
-          bottle(i,r,o,d,k)}
-        f.arm('l',A,V(0.7,0.85,-0.15));f.arm('r',C,V(-0.75,1.05,-0.05));f.cup.position.copy(cp)}return}
-    if(i===0){const y=1.8+b*0.07,x=Math.sin(t*0.9)*0.05;r.rotation.y=Math.sin(t*0.6)*0.16;f.arm('l',V(0.17+x,y,0.16),V(0.8,1.5,0.3));f.arm('r',V(-0.17+x,y,0.16),V(-0.8,1.5,0.3));f.cup.position.set(x,y+0.16,0.2)}
-    else if(i===1){f.arm('l',V(0.2,1.12,0.33),V(0.6,0.8,-0.2));f.arm('r',V(-0.36+Math.sin(t*4.2)*0.09,1.76,0.14),V(-0.8,1.2,0));f.cup.position.set(0.13,1.36,0.4)}
-    else{f.arm('l',V(0.14,1.13+b*0.015,0.34),V(0.7,0.9,-0.1));f.arm('r',V(-0.14,1.13+b*0.015,0.34),V(-0.7,0.9,-0.1));f.cup.position.set(0,1.27+b*0.015,0.4)}}
+    if(!f.arm)return;const s=since(),q=f.own;if(!f.body){f.body=bodyRig(r)||(()=>{});f.ph=i*.37;f.y0=r.rotation.y}
+    const w=q?q.hw*f.sc+0.035:.17,ft=q?q.foot*f.sc:.16,S=[0,-1,1][i],br=Math.sin(t*1.9+i*2)*.5+.5,p={head:[0,0,0],up:{l:0,r:0},down:.012+br*.01,sway:Math.sin(t*.7+i*2)*.018},gr=s>=TL.group;
+    let gA=0,gC=0,bA=0,bC=0,oA=null,oC=null,A,C,pa=V(.75,.9,-.15),pc=V(-.75,.9,-.15),cp,tilt=0,th=0,hop=0,face=[['calm',1]],bo=null,bd=V(0,1,0),jet=0,bs0=false,ri0=0;
+    const up=(k,sway=0)=>{const lo=1-Math.max(0,Math.min(1,k)),sd=i===1?-1:1;tilt=-sd*.34*lo;sway+=sd*.13*lo;const y=.98+k*.86+(k>.9?Math.sin(t*3.1+i)*.022:0),z=.33-.17*k;A=V(w+sway,y,z);C=V(-w+sway,y,z);cp=V(sway,y-ft+.05,z+.03);pa=V(.8,.75+.7*k,.05+.25*k);pc=V(-.8,.75+.7*k,.05+.25*k);p.up.l=p.up.r=k;gA=gC=1};
+    const hopAt=(x,T=.36,h=.13)=>{const k=(s-x)/T;return k>0&&k<1?4*h*k*(1-k):0};
+    if(gr){   // all three on the top step for the photographers
+      r.position.set(S*.47,STEP[0].h+.005,i?-.02:.1);th=-S*.12;const k=seg(TL.group+.5,TL.group+1.1),bob=Math.sin(t*2.6)*.02;
+      if(i===0){up(.92+.08*k);p.lean=-.05;p.head=[-.12*k,Math.sin(t*.8)*.18,0];face=[['shout',mid(TL.group+.5,TL.group+2.4)],['smile',1-mid(TL.group+.5,TL.group+2.4)]];hop=hopAt(TL.group+.9,.34,.07)}
+      else{const y=1.62+.2*k+bob;   // inner arm round the winner, outer arm lifts the trophy
+        const In=V(-S*.4,1.34,-.17),Ou=V(S*.36,y,.16);if(S<0){A=In;C=Ou;pa=V(.5,1,-.6);pc=V(-.9,1.1,.1);p.up.r=.7}else{C=In;A=Ou;pc=V(-.5,1,-.6);pa=V(.9,1.1,.1);p.up.l=.7}
+        cp=Ou.clone().add(V(0,-ft*.55+.02,.05));if(S<0)gC=2;else gA=2;p.lean=-.02;p.roll=S*.05;p.head=[-.05,Math.sin(t*.6+i)*.2,0];face=[['smile',1]]}
+      bo=null}
+    else{
+      if(i===0){const wind=mid(1.35,TL.lift+.02,.3),L=s<TL.lift?0:Math.min(1.12,spring(s-TL.lift)),low=seg(6.4,7.2);
+        if(s<TL.down){up(L*(1-low)-.12*wind,Math.sin(t*.9)*.05*L*(1-low));p.down+=.17*wind;p.lean=.18*wind-.1*L*(1-low);p.head=[.42*mid(-.5,1.5,.4)+.1*wind-.28*L*(1-low),Math.sin(t*.8)*.25*L,0];hop=hopAt(TL.lift+.06,.4,.17)+hopAt(TL.lift+.75,.32,.08);th=Math.sin(t*.6)*.18*L;
+          const sh=mid(TL.lift-.05,4.2);face=[['shout',sh],['smile',(1-sh)*seg(1,1.8)],['calm',(1-sh)*(1-seg(1,1.8))]];
+          if(low>0){const wv=V(-.42+Math.sin(t*5.2)*.09,1.86,.16);tilt=-.36*low;A=mixV(A,V(.24+w*.5,.92+ft,.3),low);cp=mixV(cp,V(.22,.92,.33),low);const c1=V(-.62,1.45,.3);C=low<.5?mixV(C,c1,ease(low*2)):mixV(c1,wv,ease(low*2-1));pc=mixV(pc,V(-.85,1.2,0),low);p.up.r=low*.6;p.up.l*=1-low;gC=1-sm(low*4);oC={k:sm(low*3-1),n:V(0,-.1,1),f:V(-.12+Math.sin(t*5.2)*.25,1,.1),r:.1,curl:.1,thumb:0}}}}
+      else{const x=i===1?TL.p2:TL.p3,k=s<x?0:Math.min(1.1,spring(s-x-.35))*(1-seg(x+3.1,x+3.7)),wd=mid(x-.1,x+.45,.25),fist=mid(TL.lift+.15,4.9)*(1-seg(x-.6,x-.2));
+        if(s<TL.down){up(k-.1*wd,Math.sin(t*.9+i)*.04*k);p.down+=.13*wd;p.lean=.12*wd-.08*k;hop=hopAt(x+.4,.36,.11);th=-S*.45*mid(TL.lift-.3,5.2,.5);p.head=[-.2*k-.12*fist+.2*mid(-1,1.6,.4),-S*.55*mid(TL.lift-.4,5.4,.5)+Math.sin(t*.8+i)*.15,0];
+          if(k<=.001){const hold=V(S<0?.17:-.17,.95,.34);tilt=S*.3*(1-0);cp=mixV(cp,hold,1);A=V(hold.x+w,.95+ft-.03,.31);C=V(hold.x-w,.95+ft-.03,.31);
+            const pump=Math.abs(Math.sin((s-TL.lift)*4.4)),F=V(-S*0+(S<0?-.4:.4),1.5+.38*pump,.2);if(S<0){C=mixV(C,F,fist);pc=mixV(pc,V(-.9,1.1,-.05),fist);p.up.r=fist*.55;gC=1-sm(fist*4);oC=FI(fist)}else{A=mixV(A,F,fist);pa=mixV(pa,V(.9,1.1,-.05),fist);p.up.l=fist*.55;gA=1-sm(fist*4);oA=FI(fist)}}
+          const sh=mid(x+.2,x+1.9);face=[['shout',sh+.35*fist],['smile',Math.max(0,1-sh-.35*fist)]]}}
+      // trophies down beside the step's edge, the bottles come up
+      const side=S>0?1:-1;bs0=side>0;const bs=V(-side*.4,0,.3),cs=V(side*.42,.002,.3),d0=TL.down+i*.08,dn=seg(d0,d0+.65),ri=seg(d0+.72,TL.shake+i*.05);ri0=ri;
+      if(s>=TL.down){const kn=dn*(1-ri);p.down+=.42*kn;p.lean=.95*kn;p.head=[.25*kn,0,0];
+        up(0);const A0=A,C0=C,c0=cp,cupG=cs.clone().add(V(-side*.04,ft+.02,.02)),gB=bs.clone().add(V(0,.3,0));
+        cp=mixV(c0,cs,Math.min(1,dn*1.02));tilt*=1-dn;const cupHand=mixV(side>0?A0:C0,cupG,dn),botHand=mixV(side>0?C0:A0,gB,dn);
+        // shaking: both hands on it, thumb on the cork; then the jet, at each other
+        const shk=mid(TL.shake,TL.pop,.2),pop=s>=TL.pop,ph=s-TL.pop,rt=seg(TL.pop+.5,TL.pop+1.1);
+        let aimAt=null;if(pop){if(i===0){const sw=Math.sin((s-TL.pop-.6)*1.45);th=sw*.85*rt;aimAt=V(sw>0?STEP[2]?.x:STEP[1]?.x,(sw>0?STEP[2]?.h:STEP[1]?.h)+1.7,.05)}else{th=-S*.95*rt;aimAt=V(0,STEP[0].h+1.45,.05)}}
+        const o1=V(Math.sin(t*2)*.01,1.0+.12*rt+Math.sin(t*24+i)*.075*shk,.35),d1=V(-side*.12,1,.12).normalize();let D=d1.clone();
+        if(aimAt){const c=Math.cos(th),n=Math.sin(th),W0=aimAt.sub(V(r.position.x,r.position.y+1.3,r.position.z)),l=V(W0.x*c-W0.z*n,W0.y+.42,W0.x*n+W0.z*c).normalize();D=d1.clone().lerp(l,rt).normalize();D.add(V(Math.sin(t*3.1+i)*.09,Math.sin(t*2.3+i*2)*.07,0)).normalize()}
+        bo=mixV(bs,o1,ri);bd=V(0,1,0).lerp(D,ri).normalize();const lo=bo.clone().addScaledVector(bd,.05),nk=bo.clone().addScaledVector(bd,.27);
+        const cg=1-sm(ri*3),bg=sm(dn*3-2),lg=sm(ri*3-2);if(side>0){gA=cg;gC=1-sm(dn*3);bA=lg;bC=bg}else{gC=cg;gA=1-sm(dn*3);bC=lg;bA=bg}
+        const h1=mixV(cupHand,lo,ri),h2=mixV(botHand,nk,ri);if(side>0){A=h1;C=h2}else{C=h1;A=h2}
+        p.down+=.05*shk+.02*Math.abs(Math.sin(t*12))*shk;p.sway+=Math.sin(t*6+i)*.02*shk;
+        if(pop){jet=Math.min(1,ph/.08)*(1-.55*mid(TL.face,TL.group,.5));hop=hopAt(TL.pop+.02,.4,.08);p.lean+=-.12*(1-rt)+.1*rt;p.down+=.05*rt;p.head=[-.25*(1-rt)+.05,Math.sin(t*2+i)*.12,0];face=[['shout',.75],['smile',.25]];
+          // in the crossfire the winner ducks behind a raised arm, then fires back
+          if(i===0){const du=mid(TL.hit+.15,TL.hit+1.35,.25)+.8*mid(TL.face-.3,TL.face+.75,.25);p.down+=.13*du;p.lean+=.3*du;p.head=[.3*du-.1*(1-du),.35*du*Math.sign(th||1)*-1+Math.sin(t*2)*.1,0];const g=V(-.06,1.6,.27);C=mixV(C,g,du);pc=mixV(pc,V(-.8,1.35,.4),du);bC*=1-sm(du*3);oC={k:sm(du*2),n:V(.1,-.1,1),f:V(.35,1,.05),r:.1,curl:.18,thumb:.1};face=[['duck',du],['shout',(1-du)*.8],['smile',(1-du)*.2]]}}
+        else face=[['smile',1-.5*shk],['shout',.4*shk]]}
+      else{bo=bs}}
+    r.position.y=(gr?STEP[0].h:STEP[i].h)+.005+hop;if(!gr)r.position.x=STEP[i].x;
+    const d=th+(gr?0:0)-(f.th??th);f.th=(f.th??th)+d*Math.min(1,.2);r.rotation.y=f.th;const mv=Math.min(1,Math.abs(d)*3);if(mv>.05){p.fl=Math.max(0,Math.sin(t*11+i))*.07*mv;p.fr=Math.max(0,-Math.sin(t*11+i))*.07*mv}if(hop>0){p.fl=-.015;p.fr=-.03;p.zl=.02;p.zr=-.05}
+    f.body(p);
+    // what each hand is on: the trophy at its foot, the bottle at its base (left or right) and its neck
+    const cd=V(-Math.sin(tilt),Math.cos(tilt),0),hw=q?q.hw*f.sc:.13,on=(sd,k,z,fr)=>{const n=z?V(0,0,1):V(-sd*Math.cos(tilt),-sd*Math.sin(tilt),fr||0);return{k:Math.min(1,k),c:cp.clone().addScaledVector(cd,z?ft*.6:ft-.04).addScaledVector(n,-(z?Math.min(hw,.06):hw)),n,d:cd,r:hw>.1&&!z?.02:Math.min(hw,.07)}};
+    const bt=(sd,k)=>{const low=(sd===(bs0?1:-1)),h=ri0<.05?.3:low?.07:.275,r=h<.2?.056:.026,n=V(-sd*.8,.25,.55);n.addScaledVector(bd,-n.dot(bd)).normalize();return{k,c:bo.clone().addScaledVector(bd,h).addScaledVector(n,-r),n,d:bd,r}};
+    const hA=bA>.001&&bo?bt(1,bA):gA>.001&&cp?on(1,gA,gA>1):oA,hC=bC>.001&&bo?bt(-1,bC):gC>.001&&cp?on(-1,gC,gC>1):oC;
+    if(!f.hand&&f.hand!==0)f.hand=handRig(r,f.arm)||0;const H=f.hand||f.arm;if(A)H('l',A,pa,hA);if(C)H('r',C,pc,hC);if(cp){f.cup.position.copy(cp);f.cup.rotation.z=tilt}if(q&&!q.still&&s<TL.down)f.cup.rotation.y=Math.sin(t*.5)*.3;look(f,face);
+    if(foam){if(bo)bottle(i,r,bo,bd,jet);else foam[i].g.visible=false,foam[i].u.uK.value=0}}
 
   // ---------- layers: blurred stand, sharp podium, blurred foreground ----------
   const rt=()=>keep(new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType})),R1=out?null:rt(),R2=out?null:rt(),R3=out?null:rt();
@@ -259,15 +383,18 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
   const Q=(fs,o)=>keep(new THREE.ShaderMaterial({uniforms:{tex:{value:null},rad:{value:new THREE.Vector2()}},vertexShader:QUAD_VS,fragmentShader:fs,depthTest:false,depthWrite:false,...o}));
   const blurM=Q(BLUR_FS,{blending:THREE.NoBlending}),copyM=Q(COPY_FS,{uniforms:{tex:{value:null},al:{value:1}},transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});
   const pass=(m,tex,to)=>{qm.material=m;m.uniforms.tex.value=tex;renderer.setRenderTarget(to);renderer.render(qs,ortho)};
+  const lensM=Q(LENS_FS,{uniforms:{tex:{value:null},k:{value:0},asp:{value:1},uT},transparent:true});
   let W=1,H=1;
   function soft(s,out2,px,alpha){renderer.setRenderTarget(R1);renderer.setClearColor(0,alpha);renderer.clear();renderer.render(s,camera);blurM.uniforms.rad.value.set(px*H/W,px);pass(blurM,R1.texture,out2)}
   let tick=0;
   function draw(){   // the blurred crowds and the shadows take turns: each is redrawn every other frame
-    const odd=tick++%2;if(!out){fg.position.y=-(1-wide())*1.7;if(!odd||tick<3)soft(bg,R2,K.plate?0.0042:0.0085,1);if(odd||tick<3)soft(fg,R3,0.011,0)}renderer.shadowMap.needsUpdate=!odd;
+    const odd=tick++%2;if(!out){fg.position.y=-(1-wide())*2.6;if(!odd||tick<3)soft(bg,R2,K.plate?0.0042:0.0085,1);if(odd||tick<3)soft(fg,R3,0.011,0)}renderer.shadowMap.needsUpdate=!odd;
+    if(team3){const on=live()&&!!shot()[6];team3.root.visible=on;if(on){team3.step();team3.film()}}
     renderer.setRenderTarget(null);renderer.setClearColor(0x07080b,1);renderer.clear();
     if(!out){pass(copyM,R2.texture,null);renderer.clearDepth()}
     if(act){canvas.style.opacity=ease(t/.5+.02);if(!warm)return}   // still loading: the crowd alone, then the podium fades in over it
-    renderer.render(scene,camera);const v=act?1-ease(since()/.7):0;if(v>0){copyM.uniforms.al.value=v;pass(copyM,R2.texture,null);copyM.uniforms.al.value=1}if(!out)pass(copyM,R3.texture,null)}
+    renderer.render(scene,camera);const v=act?1-ease(since()/.7):0;if(v>0){copyM.uniforms.al.value=v;pass(copyM,R2.texture,null);copyM.uniforms.al.value=1}if(!out)pass(copyM,R3.texture,null);
+    const wet=act?seg(TL.hit+.1,TL.hit+.5)*(1-seg(TL.group-.5,TL.group-.02)):0;if(wet>.01){lensM.uniforms.k.value=wet;lensM.uniforms.asp.value=W/H;pass(lensM,R2.texture,null)}}
 
   const cam={x:0,y:1,d:10,ly:1};
   function size(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;W=w;H=h;
@@ -280,13 +407,35 @@ export function createPodium(host,entries,{out=false,title='',swap,venue}={}){co
     const ppm=Math.max(40,Math.min((x1-x0)/(xs[1]-xs[0]),(y1-y0)/(hi-lo))),d=h/(2*Math.tan(camera.fov*Math.PI/360)*ppm)+0.65;
     Object.assign(cam,{x:cx,y:cy+(out?0.15:d*0.05),d,ly:cy});
     camera.setViewOffset(w,h,w/2-(x0+x1)/2,h/2-(y0+y1)/2,w,h);camera.updateProjectionMatrix();aimCam();if(layoutFans)layoutFans(cam.y,d,-0.62)}
-  const wide=()=>act?ease((since()-3.4)/2.6):1;   // the winner close up, then back to the whole podium
+  // the director: [from, to, place, looks at, lens, drift, seen from the crowd, whose name shows (0: all three)]. Close shots only while the ceremony has the screen to itself
+  const HI=K.led?.25:0,SHOTS=[
+    [0,1.75,[-.75,2.3,3.1],[.04,2.44,0],30,[.3,.03,-.25],0,1],                 // the winner and the trophy
+    [1.75,3.9,[-1.25,1.25,4.4],[0,2.82+HI*.5,0],36,[.5,-.05,.5],0,1],           // the lift, from low down
+    [3.9,TL.p2,[.1,.42,7.15],[-.02,1.8,0],41,[-.16,.05,-.2],1],                 // from behind the engineers, over their shoulders
+    [TL.p2,TL.p3,[-2.35,1.75,3.5],[-1.3,2.15,0],33,[.35,.05,0],0,2],
+    [TL.p3,TL.down,[2.35,1.5,3.5],[1.3,1.9,0],33,[-.35,.05,0],0,3],
+    [TL.down,TL.pop-.5,[1.5,1.35,5.4],[.05,1.72,0],34,[-.6,0,-.2]],         // trophies down, bottles up, shake
+    [TL.pop-.5,TL.hit,[.5,1.55,7.4],[0,2.32,0],34,[-.5,.1,-.5]],                                                     // corks
+    [TL.hit,TL.face,[-2.9,1.95,3.9],[.1,2.2,0],36,[.35,.08,-.3]],            // in the middle of it
+    [TL.face,TL.group,[-.5,2.35,3.0],[0,2.55,0],30,[.4,0,-.1],0,1],             // the winner, soaked
+    [TL.group,TL.group+2.6,[-.3,.95,7.9],[0,1.72,0],37,[.3,.08,-.5],1],     // over their heads: all three together
+    [TL.group+2.6,1e9,[-.35,1.75,6.3],[0,2.42,0],34,[.2,.04,-.55]]];
+  const live=()=>act&&!(host.classList.contains('res')||host.classList.contains('open')),shot=()=>{const s=since();return SHOTS.find(q=>s>=q[0]&&s<q[1])};
+  const wide=()=>live()&&shot()[2]?0:1;
   function aimCam(){
-    const k=out?0.5:1,e=Math.exp(-t*1.1)*0.05;camera.position.set(cam.x+Math.sin(t*0.22)*0.32*k,cam.y+Math.sin(t*0.17)*0.08*k,cam.d*(1+(out?0:e)));const q=wide();if(q<1){const x=.7-since()*.1;camera.position.lerp(V(x,2.25,K.led?5.2:4.3),1-q);camera.lookAt(cam.x*q,cam.ly*q+(K.led?3.02:2.72)*(1-q),0)}else camera.lookAt(cam.x,cam.ly,0)}
+    const k=out?0.5:1,e=Math.exp(-t*1.1)*0.05,q=live()?shot():null;
+    if(q&&q[2]){const s=since()-q[0],m=q[1]>1e8?ease(s/7)*1.3:s/Math.max(1,q[1]-q[0]),sh=.012*(1+3*mid(TL.lift,TL.lift+1)+2*mid(TL.pop,TL.face));camera.fov=q[4];
+      camera.position.set(...q[2].map((v,i)=>v+q[5][i]*m)).add(V(Math.sin(t*1.7)*sh,Math.sin(t*2.3+1)*sh,0));camera.lookAt(q[3][0]+Math.sin(t*1.3)*sh,q[3][1]+Math.sin(t*1.9)*sh,q[3][2]);camera.updateProjectionMatrix();return}
+    if(camera.fov!==34){camera.fov=34;camera.updateProjectionMatrix()}
+    const g=q&&q[0]===3.9?1.02-.06*seg(3.9,TL.p2):1;   // a slow push in
+    camera.position.set(cam.x+Math.sin(t*0.22)*0.32*k,cam.y+Math.sin(t*0.17)*0.08*k,cam.d*(1+(out?0:e))*g);camera.lookAt(cam.x,cam.ly+(1-g)*1.6,0)}
+  // what is heard, and when (results.js plays it)
+  const CUES=[[0,'start'],[TL.lift,'lift'],[TL.p2+.4,'cheer'],[TL.p3+.4,'cheer'],[TL.pop,'cork'],[TL.pop+.05,'cork'],[TL.pop+.09,'cork'],[TL.pop+.1,'spray'],[TL.group,'dry'],[TL.group+.8,'finale']];let cq=0;
+  if(act&&cue)ticks.push(()=>{if(warm&&figs.length)while(cq<CUES.length&&since()>=CUES[cq][0])cue(CUES[cq++][1])});
   const ro=new ResizeObserver(size);ro.observe(host);size();
-  function frame(now){if(dead)return;raf=requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;if(ready)t+=dt;if(!warm)S0=t;uT.value=t;
+  function frame(now){if(dead)return;raf=requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;if(ready)t+=dt*(act&&!out?1-.68*mid(TL.pop-.02,TL.pop+1.15,.2):1);if(!warm)S0=t;uT.value=t;
     ticks.forEach(f=>f());figs.forEach((f,i)=>f&&pose(f,i));aimCam();draw()}
   raf=requestAnimationFrame(frame);
-  return{seek(x){S0=t-x},age:()=>figs.length?since():0,dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
+  return{seek(x){S0=t-x;cq=CUES.findIndex(q=>q[0]>=x);if(cq<0)cq=CUES.length},over:()=>act&&figs.length>0&&since()>TL.group+5,who:()=>live()&&figs.length?shot()[7]||0:0,age:()=>figs.length?since():0,dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
     renderer.dispose();renderer.forceContextLoss();canvas.remove()}};
 }

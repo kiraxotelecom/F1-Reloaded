@@ -18,7 +18,7 @@ export async function loadCrew(teamIds,pal,helmIds){
   const ha=new THREE.DataArrayTexture(hd,1024,512,hi.length);ha.colorSpace=THREE.SRGBColorSpace;ha.generateMipmaps=true;ha.minFilter=THREE.LinearMipmapLinearFilter;ha.magFilter=THREE.LinearFilter;ha.wrapS=THREE.RepeatWrapping;ha.anisotropy=8;ha.needsUpdate=true;ha.onUpdate=()=>{ha.image.data=null;ha.onUpdate=null};
   const tl=new THREE.TextureLoader(),hm=tl.load(DIR+'helmet_m.webp'),nm=tl.load(DIR+'crew_n.webp'),skin=tl.load(DIR+'crew_skin.webp');nm.flipY=skin.flipY=hm.flipY=false;hm.wrapS=THREE.RepeatWrapping;hm.anisotropy=8;skin.colorSpace=THREE.SRGBColorSpace;nm.anisotropy=4;
   const bones=new Float32Array(NB*3*4*MAXP),bt=new THREE.DataTexture(bones,NB*3,MAXP,THREE.RGBAFormat,THREE.FloatType);bt.needsUpdate=true;
-  const U={bT:{value:bt},suitA:{value:arr},helmA:{value:ha},helmM:{value:hm},skinT:{value:skin},pal:{value:pal.flat().map(c=>new THREE.Color(c))}};
+  const U={bT:{value:bt},suitA:{value:arr},helmA:{value:ha},helmM:{value:hm},skinT:{value:skin},pal:{value:pal.flat().map(c=>new THREE.Color(c))},dim:{value:new THREE.Vector3(1,1,0)},fanC:{value:Array.from({length:8},()=>new THREE.Color(.5,.5,.5))}};
   const vHead=`attribute vec4 joint,weight;attribute float part;attribute vec4 inst;uniform highp sampler2D bT;
     mat4 bn(float j){int x=int(j+.5)*3,y=int(inst.x+.5);vec4 a=texelFetch(bT,ivec2(x,y),0),b=texelFetch(bT,ivec2(x+1,y),0),c=texelFetch(bT,ivec2(x+2,y),0);return transpose(mat4(a,b,c,vec4(0,0,0,1)));}
     mat4 skM(){vec4 w=weight/dot(weight,vec4(1.));return bn(joint.x)*w.x+bn(joint.y)*w.y+bn(joint.z)*w.z+bn(joint.w)*w.w;}\n`;
@@ -28,7 +28,7 @@ export async function loadCrew(teamIds,pal,helmIds){
       .replace('#include <beginnormal_vertex>','mat4 sk=skM();vec3 objectNormal=mat3(sk)*normal;')
       .replace('#include <begin_vertex>','vec3 transformed=(sk*vec4(position,1.)).xyz;vRest=position;vI=inst;vPart=part;vU=uv;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-      precision highp sampler2DArray;uniform sampler2DArray suitA,helmA;uniform sampler2D helmM;vec3 hM;uniform sampler2D skinT;uniform vec3 pal[${pal.length*6}];varying vec3 vRest;flat varying vec4 vI;flat varying float vPart;varying vec2 vU;float cR,cM;`)
+      precision highp sampler2DArray;uniform sampler2DArray suitA,helmA;uniform sampler2D helmM;vec3 hM;uniform sampler2D skinT;uniform vec3 pal[${pal.length*6}],fanC[8],dim;varying vec3 vRest;flat varying vec4 vI;flat varying float vPart;varying vec2 vU;float cR,cM;`)
       .replace('#include <map_fragment>',`{int t=int(vI.y+.5)*6,p=int(vPart+.5);vec3 c=vec3(.02);cR=.8;float h=${head.joints.head[0][1].toFixed(4)};
         vec4 su=texture(suitA,vec3(vU,vI.y)),sk=texture2D(skinT,vU);   // sampled outside the branches: correct mip levels
         vec4 he=texture(helmA,vec3(vU,vI.y));hM=texture2D(helmM,vU).rgb;cM=0.;
@@ -42,11 +42,18 @@ export async function loadCrew(teamIds,pal,helmIds){
         else if(p==7){c=pal[t+4];cR=.85;}else if(p==9){c=vI.w>.5?vec3(.56,.31,.21)*tone:vec3(.016,.017,.02);cR=.55;}else if(p==8)cR=.45;
         else if(p==10){vec2 e=vec2(vRest.y-${head.eye[1].toFixed(4)},abs(vRest.z)-${head.eye[2].toFixed(4)});float r=length(e);c=mix(vec3(.62,.60,.58),mix(vec3(.16,.085,.04),vec3(.10,.16,.20),step(.82,fract(vI.x*.61))),1.-smoothstep(.0055,.0062,r));c=mix(c,vec3(.004),1.-smoothstep(.0024,.0030,r));c*=mix(.55,1.,smoothstep(.0085,.002,e.x));cR=.18;}
         else if(p==12){c=pal[t+5]*.72;cR=.9;}else if(p==11){c=vec3(.022,.015,.011);cR=.8;}
+        // fans in their own clothes (inst.w = 2): shirt in one of the crowd's colours, some short sleeved, some with a stripe or a cap
+        if(vI.w>1.5){float a=fract(vI.x*.618+.53),b=fract(vI.x*.377+.4),e=fract(vI.x*.771+.2);vec3 flesh=vec3(.56,.31,.21)*tone;if(p==8||p==7&&a<.5)discard;
+          if(p==0){if(vRest.y<${(head.joints.spine_01[0][1]-.04).toFixed(3)}&&abs(vRest.z)<.33)c=mix(vec3(.022,.032,.06),vec3(.03,.03,.032),step(.5,b));else{c=fanC[int(b*7.99)]*.62;float up=vRest.y-1.33;if(e>.55&&abs(up)<.035&&abs(vRest.z)<.2)c=fanC[int(e*7.99)]*.62+.02;if(a>.35&&abs(vRest.z)>.31)c=flesh;}cR=.85;}
+          else if(p==7)c=fanC[int(e*7.99)]*.6;else if(p==12||p==9){c=flesh;cR=.55;}else if(p==2)c=vec3(.5);
+          else if(p==6&&a<.5&&vRest.y>h+.095){c=mix(vec3(.018,.012,.009),vec3(.09,.05,.025),step(.6,e));cR=.85;}}
         diffuseColor.rgb=c;}`)
+      // dim: how much of the light the near and the far ones keep, and the edge of light round them (a dark crowd below a bright stage)
+      .replace('#include <opaque_fragment>','outgoingLight=outgoingLight*mix(dim.x,dim.y,smoothstep(1.2,3.8,vViewPosition.z))+dim.z*pow(1.-saturate(dot(normalize(vNormal),normalize(vViewPosition))),3.)*smoothstep(0.,.18,dot(normalize(vNormal),normalize(vViewPosition)))*vec3(1.,.95,.88);\n#include <opaque_fragment>')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>','float metalnessFactor=cM;')
       .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy*=normalScale*step(vPart,.5);if(vPart>.5)mapN=vec3(0.,0.,1.);')+`
         if(vPart>2.5&&vPart<3.5){vec2 dx=dFdx(vU),dy=dFdy(vU);vec2 dH=vec2(texture2D(helmM,vU+dx).g-hM.g,texture2D(helmM,vU+dy).g-hM.g)*.0045*step(abs(dx.x)+abs(dy.x),.03)*step(.035,vU.y);vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);normal=normalize(abs(dt)*normal-sign(dt)*(dH.x*r1+dH.y*r2));}`)};
-  mt.customProgramCacheKey=()=>'crew5';
+  mt.customProgramCacheKey=()=>'crew6';
   const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});dm.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+vHead).replace('#include <begin_vertex>','vec3 transformed=(skM()*vec4(position,1.)).xyz;')};dm.customProgramCacheKey=()=>'crew3d';
   const root=new THREE.Group(),L={};root.name='crew-people';
   for(const[n,r]of Object.entries(head.levels)){const G=new THREE.InstancedBufferGeometry(),at=(k)=>{const[o,l,t]=r[k];return new TY[t](buf,base+o,l)};

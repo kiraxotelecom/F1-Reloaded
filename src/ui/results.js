@@ -8,13 +8,13 @@ import{cfg}from'../state.js';
 import{raceTime,finishTime,classify,lapsRun,lapGap}from'../penalties.js';
 import{esc,surname,ord,NAMEC}from'./parts.js';
 import*as GP from'../weekend.js';
-const CEREMONY=10;   // s of the ceremony before the result comes up by itself (Enter: at once)
+import{podiumSound}from'../sfx.js';   // the ceremony runs to its end before the result comes up (Enter: at once)
 let paidGen=-1,paid=null,podium=null,shown=false,timer=0,view='',retired=null;
 const $=id=>document.getElementById(id),hex=c=>typeof c==='string'?c:'#'+(+c).toString(16).padStart(6,'0');
 const WHY={wheel:'Wheel lost',suspension:'Suspension failure',impact:'Heavy impact',damage:'Heavy damage',stopped:'Car stopped on track',reversing:'Reversing on track',wrongway:'Driving the wrong way'};
-export function hideResults(){shown=false;view='';retired=null;clearInterval(timer);if(podium){podium.dispose();podium=null}}
+export function hideResults(){shown=false;view='';retired=null;clearInterval(timer);if(podium){podium.dispose();podium=null}podiumSound('end')}
 // the ceremony is over: the result. True when it was still running
-export function skipPodium(){if(!shown||view!=='pod')return false;clearInterval(timer);view='res';$('end').classList.remove('pod');$('r-keys').innerHTML=keys(view);if(document.body.classList.contains('pad'))$('again').focus({preventScroll:true});return true}
+export function skipPodium(){if(!shown||view!=='pod')return false;clearInterval(timer);view='res';podiumSound('low');$('end').classList.remove('pod');$('r-keys').innerHTML=keys(view);if(document.body.classList.contains('pad'))$('again').focus({preventScroll:true});return true}
 // retired: your race <-> the running order
 export function toggleOrder(){if(!shown||!retired)return;const had=$('end').contains(document.activeElement);view=view==='ord'?'dnf':'ord';paintRetired();if(had||document.body.classList.contains('pad'))$('again').focus({preventScroll:true})}
 
@@ -55,8 +55,10 @@ export function showResults(R){
   <div class="hky" id="r-keys">${keys(view)}</div><footer class="rbt">${go()}</footer>`;
   // last, so the 3D view can frame itself between the finished panels
   const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
-  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;fit();podium=createPodium(E,top.map(look),{venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap});
-    const t0=performance.now();timer=setInterval(()=>{if(podium&&podium.age()>CEREMONY||performance.now()-t0>30000)skipPodium()},250)});
+  requestAnimationFrame(()=>{if(gen!==R.gen||!shown)return;fit();podiumSound('crowd');podium=createPodium(E,top.map(look),{venue:T.id,title:`${T.name} Grand Prix`.toUpperCase(),swap:T.adSwap||T.info&&T.info.adSwap,cue:k=>{if(view!=='pod'||gen!==R.gen)return;podiumSound(k);if((k==='lift'||k==='finale')&&T.info?.env?.fireworks)podiumSound('fireworks')}});
+    // the names: only the driver the camera is on, all three in the wide shots
+    const names=[...E.querySelectorAll('.low .l3')];let w=-1;const t0=performance.now();timer=setInterval(()=>{if(!podium)return;if(podium.over()||performance.now()-t0>45000){skipPodium();return}
+      const n=podium.who();if(n!==w){w=n;names.forEach((x,i)=>{const on=!n||n===i+1;if(on&&x.style.display==='none')x.animate([{opacity:0,transform:'translateX(-14px)'},{opacity:1,transform:'none'}],{duration:260,easing:'ease-out'});x.style.display=on?'':'none'})}},60)});
 }
 // XP and coins earned, and how far it is to the next level; the bar fills from where it was before the race
 function levelBar(W){const[l0,l1]=levelSpan(W.level),k=x=>(Math.max(0,Math.min(1,(x-l0)/(l1-l0)))*100).toFixed(1)+'%';
