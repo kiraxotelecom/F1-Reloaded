@@ -28,6 +28,7 @@ import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTa
 import{focusables,pick}from'./ui/nav.js';
 import{settle,toGarage}from'./session.js';
 import{showResume}from'./ui/resume.js';
+import{isOffline,hasTrack,keepRace}from'./offline.js';
 
 const STEP=1/120,MAX_FRAME=0.1,$=id=>document.getElementById(id);
 let resetting=false,paused=false,inMenu=true,endShown=false,autoShown=false,last=performance.now(),acc=0,meshes=[];
@@ -77,6 +78,7 @@ function setMeshes(list){meshes.forEach(m=>scene.remove(m));meshes=list;meshes.f
 async function buildMeshes(onStep){
   const gen=race.gen,cars=race.cars;
   const list=await Promise.all(cars.map(c=>makeTeamCar(c.team,{hi:!c.ai,helmet:c.helmet,suit:c.suit,arms:!c.ai,code:c.code})
+    .catch(e=>{if(c.ai)throw e;return makeTeamCar(c.team,{helmet:c.helmet,suit:c.suit,arms:true,code:c.code})})   // the detailed model is not there (no internet): the plain one
     .catch(e=>{console.error(e);return fallbackCar(c.ai?0xe82536:0xf2e91a)})));
   if(race.gen===gen&&race.cars===cars)setMeshes(list);else return;
   // then every AI car's full-detail model for close range, behind the loading screen (on Low, which never shows it, in the background)
@@ -194,9 +196,10 @@ function frame(now){
 // load a circuit, dispose the previous one, put the cars on its grid
 let trackGroup=null;
 async function switchTrack(id,opt=null){
+  if(!await hasTrack(trackInfo(id))&&await isOffline()){alert(trackInfo(id).name+' is not saved on this device yet. Connect to the internet and race there once.');return false}
   let t;try{t=await loadTrack(id)}catch(e){console.error(e);alert('Could not load that track');return false}
   resetRace(t,false,opt);loadingRace();stepLoading(.02);await new Promise(r=>setTimeout(r,60));
-  const g=await buildTrackMesh(t,scene,k=>stepLoading(.02+.08*k));unloadTrack(trackGroup,scene);trackGroup=g;loaded=id+tod.v;applyEnv(t.info.env);resetCamera();acc=0;
+  const g=await buildTrackMesh(t,scene,k=>stepLoading(.02+.08*k));unloadTrack(trackGroup,scene);trackGroup=g;loaded=id+tod.v;applyEnv(t.info.env);resetCamera();acc=0;keepRace(id);
   return true;
 }
 

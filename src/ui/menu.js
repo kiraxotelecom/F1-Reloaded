@@ -9,6 +9,7 @@ import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo,tod as timeOf}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
+import{net,hasTrack}from'../offline.js';
 import{createTunnel}from'./tunnel.js';
 import{effects,EFFECTS}from'../setupfx.js';
 import{rotateStart}from'../track/track.js';
@@ -290,7 +291,8 @@ ${hubHTML()}
     if(ds.go==='opts'){gp=false;show('driver')}   // what Race now uses: driver, car, rivals, length, car setup
     if(ds.go==='gp'){gp=true;show(GP.weekend()&&!GP.isOver()?'gp':'driver')}
     if(ds.settings!=null){onSettings();requestAnimationFrame(()=>{const c=$('close');c&&c.focus()})}
-    if(ds.now!=null){const o=TRACKS.filter(t=>!t.soon&&t.id!==cfg.lastNow),t=o[Math.random()*o.length|0];cfg.lastNow=t.id;saveCfg();start(t.id,true)}   // Race now: another circuit every time
+    if(ds.now!=null){let o=TRACKS.filter(t=>!t.soon&&t.id!==cfg.lastNow);if(net.off){const all=TRACKS.filter(t=>!t.soon),k=await Promise.all(all.map(hasTrack)),h=all.filter((t,i)=>k[i]);if(h.length)o=h.length>1?h.filter(t=>t.id!==cfg.lastNow):h}   // without internet: the circuits kept on the device
+      const t=o[Math.random()*o.length|0];cfg.lastNow=t.id;saveCfg();start(t.id,true)}   // Race now: another circuit every time
     if(ds.back!=null)back();
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
