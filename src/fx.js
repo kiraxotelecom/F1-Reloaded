@@ -162,6 +162,10 @@ function stepWheels(dt){stepObjWheels(dt);stepParts(dt);let n=0;for(let i=WL.len
     if(w.y<w.g+0.36){w.y=w.g+0.36;if(w.vy<0)w.vy*=-0.45;w.vx*=0.985;w.vz*=0.985;if(sp<2){w.vx*=0.9;w.vz*=0.9;w.tilt+=(Math.sign(w.tilt||1)*1.5-w.tilt)*dt*2}}}
   for(const w of WL){_q.setFromEuler(new THREE.Euler(w.tilt,-w.h,w.roll,'YXZ'));_m.compose(_p.set(w.x,w.y,w.z),_q,_s.set(1,1,1));whMesh.setMatrixAt(n++,_m)}
   whMesh.count=n;whMesh.instanceMatrix.needsUpdate=true}
+// pit stop (pitcrew.js): sparks thrown off a wheel nut, and the black brake dust that falls out as the wheel comes off. nx, nz: away from the car
+export function pitFx(kind,x,y,z,nx,nz,g){gy=g;
+  if(kind==='nut'){const n=3+R()*5|0;for(let i=0;i<n;i++){const a=R()*6.283,v=1.2+R()*3.2;spark(x+nx*.03,y,z+nz*.03,nx*(.5+R()*1.6)-nz*Math.cos(a)*v,Math.sin(a)*v+.8,nz*(.5+R()*1.6)+nx*Math.cos(a)*v,.08+R()*.16)}}
+  else if(kind==='dust')for(let i=0;i<9;i++){const a=R()*6.283,r=R()*.2;puff(x-nz*Math.cos(a)*r+nx*R()*.25,y+Math.sin(a)*r-.05,z+nx*Math.cos(a)*r+nz*R()*.25,nx*(.3+R()*.5),-.1-R()*.35,nz*(.3+R()*.5),.55+R()*.55,.10,.42+R()*.3,.20,.10,.095,.09,.12,2.4)}}
 export function initFx(scene){scene.add(smoke,sparks,...deb,tracks,whMesh)}
 export function clearFx(){for(const o of OP)o.parent&&o.parent.remove(o);OP.length=0;P.n=0;Q.n=0;for(const L of D)L.length=0;for(const m of deb){m.count=0;m.visible=false}TK.n=TK.used=0;TK.last=new WeakMap();tkG.setDrawRange(0,0);WL.length=0;whMesh.count=0;for(const o of OW)o.parent&&o.parent.remove(o);OW.length=0}
 
@@ -218,6 +222,8 @@ export function updateFx(dt,cars,race,camera,lit=1,sun=null){
     // launch wheelspin: thick white smoke from the rear tyres in the first seconds
     if(race.state==='race'&&race.raceT-(race.goT||0)<.8&&a>6&&sp<30)for(const l of[0.8,-0.8])emit('ws'+l,15*dryK,()=>{const[x,z]=wheel(-1.8,l);
       puff(x,y,z,-fx*(2+R()*3)+(R()-0.5)*1.5,0.3+R()*0.6,-fz*(2+R()*3)+(R()-0.5)*1.5,.45+R()*.4,.45,1.7,.27,.9,.9,.92,.5)});
+    // away from the pit box: the rear tyres spin, smoke and leave two black lines
+    if(c.pit&&c.pit.phase==='pull'&&c.pit.d<9){const k=Math.min(1,1.25-c.pit.d/9);for(const[w,l]of[[3,.8],[2,-.8]]){emit('pl'+w,70*k*dryK,()=>{const[x,z]=wheel(-1.95,l+(R()-.5)*.2);puff(x,y-.02,z,-fx*(1.4+R()*2.6)+(R()-.5)*1.1,.25+R()*.6,-fz*(1.4+R()*2.6)+(R()-.5)*1.1,.6+R()*.7,.35,1.5+R()*.9,.24*k+.04,.88,.88,.9,.5,2)});const[x,z]=wheel(-1.8,l);track(c,w,dryK*.62*k,x,z,.37,[.012,.011,.011])}}
     // heavy braking: light smoke from the fronts (lock-ups at the end of the long straights)
     const brk=c.ai?a<-32:(c.brakeIn||0)>0.85&&a<-25;
     if(brk&&sp>22)for(const l of[0.78,-0.78])emit('lk'+l,dryK*((c.ai?8:16)+sp*(c.ai?.3:1.1)),()=>{const[x,z]=wheel(1.7,l);

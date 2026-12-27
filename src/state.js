@@ -13,8 +13,8 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 
 // control bindings (Phase 5b): two keys per action (KeyboardEvent.key, lower case) and one pad button (Gamepad API index;
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
-export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e','']},
-  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4}};
+export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e',''],tyreL:['[',''],tyreR:[']','']},
+  pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4,tyreL:12,tyreR:13}};
 const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,mute:false,quality:'auto',
   setup:{...SETUP0,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS};
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
@@ -24,7 +24,11 @@ function loadCfg(){
   // saves from before Overtake had its own button: E (and nothing else) moves from Boost to Overtake
   if(b.key&&b.key.boost&&!b.key.overtake){c.binds.key.boost=c.binds.key.boost.map(k=>k==='e'?'':k);if(!c.binds.key.boost.some(Boolean))c.binds.key.boost=['shift','']}
   // saves from before the pit stop had a controller button: X, unless it is already used
-  if(c.v<3&&c.binds.pad.box===-1&&!Object.values(c.binds.pad).includes(2))c.binds.pad.box=2;c.v=3;return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
+  if(c.v<3&&c.binds.pad.box===-1&&!Object.values(c.binds.pad).includes(2))c.binds.pad.box=2;c.v=3;
+  // saves from before the tyre choice had its own buttons: whatever the player already uses for something else stays there
+  for(const a of['tyreL','tyreR']){if(!(b.pad&&a in b.pad)&&Object.entries(c.binds.pad).some(([k,v])=>k!==a&&v===c.binds.pad[a]))c.binds.pad[a]=-1;
+    if(!(b.key&&b.key[a]))c.binds.key[a]=c.binds.key[a].map(q=>Object.entries(c.binds.key).some(([k,v])=>k!==a&&v.includes(q)&&q)?'':q)}
+  return c}catch(e){return{...CFG_DEFAULTS,binds:structuredClone(BIND_DEFAULTS)}}
 }
 export const cfg=loadCfg();tod.v=new URLSearchParams(globalThis.location?.search||'').get('tod')||cfg.tod||'night';
 // circuits with more than one time of day, set to Random (cfg.todRnd): each race gets another one than the last

@@ -16,7 +16,8 @@ import{createTrackMap}from'./trackmap.js';
 import * as GP from'../weekend.js';
 import{hubHTML,paintHub,paintHeadline,paintNews,paintResult}from'./weekend.js';
 import{flagSVG}from'./flags.js';
-import{BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRES,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
+import{tyreLaps,lapRange}from'../physics.js';
+import{BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRES,GRIP,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
 
 const $=id=>document.getElementById(id);
 const cool=()=>cfg.weather==='heavy'?10:cfg.weather==='light'?7:0;   // rain cools the air (and the road, to near the air)
@@ -228,7 +229,7 @@ ${hubHTML()}
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));$('k-lv').textContent='Level '+levelOf(profile.xp);kPics.show(T.id);
     if(cfg.track!==T.id){cfg.track=T.id;saveCfg()}
     const km=d=>d?(d.length/1000).toFixed(3)+' km':'–';
-    $('k-info').innerHTML=`<p class="tcy wd"><i>${T.flag}</i>${esc(T.id==='bahrain'?'Sakhir':T.country)}</p><h2 class="wd">${esc(T.name.replace(/-.*/,''))}</h2><div class="tfx"><div><span>Length</span><b class="wd" id="k-km">${km(d0)}</b></div><div><span>Turns</span><b class="wd">${TURNS[T.id]||'–'}</b></div><div><span>Grand Prix</span><b class="wd">${T.laps} laps</b></div></div>`;
+    $('k-info').innerHTML=`<p class="tcy wd">${flagSVG(T.flag)}${esc(T.id==='bahrain'?'Sakhir':T.country)}</p><h2 class="wd">${esc(T.name.replace(/-.*/,''))}</h2><div class="tfx"><div><span>Length</span><b class="wd" id="k-km">${km(d0)}</b></div><div><span>Turns</span><b class="wd">${TURNS[T.id]||'–'}</b></div><div><span>Grand Prix</span><b class="wd">${T.laps} laps</b></div></div>`;
     bigName($('k-info'),690);paintSky();
     const d=await drawMap($('k-map'),T,()=>tmap??={map:createTrackMap($('k-map'),{active:()=>cur==='track'&&!setOpen()})},()=>my===mapTok&&cur==='track');if(d&&my===mapTok&&$('k-km'))$('k-km').textContent=km(d)}
   // the weekend, with the circuit drawn before the first session, and its news changing by itself
@@ -248,7 +249,6 @@ ${hubHTML()}
   const lapT=t=>({bahrain:98,spa:110,monza:85,marina_bay:101,yas_marina:93})[t.id]||95;   // a lap of the medium rivals, s
   const mins=(t,p)=>Math.max(1,Math.round((raceLaps(t,p)*lapT(t)+25)/60))+' min';
   const bestTyre=()=>cfg.wxRnd||cfg.weather==='mixed'?'mid':{light:'inter',heavy:'wet'}[cfg.weather]||((cfg.raceLen||5)<=5?'soft':'mid');
-  const GRIP={dry:{soft:96,mid:84,hard:72,inter:40,wet:26},light:{soft:36,mid:32,hard:28,inter:88,wet:70},heavy:{soft:16,mid:14,hard:12,inter:58,wet:86}},LIFE={soft:40,mid:65,hard:90,inter:62,wet:74};
   function fitTyre(){const w=cfg.weather,rainT=S.tyre==='inter'||S.tyre==='wet';if(!cfg.wxRnd&&w==='dry'&&rainT){S.tyre='mid';saveCfg()}}
   // the car of the setup screen: in the studio for the race and the tyres, in the wind tunnel for its own settings
   const tunnel=createTunnel($('s-air'));
@@ -268,8 +268,8 @@ ${hubHTML()}
         +H('Rivals',seg('level',LVL,lv[0]))+H('Aggression',seg('aggr',AGG,cfg.aiAggr||'medium'));
       bigWord('');
       $('s-foot').innerHTML=(gp?cell('Circuit',t.name,'track')+cell('Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','track'):'')+cell('About',mins(t,len))+cell('Grid',n+' cars')+cell('Rivals',lv[1],'',lv[2])}
-    if(step===1){const b=bestTyre(),w=cfg.wxRnd||cfg.weather==='mixed'?'dry':cfg.weather||'dry',O=[...TYRES].sort((x,y)=>(y.id===b)-(x.id===b)||GRIP[w][y.id]-GRIP[w][x.id]),mt=(n,k)=>`<span class="mt">${n}<u><i style="width:${k}%"></i></u></span>`,q=TYRES.find(x=>x.id===S.tyre)||TYRES[1];
-      $('s-ty').innerHTML=H('Your tyres for the race start',`<div class="t5">${O.map(q=>`<button class="${S.tyre===q.id?'on':''}" data-tyre="${q.id}" style="--k:${q.c};--c:${q.c}">${TYRE_SVG}<div><b>${q.n}${q.id===b?'<mark>Best today</mark>':''}</b><small>${q.d}</small></div>${mt('Grip today',GRIP[w][q.id])}${mt('Lasts',LIFE[q.id])}</button>`).join('')}</div>`);
+    if(step===1){const b=bestTyre(),w=cfg.wxRnd||cfg.weather==='mixed'?'dry':cfg.weather||'dry',O=[...TYRES].sort((x,y)=>(y.id===b)-(x.id===b)||GRIP[w][y.id]-GRIP[w][x.id]),n=raceLaps(t,len),wet={light:.5,heavy:1}[w]||0,mt=(n,k)=>`<span class="mt">${n}<u><i style="width:${k}%"></i></u></span>`,q=TYRES.find(x=>x.id===S.tyre)||TYRES[1];
+      $('s-ty').innerHTML=H(`Your tyres for the race start<small>Race: ${n} lap${n>1?'s':''}</small>`,`<div class="t5">${O.map(q=>`<button class="${S.tyre===q.id?'on':''}" data-tyre="${q.id}" style="--k:${q.c};--c:${q.c}">${TYRE_SVG}<div><b>${q.n}${q.id===b?'<mark>Best today</mark>':''}</b><small>${q.d}</small></div>${mt('Grip today',GRIP[w][q.id])}${mt(lapRange(q.id,t,n,wet),Math.min(100,tyreLaps(q.id,t,n,wet)[1]/n*100))}</button>`).join('')}</div>`);
       bigWord(q.n,q.c);$('s-foot').innerHTML=cell('Circuit',t.name,'track')+cell('Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','track')+(cfg.wxRnd||cfg.weather==='mixed'?'<p>If this tyre is wrong for the day,<br>the team fits the right one.</p>':'')}
     if(step===2){const id=presetOf(S),E=$('s-car');
       if(!E.firstChild||E.dataset.k!==id){E.dataset.k=id;const f=document.activeElement&&document.activeElement.id;E.innerHTML=presets(S)+SLIDERS.map(s=>slider(s,S[s.k],'s')).join('');if(f&&f.startsWith('s-')&&$(f))$(f).focus({preventScroll:true})}

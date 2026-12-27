@@ -51,7 +51,7 @@ export async function teamSheet(id,swap){const S0=STYLE[id],S=swap?{...S0,ends:S
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
 
 // eight working screens: timing, telemetry, track map, tyres
-function screens(){const c=document.createElement('canvas');c.width=1024;c.height=512;const g=c.getContext('2d'),W=256,H=256,cell=(k,f)=>{g.save();g.translate(k%4*W,(k>>2)*H);g.beginPath();g.rect(0,0,W,H);g.clip();g.fillStyle='#060a12';g.fillRect(0,0,W,H);f();g.restore()};let r=5;const rn=()=>(r=r*16807%2147483647)/2147483647;
+function screens(){const c=document.createElement('canvas');c.width=2048;c.height=1024;const g=c.getContext('2d'),W=256,H=256;g.scale(2,2);const cell=(k,f)=>{g.save();g.translate(k%4*W,(k>>2)*H);g.beginPath();g.rect(0,0,W,H);g.clip();g.fillStyle='#060a12';g.fillRect(0,0,W,H);f();g.restore()};let r=5;const rn=()=>(r=r*16807%2147483647)/2147483647;
   const wave=(y,h,col,n=60)=>{g.strokeStyle=col;g.lineWidth=2;g.beginPath();let v=.5;for(let i=0;i<=n;i++){v=Math.max(.05,Math.min(.95,v+(rn()-.5)*.5));g.lineTo(10+i*236/n,y+h-v*h)}g.stroke()},head=(t,col='#1d6fff')=>{g.fillStyle=col;g.fillRect(0,0,W,22);g.fillStyle='#fff';g.font='bold 14px Arial';g.fillText(t,8,16)};
   const codes='ANT RUS LEC HAM NOR PIA VER HAD LAW LIN ALO STR GAS COL OCO BEA HUL BOR'.split(' ');
   cell(0,()=>{head('LIVE TIMING');codes.slice(0,14).forEach((q,i)=>{g.fillStyle=i%2?'#0c1422':'#101b2e';g.fillRect(4,26+i*16,248,15);g.fillStyle='#fff';g.font='bold 12px Arial';g.fillText(String(i+1),10,38+i*16);g.fillText(q,38,38+i*16);g.fillStyle=['#ffd21f','#ff3b3b','#eeeeee'][i%3];g.fillRect(84,29+i*16,9,9);g.fillStyle=i%4?'#c8d4e6':'#c050ff';g.fillText(i?'+'+(i*1.7+rn()).toFixed(3):'1:20.4',110,38+i*16);g.fillStyle='#35d06a';g.fillText((26+rn()*3).toFixed(1),196,38+i*16)})});
@@ -147,3 +147,32 @@ export function clearBays(T,scene,I,u0,u1){const A=new THREE.Vector3(),box=new T
         if(Math.abs(al)>half+.12||la<4.42||la>14.95||hh<-.6||hh>3.6)ok=false;lo=Math.min(lo,hh);hi=Math.max(hi,hh)}
       if(ok&&hi-lo>.5){const a=ix.getX(t);ix.setX(t+1,a);ix.setX(t+2,a);hit++}}
     if(hit){ix.needsUpdate=true;n+=hit}});return n}
+
+// Monza's own tarmac runs on under the garages, in places a little above their floor: cut out along the walls (pieces keep their looks)
+export function cutFloor(scene,garages){const v=new THREE.Vector3(),box=new THREE.Box3(),reg=new THREE.Box3(),W=7.42,Z0=4.8,Z1=14.7,GET=['getX','getY','getZ','getW'],LINES=[[0,-W,1],[0,W,-1],[2,Z0,1],[2,Z1,-1]],todo=[];let n=0;
+  const flat=(p,ax,at,sg)=>{const r=[];p.forEach((a,i)=>{const b=p[(i+1)%p.length],da=(a.l[ax]-at)*sg,db=(b.l[ax]-at)*sg;if(da>=0)r.push(a);if(da*db<0){const t=da/(da-db);r.push({l:a.l.map((q,k)=>q+(b.l[k]-q)*t)})}});return r};
+  for(const g of garages){g.updateMatrixWorld(true);for(const x of[-W,W])for(const z of[Z0,Z1])reg.expandByPoint(v.set(x,0,z).applyMatrix4(g.matrixWorld))}reg.min.y-=.3;reg.max.y+=.4;
+  scene.updateMatrixWorld(true);scene.traverse(o=>{if(!o.isMesh||o.isInstancedMesh||o.isSkinnedMesh||!o.geometry.index||!o.geometry.attributes.position||Array.isArray(o.material))return;for(let q=o;q;q=q.parent)if(q.name==='pit-crew'||q.name==='ground')return;if(box.setFromObject(o).intersectsBox(reg)&&box.max.x-box.min.x+box.max.z-box.min.z>60)todo.push(o)});   // big pieces of the circuit only, never a car
+  for(const o of todo){const G=o.geometry,A=G.attributes,names=Object.keys(A),P=A.position;const add=Object.fromEntries(names.map(k=>[k,[]])),ix=[];let base=P.count,cut=0;
+    const M=garages.map(g=>g.matrixWorld.clone().invert().multiply(o.matrixWorld)),get=(k,i)=>{const a=A[k],r=[];for(let j=0;j<a.itemSize;j++)r.push(a[GET[j]](i));return r};
+    const lerp=(a,b,t)=>({l:a.l.map((q,i)=>q+(b.l[i]-q)*t),a:Object.fromEntries(names.map(k=>[k,a.a[k].map((q,i)=>q+(b.a[k][i]-q)*t)]))});
+    // the part of a piece on one side of a line
+    const side=(p,ax,at,sg)=>{const r=[];p.forEach((a,i)=>{const b=p[(i+1)%p.length],da=(a.l[ax]-at)*sg,db=(b.l[ax]-at)*sg;if(da>=0)r.push(a);if(da*db<0)r.push(lerp(a,b,da/(da-db)))});return r};
+    const src=G.index.array;for(let t=0;t<src.length;t+=3){const T=[src[t],src[t+1],src[t+2]];let hit=-1,L=null;if(T[0]!==T[1])for(let m=0;m<M.length;m++){L=T.map(i=>v.fromBufferAttribute(P,i).applyMatrix4(M[m]).toArray());const mx=k=>Math.max(L[0][k],L[1][k],L[2][k]),mn=k=>Math.min(L[0][k],L[1][k],L[2][k]);
+        if(mx(0)>-W&&mn(0)<W&&mx(2)>Z0&&mn(2)<Z1&&mn(1)<.35){const e=(L[1][0]-L[0][0])*(L[2][2]-L[0][2])-(L[1][2]-L[0][2])*(L[2][0]-L[0][0]);if(Math.abs(e)<1e-4)continue;let p=L.map(l=>({l,a:{}}));for(const[ax,at,sg]of LINES)if(p.length)p=flat(p,ax,at,sg);if(p.length>2&&p.every(q=>q.l[1]>-.4&&q.l[1]<.35)){hit=m;break}}}
+      if(hit<0){ix.push(...T);continue}cut++;
+      let todo=[T.map((i,k)=>({l:L[k],a:Object.fromEntries(names.map(q=>[q,get(q,i)]))}))];
+      for(let m=hit;m<M.length;m++){const nx=[];if(m>hit)for(const p of todo)for(const q of p)q.l=v.fromArray(q.a.position).applyMatrix4(M[m]).toArray();
+        for(let p of todo)for(const[ax,at,sg]of LINES){const out=side(p,ax,at,-sg);if(out.length>2)nx.push(out);p=side(p,ax,at,sg);if(p.length<3)break}
+        todo=nx}
+      for(const p of todo){for(const q of p)for(const k of names)add[k].push(...q.a[k]);for(let i=2;i<p.length;i++)ix.push(base,base+i-1,base+i);base+=p.length}}
+    if(!cut)continue;n+=cut;const N=new THREE.BufferGeometry();for(const k of names){const a=A[k],w=a.itemSize,src=a.isInterleavedBufferAttribute?a.data:a,st=a.isInterleavedBufferAttribute?a.data.stride:w,off=a.offset||0,q=new src.array.constructor(base*w);for(let i=0;i<P.count;i++)for(let j=0;j<w;j++)q[i*w+j]=src.array[i*st+off+j];const b=new THREE.BufferAttribute(q,w,a.normalized);let c=P.count*a.itemSize;for(let i=0;i<add[k].length;i++,c++)b.setComponent(c/a.itemSize|0,c%a.itemSize,add[k][i]);N.setAttribute(k,b)}
+    N.setIndex(new THREE.BufferAttribute(new Uint32Array(ix),1));N.computeBoundingSphere();N.computeBoundingBox();for(const g of G.groups)if(G.groups.length<2)N.addGroup(0,ix.length,g.materialIndex);o.geometry=N}
+  return n}
+
+// the screens show this race: its circuit, its order, its picture
+export function liveScreens(K,race){const t=K.scr,c=t.image,g=c.getContext('2d'),T=race.track,I=T.info,F='800 S system-ui,-apple-system,"Segoe UI",Arial,sans-serif',f=s=>F.replace('S',s+'px'),cell=(k,fn)=>{g.save();g.setTransform(2,0,0,2,k%4*512,(k>>2)*512);g.beginPath();g.rect(0,0,256,256);g.clip();g.fillStyle='#07090e';g.fillRect(0,0,256,256);fn();g.restore()},head=(n)=>{g.fillStyle='#e10600';g.fillRect(8,8,4,14);g.fillStyle='#fff';g.font=f(14);g.textAlign='left';g.fillText(n,18,20)};
+  cell(0,()=>{head(I.name+' order');race.cars.slice(0,12).forEach((q,i)=>{const y=30+i*18.6,me=q===race.player;g.fillStyle=me?'#fff':i%2?'#0d1119':'#131823';g.fillRect(6,y,244,17);g.fillStyle=me?'#0a0b10':'#fff';g.font=f(12.5);g.textAlign='right';g.fillText(i+1,28,y+13);g.fillStyle=(TC(q.team));g.fillRect(34,y+3,4,11);g.fillStyle=me?'#0a0b10':'#fff';g.textAlign='left';g.fillText(q.code,46,y+13);g.textAlign='right';g.fillText(i?'+'+(i*.21+.08*((i*7)%5)).toFixed(3):'Pole',242,y+13)})});
+  cell(2,()=>{head(I.name);const P=T.pts,xs=P.map(q=>q[0]),ys=P.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys),k=Math.min(216/(x1-x0),200/(y1-y0)),X=v=>128+(v-(x0+x1)/2)*k,Y=v=>140+(v-(y0+y1)/2)*k,N=P.length;g.lineJoin='round';['#ff3b30','#2f9bff','#ffd21f'].forEach((q,j)=>{g.strokeStyle=q;g.lineWidth=5;g.beginPath();for(let i=N*j/3|0;i<=N*(j+1)/3;i+=2){const p=P[i%N];g.lineTo(X(p[0]),Y(p[1]))}g.stroke()});g.fillStyle='#fff';g.fillRect(X(P[0][0])-4,Y(P[0][1])-4,8,8)});
+  t.needsUpdate=true;const im=new Image();im.onload=()=>{cell(7,()=>{const k=Math.max(256/im.width,256/im.height),w=im.width*k,h=im.height*k;g.drawImage(im,(256-w)*.75,0,w,h);g.fillStyle='#e10600';g.fillRect(10,10,44,18);g.fillStyle='#fff';g.font=f(12);g.fillText('LIVE',17,23)});t.needsUpdate=true};im.src=`assets/ui/circuits/${I.id}_1.jpg`}
+const TC=id=>STYLE[id]?STYLE[id].line:'#fff';

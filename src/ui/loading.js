@@ -1,10 +1,12 @@
 // Loading screen (menu -> race, and race again): the circuit's picture, the race ahead, and the lap drawn as the game loads.
 // The page is busy in bursts while it loads: the bar, the rain and the pulse of the dot are transform / opacity animations,
 // which the browser keeps running by itself. The lap itself moves on when there is new progress.
-import{race,cfg,playerDriver,playerTeam}from'../state.js';
+import{race,cfg,playerDriver,playerTeam,raceLaps}from'../state.js';
+import{lapsOf,current}from'../weekend.js';
 import{team}from'../data/teams.js';
 import{tod}from'../data/tracks.js';
 import{WEATHER}from'../conditions.js';
+import{flagSVG}from'./flags.js';
 import{esc,surname,clockAt,picsOf,NAMEC,BACKDROP}from'./parts.js';
 
 const TYRE={soft:['Soft','#ff2d2d'],mid:['Medium','#ffd21f'],hard:['Hard','#f4f4f4'],inter:['Inter','#2bd14a'],wet:['Wet','#2a8bff']};
@@ -35,7 +37,7 @@ export async function openLoading(info,again,o=null){gp=o;
   el.style.setProperty('--c',NAMEC[T.id]||'#fff');el.className=wet?'wet':'';
   el.innerHTML=`${BACKDROP}${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}
   <h1 class="dti wd">${esc(gp?gp.kick:again?'Race again':'Race now')}</h1>
-  <div class="tin"><p class="tcy wd"><i>${info.flag}</i>${esc(gp?gp.day:info.country)}, ${at}</p><h2 class="wd">${esc(gp?gp.name:info.name.split('-')[0])}</h2>
+  <div class="tin"><p class="tcy wd">${flagSVG(info.flag)}${esc(gp?gp.day:info.country)}, ${at}</p><h2 class="wd">${esc(gp?gp.name:info.name.split('-')[0])}</h2>
    <div class="tfx">${timed?fact('Length',gp.min+' min'):fact('Start','P–','ld-pos')+fact('Length','–','ld-laps')}${fact('Weather',WEATHER[cfg.weather]||'Dry')}${fact('Tyres','–','ld-ty')}</div></div>
   <div class="ld-map"><svg viewBox="0 0 ${MW} ${MH}"></svg><i class="ld-dot"></i></div>
   <div class="ld-drv"><img src="assets/ui/teams/round/${T.id}.webp" alt=""><b class="wd">${D.num}</b><div><small class="wd">${esc(D.name.split(' ')[0])}</small><strong class="wd">${esc(surname(D.name))}</strong><em>${esc(T.name)}</em></div></div>
@@ -50,6 +52,7 @@ export async function openLoading(info,again,o=null){gp=o;
 function fitTitle(){const h=el&&q('h2'),m=el&&q('.ld-map');if(!h||!m)return;h.style.fontSize='';const w=h.getBoundingClientRect().width,room=m.getBoundingClientRect().width*1.08;if(w>room)h.style.fontSize=parseFloat(getComputedStyle(h).fontSize)*room/w+'px'}
 
 // the circuit's data is in and the grid is drawn: the outline of the lap, where you start
+// (Race now and race day load the garage first, a session without laps: the length shown is the race's own)
 export function loadingRace(){
   if(!el||!q('.ld-map'))return;const T=race.track,p=race.player,b=T.bounds,w=b.maxx-b.minx,h=b.maxy-b.miny,turn=h>w,s=Math.min((MW-24)/(turn?h:w),(MH-24)/(turn?w:h)),P=[];   // a tall circuit lies on its side
   for(let i=0;i<=T.N;i+=2){const a=T.pts[T.M(i)];P.push(turn?[12+(a[1]-b.miny)*s,12+(b.maxx-a[0])*s]:[12+(a[0]-b.minx)*s,12+(a[1]-b.miny)*s])}
@@ -58,7 +61,7 @@ export function loadingRace(){
   q('.ld-map svg').innerHTML=`<path class="o" d="${line(0,n)}Z"/>${each('g')}${each('c')}${each('w')}`;
   lap={P,n,cut,at:0,paths:[...el.querySelectorAll('.ld-map [data-k]')]};drawLap(0);q('.ld-dot').classList.add('on');roll();
   const put=(id,v)=>{const e=q(id);if(e)e.innerHTML=v},t=TYRE[p.comp]||TYRE.mid;
-  put('#ld-pos','P'+race.slot);put('#ld-laps',race.laps+(race.laps===1?' lap':' laps'));put('#ld-ty',`<i style="--t:${t[1]}"></i>${t[0]}`);
+  put('#ld-pos','P'+race.slot);const far=race.sess?gp?lapsOf(current()):raceLaps(T.info):race.laps;put('#ld-laps',far+(far===1?' lap':' laps'));put('#ld-ty',`<i style="--t:${t[1]}"></i>${t[0]}`);
 }
 function drawLap(k){const i=k*lap.n,a=Math.floor(i),A=lap.P[a],B=lap.P[Math.min(lap.n,a+1)],f=i-a;
   for(const p of lap.paths){const s=+p.dataset.k,d=Math.max(0,Math.min(1,(i-lap.cut[s])/(lap.cut[s+1]-lap.cut[s])));p.style.strokeDashoffset=1-d;p.style.visibility=d>0?'visible':'hidden'}

@@ -374,7 +374,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
     // front wheels: eased a touch (the AI's corrections are quick), rubber dusty after a trip off the road, lettering smeared by speed
     c._sv=(c._sv||0)+((c.steer||0)-(c._sv||0))*(1-Math.exp(-rdt/.045));
     {const U=u.wu||(u.wu=wheelUniforms()),P=c.pit;   // sidewall colour: the compound on the car (in the box: the new set, once the old wheels are off)
-      setTyre(U,P&&P.phase==='box'&&c.nextComp&&P.t>.8*Math.min(1.12,(c.dmg&&c.dmg.fw>=.25?2.3:P.dur)/2.3)?c.nextComp:c.comp);dressFar(u.lo||u.nodes,U)}
+      setTyre(U,P&&P.phase==='box'&&c.nextComp&&P.t>.8*Math.min(1.12,(c.dmg&&c.dmg.fw>=.25?2.3:P.dur)/2.3)?c.nextComp:P&&P.phase==='garage'&&c.onCar||c.comp);dressFar(u.lo||u.nodes,U)}
     if(u.lod<=1){const U=u.wu;dressWheels(u.lo||u.nodes,U,c===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,U,true);
       const av=Math.abs(vf),t=Math.min(1,Math.max(0,(av-9)/26));U.spin.value=t*t*(3-2*t)*.88;
       const off=(c.surf==='s'||c.surf==='g')&&!c.inPit&&av>3;U.dustA.value+=((off?1:0)-U.dustA.value)*(1-Math.exp(-rdt*(off?2.5:av*.006)));

@@ -143,6 +143,10 @@ export function compoundGrip(k,w=0){const C=COMPOUND[k]||COMPOUND.mid;if(w<=0)re
   for(let i=1;i<t.length;i++)if(w<=t[i][0]){const[a,x]=t[i-1],[b,y]=t[i];return C.grip*(x+(y-x)*(w-a)/(b-a))}return C.grip*t[t.length-1][1]}
 // rain tyres overheat on a dry line; slicks barely wear on a wet road
 const wetWear=(k,w)=>k==='inter'?1+2*Math.max(0,1-w/0.25):k==='wet'?1+2.5*Math.max(0,1-w/0.5):1-0.5*w;
+// how long a new set lasts in a race of so many laps on this circuit: [laps driven hard, laps at race pace], to the point where the grip
+// drops away. info.wear = how kind the circuit is to its tyres, measured over long runs of 22 cars; w: how wet the road is
+export function tyreLaps(k,info,laps,w=0){const full=info&&info.laps||laps,hi=(COMPOUND[k]||COMPOUND.mid).life*(info&&info.wear||.88)*Math.min(1,laps/Math.max(1,full))**0.6/Math.max(1,wetWear(k,w));return[hi*.84,hi]}
+export function lapRange(k,info,laps,w=0){const[a,b]=tyreLaps(k,info,laps,w),z=Math.max(1,Math.round(b)),y=Math.max(1,Math.min(z,Math.floor(a)));return y===z?z===1?'1 lap':z+' laps':`${y}–${z} laps`}
 const LOAD_AVG=0.6;   // the average wear load over a Monza lap at race pace (load formula below)
 function wearTyres(c,dt,sp,lat,bk,gv,S,R){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);

@@ -1,8 +1,8 @@
 # Pit crew for F1 Reloaded: one skinned figure (driver_v3 suit, gloves, boots + helmet_v3; and an engineer head with cap and
 # headset from the v2 driver) in two levels of detail, for the instanced crew in src/pitcrew.js, and one suit texture per team.
-#   blender -b -P tools/pit_crew.py -- geo <out dir>                         crew_v3.bin + crew_skin.webp
+#   blender -b -P tools/pit_crew.py -- geo <out dir>                         crew_v4.bin + crew_skin.webp
 #   blender -b -P tools/pit_crew.py -- suit <atlas dir> <out dir> <team>..   crew_<team>.webp (panels + logos in the suit's own UVs)
-# Game space: +x = facing, +y up, +z = figure's right, feet on y = 0. crew_v3.bin: uint32 header length, JSON header, buffers.
+# Game space: +x = facing, +y up, +z = figure's right, feet on y = 0. crew_v4.bin: uint32 header length, JSON header, buffers.
 import bpy, sys, math, json, struct, os
 import numpy as np
 from mathutils import Vector, Matrix
@@ -88,7 +88,46 @@ def arrays(parts, zoff):
 # part numbers: 0 suit, 1 gloves, 2 boots, 3 helmet shell, 4 visor, 5 helmet lining / neck, 6 skin, 7 cap, 8 headset (black), 9 bare hands
 def geo(out):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    F, J, sock = figure(V3 + 'driver_v3.glb'); suit, gl, bt = F['DRV_Suit'], F['DRV_Gloves'], F['DRV_Boots']; head = F['DRV_Head']; cap = F['DRV_Cap']
+    F, J, sock = figure(V3 + 'driver_v3.glb'); suit, gl, bt = F['DRV_Suit'], F['DRV_Gloves'], F['DRV_Boots']; head = F['DRV_Head']; cap = F['DRV_Cap']; eyes = F['DRV_Eyes']; brow = F['DRV_Eyebrows']
+    import bmesh
+    # the model comes with its vertices split along every seam: joined again, or making it lighter tears it open there
+    for o in (suit, gl, bt, head, cap, eyes, brow):
+        bm = bmesh.new(); bm.from_mesh(o.data)
+        if o is eyes: bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index == 1], context='FACES')
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-5); bm.to_mesh(o.data); bm.free(); o.data.shade_smooth()
+    # a knitted cuff over the open end of each sleeve
+    cf = []; CUT = []
+    for sd, S_ in ((1, 'l'), (-1, 'r')):
+        bm = bmesh.new(); bm.from_mesh(suit.data); lp = [v.co.copy() for v in bm.verts if v.is_boundary and v.co.y * sd > .47 and v.co.z > 1.05]; bm.free()
+        if not lp: S_, sd = S_, -sd; continue
+        c0 = sum(lp, Vector()) / len(lp); bone = min(('l', 'r'), key=lambda q: (J['hand_' + q][0] - c0).length); ax = (J['hand_' + bone][0] - J['lowerarm_' + bone][0]).normalized()
+        R0 = [((p - c0) - ax * (p - c0).dot(ax)).length for p in lp]; r = sorted(R0)[int(len(R0) * .8)] + .0015
+        U0 = ax.orthogonal().normalized(); V0 = ax.cross(U0); vs = []; fs = []; nseg = 28
+        # it follows the shape of the sleeve
+        def rad(a):
+            d = U0 * math.cos(a) + V0 * math.sin(a); best = [((p - c0) - ax * (p - c0).dot(ax)) for p in lp]; k = max(best, key=lambda q: q.normalized().dot(d)); return k.length + .002
+        rr = [rad(2 * math.pi * i / nseg) for i in range(nseg)]; rr = [(rr[i - 1] + rr[i] * 2 + rr[(i + 1) % nseg]) / 4 for i in range(nseg)]
+        prof = [(-.034, .002), (-.031, .0065), (.012, .0035), (.016, -.001), (.014, -.006)]
+        for t, k in prof:
+            for i in range(nseg): a_ = 2 * math.pi * i / nseg; vs.append(c0 + ax * t + (U0 * math.cos(a_) + V0 * math.sin(a_)) * (rr[i] + k))
+        for j in range(len(prof) - 1):
+            for i in range(nseg): fs.append((j * nseg + i, j * nseg + (i + 1) % nseg, (j + 1) * nseg + (i + 1) % nseg, (j + 1) * nseg + i))
+        me = bpy.data.meshes.new('cuff'); me.from_pydata([tuple(v) for v in vs], [], fs); me.uv_layers.new(); me.shade_smooth(); o = bpy.data.objects.new('cuff_' + bone, me); bpy.context.scene.collection.objects.link(o)
+        bm = bmesh.new(); bm.from_mesh(me); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); f0 = max(bm.faces, key=lambda f: 1); q = sum(((f.calc_center_median() - c0) - ax * (f.calc_center_median() - c0).dot(ax)).dot(f.normal) for f in bm.faces)
+        if q < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        bm.to_mesh(me); bm.free(); rigid(o, 'lowerarm_' + bone); cf.append(o); CUT.append((c0.copy(), ax.copy(), sum(rr) / nseg)); print('cuff', bone, round(r, 4))
+    # bare hands: the wide end of the driver's glove goes, the wrist slims into the cuff
+    hand = dup(gl, 'hand'); bm = bmesh.new(); bm.from_mesh(hand.data); gone = []
+    for v in bm.verts:
+        c0, ax, r = min(CUT, key=lambda q: (q[0] - v.co).length); d = v.co - c0; t = d.dot(ax)
+        if t < -.004: gone.append(v); continue
+        if t < .062: k = max(0, t) / .062; k = k * k * (3 - 2 * k); p = d - ax * t; R_ = p.length; lim = r * (.74 + .6 * k); v.co = c0 + ax * t + p * (min(1, lim / max(R_, 1e-6)) * (1 - k) + k)
+    bmesh.ops.delete(bm, geom=gone, context='VERTS'); bm.to_mesh(hand.data); bm.free()
+    # the scalp stays inside the cap
+    hc_ = J['head'][0] + Vector((.012, 0, .06))
+    for v in head.data.vertices:
+        k = max(0, min(1, (v.co.z - J['head'][0].z - .062) / .035)); k = k * k * (3 - 2 * k); d = v.co - hc_; v.co = hc_ + Vector((d.x * (1 - .085 * k), d.y * (1 - .085 * k), d.z * (1 - .12 * k)))
+    ev = [v.co.copy() for v in eyes.data.vertices]; EYE = [max(v.x for v in ev), sum(v.z for v in ev) / len(ev), sum(abs(v.y) for v in ev) / len(ev)]
     helm = [o for o in imp(V3 + 'helmet_v3.glb') if o.type == 'MESH']; bpy.context.view_layer.update()
     for o in helm:
         o.parent = None; o.matrix_world = sock.copy(); sel(o); bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -102,10 +141,9 @@ def geo(out):
     top = max(c.z for c in hc); ear = hx.z + 0.085; wid = max(abs(c.y - hx.y) for c in hc if abs(c.z - ear) < 0.03); ex = hx.x + 0.012
     hs = []
     for s in (-1, 1):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=18, radius=0.040, depth=0.034, location=(ex, hx.y + s * (wid + 0.012), ear), rotation=(math.pi / 2, 0, 0)); hs.append(bpy.context.active_object)
-    bpy.ops.mesh.primitive_torus_add(major_segments=28, minor_segments=6, major_radius=1, minor_radius=0.1, location=(ex - 0.004, hx.y, ear), rotation=(math.pi / 2, 0, math.pi / 2)); band = bpy.context.active_object
+        bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.036, depth=0.034, location=(ex, hx.y + s * (wid + 0.012), ear), rotation=(math.pi / 2, 0, 0)); hs.append(bpy.context.active_object)
+    bpy.ops.mesh.primitive_torus_add(major_segments=48, minor_segments=8, major_radius=1, minor_radius=0.1, location=(ex - 0.004, hx.y, ear), rotation=(math.pi / 2, 0, math.pi / 2)); band = bpy.context.active_object
     for v in band.data.vertices: v.co = Vector((v.co.x * (wid + 0.014), v.co.y * (top - ear + 0.014), v.co.z * 0.14))
-    import bmesh
     bm = bmesh.new(); bm.from_mesh(band.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if (band.matrix_world @ v.co).z < ear], context='VERTS'); bm.to_mesh(band.data); bm.free(); hs.append(band)
     p0 = Vector((ex + 0.01, hx.y - wid - 0.02, ear - 0.03)); p1 = Vector((hx.x + 0.115, hx.y - 0.035, ear - 0.072)); d = p1 - p0
     bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.0045, depth=d.length, location=(p0 + p1) / 2); a = bpy.context.active_object; a.rotation_mode = 'QUATERNION'; a.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d); hs.append(a)
@@ -120,16 +158,16 @@ def geo(out):
         for dz, k in ((-.021 + .008 * (1 - abs(a)), .0), (.0, .004), (.021, .0)): V.append((fx - .062 * (1 - math.cos(a)) * 1.1 + k, hx.y + math.sin(a) * hw_ / math.sin(1.25), ez + dz))
     me = bpy.data.meshes.new('glasses'); me.from_pydata(V, [], [(i * 3 + j, (i + 1) * 3 + j, (i + 1) * 3 + j + 1, i * 3 + j + 1) for i in range(n) for j in range(2)]); me.uv_layers.new(); me.shade_smooth(); gls = bpy.data.objects.new('glasses', me); bpy.context.scene.collection.objects.link(gls); rigid(gls, 'head')
     for o in (shell, vis): rigid(o, 'head')
-    rigid(cap, 'head')
+    rigid(cap, 'head'); rigid(eyes, 'head'); rigid(brow, 'head')
     levels = {}
-    T = {'crew0': [(suit, 0, 4600), (gl, 1, 900), (bt, 2, 760), (shell, 3, 1500), (vis, 4, 420), (neck, 5, 60)],
+    T = {'crew0': [(suit, 0, 4600), (gl, 1, 2600), (bt, 2, 1000), (shell, 3, 1500), (vis, 4, 420), (neck, 5, 60)],
          'crew1': [(suit, 0, 900), (gl, 1, 130), (bt, 2, 150), (shell, 3, 200), (vis, 4, 60)],
-         'eng0': [(suit, 0, 4200), (gl, 9, 900), (bt, 2, 760), (head, 6, 2600), (cap, 7, 900), (hs, 8, 600), (gls, 4, 99)],
-         'eng1': [(suit, 0, 850), (gl, 9, 130), (bt, 2, 150), (head, 6, 320), (cap, 7, 120), (hs, 8, 90), (gls, 4, 99)]}
+         'eng0': [(suit, 0, 7000), (hand, 9, 4200), (bt, 2, 1200), *[(o, 12, 999) for o in cf], (head, 6, 9200), (eyes, 10, 700), (brow, 11, 200), (cap, 7, 2600), (hs, 8, 1400), (gls, 4, 99)],
+         'eng1': [(suit, 0, 850), (hand, 9, 130), (bt, 2, 150), (head, 6, 420), (cap, 7, 120), (hs, 8, 90), (gls, 4, 99)]}
     for name, L in T.items():
         ps = [(reduce(dup(o, f'{name}_{p}_{i}'), n), p) for i, (o, p, n) in enumerate(L)]; a = arrays(ps, zoff)
         levels[name] = a; print(name, 'tris', len(a['index']) // 3, 'verts', len(a['pos']))
-    head_ = {'bones': BONES, 'joints': {b: [[round(h.x, 4), round(h.z - zoff, 4), round(-h.y, 4)], [round(t.x, 4), round(t.z - zoff, 4), round(-t.y, 4)]] for b, (h, t) in J.items()}, 'levels': {}}
+    head_ = {'eye': [round(EYE[0], 4), round(EYE[1] - zoff, 4), round(EYE[2], 4)], 'bones': BONES, 'joints': {b: [[round(h.x, 4), round(h.z - zoff, 4), round(-h.y, 4)], [round(t.x, 4), round(t.z - zoff, 4), round(-t.y, 4)]] for b, (h, t) in J.items()}, 'levels': {}}
     blob = b''
     for n, a in levels.items():
         r = {}
@@ -137,7 +175,7 @@ def geo(out):
             blob += b'\0' * (-len(blob) % 4); r[k] = [len(blob), v.size, v.dtype.str[1:]]; blob += v.tobytes()
         head_['levels'][n] = r
     h = json.dumps(head_, separators=(',', ':')).encode(); h += b' ' * (-(len(h) + 4) % 4)
-    open(out + '/crew_v3.bin', 'wb').write(struct.pack('<I', len(h)) + h + blob); print('crew_v3.bin', (len(h) + len(blob)) // 1024, 'KB')
+    open(out + '/crew_v4.bin', 'wb').write(struct.pack('<I', len(h)) + h + blob); print('crew_v4.bin', (len(h) + len(blob)) // 1024, 'KB')
 
 def px(f, cs='sRGB'):
     im = bpy.data.images.load(f); im.colorspace_settings.name = 'Non-Color'; w, h = im.size; a = np.empty(w * h * 4, 'f4'); im.pixels.foreach_get(a); return a.reshape(h, w, 4)[::-1]   # top row first
@@ -193,6 +231,3 @@ def suits(atl, out, teams, N=1024):
         im.pixels.foreach_set(np.concatenate([srgb(np.clip(O, 0, 1)), np.ones((N, N, 1))], 2)[::-1].astype('f4').ravel())
         sc = bpy.context.scene; sc.view_settings.view_transform = 'Raw' if 'Raw' in [i.identifier for i in sc.view_settings.bl_rna.properties['view_transform'].enum_items] else sc.view_settings.view_transform
         im.filepath_raw = f'{out}/crew_{tm}.webp'; im.file_format = 'WEBP'; im.save(quality=88); print(tm, 'logo texels', n, os.path.getsize(im.filepath_raw) // 1024, 'KB', flush=True)
-
-if A[0] == 'geo': geo(A[1])
-elif A[0] == 'suit': suits(A[1], A[2], A[3:])

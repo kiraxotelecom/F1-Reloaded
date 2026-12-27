@@ -58,7 +58,7 @@ function build(){
    <div class="tv-low" id="h-tvl"><em></em><img alt=""><div><small></small><b></b></div></div>
    <button id="h-skip"><kbd class="key">Enter</kbd><kbd class="pad">A</kbd><span>Skip to the start</span></button></div>
   <div class="h-lights" id="h-lights">${[0,1,2,3,4].map(()=>'<div><i></i><i></i></div>').join('')}</div>
-  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small><kbd class="key">1</kbd> <kbd class="key">2</kbd> <kbd class="key">3</kbd> <kbd class="key">4</kbd> <kbd class="key">5</kbd><kbd class="pad">D-pad ↑ ↓</kbd> choose, or click · until the car stops in the box</small></div>
+  <div class="h-pitsel" id="h-pitsel"><div class="ps-h"><b>BOX</b><span>Choose your tyres</span></div><div class="ps-o" id="h-pso"></div><small id="h-psh"></small></div>
   <div class="h-radio" id="h-radio"><div class="hr-top"><div class="hr-who"><b id="h-rname"></b><span>RADIO</span></div><img id="h-rlogo" alt=""></div>
    <div class="hr-num" id="h-rnum"></div><canvas id="h-rwave" width="300" height="48"></canvas><p id="h-rtext"></p></div>
   <div class="h-banner" id="h-banner"><b></b><span></span></div><div class="h-tags" id="h-tags"></div>`;
@@ -104,7 +104,7 @@ export function drawHud(ctx,view,R){
   if(raceGen!==R.gen){raceGen=R.gen;el.btk.__v=0;lastLap=-1;lastBest=null;mapFor=null;el.banner.className='h-banner'}
   // lap / timing
   const lap=Math.min(p.lap+1,R.laps),SS=R.sess;cls(el.hud,'sess',!!SS);if(SS){const k=(SS.flag?0:Math.ceil(SS.left));set(el.lapn,p.q.best?'P'+(sessOrder(R).indexOf(p)+1):'–');set(el.lapt,String(R.cars.length));set(el.trk,SS.flag?'FLAG':`${k/60|0}:${String(k%60).padStart(2,'0')}`);set(el.kind,SS.type==='practice'?'FP':SS.id);set(el.lapw,'POS');const cut=SS.cut&&sessOrder(R)[SS.cut-1];set(el.need,cut?cut.q.best?fmt(cut.q.best):'No time yet':fmt(sessOrder(R)[0].q.best));set(el.needl,cut?'To go through':'Fastest')}
-  else{set(el.lapn,String(lap));set(el.lapt,String(R.laps));set(el.trk,(R.track.info.flag||'')+' '+R.track.name.toUpperCase());set(el.kind,'RACE');set(el.lapw,'LAP')}
+  else{set(el.lapn,String(lap));set(el.lapt,String(R.laps));{const n=R.track.name.toUpperCase();if(el.trk.__v!==n){el.trk.__v=n;el.trk.innerHTML=flagSVG(R.track.info.flag)+n}}set(el.kind,'RACE');set(el.lapw,'LAP')}
   const lt=live&&!(SS&&p.inPit)?R.raceT-p.lapStart:0;set(el.lt,fmt(lt));
   const lastT=p.laps&&p.laps.length?p.laps[p.laps.length-1]:null;set(el.last,fmt(lastT));set(el.best,fmt(p.best));
   // mirror frame follows the render rect (render.js)
@@ -231,14 +231,18 @@ function tvFrame(R){const F=R.player&&R.state==='count'?R.form:null;cls(el.hud||
     cls(L,'me',me);void L.offsetWidth;L.classList.add('on')}}
 
 // pit stop tyre choice: shown from the box call until the car stops in its box
-import{COMPOUND}from'./physics.js';
+import{lapRange}from'./physics.js';
 import{pickCompound}from'./pit.js';
+const KEYN={' ':'Space',arrowup:'↑',arrowdown:'↓',arrowleft:'←',arrowright:'→'};
 const PS=[['soft','Soft','#ff2d2d'],['mid','Medium','#ffd21f'],['hard','Hard','#f4f4f4'],['inter','Inter','#2bd14a'],['wet','Wet','#2a8bff']];
 function pitSelFrame(R){const el2=document.getElementById('h-pitsel');if(!el2||!R.player)return;const p=R.player;
   // a strict boolean: toggle(cls, undefined) flips the class every frame
   const on=!!(!R.sess&&!p.done&&!p.dnf&&(p.boxReq||(p.pit&&p.pit.phase==='in')));if(el2.classList.contains('on')!==on)el2.classList.toggle('on',on);if(!on)return;
-  const rec=pickCompound(R,p),key=(p.nextComp||rec)+'|'+rec;if(el2.__k===key)return;el2.__k=key;
-  document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}</b><small>~${Math.max(0.5,COMPOUND[id].life*(R.tyreScale||1)).toFixed(1)} laps${id===rec?' · advised':''}</small></button>`).join('')}
+  const wet=R.wx?Math.round(R.wx.line*4)/4:0,rec=pickCompound(R,p),B=cfg.binds,key=[wet,p.nextComp||rec,rec,B.pad.tyreL,B.pad.tyreR,B.key.tyreL,B.key.tyreR].join('|');if(el2.__k===key)return;el2.__k=key;
+  // the player's own buttons for it (Settings > Controls)
+  const kb=[...'12345',...[...B.key.tyreL,...B.key.tyreR].filter(Boolean)].map(k=>`<kbd class="key">${KEYN[k]||(k.length===1?k.toUpperCase():k[0].toUpperCase()+k.slice(1)).replace(/[&<>]/g,c=>'&#'+c.charCodeAt(0)+';')}</kbd>`).join(' '),pb=[B.pad.tyreL,B.pad.tyreR].filter(i=>i>=0).map(i=>`<kbd class="pad">${PADK[i]||'Button '+(i+1)}</kbd>`).join(' ');
+  document.getElementById('h-psh').innerHTML=`${kb} ${pb} choose, or click · until the car stops in the box`;
+  document.getElementById('h-pso').innerHTML=PS.map(([id,n,col],i)=>`<button data-comp="${id}" class="${(p.nextComp||rec)===id?'sel':''}" style="--c:${col}"><i>${i+1}</i><b>${n}${id===rec?'<mark>Best</mark>':''}</b><small>${lapRange(id,R.track.info,R.laps,wet)}</small></button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('#h-pitsel [data-comp]');if(!b)return;import('./state.js').then(S=>{const p=S.race.player;if(p&&(p.boxReq||(p.pit&&p.pit.phase==='in')))p.nextComp=b.dataset.comp})});
 // tyre compound badge (F1 TV): coloured ring with the initial
 const TY={soft:['S','#ff2d2d'],mid:['M','#ffd21f'],hard:['H','#f4f4f4'],inter:['I','#3ecf4a'],wet:['W','#2f8cff']};

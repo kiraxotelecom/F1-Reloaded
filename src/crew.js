@@ -1,20 +1,24 @@
-// The people of the pit lane: every mechanic and engineer is one instance of a skinned figure (assets/crew/crew_v3.bin, made by
+// The people of the pit lane: every mechanic and engineer is one instance of a skinned figure (assets/crew/crew_v5.bin, made by
 // tools/pit_crew.py from the driver's own race suit). A person is a handful of targets (hips, lean, hands, feet); the limbs are
 // solved every frame, all bones go into one texture and each kind of figure is drawn in one call per level of detail.
 import * as THREE from 'three';
 const DIR='assets/crew/',MAXP=384,NB=20;
 const BI={pelvis:0,s1:1,s2:2,s3:3,neck:4,head:5,L:6,R:13};   // per side: clavicle, upperarm, lowerarm, hand, thigh, calf, foot
 
-export async function loadCrew(teamIds,pal){
-  const [buf,...im]=await Promise.all([fetch(DIR+'crew_v3.bin').then(r=>{if(!r.ok)throw Error('crew '+r.status);return r.arrayBuffer()}),...teamIds.map(id=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=DIR+`crew_${id}.webp`}))]);
+export async function loadCrew(teamIds,pal,helmIds){
+  const pic=n=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=DIR+n+'.webp'}),helms=Promise.all(helmIds.map(id=>pic('helmet_'+id)));
+  const [buf,...im]=await Promise.all([fetch(DIR+'crew_v5.bin').then(r=>{if(!r.ok)throw Error('crew '+r.status);return r.arrayBuffer()}),...teamIds.map(id=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=DIR+`crew_${id}.webp`}))]);
   const hl=new DataView(buf).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,4,hl))),base=4+hl,TY={f4:Float32Array,i1:Int8Array,u1:Uint8Array,u2:Uint16Array};
   // suits: one layer per team
   const S=matchMedia('(pointer:coarse)').matches?512:1024,cv=document.createElement('canvas');cv.width=cv.height=S;const g=cv.getContext('2d',{willReadFrequently:true}),data=new Uint8Array(S*S*4*im.length);
   im.forEach((i,k)=>{g.drawImage(i,0,0,S,S);data.set(g.getImageData(0,0,S,S).data,k*S*S*4)});
   const arr=new THREE.DataArrayTexture(data,S,S,im.length);arr.colorSpace=THREE.SRGBColorSpace;arr.generateMipmaps=true;arr.minFilter=THREE.LinearMipmapLinearFilter;arr.magFilter=THREE.LinearFilter;arr.anisotropy=8;arr.needsUpdate=true;arr.onUpdate=()=>{arr.image.data=null;arr.onUpdate=null};
-  const tl=new THREE.TextureLoader(),nm=tl.load(DIR+'crew_n.webp'),skin=tl.load(DIR+'crew_skin.webp');nm.flipY=skin.flipY=false;skin.colorSpace=THREE.SRGBColorSpace;nm.anisotropy=4;
+  // helmets: painted by team (1024 x 512 round the head), one shared mask: visor, height of every edge and vent, dark gaps
+  const hv=document.createElement('canvas');hv.width=1024;hv.height=512;const hg=hv.getContext('2d',{willReadFrequently:true}),hi=await helms,hd=new Uint8Array(1024*512*4*hi.length);hi.forEach((i,k)=>{hg.drawImage(i,0,0);hd.set(hg.getImageData(0,0,1024,512).data,k*1024*512*4)});
+  const ha=new THREE.DataArrayTexture(hd,1024,512,hi.length);ha.colorSpace=THREE.SRGBColorSpace;ha.generateMipmaps=true;ha.minFilter=THREE.LinearMipmapLinearFilter;ha.magFilter=THREE.LinearFilter;ha.wrapS=THREE.RepeatWrapping;ha.anisotropy=8;ha.needsUpdate=true;ha.onUpdate=()=>{ha.image.data=null;ha.onUpdate=null};
+  const tl=new THREE.TextureLoader(),hm=tl.load(DIR+'helmet_m.webp'),nm=tl.load(DIR+'crew_n.webp'),skin=tl.load(DIR+'crew_skin.webp');nm.flipY=skin.flipY=hm.flipY=false;hm.wrapS=THREE.RepeatWrapping;hm.anisotropy=8;skin.colorSpace=THREE.SRGBColorSpace;nm.anisotropy=4;
   const bones=new Float32Array(NB*3*4*MAXP),bt=new THREE.DataTexture(bones,NB*3,MAXP,THREE.RGBAFormat,THREE.FloatType);bt.needsUpdate=true;
-  const U={bT:{value:bt},suitA:{value:arr},skinT:{value:skin},pal:{value:pal.flat().map(c=>new THREE.Color(c))}};
+  const U={bT:{value:bt},suitA:{value:arr},helmA:{value:ha},helmM:{value:hm},skinT:{value:skin},pal:{value:pal.flat().map(c=>new THREE.Color(c))}};
   const vHead=`attribute vec4 joint,weight;attribute float part;attribute vec4 inst;uniform highp sampler2D bT;
     mat4 bn(float j){int x=int(j+.5)*3,y=int(inst.x+.5);vec4 a=texelFetch(bT,ivec2(x,y),0),b=texelFetch(bT,ivec2(x+1,y),0),c=texelFetch(bT,ivec2(x+2,y),0);return transpose(mat4(a,b,c,vec4(0,0,0,1)));}
     mat4 skM(){vec4 w=weight/dot(weight,vec4(1.));return bn(joint.x)*w.x+bn(joint.y)*w.y+bn(joint.z)*w.z+bn(joint.w)*w.w;}\n`;
@@ -24,20 +28,25 @@ export async function loadCrew(teamIds,pal){
       .replace('#include <beginnormal_vertex>','mat4 sk=skM();vec3 objectNormal=mat3(sk)*normal;')
       .replace('#include <begin_vertex>','vec3 transformed=(sk*vec4(position,1.)).xyz;vRest=position;vI=inst;vPart=part;vU=uv;');
     s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
-      precision highp sampler2DArray;uniform sampler2DArray suitA;uniform sampler2D skinT;uniform vec3 pal[${pal.length*6}];varying vec3 vRest;flat varying vec4 vI;flat varying float vPart;varying vec2 vU;float cR;`)
+      precision highp sampler2DArray;uniform sampler2DArray suitA,helmA;uniform sampler2D helmM;vec3 hM;uniform sampler2D skinT;uniform vec3 pal[${pal.length*6}];varying vec3 vRest;flat varying vec4 vI;flat varying float vPart;varying vec2 vU;float cR,cM;`)
       .replace('#include <map_fragment>',`{int t=int(vI.y+.5)*6,p=int(vPart+.5);vec3 c=vec3(.02);cR=.8;float h=${head.joints.head[0][1].toFixed(4)};
         vec4 su=texture(suitA,vec3(vU,vI.y)),sk=texture2D(skinT,vU);   // sampled outside the branches: correct mip levels
+        vec4 he=texture(helmA,vec3(vU,vI.y));hM=texture2D(helmM,vU).rgb;cM=0.;
         vec3 tone=vI.z<.33?vec3(1.02,.98,.95):vI.z<.66?vec3(.74,.62,.54):vec3(.36,.26,.21);
         if(p==0){c=su.rgb;if(vI.w>.5&&vRest.y<${(head.joints.spine_01[0][1]+0.0).toFixed(3)}&&abs(vRest.z)<.33)c=vec3(.014,.016,.02);}
         else if(p==1){c=pal[t];cR=.7;}else if(p==2){c=pal[t+1];cR=.55;}
-        else if(p==3){float z=abs(vRest.z);c=pal[t+2];c=mix(c,pal[t+3],1.-smoothstep(.034,.036,z));c=mix(c,vec3(.85),(1.-smoothstep(.040,.042,z))*smoothstep(.034,.036,z));if(vRest.y<h+.035)c=pal[t+3]*.8;cR=.22;}
-        else if(p==4){c=vec3(.012,.014,.02);cR=.07;}
-        else if(p==6){vec3 q=vRest-vec3(${head.joints.head[0][0].toFixed(4)},h,0.);c=sk.rgb*tone;float hair=smoothstep(.005,-.012,q.x+(.06-q.y)*.25)*smoothstep(-.012,.012,q.y);c=mix(c,vec3(.018,.012,.009),hair*.94);cR=mix(.5,.85,hair);}
-        else if(p==7){c=pal[t+4];cR=.85;}else if(p==9){c=vec3(.56,.31,.21)*tone;cR=.55;}else if(p==8)cR=.45;
+        else if(p==3){c=he.rgb*(1.-.94*hM.b);cR=mix(mix(.24,.09,hM.r),.8,hM.b);cM=hM.r*.85;}
+        else if(p==13){c=vec3(.32,.33,.35);cR=.3;cM=.85;}
+        else if(p==4){if(vI.w>0.&&fract(vI.x*.37)>.2)discard;c=vec3(.012,.014,.02);cR=.07;}
+        else if(p==6){vec3 q=vRest-vec3(${head.joints.head[0][0].toFixed(4)},h,0.);vec3 bare=sk.rgb;bare=mix(vec3(.60,.33,.19),bare,max(smoothstep(.035,.055,q.y),smoothstep(.15,.29,dot(sk.rgb,vec3(.3333)))));c=bare*tone;float hair=smoothstep(.005,-.012,q.x+(.06-q.y)*.25)*smoothstep(-.012,.012,q.y);c=mix(c,vec3(.018,.012,.009),hair*.94);cR=mix(.5,.85,hair);}
+        else if(p==7){c=pal[t+4];cR=.85;}else if(p==9){c=vI.w>.5?vec3(.56,.31,.21)*tone:vec3(.016,.017,.02);cR=.55;}else if(p==8)cR=.45;
+        else if(p==10){vec2 e=vec2(vRest.y-${head.eye[1].toFixed(4)},abs(vRest.z)-${head.eye[2].toFixed(4)});float r=length(e);c=mix(vec3(.62,.60,.58),mix(vec3(.16,.085,.04),vec3(.10,.16,.20),step(.82,fract(vI.x*.61))),1.-smoothstep(.0055,.0062,r));c=mix(c,vec3(.004),1.-smoothstep(.0024,.0030,r));c*=mix(.55,1.,smoothstep(.0085,.002,e.x));cR=.18;}
+        else if(p==12){c=pal[t+5]*.72;cR=.9;}else if(p==11){c=vec3(.022,.015,.011);cR=.8;}
         diffuseColor.rgb=c;}`)
-      .replace('#include <roughnessmap_fragment>','float roughnessFactor=cR;')
-      .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy*=normalScale*step(vPart,.5);if(vPart>.5)mapN=vec3(0.,0.,1.);'))};
-  mt.customProgramCacheKey=()=>'crew3';
+      .replace('#include <roughnessmap_fragment>','float roughnessFactor=cR;').replace('#include <metalnessmap_fragment>','float metalnessFactor=cM;')
+      .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replace('mapN.xy *= normalScale;','mapN.xy*=normalScale*step(vPart,.5);if(vPart>.5)mapN=vec3(0.,0.,1.);')+`
+        if(vPart>2.5&&vPart<3.5){vec2 dx=dFdx(vU),dy=dFdy(vU);vec2 dH=vec2(texture2D(helmM,vU+dx).g-hM.g,texture2D(helmM,vU+dy).g-hM.g)*.0045*step(abs(dx.x)+abs(dy.x),.03)*step(.035,vU.y);vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);float dt=dot(sx,r1);normal=normalize(abs(dt)*normal-sign(dt)*(dH.x*r1+dH.y*r2));}`)};
+  mt.customProgramCacheKey=()=>'crew5';
   const dm=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});dm.onBeforeCompile=s=>{Object.assign(s.uniforms,U);s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\n'+vHead).replace('#include <begin_vertex>','vec3 transformed=(skM()*vec4(position,1.)).xyz;')};dm.customProgramCacheKey=()=>'crew3d';
   const root=new THREE.Group(),L={};root.name='crew-people';
   for(const[n,r]of Object.entries(head.levels)){const G=new THREE.InstancedBufferGeometry(),at=(k)=>{const[o,l,t]=r[k];return new TY[t](buf,base+o,l)};

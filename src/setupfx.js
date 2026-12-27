@@ -11,7 +11,8 @@ export const EFFECTS=[['top','Top speed',' km/h',9],['fast','Fast corners','%',6
 
 const BLUE=0x2f9bff,ORANGE=0xff7a14,VIOLET=0xa56bff,CYAN=0x19d3e6,GREEN=0x2fd05a;
 let G=null;const now=()=>performance.now()/1000;
-export const setupFx={k:null,at:-99,on(){return now()-this.at<4.6?this.k:null},touch(k){this.k=k;this.at=now()},clear(){this.at=-99;if(G)G.visible=false}};
+// view: which part of the garage the camera looks at (pitcam.js): the section open on the garage screen
+export const setupFx={view:'car',k:null,at:-99,on(){return now()-this.at<4.6?this.k:null},touch(k){this.k=k;this.at=now()},clear(){this.at=-99;if(G)G.visible=false}};
 const glow=(c,o=1)=>new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(1.5),transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide,userData:{o}});
 function make(){G=new THREE.Group();G.name='setup-fx';
   // a flat arrow pointing down, with a bright tip; its length is scaled

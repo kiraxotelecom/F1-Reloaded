@@ -7,6 +7,8 @@ export const ord=n=>n+(n%10===1&&n%100!==11?'st':n%10===2&&n%100!==12?'nd':n%10=
 
 export const TYRES=[{id:'soft',n:'Soft',c:'#ff2d2d',d:'Fastest when dry',s:'Fastest'},{id:'mid',n:'Medium',c:'#ffd21f',d:'Balanced when dry',s:'Balanced'},{id:'hard',n:'Hard',c:'#f4f4f4',d:'Lasts longest when dry',s:'Lasts long'},
   {id:'inter',n:'Inter',c:'#2bd14a',d:'For a damp or wet track',s:'Damp'},{id:'wet',n:'Wet',c:'#2a8bff',d:'For heavy rain',s:'Heavy rain'}];
+// how much of the grip each tyre has on the day, %
+export const GRIP={dry:{soft:96,mid:84,hard:72,inter:40,wet:26},light:{soft:36,mid:32,hard:28,inter:88,wet:70},heavy:{soft:16,mid:14,hard:12,inter:58,wet:86}};
 // own tyre drawing: rubber, compound band in --c, rim with spokes
 export const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" fill="#121316"/><circle cx="50" cy="50" r="47" fill="none" stroke="#2a2c31" stroke-width="2"/>
  <circle cx="50" cy="50" r="36" fill="none" stroke="var(--c)" stroke-width="5"/><circle cx="50" cy="50" r="27" fill="#1d1f24" stroke="#3a3d44" stroke-width="1.5"/>

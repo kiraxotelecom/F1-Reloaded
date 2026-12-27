@@ -22,7 +22,7 @@ import{pickCompound}from'./pit.js';
 import{visWet}from'./conditions.js';
 import{updateMusic,unlockMusic}from'./music.js';
 import * as GP from'./weekend.js';
-import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,openGrid,closeOverlay}from'./ui/weekend.js';
+import{gpo,setHandlers,overlayFrame,overlayMove,overlayOk,overlayFocus,overlayTab,openGrid,closeOverlay}from'./ui/weekend.js';
 import{focusables,pick}from'./ui/nav.js';
 import{settle,toGarage}from'./session.js';
 
@@ -39,16 +39,18 @@ $('K').addEventListener('pointerdown',e=>{e.preventDefault();cycleCam()});
 // call / cancel a pit stop, and choose its tyres (until the car stops in its box); keyboard and controller
 function toggleBox(){const p=race.player;if(race.state!=='race'||!p||p.pit||p.done||p.dnf)return;p.boxReq=!p.boxReq;p.boxReqT=performance.now();p.nextComp=p.boxReq&&!race.sess?pickCompound(race,p):null}
 const TY5=['soft','mid','hard','inter','wet'],choosing=p=>p&&!race.sess&&(p.boxReq||(p.pit&&p.pit.phase==='in'));
+const nextTyre=k=>{const p=race.player;if(choosing(p))p.nextComp=TY5[(Math.max(0,TY5.indexOf(p.nextComp||pickCompound(race,p)))+k+5)%5]};
 addEventListener('keydown',()=>document.body.classList.remove('pad'));
-addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'||window.bindCapture)return;
+addEventListener('keydown',e=>{if(inMenu||resetting||e.target.tagName==='INPUT'&&!(gpo.on&&e.target.type==='range')||window.bindCapture)return;
   if(endShown){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){endMove(...D);return}if(e.key==='Enter'){if(skipPodium())e.preventDefault();else if(!$('end').contains(document.activeElement))again()}else if(e.key==='Escape')leaveEnd();else if(e.key.toLowerCase()==='t'&&!e.repeat)toggleOrder();return}   // results: Enter = the result, then race again, Esc = main menu, T = the running order
   if($('set').style.display==='block'){if(isBound('pause',e.key)&&!e.defaultPrevented)$('close').click();return}   // paused: only "pause" resumes
   if(gpo.on){const D={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[e.key];if(D){e.preventDefault();overlayMove(...D);return}   // the garage panel and the starting grid
-    if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){if(!e.defaultPrevented)openPause();return}}
+    if(gpo.on==='garage'&&/^[qe]$/i.test(e.key)){overlayTab(e.key.toLowerCase()==='q'?-1:1);return}
+    if(e.key==='Enter'&&document.activeElement&&document.activeElement.closest('#gpo button'))return;if(e.key==='Enter'||e.key===' '){e.preventDefault();overlayOk();return}if(gpo.on==='grid'&&isBound('pause',e.key)){if(!e.defaultPrevented)openPause();return}}
   if(race.form&&!e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();skipForm();return}   // formation lap: straight to the start lights
   if(isBound('cam',e.key))cycleCam();if(isBound('restart',e.key)&&!race.wk&&!race.sess)newRace();
   // tyre choice for the stop: 1 soft, 2 medium, 3 hard, 4 inter, 5 wet (until the car stops in its box)
-  {const p=race.player,n=['1','2','3','4','5'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=TY5[n]}
+  {const p=race.player,n=['1','2','3','4','5'].indexOf(e.key);if(n>=0&&choosing(p))p.nextComp=TY5[n];else if(isBound('tyreL',e.key))nextTyre(-1);else if(isBound('tyreR',e.key))nextTyre(1)}
   if(isBound('box',e.key))toggleBox();
   if(isBound('pause',e.key)&&!e.defaultPrevented)settings.open(true)});   // keys from cfg.binds (Settings > Controls)
 // the pause panel; on the starting grid the race stays stopped behind it
@@ -146,18 +148,18 @@ function frame(now){
   readPad();   // in the menus too: a button held through START doesn't act in the race
   const B=pad.btn,dir=pad.raw?padDir(pad.raw,B):'';
   if(B.some(Boolean)){document.body.classList.add('pad');unlockMusic()}else if(dir)document.body.classList.add('pad');
-  // gamepad in race: Y = camera, X = box (d-pad up / down picks the tyres), Start = pause (settings); steering / throttle / brake come through readControls.
+  // gamepad in race: Y = camera, X = box, d-pad up / down = its tyres (all of them can be changed in Settings > Controls), Start = pause (settings); steering / throttle / brake come through readControls.
   // On the panels (garage, grid, results) d-pad or left stick moves, A selects, B goes back; the settings are moved by menu.js
-  if(!inMenu&&!resetting&&!window.bindCapture){const set=$('set').style.display==='block',free=i=>!Object.values(cfg.binds.pad).includes(i),
+  if(!inMenu&&!resetting&&!window.bindCapture){const set=$('set').style.display==='block',
       hit=i=>!!B[i]&&!padWas[i]&&!set&&!setWas,A=hit(0),b=hit(1);   // setWas: the press that closed the settings does nothing here
     if((endShown||gpo.on)&&!set){if(dir&&(dir!==padHat||now>padHatT)){(endShown?endMove:overlayMove)(...DIR[dir]);padHatT=now+(dir===padHat?110:380)}padHat=dir}else padHat='x';
     if(endShown){if(document.body.classList.contains('pad')&&!$('end').contains(document.activeElement))$('again')?.focus({preventScroll:true});
       if(A){if(!skipPodium()){const a=document.activeElement;(a&&a.matches('#end button')?a:$('again')).click()}}else if(b)leaveEnd();else if(hit(2))toggleOrder();else if(hit(9)&&!skipPodium())again()}
-    else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
+    else if(gpo.on){if(!set&&document.body.classList.contains('pad'))overlayFocus();if(hit(4))overlayTab(-1);if(hit(5))overlayTab(1);if(A)overlayOk();else if(b){if(gpo.intro)overlayOk();else openPause()}}
     else if(race.form&&!paused&&A)skipForm();
     if(!endShown&&!gpo.on&&pad.cam&&!padCam&&!paused)cycleCam();if(!endShown&&!gpo.on&&pad.restart&&!padRestart&&!paused&&!race.wk)newRace();
     if(!endShown&&!paused&&!gpo.on){if(pad.box&&!padBox)toggleBox();
-      const p=race.player,k=(B[13]&&!padWas[13]&&free(13)?1:0)-(B[12]&&!padWas[12]&&free(12)?1:0);if(k&&choosing(p))p.nextComp=TY5[(Math.max(0,TY5.indexOf(p.nextComp||pickCompound(race,p)))+k+5)%5]}
+      const P=cfg.binds.pad,on=i=>i>=0&&B[i]&&!padWas[i];if(on(P.tyreR))nextTyre(1);if(on(P.tyreL))nextTyre(-1)}
     if(!endShown&&!b&&pad.start&&!padStart){if(set)$('close').click();else if(!setWas)openPause()}
     setWas=set}
   padWas=B.slice();padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
