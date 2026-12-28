@@ -132,7 +132,9 @@ const PLACE={monza:{t1:'com_mz_06',heli:'com_mz_07',parabolica:'com_mz_08'},bahr
 function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=s;const id=R.track.info.id,k=PRE[id],still=()=>R.form===F&&F.shot===s,wet=!!(R.wx&&R.wx.rain>.05);
   const 
     once=(ch,a)=>{const L=a.filter(x=>x&&!S.said.has(x));if(L.length){const x=pick(...L);S.said.add(x);say(ch,[x],2,still)}},com=(...a)=>once('com',a),eng=(...a)=>once('eng',a),place=(PLACE[id]||{})[s.id];
-  if(s.id==='grid'){say('com',[pick(...(WELCOME[id]||['com_form_01']))],2);return eng('eng_form_01')}
+  const hello=()=>say('com',[pick(...(WELCOME[id]||['com_form_01']))],2);
+  if(s.id==='air')return hello();   // over the whole circuit
+  if(s.id==='grid'){if(F.shots[0].id!=='air')hello();return eng('eng_form_01')}
   if(s.id==='away'){const L=R.track.info.times||[],sky=`com_${k}_${wet?'rain':L.includes(tod.v)?tod.v:L[0]||'day'}`;return com(where[sky]?sky:'com_form_01',id==='monza'&&!wet?'com_mz_05':null)}
   if(s.id==='box')return eng(p===R.cars[0]?'eng_form_10':'eng_form_08',R.cars.indexOf(p)>5?'eng_form_12':'eng_form_09');
   if(place){com(place);if(s.id==='arrive')eng('eng_form_07');return}

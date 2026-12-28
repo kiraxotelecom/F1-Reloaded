@@ -70,10 +70,12 @@ async function file(req,p,e){const L=await current(),f=L&&L.f[p];if(!f)return fe
 
 self.addEventListener('fetch',e=>{const q=e.request;if(q.method!=='GET')return;const u=q.url.split(/[?#]/)[0];if(!u.startsWith(ROOT))return;const p=decodeURI(u.slice(ROOT.length));
   if(q.mode==='navigate'){if(p===''||p==='index.html')e.respondWith(open(q,e));return}
-  if(p==='files.json'||p==='sw.js')return;e.respondWith(file(q,p,e))});
+  if(p==='files.json'||p==='sw.js'||q.url.endsWith('news.json?new'))return;   // always from the webe.respondWith(file(q,p,e))});
 
 // from the page (src/offline.js). keep: a few seconds after it opened, the files it loaded before this worker was there. kit: a race has been loaded
 self.addEventListener('message',e=>{const m=e.data;if(!m)return;
+  // the game is open and a new version is out: fetch its code now, so that the restart is quick and sure (src/ui/update.js)
+  if(m.next){e.waitUntil((async()=>{const N=await latest(20000),L=await current();let ok=false;if(N&&L&&N.l.v!==L.v){await write('next',N.l);ok=await fetchAll(N.l,code(N.l),false);if(ok)await write('nextOk',N.l.v)}e.ports[0].postMessage(ok)})());return}
   if(m.get){e.waitUntil((async()=>{const L=await current(),f=L&&L.f[m.get];e.ports[0].postMessage(!!f&&(!!await(await files()).match(keyOf(m.get,f[0]))||await grab(m.get,f[0])))})());return}   // Settings > Offline
   e.waitUntil((async()=>{const L=await current();if(!L)return;
   const all=(re,n)=>fetchAll(L,Object.keys(L.f).filter(p=>re.test(p)),true,n);

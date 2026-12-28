@@ -10,6 +10,7 @@ import{TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo,tod as timeOf}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{net,hasTrack}from'../offline.js';
+import{initUpdate}from'./update.js';
 import{createTunnel}from'./tunnel.js';
 import{effects,EFFECTS}from'../setupfx.js';
 import{rotateStart}from'../track/track.js';
@@ -318,11 +319,11 @@ ${hubHTML()}
   const refocus=q=>{const e=root.querySelector('.scr.on '+q);e&&e.focus({preventScroll:true})};
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
   const setOpen=()=>$('set').style.display==='block';
-  const scope=()=>setOpen()?$('set'):drop&&cur==='track'&&$('k-cfg').querySelector('.tpo')||root.querySelector('.scr.on');
+  const scope=()=>setOpen()?$('set'):news.on?news.box:drop&&cur==='track'&&$('k-cfg').querySelector('.tpo')||root.querySelector('.scr.on');
   const focusables=()=>inside(scope());
   function focusFirst(){const s=root.querySelector('#m-main .hb.on')||root.querySelector(GP.weekend()?'#m-main [data-go=gp]':'#m-main .hb');if(!s)return;s.classList.add('on');s.focus({preventScroll:true})}
   function move(dx,dy){const els=focusables();if(!els.length)return;let a=document.activeElement;
-    if(!els.includes(a)){a=['.hb.on','.sel','[data-cont]','.on'].map(q=>scope().querySelector(q)).find(e=>els.includes(e))||els[0];a.focus({preventScroll:true});mark(a);return}
+    if(!els.includes(a)){a=['.go','.hb.on','.sel','[data-cont]','.on'].map(q=>scope().querySelector(q)).find(e=>els.includes(e))||els[0];a.focus({preventScroll:true});mark(a);return}
     if(dy&&a.dataset.scroll!=null){const p=a.closest('.st-body'),t=p.scrollTop;p.scrollTop+=dy*130;if(p.scrollTop!==t)return}   // a page of text: up / down reads it
     if(a.closest('.strip'))a.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
     let best=pick(els,a,dx,dy);if(best&&best.matches('.dt,.tsm button,.tnt button')&&!a.matches('.dt,.tsm button,.tnt button'))best=root.querySelector('.scr.on :is(.dt,.tsm button,.tnt button).sel')||best;
@@ -330,7 +331,8 @@ ${hubHTML()}
     {const row=best&&!setOpen()&&best.closest('#m-setup .sgm,#m-setup .t5,#m-setup .pre'),same=row&&row.contains(a);if(row&&!same)best=row.querySelector('.on')||best;else if(same&&!row.matches('.pre')){best.click();return}}
       // back to the row: to the driver or car chosen, not the nearest one
     if(best){best.focus({preventScroll:true});mark(best);previewFocus(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
-  function back(){if(setOpen()){$('close').click();return}if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(drop&&cur==='track'){setDrop(drop);return}if(cur==='gpr'||cur==='gpn'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
+  function back(){if(setOpen()){$('close').click();return}if(news.on)return news.close();if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(drop&&cur==='track'){setDrop(drop);return}if(cur==='gpr'||cur==='gpn'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
+  const news=initUpdate(root,$('m-main'));   // update notice, What's new
   // one remembered selection on the main list: hover and keyboard focus are the same state
   function mark(b){if(!b||!b.matches('.hb'))return;root.querySelectorAll('.hb.on').forEach(x=>x!==b&&x.classList.remove('on'));b.classList.add('on')}
   root.addEventListener('focusin',e=>mark(e.target.closest('.hb')));

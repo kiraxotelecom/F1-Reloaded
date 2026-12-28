@@ -15,7 +15,7 @@ import{fireworkSound}from'./sfx.js';
 import{visWet}from'./conditions.js';
 import{updatePitCrew,crewLoading,crewNodes}from'./pitcrew.js';
 import{pitShot,pitCam}from'./pitcam.js';
-import{formShot}from'./formation.js';
+import{formShot,airHaze}from'./formation.js';
 import{drawFx}from'./setupfx.js';
 import{startU}from'./data/tracks.js';
 import{parkSafetyCar}from'./raceflags.js';
@@ -308,7 +308,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   // picture, the full model only for the few cars round the one in shot
   const form=p&&race.form||null,air=!!form&&form.shot.cam!=='onboard',lens0=air?Math.tan(camera.fov*Math.PI/360)/.55:1;let hiCars=null;
   if(formOn!==air){formOn=air;ch=null;lastMode=-1}
-  if(air){const f=form.focus||(form.sc&&race.sc)||cars[0];hiCars=new Set(cars.map(c=>[c,(c.x-f.x)**2+(c.y-f.y)**2]).sort((a,b)=>a[1]-b[1]).slice(0,6).map(q=>q[0]))}
+  if(air){const f=form.focus||(form.sc&&race.sc)||cars[0];hiCars=new Set(form.shot.cam==='air'?[]:cars.map(c=>[c,(c.x-f.x)**2+(c.y-f.y)**2]).sort((a,b)=>a[1]-b[1]).slice(0,6).map(q=>q[0]))}
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
     // body height and tilt come from the fixed-step suspension (physics.js suspStep)
     // body height: on the visible road under the four tyres (exact surface where known), plus a small, damped part of the
@@ -465,7 +465,7 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   if(nightSky)nightSky.update(rdt,race,camera,race.wx&&race.wx.mode!=='dry'?race.wx.cloud:0,view.H*view.DPR);
   updateFx(rdt,cars,race,camera,0.75+0.25*Math.min(1,sun.intensity/4),sunDir);
   if(noDraw)return;
-  bloom.enabled=fine();if(usePost())composer.render();else renderer.render(scene,camera);
+  bloom.enabled=fine();{const back=air&&form.shot.cam==='air'?airHaze(race,scene.fog,camera):null;if(usePost())composer.render();else renderer.render(scene,camera);if(back)back()}
   // water on the lens (lens.js): the rain, and the spray of a car close ahead; none under the garage roof (p.floor)
   {const W=race.wx;if(W&&W.mode!=='dry'&&p&&p.floor==null){const v=air?0:Math.hypot(p.vx,p.vy);let near=0;if(W.line>.2&&v>25)for(const c of cars){if(c===p||c.gone)continue;const dx=c.x-p.x,dy=c.y-p.y,f=dx*Math.cos(p.h)+dy*Math.sin(p.h),l=Math.abs(-dx*Math.sin(p.h)+dy*Math.cos(p.h));if(f>3&&f<45&&l<5)near=Math.max(near,1-f/45)}
     (lens||=createLens(renderer)).draw(rdt,W.rain*(air?.35:1),v,near*Math.min(1,W.line*1.4))}}

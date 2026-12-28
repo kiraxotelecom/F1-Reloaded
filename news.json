@@ -1,0 +1,10 @@
+[
+ {"id": "2026-12-28-2", "date": "28 December 2026", "items": [
+  ["new", "Every circuit from the air", "A drone flies over the whole circuit before the formation lap"],
+  ["new", "Update notice", "The game tells you when a new version is out, and what has changed"]]},
+ {"id": "2026-12-28-1", "date": "28 December 2026", "items": [
+  ["new", "Play without internet", "Settings, Offline: download everything or single circuits"],
+  ["new", "Mara de Aris, Uganda", "A new circuit in Kampala, with its bridge over the lake"],
+  ["new", "Crash damage", "Wings and parts break in a real crash. A light touch does nothing"],
+  ["better", "Three seconds after a pause", "A countdown before the race goes on"]]}
+]

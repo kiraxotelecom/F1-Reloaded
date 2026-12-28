@@ -13,7 +13,7 @@ files = {}
 for row in git('ls-tree', '-r', '-l', '-z', 'HEAD').split('\0'):
     if not row: continue
     info, path = row.split('\t'); _, kind, sha, size = info.split()
-    if kind == 'blob' and (path in ('index.html', 'manifest.webmanifest') or path.startswith(('src/', 'lib/', 'assets/'))) and '/.' not in path and not UNUSED.match(path):
+    if kind == 'blob' and (path in ('index.html', 'manifest.webmanifest', 'news.json') or path.startswith(('src/', 'lib/', 'assets/'))) and '/.' not in path and not UNUSED.match(path):
         blob = subprocess.run(['git', 'cat-file', 'blob', sha], capture_output=True, check=True).stdout if path.endswith(ZIPPED) else None
         files[path] = [sha[:12], int(size)] + ([len(zlib.compress(blob, 6))] if blob else [])
 v = hashlib.sha1(json.dumps(files, sort_keys=True).encode()).hexdigest()[:10]

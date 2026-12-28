@@ -22,3 +22,9 @@ export async function savedState(){savedState.why='';if(dev){savedState.why='Wor
     return{v:L.v,f:L.f,has:(p,h)=>have.has(new URL(p,document.baseURI).href+'?h='+h)}}catch(e){savedState.why='This browser cannot save the game';return null}}
 // one file onto the device; true once it is there
 export const saveFile=p=>new Promise(r=>{const c=navigator.serviceWorker?.controller;if(!c)return r(false);const m=new MessageChannel(),t=setTimeout(()=>r(false),120000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();r(!!e.data)};c.postMessage({get:p},[m.port2])});
+// which version of the game this page is, and whether the site has a newer one. A new one's code is fetched first: true means a restart brings it
+const web=async()=>{const r=await fetch('files.json',{cache:'no-store'});return r.ok?(await r.json()).v:''};let mine='';
+export async function initVersion(){if(dev&&!location.search.includes('upd'))return;try{const c=navigator.serviceWorker?.controller,r=c&&await(await caches.open('f1r-meta')).match(new URL('~list',document.baseURI).href);mine=r?(await r.json()).v:await web()}catch(e){}}
+export async function newVersion(){if(!mine||navigator.onLine===false)return false;try{const v=await web();if(!v||v===mine)return false}catch(e){return false}
+  const c=navigator.serviceWorker?.controller;if(!c)return true;
+  return new Promise(r=>{const m=new MessageChannel(),t=setTimeout(()=>r(false),180000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();r(!!e.data)};c.postMessage({next:1},[m.port2])})}

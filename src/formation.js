@@ -14,6 +14,7 @@ import{startU}from'./data/tracks.js';
 //      move = from one spot to another, looking from one point to another, each [sample, lateral, height], fov
 //      box  = in front of the player's grid box, off: [samples ahead, metres outwards, height]
 //      fly  = a drone: smoothly through the points of path, looking along the points of look, each [sample, lateral, height], fov
+//      air  = the drone over the whole circuit (AIR, below)
 //      heli = travels with the field: from one place to another, each [metres ahead of the car, lateral m from the middle of the road, height], look likewise, fov
 //      onboard = the T-cam of the player's car
 // every camera has a clear view of the cars from its first to its last moment (measured: car pixels seen / car pixels without
@@ -104,6 +105,11 @@ const SHOTS={monza:[
   {id:'arrive',t:5.5,at:-9,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[19.4,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-57,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1361,-8,8],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}]};
+// the whole circuit from the air, before the grid: a drone that starts where all of it is in the picture and spirals down to
+// the grid. from, to: [compass angle, angle above the ground, metres away] (degrees); from without metres: as far as the circuit
+// needs on this screen; wet: metres in heavy rain, which hides everything from high up; aim: 0 looks at the grid, 1 at the middle of the circuit
+const AIR={monza:{from:[200,17,900],to:[232,20,240],aim:.45,wet:560},yas_marina:{from:[135,30],to:[160,22,300],wet:900},bahrain:{from:[215,30],to:[245,22,300],wet:900},
+  marina_bay:{from:[35,28],to:[60,20,300],wet:900},mara_de_aris:{from:[98,30],to:[126,22,320],wet:900},spa:{from:[330,24],to:[300,22,320],wet:800}};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
 const GAP=16,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);
@@ -132,7 +138,7 @@ export function spot(T,u,lat,o={}){const i=Math.floor(u),f=u-i,M=T.M,A=T.pts[M(i
 // ---- the field ----
 export function startForm(R,again){const T=R.track;if(!hasForm(T))return null;
   const wet=!!(R.wx&&R.wx.rain>.7&&T.info.pit),n=R.cars.length;
-  const F={t:0,k:-1,shot:null,shots:SHOTS[T.info.id].filter(s=>(!s.only||(s.only==='wet')===wet)&&(!again||s.again)),wet,again:!!again,free:false,skip:false,cut:0,camIdx:0,nextIdx:0,home:0,
+  const F={t:0,k:-1,shot:null,shots:[...(AIR[T.info.id]&&!again?[{id:'air',t:9,run:'hold',who:'track',cam:'air',...AIR[T.info.id]}]:[]),...SHOTS[T.info.id].filter(s=>(!s.only||(s.only==='wet')===wet)&&(!again||s.again))],wet,again:!!again,free:false,skip:false,cut:0,camIdx:0,nextIdx:0,home:0,
     s:new Float64Array(n),v:new Float64Array(n),slot:R.cars.map(c=>(c.prog+(c.t||0))*T.step),lane:R.cars.map(c=>c.s),
     // each driver's own way of weaving
     w:R.cars.map(()=>({a:.75+Math.random()*.35,l:64+Math.random()*14,p:Math.random()*6.28,q:Math.random()*6.28,r:1.15+Math.random()*.5})),
@@ -213,9 +219,21 @@ const lvl=(T,u)=>at(T.elev,T,u);   // height of the road, without steps
 const _v={x:0,y:0,z:0};
 const hgt=(T,u,x,y)=>{const e=T.elev[T.M(Math.round(u))];return(T.__surfY&&T.__surfY(x,y,e))??e};
 function point(T,p,o){spot(T,p[0],p[1],o);o.z=T.elev[T.M(Math.round(p[0]))]+p[2];return o}
+// the drone over the circuit: distance and angles run evenly, the aim moves from the circuit to the grid
+const airV=(az,el)=>{az/=57.2958;el/=57.2958;return[Math.cos(az)*Math.cos(el),Math.sin(az)*Math.cos(el),Math.sin(el)]};
+function airShot(F,cam,t){const T=F.R.track,s=F.shot,g=startU(T),G=[...T.pts[g].slice(0,2),T.elev[g]],P=T.pts.map((p,i)=>[p[0],p[1],T.elev[i]]);
+  if(!F.air||F.air.asp!==cam.aspect){const m=k=>{let a=1e9,b=-1e9;for(const p of P){a=Math.min(a,p[k]);b=Math.max(b,p[k])}return(a+b)/2},C=[m(0),m(1),m(2)],k=s.aim??1,A=G.map((v,i)=>v+(C[i]-v)*k);let d=s.from[2];
+    if(!d){const V=airV(s.from[0],s.from[1]),h=Math.hypot(V[0],V[1]),R=[V[1]/h,-V[0]/h,0],U=[-V[2]*V[0]/h,-V[2]*V[1]/h,h],q=Math.tan(21/57.2958),dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];d=0;
+      for(const p of P){const w=p.map((v,i)=>v-A[i]);d=Math.max(d,dot(w,V)+Math.abs(dot(w,U))/(q*.9),dot(w,V)+Math.abs(dot(w,R))/(q*cam.aspect*.94))}}
+    F.air={asp:cam.aspect,A,d:F.wet?Math.min(d,s.wet):d}}
+  const e=ease(t)*.75+t*.25,a=F.air,mix=(p,q)=>p+(q-p)*e,V=airV(mix(s.from[0],s.to[0]),mix(s.from[1],s.to[1])),d=a.d*Math.pow(s.to[2]/a.d,e),L=a.A.map((v,i)=>mix(v,G[i]));
+  cam.position.set(L[0]+V[0]*d,L[2]+V[2]*d,L[1]+V[1]*d);cam.near=2;cam.fov=42;cam.lookAt(L[0],L[2],L[1]);_v.x=G[0];_v.y=G[1];_v.z=G[2];return _v}
+// from up there the usual haze would hide the circuit: thinner for this shot, back to normal on the way down. Returns the way back
+export function airHaze(R,fog,cam){const F=R.form,s=F.shot,t=clamp(F.t/s.t,0,1),k=1-t*t*t,n=fog.near,f=fog.far,c=cam.far,[a,b]=F.wet?[500,Math.max(f,4200)]:[1500,Math.max(f,11000)];
+  fog.near=n+(a-n)*k;fog.far=f+(b-f)*k;cam.far=9000;cam.updateProjectionMatrix();return()=>{fog.near=n;fog.far=f;cam.far=c;cam.updateProjectionMatrix()}}
 // places the camera; returns the point it looks at (the shadows are drawn around it)
 export function formShot(R,cam,dt){const F=R.form,T=R.track,s=F.shot,t=clamp(F.t/s.t,0,1);
-  const S=F.sc&&R.sc?R.sc:null,c=F.focus||R.cars[0],near=.6;let P,L,fov;
+  const S=F.sc&&R.sc?R.sc:null,c=F.focus||R.cars[0],near=.6;let P,L,fov;if(s.cam==='air')return airShot(F,cam,t);
   if(s.cam==='move'){const e=ease(t),a=point(T,s.from,{}),b=point(T,s.to,{}),la=point(T,s.look[0],{}),lb=point(T,s.look[1],{}),m=(p,q,k)=>p[k]+(q[k]-p[k])*e;
     P={x:m(a,b,'x'),y:m(a,b,'y'),z:m(a,b,'z')};L={x:m(la,lb,'x'),y:m(la,lb,'y'),z:m(la,lb,'z')};fov=s.fov[0]+(s.fov[1]-s.fov[0])*e}
   else if(s.cam==='fly'){const e=t*t*(3-2*t)*.6+t*.4,run=p=>{const q=p.map(v=>point(T,v,{})),n=q.length-1,x=e*n,i=Math.min(n-1,Math.floor(x)),f=x-i,g=j=>q[clamp(j,0,n)],o={};
