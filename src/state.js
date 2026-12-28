@@ -1,5 +1,5 @@
 // Settings persistence and the race session state machine: idle -> count -> race -> end.
-import{handling,fitSetup,SETUP0,mkCar,gridSpot,stepCar,steerSpan,collide,suspStep}from'./physics.js';
+import{handling,fitSetup,SETUP0,mkCar,gridSpot,stepCar,steerSpan,steerMax,latGrip,brakeDecel,WB,collide,suspStep}from'./physics.js';
 import{aiControl,targetSpeed,gapTo,assistSteer,effGrip}from'./ai.js';
 import{resetFlags,updateFlags,applyCap}from'./raceflags.js';
 import{resetPenalties,updatePenalties}from'./penalties.js';
@@ -15,7 +15,7 @@ import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'.
 // standard layout: 0 A, 2 X (box), 3 Y, 6 LT, 7 RT, 9 Start, 14/15 d-pad left/right). Analog stick X always steers too.
 export const BIND_DEFAULTS={key:{gas:['arrowup','w'],brake:['arrowdown','s'],left:['arrowleft','a'],right:['arrowright','d'],cam:['c',''],pause:['escape','p'],restart:['r',''],box:['b',''],boost:['shift',''],overtake:['e',''],tyreL:['[',''],tyreR:[']',''],radio:['t','']},
   pad:{gas:7,brake:6,left:14,right:15,cam:3,pause:9,restart:-1,box:2,boost:5,overtake:4,tyreL:12,tyreR:13,radio:0}};
-const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,mute:false,quality:'auto',
+const CFG_KEY='f1r.cfg';export const CFG_DEFAULTS={v:2,steer:'tilt',lock:25,inv:false,cam:0,centre:0,track:'monza',assist:'high',brakeHelp:'off',sassist:'low',ckh:'mid',line:'full',team:'red_bull',driver:'VER',grid:2,raceLen:5,gpCars:22,aiLevel:'medium',aiAggr:'medium',weather:'dry',wxRnd:false,todRnd:true,voiceOn:true,vEng:0.9,vCom:0.75,vSfx:0.8,vEngine:0.8,vTrack:0.8,vCrowd:0.8,musicOn:true,musicRace:false,vMusic:0.7,mute:false,quality:'auto',
   setup:{...SETUP0,tyre:'mid'},padDz:0.12,padCurve:1.4,binds:BIND_DEFAULTS};
 // loadCfg gives cfg.binds its own deep copy: rebinding must never edit BIND_DEFAULTS
 function loadCfg(){
@@ -157,7 +157,7 @@ export function updateRace(dt,ctl){
   if(p.handed){if(!was){p.brain=null;p.skill=.98;p.cons=.99;p.aggr=.2;p.pace=.98}const u=aiControl(p,R.track,R.cars,dt);if(!was)p.brain.hold=0;steer=u.steer;gas=u.gas;brake=u.brake}
   // braking assist: brake for the next corner if the player is too fast for it
   R.autoBrake=false;
-  if(!p.done&&!p.pit&&!p.handed){const b=autoBrake(p,R.track,cfg.assist);if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}
+  if(!p.done&&!p.pit&&!p.handed){const b=extraBrake(p,R.track,cfg.brakeHelp==='on',autoBrake(p,R.track,cfg.assist));if(b){gas=false;const own=brake===true?1:+brake||0;if(b.brake>own){brake=b.brake;R.autoBrake=true}}}
   // heading for the pits (stop called, or turning into the entry lane): the steering assist steps aside so it doesn't
   // pull you back to the racing line; driving into the entry lane calls the stop for you
   const PI=R.track.info.pit;let toPit=false;
@@ -220,6 +220,20 @@ export function autoBrake(p,T,level){
   if(v>=L.hard)return null;const x=sp-v-L.add;
   return x>0?{brake:Math.min(1,.25+x/L.soft)}:L.lift&&x>-L.lift?{brake:0}:null;
 }
+// Extra braking help (Settings, off unless the player wants it), on the circuits listed here. The assist above knows the speed for the
+// racing line; this looks at the car as it is: if hands that need a moment to react could no longer keep it on the road from here, even
+// with firm braking, it brakes now. Works with every level of the assist and without it. b: what the assist asks for
+export const EXTRA_BRAKE=['mara_de_aris'];
+export function extraBrake(p,T,on,b){
+  if(!on||!EXTRA_BRAKE.includes(T.id))return b;const e=T.info.pit&&(T.info.pit.take??T.info.pit.path[0][0]);if(e!=null&&p.idx>e-10&&p.idx<e+60)return b;   // not where the pit lane leaves the road
+  if((p.xbN=(p.xbN||0)+1)%4===1)p.xb=runsWide(p,T);   // 30 times a second
+  return p.xb>0&&!(b&&b.brake>=p.xb)?{brake:p.xb}:b}
+// drives on in thought for 2.6 s: .22 s as the wheel stands now, then to the racing line on 85 % of the grip and 80 % of the brakes. How hard to brake, 0-1
+function runsWide(p,T){let v=Math.hypot(p.vx,p.vy),x=p.x,y=p.y,h=p.h,i=p.idx,out=0;if(v<14)return 0;const g=effGrip(p),dt=.06,w0=v*Math.tan(p.steer*steerMax(v))/WB;
+  for(let t=0;t<2.6&&v>12;t+=dt){const m=latGrip(v)*g*.85/v;let w=w0;
+    if(t>=.22){const d=8+.38*v,L=T.line.pts[T.M(i+Math.round(d/T.step))],a=Math.atan2(L[1]-y,L[0]-x)-h;w=2*v*Math.sin(Math.atan2(Math.sin(a),Math.cos(a)))/d;v-=brakeDecel(v)*g*.8*dt}
+    h+=Math.max(-m,Math.min(m,w))*dt;x+=Math.cos(h)*v*dt;y+=Math.sin(h)*v*dt;const q=T.project(x,y,i);i=q.i;out=Math.max(out,(q.s>0?q.s-q.wr:-q.s-q.wl)+.4)}
+  return out>0?Math.min(1,.4+out*.6):0}
 export function slipstream(R){
   const T=R.track,C=R.cars;
   for(const c of C){c.tow=false;const v=Math.hypot(c.vx,c.vy);let ahead=Infinity;

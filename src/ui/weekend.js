@@ -1,7 +1,7 @@
 // Grand Prix screens. In the menus: the weekend (timetable) and a session's result. Over the live picture (#gpo): the garage, with
 // the car setup and tyres between runs, and the grid introduction before the formation lap. The rules are in weekend.js, the sessions in session.js.
 import * as GP from '../weekend.js';
-import{race,cfg,saveCfg,wingOf,raceLaps}from'../state.js';
+import{race,cfg,saveCfg,wingOf,raceLaps,EXTRA_BRAKE}from'../state.js';
 import{setupFx,effects,EFFECTS}from'../setupfx.js';
 import{handling,tyreLaps,lapRange}from'../physics.js';
 import{bestNow,isSlick,WEATHER}from'../conditions.js';
@@ -118,7 +118,7 @@ function closeRun(){const p=race.player;if(!runAt||!p)return;const L=p.q.laps.sl
   RUN().push({s:race.sess.id,wing:runAt.setup.fw+'/'+runAt.setup.rw,comp:runAt.comp,t});if(RUN().length>12)RUN().shift();GP.save();runAt=null}
 const clock=t=>{t=Math.max(0,Math.ceil(t));return`${t/60|0}:${String(t%60).padStart(2,'0')}`};
 // the player's driving aids, the same as in the settings
-const AIDS=[['assist','Braking assist','Slows the car for corners',[['off','Off'],['low','Low'],['medium','Medium'],['high','High']]],['sassist','Steering assist','Helps you hold the line',[['off','Off'],['low','Low'],['medium','Medium'],['high','High']]],['line','Racing line','Shown on the road',[['off','Off'],['corners','Corners'],['full','Full']]]];
+const AIDS=[['assist','Braking assist','Slows the car for corners',[['off','Off'],['low','Low'],['medium','Medium'],['high','High']]],['brakeHelp','Extra braking help','For the corners of this circuit',[['off','Off'],['on','On']]],['sassist','Steering assist','Helps you hold the line',[['off','Off'],['low','Low'],['medium','Medium'],['high','High']]],['line','Racing line','Shown on the road',[['off','Off'],['corners','Corners'],['full','Full']]]];
 // what the setup does to the car, against the last run (or the balanced car)
 function paintFx(){const n=box.querySelector('.gfl');if(!n)return;const pw=race.player.pw,a=effects(was.fw!=null?was:SETUP_DEFAULT,pw),b=effects(cfg.setup,pw);
   if(!n.firstChild)n.innerHTML=`<h4>Effect on the car<small></small></h4>`+EFFECTS.map(([k,l])=>`<div data-e="${k}"><span>${l}</span><u><i></i></u><b></b></div>`).join('');
@@ -135,7 +135,7 @@ function paintTab(){const p=race.player,n=box.querySelector('.spn'),w=lineWet(),
   const mt=(t,k)=>`<span class="mt">${t}<u><i style="width:${k}%"></i></u></span>`,O=[...TYRES].sort((x,y)=>GRIP[wx][y.id]-GRIP[wx][x.id]);
   n.innerHTML=tab===0?presets(cfg.setup)+SLIDERS.map(s=>slider(s,cfg.setup[s.k],'g',null)).join('')
     :tab===1?`<h4>${prep()?`Your tyres for the race start<small>Race: ${N} lap${N>1?'s':''}</small>`:'Your tyres for the next run'}</h4><div class="t5">${O.map(q=>`<button class="${q.id===p.comp?'on':''}" data-gty="${q.id}" style="--k:${q.c};--c:${q.c}">${TYRE_SVG}<div><b>${q.n}${q.id===best?'<mark>Best now</mark>':''}</b><small>${q.d}</small></div>${mt('Grip now',GRIP[wx][q.id])}${mt(lapRange(q.id,I,N,w),Math.min(100,tyreLaps(q.id,I,N,w)[1]/full*100))}</button>`).join('')}</div>`
-    :AIDS.map(([k,t,d,L])=>`<div class="aidb"><h4>${t}<small>${d}</small></h4><div class="sgm" style="--k:var(--c)">${L.map(([v,l])=>`<button data-aid="${k}" data-v="${v}" class="${cfg[k]===v?'on':''}">${l}</button>`).join('')}</div></div>`).join('');
+    :AIDS.filter(a=>a[0]!=='brakeHelp'||EXTRA_BRAKE.includes(race.track.id)).map(([k,t,d,L])=>`<div class="aidb"><h4>${t}<small>${d}</small></h4><div class="sgm" style="--k:var(--c)">${L.map(([v,l])=>`<button data-aid="${k}" data-v="${v}" class="${cfg[k]===v?'on':''}">${l}</button>`).join('')}</div></div>`).join('');
   n.getAnimations().forEach(a=>{a.cancel();a.play()});box.querySelector('.gfl').hidden=tab!==0;box.querySelectorAll('[data-gtab]').forEach((b,i)=>b.classList.toggle('on',i===tab));
   setupFx.view=tab===2?'aid':prep()?tab?'ty':'car':'q';if(tab)setupFx.clear();else paintFx()}
 function setTab(i,go){i=(i+TABS.length)%TABS.length;if(i===tab)return;tab=i;paintTab();sig='';if(go){const f=focusables(box.querySelector('.spn')),b=f.find(e=>e.classList.contains('on'))||f[0];b&&b.focus({preventScroll:true})}}

@@ -23,6 +23,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     el.querySelectorAll('[data-ckh]').forEach(b=>b.classList.toggle('sel',b.dataset.ckh===cfg.ckh));
     el.querySelectorAll('[data-quality]').forEach(b=>b.classList.toggle('sel',b.dataset.quality===cfg.quality));
     el.querySelectorAll('[data-assist]').forEach(b=>b.classList.toggle('sel',b.dataset.assist===cfg.assist));
+    el.querySelectorAll('[data-bhelp]').forEach(b=>b.classList.toggle('sel',b.dataset.bhelp===cfg.brakeHelp));
     el.querySelectorAll('[data-sassist]').forEach(b=>b.classList.toggle('sel',b.dataset.sassist===cfg.sassist));
     el.querySelectorAll('[data-line]').forEach(b=>b.classList.toggle('sel',b.dataset.line===cfg.line));
     $('padDz').value=Math.round(cfg.padDz*100);$('dzv').textContent=Math.round(cfg.padDz*100)+'%';
@@ -47,6 +48,7 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     if(b.dataset.cam)cfg.cam=+b.dataset.cam;
     if(b.dataset.ckh){cfg.ckh=b.dataset.ckh;cfg.cam=3}
     if(b.dataset.assist)cfg.assist=b.dataset.assist;
+    if(b.dataset.bhelp)cfg.brakeHelp=b.dataset.bhelp;
     if(b.dataset.sassist)cfg.sassist=b.dataset.sassist;
     if(b.dataset.quality){cfg.quality=b.dataset.quality;onQuality&&onQuality(cfg.quality)}
     if(b.dataset.line)cfg.line=b.dataset.line;

@@ -25,7 +25,7 @@ const go=()=>`<button class="dgo" id="again">${wk?'Continue':'Race again'} <span
 const long=t=>t>=3600?`${Math.floor(t/3600)}:${String(Math.floor(t%3600/60)).padStart(2,'0')}:${(t%60).toFixed(3).padStart(6,'0')}`:fmt(t);
 const logo=c=>`assets/ui/teams/round/${c.team}.webp`,plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
-const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
+export const look=c=>{const t=team(c.team);return{helmet:hex(c.helmet),color:t.color,accent:t.accent,team:t.id,num:c.num,nat:c.nat,code:c.code,name:c.name}};
 // at the chequered flag: the podium's people get ready while the flag is still on the screen
 export function prepResults(R){const p=R.player;if(p&&p.done&&!p.dnf)prepPodium(classify(R).filter(c=>!c.dnf).slice(0,3).map(look))}
 export function showResults(R){

@@ -6,7 +6,9 @@ import * as THREE from 'three';
 const smooth=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t)};
 export const RESHAPE={monza:{
   shift:{by:6,from:[1086,1106],to:[1166,1202],a:6.4,b:16,far:[170,330]},   // metres; track samples (past the line: 1166+); a..b is squeezed, all beyond b moves
-  oval:{from:960,to:1116,edge:[[960,-9],[1030,-9],[1036,-6.4],[1044,-5.16],[1112,-5.16],[1116,-5.4]]}}};
+  oval:{from:960,to:1116,edge:[[960,-9],[1030,-9],[1036,-6.4],[1044,-5.16],[1112,-5.16],[1116,-5.4]]}},
+  // Mara's paving in front of the garages climbed up to 40 cm above their floors and stopped short of the doors: level with the floor, right up to it
+  mara_de_aris:{apron:{mesh:'paving',from:[1041,1045],to:[1087.4,1091.5],z:[1,4.3],up:.055,door:4.42}}};   // samples; z = metres from the box centre
 const at=(E,u)=>{if(u<=E[0][0])return E[0][1];for(let k=1;k<E.length;k++)if(u<=E[k][0]){const[a,p]=E[k-1],[b,q]=E[k];return p+(q-p)*(u-a)/(b-a)}return E[E.length-1][1]};
 
 // lateral place -> new lateral place at sample u, and back
@@ -42,7 +44,14 @@ export function reshapeData(d){const W=shiftOf(d.id),O=(RESHAPE[d.id]||{}).oval;
   const pl=placer(d.pts,W.from,W.to);for(let k=0;k<walls.length;k+=6)for(const j of[0,2]){const x=walls[k+j],z=walls[k+j+1];if(!pl.near(x,z,W.far))continue;const r=pl(x,z);if(!r||r[1]<=0||r[1]>W.far)continue;const m=W.fwd(r[0],r[1])-r[1];walls[k+j]=x+r[2]*m;walls[k+j+1]=z+r[3]*m}
   return{...d,prof:{...P,h,t:t.join('')},walls}}
 
-export function reshapeModel(T,root){const W=shiftOf(T.id),O=(RESHAPE[T.id]||{}).oval;if(!W)return;root.updateMatrixWorld(true);const pl=placer(T.pts,W.from,W.to),v=new THREE.Vector3(),seen=new Map(),box=new THREE.Box3();
+function levelApron(T,root,A){const B=T.info.pit.box.lat,v=new THREE.Vector3(),pl=placer(T.pts,A.from[0]-2,A.to[1]+2);root.updateMatrixWorld(true);
+  root.traverse(o=>{if(!o.isMesh||o.name!==A.mesh)return;const P=o.geometry.attributes.position,F=o.geometry.attributes.normal.clone(),out=new Float32Array(P.count*3),inv=o.matrixWorld.clone().invert(),up=new THREE.Vector3(0,1,0).transformDirection(inv);
+    for(let k=0;k<P.count;k++){v.fromBufferAttribute(P,k);const l=v.toArray();v.applyMatrix4(o.matrixWorld);const r=pl(v.x,v.z),z=r?r[1]-B:-99,w=r&&z>A.z[0]&&z<A.z[1]?smooth(...A.from,r[0])*(1-smooth(...A.to,r[0])):0;
+      if(w){const i=Math.floor(r[0]),y=T.ground.at(T.M(i),r[0]-i,B,T.step).z+A.up,m=z>3.5?(A.door-z)*w:0;v.x+=r[2]*m;v.z+=r[3]*m;v.y+=(y-v.y)*w;v.applyMatrix4(inv).toArray(l);v.fromBufferAttribute(F,k).lerp(up,w).normalize();F.setXYZ(k,v.x,v.y,v.z)}
+      out.set(l,k*3)}
+    o.geometry=o.geometry.clone();o.geometry.setAttribute('position',new THREE.BufferAttribute(out,3));o.geometry.setAttribute('normal',F);o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere()})}
+
+export function reshapeModel(T,root){const A=(RESHAPE[T.id]||{}).apron;if(A)levelApron(T,root,A);const W=shiftOf(T.id),O=(RESHAPE[T.id]||{}).oval;if(!W)return;root.updateMatrixWorld(true);const pl=placer(T.pts,W.from,W.to),v=new THREE.Vector3(),seen=new Map(),box=new THREE.Box3();
   root.traverse(o=>{if(!o.isMesh)return;const g=o.geometry;if(!g.boundingBox)g.computeBoundingBox();box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);const c=box.getCenter(new THREE.Vector3()),s=box.getSize(new THREE.Vector3());if(!pl.near(c.x,c.z,W.far+Math.max(s.x,s.z)/2))return;
     const Q=g.attributes.position,out=new Float32Array(Q.count*3),inv=o.matrixWorld.clone().invert();let moved=0;
     for(let k=0;k<Q.count;k++){v.fromBufferAttribute(Q,k);const lx=v.x,ly=v.y,lz=v.z;v.applyMatrix4(o.matrixWorld);const r=pl.near(v.x,v.z,W.far)?pl(v.x,v.z):null,m=r&&r[1]>0&&r[1]<W.far?W.fwd(r[0],r[1])-r[1]:0;

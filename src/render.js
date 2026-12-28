@@ -274,7 +274,7 @@ export async function prepareRace(cars,meshes,p,ck,onStep=()=>{},later=[]){
   meshes.forEach((m,i)=>{const u=m&&m.userData;if(!u||!u.wu)return;dressWheels(u.lo||u.nodes,u.wu,cars[i]===p&&!u.hiNodes);if(u.hiNodes)dressWheels(u.hiNodes,u.wu,true)});
   const outs=[usePost()?sceneRT:null];if(quality.level!=='low')outs.push(mirrorRT);   // the main picture and the mirror need their own shaders
   try{const jobs=outs.map(t=>{renderer.setRenderTarget(t);return renderer.compileAsync(scene,camera)});renderer.setRenderTarget(null);await limit(Promise.all(jobs),20000)}finally{renderer.setRenderTarget(null)}
-  onStep(.55);
+  onStep(.55);const W=warmStart(meshes,outs);
   const tex=new Set(),drawn=o=>{for(let q=o;q;q=q.parent)if(q.isMesh&&!q.visible)return false;return true};
   scene.traverse(o=>{if(o.material&&drawn(o))for(const mt of[].concat(o.material))for(const k in mt){const t=mt[k];if(t&&t.isTexture&&t.image&&!t.isRenderTargetTexture)tex.add(t)}});
   let t0=performance.now(),n=0;for(const t of tex){renderer.initTexture(t);n++;if(performance.now()-t0>30){onStep(.55+.35*n/tex.size);await rest();t0=performance.now()}}
@@ -288,17 +288,27 @@ scene.traverse(o=>{if(o.frustumCulled&&(o.isMesh||o.isPoints||o.isSprite)){back.
   try{for(const t of outs){renderer.setRenderTarget(t);renderer.render(scene,t===mirrorRT?mirrorCam:camera)}}finally{renderer.setRenderTarget(null);for(let i=back.length;i--;){const[o,k,v]=back[i];o[k]=v}}
   const sh=shadowShaders();if(sh)await limit(sh,8000);
   {let t=performance.now();for(const q of renderer.info.programs.slice()){q.getUniforms();if(performance.now()-t>30){await rest();t=performance.now()}}}   // a shader's first use costs time too: not in the race
-  warmLater(meshes,outs);onStep(1)}
-// In the garage and on the formation lap: what damaged and dissolving cars need, one material at a time. Its shaders are built
-// in the background, then it is drawn once in a normal frame, so that a crash doesn't freeze the picture
-let warmId=0,frameN=0;export const warm={left:0};
-async function warmLater(meshes,outs){const id=++warmId,wait=ms=>new Promise(r=>setTimeout(r,ms));let pic=null;scene.traverse(o=>{if(!pic&&o.isMesh&&o.material&&o.material.map&&o.material.map.image)pic=o.material.map});
-  const jobs=warmDamage(meshes,pic);warm.left=jobs.length;
-  while(jobs.length){await wait(30);if(id!==warmId)return;const set=jobs.splice(0,1),back=renderer.getRenderTarget(),fog=scene.fog,L=[];
-    try{for(const x of set)for(const t of x.userData.depth?[sun.shadow.map]:outs){if(x.userData.depth&&!t)continue;renderer.setRenderTarget(t);if(x.userData.depth)scene.fog=null;const m=x.material;if(x.userData.depth)x.material=x.customDepthMaterial;try{L.push(renderer.compileAsync(x,camera,scene))}finally{x.material=m;scene.fog=fog}}}catch(e){console.warn('warm',e)}finally{renderer.setRenderTarget(back)}
-    await Promise.race([Promise.all(L).catch(()=>{}),wait(4000)]);if(id!==warmId)return;
-    for(const x of set){scene.add(x);const n=frameN;for(let k=0;k<100&&frameN<n+2;k++)await wait(16);scene.remove(x)}
-    warm.left=jobs.length}}
+  await warmNow(W,outs,k=>onStep(.9+.1*k));warmLater(W);onStep(1)}
+// What damaged and dissolving cars need, so that a crash doesn't freeze the picture: about 110 materials, each frozen for 0.1-0.3 s the
+// first time it is drawn. Their shaders are built together while the pictures load and drawn behind the loading screen, for up to WARM_MS;
+// what is left over (a new computer, or the first time after an update) waits for the garage or the formation lap, never while you drive
+const WARM_MS=7000;let warmId=0,frameN=0;export const warm={left:0};
+const driving=()=>{const p=race.player;return!!p&&!race.form&&(race.state==='race'||race.state==='count')&&!p.done&&!p.dnf&&!(p.pit&&p.pit.phase==='garage')};
+function warmBuild(x,outs){const L=[],back=renderer.getRenderTarget(),fog=scene.fog,m=x.material,d=x.userData.depth;
+  try{for(const t of d?[sun.shadow.map]:outs){if(d&&!t)continue;renderer.setRenderTarget(t);if(d){scene.fog=null;x.material=x.customDepthMaterial}L.push(renderer.compileAsync(x,camera,scene))}}catch(e){console.warn('warm',e)}finally{x.material=m;scene.fog=fog;renderer.setRenderTarget(back)}
+  Promise.all(L).catch(()=>{}).then(()=>x.userData.built=true)}
+function warmStart(meshes,outs){let pic=null;scene.traverse(o=>{if(!pic&&o.isMesh&&o.material&&o.material.map&&o.material.map.image)pic=o.material.map});
+  const W={id:++warmId,jobs:warmDamage(meshes,pic)};warm.left=W.jobs.length;for(const x of W.jobs)if(!x.userData.depth)warmBuild(x,outs);return W}
+async function warmNow(W,outs,step){const t0=performance.now(),n=W.jobs.length,wait=ms=>new Promise(r=>setTimeout(r,ms)),gl=renderer.getContext();for(const x of W.jobs)if(x.userData.depth)warmBuild(x,outs);
+  while(W.jobs.length&&performance.now()-t0<WARM_MS&&W.id===warmId){const set=W.jobs.filter(x=>x.userData.built).slice(0,6);if(!set.length){await wait(40);continue}
+    for(const x of set)scene.add(x);try{for(const t of outs){renderer.setRenderTarget(t);renderer.render(scene,t===mirrorRT?mirrorCam:camera)}}finally{renderer.setRenderTarget(null);for(const x of set)scene.remove(x)}
+    const f=gl.fenceSync&&gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();   // until the graphics card is really done with them
+    for(let k=0;k<400;k++){await wait(5);if(!f||gl.clientWaitSync(f,0,0)!==gl.TIMEOUT_EXPIRED)break}if(f)gl.deleteSync(f);
+    W.jobs=W.jobs.filter(x=>!set.includes(x));warm.left=W.jobs.length;step(1-W.jobs.length/n)}}
+async function warmLater(W){const wait=ms=>new Promise(r=>setTimeout(r,ms));
+  while(W.jobs.length){await wait(30);if(W.id!==warmId)return;if(driving()){await wait(300);continue}
+    const x=W.jobs[0];for(let k=0;k<100&&!x.userData.built;k++)await wait(40);if(W.id!==warmId)return;if(driving())continue;
+    W.jobs.shift();scene.add(x);const n=frameN;for(let k=0;k<100&&frameN<n+2;k++)await wait(16);scene.remove(x);warm.left=W.jobs.length}}
 export function renderFrame(cars,meshes,mode,p,ck='mid'){
   const now=performance.now(),rdt=Math.min(0.1,(now-lastT)/1000);lastT=now;
   frameN++;

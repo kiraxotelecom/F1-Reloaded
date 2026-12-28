@@ -66,8 +66,10 @@ function build(T,scene){
   planR();   // the walking map of the garages: now, not when the first man sets off
   sinkGround(scene);if(T.info.id==='monza')cutFloor(scene,teams.map(t=>t.G.g));
 }
-// the terrain under the pit building must stay below the garage floors (Spa's slope came up through them as grass)
-function sinkGround(scene){const g=scene.getObjectByName('ground');if(!g||!g.geometry||!g.geometry.index)return;g.updateMatrixWorld(true);const P=g.geometry.attributes.position,a=g.geometry.index.array,L=new Float32Array(P.count*3),v=new THREE.Vector3(),low=new Set();
+// the terrain under the pit building must stay below the garage floors (Spa's slope came up through them as grass, Mara's city ground
+// as bare earth, up to 1 m high: a circuit in a city has its ground in two pieces)
+function sinkGround(scene){for(const n of['ground','town'])sinkMesh(scene.getObjectByName(n))}
+function sinkMesh(g){if(!g||!g.geometry||!g.geometry.index)return;g.updateMatrixWorld(true);const P=g.geometry.attributes.position,a=g.geometry.index.array,L=new Float32Array(P.count*3),v=new THREE.Vector3(),low=new Set();
   for(const t of teams){t.G.g.updateMatrixWorld(true);const M=t.G.g.matrixWorld.clone().invert().multiply(g.matrixWorld),back=M.clone().invert();low.clear();
     for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(M);L[i*3]=v.x;L[i*3+1]=v.y;L[i*3+2]=v.z}
     for(let k=0;k<a.length;k+=3){const i=a[k]*3,j=a[k+1]*3,q=a[k+2]*3,hi=Math.max(L[i+1],L[j+1],L[q+1]);if(hi<.05||hi>4)continue;

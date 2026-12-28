@@ -78,7 +78,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
   const keep=x=>{own.push(x);return x},M=(c,r=0.5,m=0.2,o={})=>keep(new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...o})),B=o=>keep(new THREE.MeshBasicMaterial(o));
   const add=(geo,mat,x=0,y=0,z=0,to=scene)=>{const m=new THREE.Mesh(keep(geo),mat);m.position.set(x,y,z);to.add(m);return m};
   const cv=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=keep(new THREE.CanvasTexture(c));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
-  let dead=false,raf=0,last=performance.now(),t=0;
+  let dead=false,raf=0,last=performance.now(),t=0,drawn=0;
   const uT={value:0},ticks=[],figs=[];
   const spot=(p,to,col,i,ang=0.42,shadow=false)=>{const s=new THREE.SpotLight(col,i,26,ang,0.6,1.3);s.position.set(...p);s.target.position.set(...to);
     if(shadow){s.castShadow=true;s.shadow.mapSize.set(1024,1024);s.shadow.bias=-0.0003;s.shadow.normalBias=0.02;s.shadow.radius=9;s.shadow.intensity=0.6}scene.add(s,s.target);return s};
@@ -288,7 +288,7 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
   const next=()=>new Promise(r=>requestAnimationFrame(r)),shaders=async(...L)=>{const ms=new Set;for(const[s,to]of L){renderer.setRenderTarget(to);renderer.compile(s,camera);s.traverse(o=>o.material&&[].concat(o.material).forEach(m=>ms.add(m)))}renderer.setRenderTarget(null);
     const t0=performance.now(),busy=m=>{const p=renderer.properties.get(m).programs;return p&&[...p.values()].some(q=>!q.isReady())};while(!dead&&performance.now()-t0<12000&&[...ms].some(busy))await next()};
   if(!out&&K.trophy){warm=false;const limit=new Promise(r=>setTimeout(r,15000));
-    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;await shaders([scene,null],...(team3?[[scene,R1],[bg,R1]]:[]));if(dead)return;const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});let f0=performance.now();const pace=async()=>{if(performance.now()-f0>9){await next();f0=performance.now()}};// a photo is unpacked beside the page, not in it
+    Promise.race([limit,Promise.allSettled(loads).then(async()=>{if(dead)return;await shaders([scene,null],...(team3?[[scene,R1],[bg,R1]]:[]));if(dead)return;const T=new Set;scene.traverse(o=>{if(o.isMesh)for(const m of[].concat(o.material))for(const k in m)if(m[k]&&m[k].isTexture&&m[k].image)T.add(m[k])});let f0=performance.now();const pace=async()=>{if(performance.now()-f0>9){await new Promise(r=>setTimeout(r));f0=performance.now()}};// a photo is unpacked beside the page, not in it
       const send=async x=>{const im=x.image;let b=null;if(im instanceof HTMLImageElement&&im.width*im.height>2e5)try{b=await createImageBitmap(im,{premultiplyAlpha:'none',colorSpaceConversion:'none',imageOrientation:x.flipY?'flipY':'none'})}catch(e){}if(dead)return;if(b)x.image=b;renderer.initTexture(x);if(b){x.image=im;b.close()}};
       for(const x of T){if(dead)return;await send(x);await pace()}
       const rs=figs.filter(Boolean).map(f=>f.root),one=()=>{renderer.shadowMap.needsUpdate=true;renderer.setRenderTarget(null);renderer.setScissorTest(true);renderer.setScissor(0,0,1,1);renderer.render(scene,camera);renderer.setScissorTest(false)};   // first draw of each part, in one corner pixel
@@ -445,8 +445,9 @@ export function createPodium(host,entries,{out=false,title='',swap,venue,cue}={}
   if(act&&cue)ticks.push(()=>{if(warm&&figs.length)while(cq<CUES.length&&since()>=CUES[cq][0])cue(CUES[cq++][1])});
   const ro=new ResizeObserver(size);ro.observe(host);size();
   function frame(now){if(dead)return;raf=requestAnimationFrame(frame);const dt=Math.min(0.05,(now-last)/1000);last=now;if(ready)t+=dt*(act&&!out?1-.68*mid(TL.pop-.02,TL.pop+1.15,.2):1);if(!warm)S0=t;uT.value=t;
+    if(!warm&&t>.6&&now-drawn<200)return;drawn=now;   // still loading: the blurred crowd is drawn 5 times a second, the time goes into getting ready
     ticks.forEach(f=>f());figs.forEach((f,i)=>f&&pose(f,i));aimCam();draw()}
   raf=requestAnimationFrame(frame);
-  return{seek(x){S0=t-x;cq=CUES.findIndex(q=>q[0]>=x);if(cq<0)cq=CUES.length},over:()=>act&&figs.length>0&&since()>TL.group+5,who:()=>live()&&figs.length?shot()[7]||0:0,age:()=>figs.length?since():0,dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
+  return{ready:()=>warm&&figs.length>0,seek(x){S0=t-x;cq=CUES.findIndex(q=>q[0]>=x);if(cq<0)cq=CUES.length},over:()=>act&&figs.length>0&&since()>TL.group+5,who:()=>live()&&figs.length?shot()[7]||0:0,age:()=>figs.length?since():0,dispose(){dead=true;cancelAnimationFrame(raf);ro.disconnect();own.forEach(o=>o.dispose&&o.dispose());env.dispose();
     renderer.dispose();renderer.forceContextLoss();canvas.remove()}};
 }

@@ -150,6 +150,8 @@ function toMenu(){
 }
 
 let overT=0,endAt=0,padHat='',padHatT=0,padCam=false,padStart=false,padRestart=false,padBox=false,padWas=[],setWas=false,musicT=performance.now();
+// no frames are drawn while the page is hidden: without this the engine would hold its last note there
+document.addEventListener('visibilitychange',()=>{if(document.hidden)updateSfx(race,0,camera,true)});
 function frame(now){
   requestAnimationFrame(frame);
   // music: menus and results; quieter under the race when switched on in Settings
@@ -172,7 +174,7 @@ function frame(now){
     if(!endShown&&!b&&pad.start&&!padStart){if(set)$('close').click();else if(!setWas)openPause()}
     setWas=set}
   padWas=B.slice();padCam=pad.cam;padBox=pad.box;padStart=pad.start;padRestart=pad.restart;
-  if(inMenu)return;
+  if(inMenu){updateSfx(race,0,camera,true);return}   // a session left from the track or the garage: its engines go quiet
   if(resetting){updateVoice(race,0,true);updateSfx(race,0,camera,true);last=now;return}   // silent behind the loading screen
   const dt=Math.min(MAX_FRAME,(now-last)/1000);last=now;if(hold)stepHold(dt);
   const show=race.track&&race.track.info.env.fireworks?6500:2600,covered=endShown&&now-endAt>show+1000||gpo.intro;   // the results cover the whole screen once faded in: the race behind them stops running and drawing

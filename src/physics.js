@@ -17,7 +17,7 @@ export function suspStep(c,dt){
   c.ps+=(tp-c.ps)*a;c.rs+=(tr-c.rs)*a;
   // stiff F1 suspension: ~0.5 degree nose dive under braking, a little squat on throttle, roll in corners (smoothed)
   // on springs and dampers (~2 Hz, just under critical): the body leans in, settles once and comes back, never snaps
-  const kk=170,kd=20,ln=c.su?c.su.lean:1;   // soft springs lean morec.dp=c.dp||0;c.dr=c.dr||0;
+  const kk=170,kd=20,ln=c.su?c.su.lean:1;c.dp=c.dp||0;c.dr=c.dr||0;   // soft springs lean more
   c.dpv=(c.dpv||0)+((ln*Math.max(-0.013,Math.min(0.007,(c.ax||0)*0.00028))-c.dp)*kk-(c.dpv||0)*kd)*dt;c.dp+=c.dpv*dt;
   c.drv=(c.drv||0)+((ln*Math.max(-0.013,Math.min(0.013,(c.ay||0)*0.00026))-c.dr)*kk-(c.drv||0)*kd)*dt;c.dr+=c.drv*dt;
 }
