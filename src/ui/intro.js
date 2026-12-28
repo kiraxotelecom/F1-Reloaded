@@ -1,7 +1,7 @@
 // Opening film "Lights Out", before the home screen: start picture and prompt, 33 s film, title, home menu.
 //  - assets/ui/intro/film.mp4 holds picture and sound; the title is live text that lands on the home screen's own logo
 //  - the press on the start picture also gives the browser its go for sound. After that any key, click or controller button skips
-//  - whole film on the first visit of a day, only the title after that. ?intro=1 plays it, ?intro=0 leaves it out
+//  - whole film every time the game is opened, only the title when an open game is reloaded. ?intro=1 plays it, ?intro=0 leaves it out
 // While it runs, window.bindCapture keeps menus and controller handling still (the switch used when binding keys).
 import{cfg}from'../state.js';
 import{activePad,padButtons}from'../input.js';
@@ -25,10 +25,11 @@ let on=false;
 export const introOn=()=>on;   // the menu music waits for the end
 
 export function playIntro(){
-  const ask=new URLSearchParams(location.search).get('intro'),d=new Date(),day=`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+  const ask=new URLSearchParams(location.search).get('intro');
   if(ask==='0')return;
-  let seen='';try{seen=localStorage.getItem(KEY)}catch(e){}
-  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,full=ask==='1'||!calm&&seen!==day;
+  // the mark goes when the window closes; a browser that brings closed windows back keeps it, so the page must also be a reload
+  let seen=false;try{seen=!!sessionStorage.getItem(KEY)&&performance.getEntriesByType('navigation')[0]?.type==='reload'}catch(e){}
+  const calm=matchMedia('(prefers-reduced-motion:reduce)').matches,full=ask==='1'||!calm&&!seen;
   const css=document.createElement('style');css.textContent=CSS;document.head.append(css);
   const el=document.createElement('div');el.id='intro';
   const bk=document.createElement('div');bk.id='introbk';   // the black behind it, apart: the film's light is laid over the menu while this fades
@@ -60,7 +61,7 @@ export function playIntro(){
     if(v){const g=v.volume,s=performance.now(),f=()=>{const k=1-(performance.now()-s)/300;v.volume=Math.max(0,g*k);if(k>0)requestAnimationFrame(f)};f()}
     setTimeout(end,360)}
   function start(){stage='film';t0=last=performance.now();q('.pr').remove();v.muted=!!cfg.mute;v.volume=Math.min(1,cfg.vSfx??.8);
-    const go=()=>{if(stage!=='film')return;v.classList.add('on');q('.st')?.remove();try{localStorage.setItem(KEY,day)}catch(e){}};
+    const go=()=>{if(stage!=='film')return;v.classList.add('on');q('.st')?.remove();try{sessionStorage.setItem(KEY,'1')}catch(e){}};
     v.play().then(go,()=>{v.muted=true;v.play().then(go,brief)})}   // no sound allowed yet (some controllers): silent rather than nothing
   function brief(){if(stage!=='film'&&stage!=='wait')return;stage='brief';t0=performance.now();if(v){v.pause();v.classList.remove('on')}const s=q('.st'),p=q('.pr');if(s)s.remove();if(p)p.remove();title()}
   function press(){if(stage==='wait')start();else skip()}
