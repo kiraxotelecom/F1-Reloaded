@@ -22,15 +22,17 @@ function init(){
   const noise=()=>{const s=ctx.createBufferSource();s.buffer=nb;s.loop=true;s.start();return s};
   // sub-mixes with their own levels in Settings → Audio (cfg.vEngine, vTrack, vCrowd; 0.8 = the default mix)
   const bus=()=>{const g=ctx.createGain();g.connect(master);return g},engBus=bus(),trkBus=bus(),crowdBus=bus();
+  // the other cars go through one more filter: from inside your garage they are outside, behind its walls (wide open anywhere else)
+  const wall=ctx.createBiquadFilter(),wallG=ctx.createGain(),open=ctx.sampleRate/2;wall.type='lowpass';wall.Q.value=-3;wall.frequency.value=open;wall.connect(wallG);wallG.connect(engBus);
   const show=ctx.createGain();show.gain.value=0;show.connect(comp);   // the podium has its own output: the race is silent behind it
   A={ctx,master,show,engBus,trkBus,crowdBus,noise,nb,eng:null,ai:[],bed:null,lastHit:new WeakMap(),lastGear:'N',pop:0,lights:0,duck:1};
   // reverb (synthetic hall, stereo): the start-light hits ring out like a broadcast sting
   const ir=ctx.createBuffer(2,ctx.sampleRate*3,ctx.sampleRate);for(let ch=0;ch<2;ch++){const x=ir.getChannelData(ch);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*Math.pow(1-i/x.length,3.2)}
   A.verb=ctx.createConvolver();A.verb.buffer=ir;A.verbIn=ctx.createGain();A.verbIn.gain.value=0.5;A.verbIn.connect(A.verb);A.verb.connect(master);
   A.eng=engineVoice(ctx,engBus,false);
-  for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,engBus,true));
+  for(let i=0;i<AI_VOICES;i++)A.ai.push(engineVoice(ctx,wall,true));Object.assign(A,{wall,wallG,open});
   A.bed=beds(ctx,trkBus,noise,crowdBus);
-  loadEngine(ctx,engBus);loadSamples(ctx);
+  loadEngine(ctx,engBus,wall);loadSamples(ctx);
   return A;
 }
 // unlock on the first gesture (browsers start audio suspended)
@@ -74,9 +76,9 @@ function loadSamples(ctx){A.smp={};for(const[k,f]of Object.entries(SAMPLES))fetc
 // play one recorded sample: gain, stereo pan, playback rate (a little variation each time)
 function playSmp(k,vol,dest,pan=0,rate=1){const a=A,b=a.smp&&a.smp[k];if(!b)return false;const ctx=a.ctx,s=ctx.createBufferSource();s.buffer=b;s.playbackRate.value=rate;
   const g=ctx.createGain();g.gain.value=vol;s.connect(g);if(pan){const p=ctx.createStereoPanner();p.pan.value=Math.max(-1,Math.min(1,pan));g.connect(p);p.connect(dest)}else g.connect(dest);s.start();return true}
-async function loadEngine(ctx,master){try{
+async function loadEngine(ctx,master,others){try{
   const L={};await Promise.all(Object.entries(LOOPS).map(async([k,rpm])=>{const r=await fetch(`assets/audio/engine/${k}.m4a`);if(!r.ok)throw new Error(k);L[k]={rpm,...loopOf(await ctx.decodeAudioData(await r.arrayBuffer()))}}));
-  A.seng=layerVoice(ctx,master,false,[L.idle,L.low,L.mid,L.on]);A.sai=[];for(let i=0;i<AI_VOICES;i++)A.sai.push(layerVoice(ctx,master,true,[L.idle,L.mid,L.on2],1+(i-1)*.012))}catch(e){console.warn('engine loops',e)}}
+  A.seng=layerVoice(ctx,master,false,[L.idle,L.low,L.mid,L.on]);A.sai=[];for(let i=0;i<AI_VOICES;i++)A.sai.push(layerVoice(ctx,others,true,[L.idle,L.mid,L.on2],1+(i-1)*.012))}catch(e){console.warn('engine loops',e)}}
 // the AAC encoder pads the start and end with silence: loop only the sound itself (the files are cut to loop seamlessly)
 function loopOf(buf){const d=buf.getChannelData(0);let a=0,b=d.length-1;while(a<b&&Math.abs(d[a])<1e-3)a++;while(b>a&&Math.abs(d[b])<1e-3)b--;return{buf,a:a/buf.sampleRate,b:(b+1)/buf.sampleRate}}
 function layerVoice(ctx,dest,spatial,L,tune=1){
@@ -189,7 +191,14 @@ const PASS_AT=1.1;
 function passes(a,cars,own,dt){const vx=(a.cx-(a.px??a.cx))/dt,vz=(a.cz-(a.pz??a.cz))/dt;a.px=a.cx;a.pz=a.cz;if(!a.smp||!a.smp.pass1||Math.hypot(vx,vz)>25||own&&Math.hypot(own.vx,own.vy)>25)return;const T=a.ctx.currentTime;if(T<(a.passT||0))return;
   for(const c of cars){if(c===own||c.gone||T<(c.passT||0))continue;const rx=c.x-a.cx,rz=c.y-a.cz,ux=c.vx-vx,uz=c.vy-vz,u=Math.hypot(ux,uz);if(u<38)continue;const tc=-(rx*ux+rz*uz)/(u*u);if(tc<.1||tc>.9)continue;const nx=rx+ux*tc,nz=rz+uz*tc,m=Math.hypot(nx,nz);if(m>40)continue;
     c.passT=T+5;a.passT=T+.35;const s=a.ctx.createBufferSource(),g=a.ctx.createGain(),p=a.ctx.createStereoPanner(),r=.92+u/600+Math.random()*.06,side=(ux*-_f[2]+uz*_f[0])/u;s.buffer=a.smp[Math.random()<.5?'pass1':'pass2'];s.playbackRate.value=r;g.gain.value=.55*Math.min(1,9/Math.max(5,m));
-    p.pan.setValueAtTime(-.8*side,T);p.pan.setValueAtTime(-.8*side,T+Math.max(0,tc-.25));p.pan.linearRampToValueAtTime(.8*side,T+tc+.35);s.connect(g);g.connect(p);p.connect(a.engBus);s.start(T,Math.max(0,PASS_AT-tc*r));return}}
+    p.pan.setValueAtTime(-.8*side,T);p.pan.setValueAtTime(-.8*side,T+Math.max(0,tc-.25));p.pan.linearRampToValueAtTime(.8*side,T+tc+.35);s.connect(g);g.connect(p);p.connect(a.wall);s.start(T,Math.max(0,PASS_AT-tc*r));return}}
+// ---- engines in the garage: off while the crew works on the car and while it is pushed back in; the starter turns it over when it goes out ----
+const resting=c=>!!c.pit&&(c.pit.phase==='garage'&&!c.go||c.pit.phase==='back');
+// t seconds after the starter: turned over, it catches with a flare of revs, settles to idle -> [rpm, throttle, level]
+const FIRED=2.2,ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+function firing(t){if(t<.55)return[1500+1300*t/.55,0,.45];if(t<.85){const k=ease((t-.55)/.3);return[2800+5200*k,.55*k,.45+.55*k]}const k=ease((t-.85)/1.2);return[8000-3800*k,.55*(1-k),1]}
+function starter(){const a=A,ctx=a.ctx,T=ctx.currentTime,o=ctx.createOscillator(),b=ctx.createBiquadFilter(),g=ctx.createGain();o.type='sawtooth';o.frequency.setValueAtTime(170,T);o.frequency.exponentialRampToValueAtTime(620,T+.5);b.type='bandpass';b.frequency.value=1300;b.Q.value=.9;
+  g.gain.setValueAtTime(.0001,T);g.gain.exponentialRampToValueAtTime(.16,T+.06);g.gain.setValueAtTime(.16,T+.5);g.gain.exponentialRampToValueAtTime(.0001,T+.75);o.connect(b);b.connect(g);g.connect(a.engBus);o.start(T);o.stop(T+.8)}
 function impact(imp,vol,pan){const a=A,ctx=a.ctx,T=ctx.currentTime;if(vol<0.01)return;
   // recorded: a light knock, a crunch with debris, or the big one (with the debris falling after it)
   const r=0.9+Math.random()*0.2;
@@ -233,7 +242,7 @@ const _f=[0,0,0];
 export function updateSfx(R,dt,camera,paused){
   const a=A;if(!a||!a.ctx)return;const ctx=a.ctx,T=ctx.currentTime,p=R.player;
   const live=!paused&&p&&(R.state==='race'||R.state==='count'||R.state==='end');
-  a.master.gain.setTargetAtTime(live&&!cfg.mute?(cfg.vSfx??0.8):0,T,0.15);if(!live)return;
+  a.master.gain.setTargetAtTime(live&&!cfg.mute?(cfg.vSfx??0.8):0,T,0.15);if(!p)a.rest=false;if(!live)return;
   a.engBus.gain.setTargetAtTime((cfg.vEngine??0.8)*1.25,T,0.1);a.trkBus.gain.setTargetAtTime((cfg.vTrack??0.8)*1.25,T,0.1);a.crowdBus.gain.setTargetAtTime((cfg.vCrowd??0.8)*1.25,T,0.1);
   // listener = the camera
   const L=ctx.listener;camera.getWorldDirection(_dir);_f[0]=_dir.x;_f[1]=_dir.y;_f[2]=_dir.z;
@@ -253,12 +262,16 @@ export function updateSfx(R,dt,camera,paused){
   let gi=gearInfo(kmh),rpm=gi.rpm;
   if(R.state==='count'||kmh<2)rpm=4200+thr*6500;   // on the grid: idle and revs
   if((p.dnf&&sp<2)||tv)rpm=0;   // formation lap on TV: your car is one of the cars around the camera
+  const rest=!tv&&resting(p);if(a.rest&&!rest){a.fireT=T;starter()}a.rest=rest;   // out of the garage, or from it straight to the formation lap
+  a.own=rest?Math.max(0,(a.own??0)-dt*3):1;if(rest)rpm*=.45+.55*a.own;
+  const ft=T-(a.fireT??-9);let fl=1,ft2=thr;if(ft<FIRED&&!rest&&kmh<2+(tv?1e3:0)){const F=firing(ft);rpm=Math.max(F[0],thr*rpm);ft2=Math.max(thr,F[1]);fl=F[2]*(tv?1-ease((ft-1.2)/1):1)}
+  const garage=!!R.sess&&!tv&&!!p.pit&&p.pit.phase==='garage';a.wall.frequency.setTargetAtTime(garage?650:a.open,T,garage?.12:.35);a.wallG.gain.setTargetAtTime(garage?.4:1,T,.3);
   if(gi.gear!==a.lastGear){if(a.lastGear!=='N'&&gi.gear!=='N'&&gi.gear>a.lastGear){a.eng.cut();if(a.seng)a.seng.cut()}a.lastGear=gi.gear}   // upshift: a short cut
-  const ev=rpm?0.55*a.duck:0;a.eng.set(Math.max(rpm,1),thr,a.seng?ev*SYNTH_UNDER:ev);if(a.seng)a.seng.set(Math.max(rpm,1),thr,ev);
+  const ev=rpm?0.55*a.duck*a.own*fl:0;a.eng.set(Math.max(rpm,1),ft2,a.seng?ev*SYNTH_UNDER:ev);if(a.seng)a.seng.set(Math.max(rpm,1),ft2,ev);
   // lift at high rpm: crackles
   if(thr<0.1&&rpm>9000&&sp>30){a.pop+=dt*14;while(a.pop>1){a.pop--;if(Math.random()<0.5)pop(0.5)}}else a.pop=0;
   // ---- nearest AI cars: 3D engines with Doppler ----
-  const near=R.cars.filter(c=>(c!==p||tv)&&!c.gone).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
+  const near=R.cars.filter(c=>(c!==p||tv)&&!c.gone&&!resting(c)).map(c=>({c,d:Math.hypot(c.x-camera.position.x,c.y-camera.position.z)})).filter(o=>o.d<180).sort((x,y)=>x.d-y.d).slice(0,AI_VOICES);
   a.ai.forEach((v,i)=>{const sv=a.sai&&a.sai[i],o=near[i];if(!o){v.out.gain.setTargetAtTime(0,T,0.1);if(sv)sv.out.gain.setTargetAtTime(0,T,0.1);return}const c=o.c,s=Math.hypot(c.vx,c.vy);
     const dx=camera.position.x-c.x,dz=camera.position.z-c.y,dd=Math.max(1,Math.hypot(dx,dz)),toward=(c.vx*dx+c.vy*dz)/dd-((p.vx*dx+p.vy*dz)/dd)*0.0;
     const dop=Math.max(0.7,Math.min(1.4,343/(343-Math.max(-120,Math.min(120,toward)))));
