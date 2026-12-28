@@ -70,7 +70,8 @@ async function file(req,p,e){const L=await current(),f=L&&L.f[p];if(!f)return fe
 
 self.addEventListener('fetch',e=>{const q=e.request;if(q.method!=='GET')return;const u=q.url.split(/[?#]/)[0];if(!u.startsWith(ROOT))return;const p=decodeURI(u.slice(ROOT.length));
   if(q.mode==='navigate'){if(p===''||p==='index.html')e.respondWith(open(q,e));return}
-  if(p==='files.json'||p==='sw.js'||q.url.endsWith('news.json?new'))return;   // always from the webe.respondWith(file(q,p,e))});
+  if(p==='files.json'||p==='sw.js'||q.url.endsWith('news.json?new'))return;   // always from the web
+  e.respondWith(file(q,p,e))});
 
 // from the page (src/offline.js). keep: a few seconds after it opened, the files it loaded before this worker was there. kit: a race has been loaded
 self.addEventListener('message',e=>{const m=e.data;if(!m)return;
