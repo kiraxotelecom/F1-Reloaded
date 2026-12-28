@@ -14,9 +14,10 @@ const team=id=>want('t'+id,async()=>{await pic(`${CREW}crew_${KIT[id]}.webp`);aw
 // The podium has its own 3D view, and a browser builds the shaders of one from nothing: up to 10 s, more on Windows. So it is put up once
 // per circuit out of sight, with the front of the grid, while the player is in the garage; the browser keeps what
 // it built, and the real one starts quickly. Not on the formation lap: the drone flight and the shots after it stuttered
+// (contain: the page gives every canvas the whole window; without it the blurred stand lay over the garage)
 const rehearsed=new Set(),calm=R=>{const p=R.player;return!!p&&!R.form&&!!R.sess&&R.sess.type==='prep'&&!!p.pit&&p.pit.phase==='garage'};let trial=null;
 function rehearse(R){const id=R.track&&R.track.info.id;if(trial||!calm(R)||warm.left||rehearsed.has(id)||!PODIUM[id]||!PODIUM[id].trophy)return;
-  const host=document.createElement('div');host.style.cssText='position:fixed;left:-2000px;top:0;width:640px;height:360px;pointer-events:none';host.className='pod';document.body.append(host);
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:-2000px;top:0;width:640px;height:360px;pointer-events:none;overflow:hidden;contain:strict';host.className='pod';document.body.append(host);
   try{trial={t:performance.now(),pod:createPodium(host,R.cars.slice(0,3).map(look),{venue:id,title:R.track.name.toUpperCase(),swap:R.track.info.adSwap})}}catch(e){console.warn('podium rehearsal',e);host.remove();rehearsed.add(id);return}
   // its own clock: it also goes when the player drives off or leaves for the menu
   const tm=setInterval(()=>{const ok=trial.pod.ready();if(!ok&&calm(R)&&R.track.info.id===id&&performance.now()-trial.t<40000)return;clearInterval(tm);if(ok)rehearsed.add(id);trial.pod.dispose();host.remove();trial=null},300)}
