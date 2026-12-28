@@ -260,7 +260,7 @@ const contacts=new Map();let fxCars=null;
 // Behind the loading screen: everything the race will show (both car models, the crews, the safety car) goes to the graphics
 // card before the grid appears: shaders built side by side, pictures sent a few at a time, then one hidden full draw.
 // Doing this as things came into view froze the picture for up to 2.7 s before lights out.
-let noDraw=false,formOn=false;
+let noDraw=false,formOn=false,cutF=null,cutN=0;
 // The sun shadow draws everything with one shared material, and three.js notices only by chance that it needs another variant of
 // it (with or without a picture, one or two sides): that shader was then built in the middle of the race, often at the pit entry,
 // a long freeze on Windows. Every variant the scene can ask for is built here instead, and kept.
@@ -320,7 +320,11 @@ export function renderFrame(cars,meshes,mode,p,ck='mid'){
   if(cars!==fxCars){fxCars=cars;clearFx()}
   // formation lap (formation.js): TV cameras. Through a long lens a car far away is big: the detail follows its size in the
   // picture, the full model only for the few cars round the one in shot
-  const form=p&&race.form||null,air=!!form&&form.shot.cam!=='onboard',lens0=air?Math.tan(camera.fov*Math.PI/360)/.55:1;let hiCars=null;
+  const form=p&&race.form||null,air=!!form&&form.shot.cam!=='onboard';
+  // a cut: the camera goes to its new place before the cars and shadows are chosen for it. They used to follow one frame late: the first
+  // picture after the drone had the crude far cars and no shadows, and a slow computer stood still on it
+  if(air&&(cutF!==form||cutN!==form.cut)){cutF=form;cutN=form.cut;tvAt=formShot(race,camera,0);form.aim=null;form.fov=0}
+  const lens0=air?Math.tan(camera.fov*Math.PI/360)/.55:1;let hiCars=null;
   if(formOn!==air){formOn=air;ch=null;lastMode=-1}
   if(air){const f=form.focus||(form.sc&&race.sc)||cars[0];hiCars=new Set(form.shot.cam==='air'?[]:cars.map(c=>[c,(c.x-f.x)**2+(c.y-f.y)**2]).sort((a,b)=>a[1]-b[1]).slice(0,6).map(q=>q[0]))}
   cars.forEach((c,i)=>{const m=meshes[i];if(!m)return;
