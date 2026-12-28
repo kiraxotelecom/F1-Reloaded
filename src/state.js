@@ -167,6 +167,7 @@ export function updateRace(dt,ctl){
     if(d<=0&&d>-60&&(p.s||0)*Math.sign(PI.box.lat)>2)toPit=true}
   if(p.pit||p.handed)toPit=true;
   if(!p.done&&!p.dnf){const k=steerSpan(p,Math.hypot(p.vx,p.vy));   // full input = the most the tyres can use at this speed
+    p.aid={low:.75,medium:.5,high:.3}[cfg.sassist]??1;   // the steering assist also calms a loose rear (physics.js)
     if(!p.handed)steer=!toPit&&cfg.sassist&&cfg.sassist!=='off'?assistSteer(p,R.track,steer,cfg.sassist,dt,k):steer*k}
   slipstream(R);
   // battery deploy, two buttons (the player's own call):

@@ -317,7 +317,7 @@ export function updateVoice(R,dt,paused){
   if(p.stops&&p.tw&&Math.min(...p.tw)>0.9){S.boxSug=false;S.tyre=0}   // fresh tyres: the tyre calls can come again
   weatherRadio(R,p);raceRadio(R,p);
   // tyres
-  if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[pick('eng_tyre_01','eng_tyre_02')],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
+  if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[p.tw[0]<=w?pick('eng_tyre_01','eng_tyre_02'):'eng_tyre_01'],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if((p.scuff||0)-(S.scuff||0)>.04&&!p.done&&!p.dnf&&!R.flag&&cool('scuff',90)){S.scuff=p.scuff;say('eng',['eng_wxt_care'],2)}   // kerbs, grass and gravel took another 4 % off the tyres
   if(p.flat)for(let i=0;i<4;i++){
     if(p.lost[i]&&!S.lost[i]){S.lost[i]=1;S.flat[i]=1;say('com',['com_crash_03'],3);say('eng',['eng_dmg_08'],3);if(p.dnf)S.dnf.add(p)}   // a wheel off is the end: these two lines say it

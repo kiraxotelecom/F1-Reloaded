@@ -3,7 +3,7 @@
 import{WEATHER}from'../conditions.js';
 import{padButtons,activePad,padDir,DIR}from'../input.js';
 import{focusables as inside,pick,stepRange}from'./nav.js';
-import{cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps,AI_LEVELS}from'../state.js';
+import{rollDriver,cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps,AI_LEVELS}from'../state.js';
 import{profile,levelOf,levelSpan}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
@@ -111,15 +111,21 @@ ${hubHTML()}
   const COIN='<svg viewBox="0 0 30 30" aria-hidden="true"><circle cx="15" cy="15" r="14" fill="#e8a90c" stroke="#ffe27a" stroke-width="1.6"/><circle cx="15" cy="15" r="9.6" fill="#ffd21f"/><path d="M12 20 15 10h4L16 20z" fill="#9a6a00"/></svg>',num=n=>Math.round(n).toLocaleString('en-US');
   function paintLevel(c,plate=c){const l=levelOf(profile.xp),[a,b]=levelSpan(l),e=$('h-lv');e.style.setProperty('--c',c);e.style.setProperty('--p',plate);   // plate: a darker one where the team's colour is too pale under white letters
     e.title=`${num(b-profile.xp)} XP to level ${l+1}`;e.innerHTML=`<div class="n"><small>Level</small><b class="wd">${l}</b></div><div class="r"><p>${COIN}<strong class="wd" aria-label="${num(profile.coins)} coins">${profile.coins<1e6?num(profile.coins):(Math.floor(profile.coins/1e4)/100).toFixed(2)+'M'}</strong></p><u><i style="width:${Math.max(0,Math.min(100,(profile.xp-a)/(b-a)*100))}%"></i></u></div>`}
+  // the driver of the home screen, his car and his name. He changes after 5 minutes at the latest: at once when the player comes back
+  // to it later than that, or while it is open. The time starts again when the player picks a driver
+  const DRV_EVERY=3e5;let drvAt=performance.now(),drvOf='';
+  function paintMe(){const P=drv();if(P.code!==drvOf){drvOf=P.code;drvAt=performance.now()}
+    const T=TEAMS.find(t=>t.id===P.team)||team(),[first,...rest]=P.name.split(' ');
+      paintLevel(NAMEC[T.id]||T.color,{racing_bulls:'#7d9bee',cadillac:'#666e78'}[T.id]);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
+      const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
+      cap.style.animation='none';cap.offsetWidth;cap.style.animation='';hero(P.code)}
+  setInterval(()=>{if(cur!=='main'||document.hidden||!root.classList.contains('on')||performance.now()-drvAt<DRV_EVERY)return;
+    drvAt=performance.now();rollDriver();const i=new Image();i.onload=i.onerror=()=>{if(cur==='main')paintMe()};i.src=`assets/ui/home/hero/${drv().code}.webp`},2000);
   function show(name,arg){
     root.querySelectorAll('[data-mode]').forEach(e=>e.textContent=gp?'Grand Prix':'Race now');
     if(name!=='setup')tunnel.stop();
     root.querySelectorAll('.scr').forEach(s=>s.classList.toggle('on',s.id==='m-'+name));cur=name;
-    const P=drv();
-    if(name==='main'){const T=TEAMS.find(t=>t.id===P.team)||team(),[first,...rest]=P.name.split(' ');
-      paintLevel(NAMEC[T.id]||T.color,{racing_bulls:'#7d9bee',cadillac:'#666e78'}[T.id]);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
-      const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
-      cap.style.animation='none';cap.offsetWidth;cap.style.animation='';hero(P.code);
+    if(name==='main'){if(drv().code===drvOf&&performance.now()-drvAt>DRV_EVERY)rollDriver();paintMe();
       gpShow();
       {const w=GP.weekend(),s=w&&GP.current();$('h-gp').textContent=s?`Next: ${s.id==='R'?'the race':s.id==='S'?'the sprint':s.type==='practice'?'practice':s.id} at the ${GP.gpName()}`:'A whole weekend: practice, qualifying and the race'}
       requestAnimationFrame(()=>focusFirst())}

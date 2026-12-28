@@ -1,4 +1,9 @@
 [
+ {"id": "2026-12-28-6", "date": "28 December 2026", "items": [
+  ["new", "Feel your tyres", "Worn rear tyres slide on the throttle. Worn front tyres push the car wide"],
+  ["new", "Brake bias", "It now decides which tyres wear more, front or rear"],
+  ["better", "Late pit stops cost more", "Grip falls faster once a tyre is more than half worn"],
+  ["better", "Home screen", "A new driver and car at least every 5 minutes"]]},
  {"id": "2026-12-28-5", "date": "28 December 2026", "items": [
   ["new", "Look after your tyres", "Kerbs, grass and gravel now wear them out faster"],
   ["new", "Suspension matters", "Soft and high saves tyres on kerbs. Stiff and low wears them more"],

@@ -42,7 +42,7 @@ export const SETUP0={fw:6,rw:6,rh:36,sus:6,bb:56};
 export function fitSetup(s){const{wing,aero,...o}=s||{};if(wing!=null&&o.fw==null){const d=((aero??50)-50)*.3,c=v=>Math.max(1,Math.min(11,Math.round(v)));o.fw=c(wing+d);o.rw=c(wing-d)}return{...SETUP0,...o}}
 const parts=s=>{const q={...SETUP0,...s},h=(SETUP0.rh-q.rh)/16,k=(q.sus-6)/5;return{f:q.fw-6,r:q.rw-6,h,k,b:q.bb-56,floor:.012*h*(h>0&&k<0?1+.6*k*h:1)}};
 export function handling(s){const{f,r,h,k,b,floor}=parts(s);if(!f&&!r&&!h&&!k&&!b)return null;const w=(f+r)/2,a=Math.max(-1.2,Math.min(1.2,(f-r)/6));
-  return{gv:.008*w+floor,drag:1+.03*w+.01*h,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a+.05*k,off:1+.011*a,trac:1-.012*a-.008*k,on:1-.011*a,kerb:1-.06*h-.04*k,lean:1-.35*k,wear:2**(.55*k+.45*h)}}
+  return{gv:.008*w+floor,drag:1+.03*w+.01*h,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a+.05*k,off:1+.011*a,trac:1-.012*a-.008*k,on:1-.011*a,kerb:1-.06*h-.04*k,lean:1-.35*k,wear:2**(.55*k+.45*h),bias:.07*b}}
 // how the grip at 260 km/h is shared (% against the balanced car): front wing, rear wing, floor
 export function pressing(s){const{f,r,floor}=parts(s),v=72,g=(2*v*v/(v*v+V0)-.2)*100;return{front:.008*f*g,rear:.008*r*g,floor:floor*g}}
 const V0=35*35;
@@ -69,7 +69,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
   // longitudinal
   let a=-DRAG*dragF*vf*Math.abs(vf)-Math.sign(vf)*1.5;         // drag + engine braking
   const gv=gas===true?1:Math.max(0,Math.min(1,+gas||0));          // gas: true = full, 0..1 = analog (gamepad trigger)
-  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?(c.boostK||OVERTAKE):1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(H?H.trac:1)*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))-a)*gv;
+  if(gv)a+=(driveAccel(Math.max(vf,0),c.pw*(c.boost?(c.boostK||OVERTAKE):1)*(1-0.07*(c.dmg?c.dmg.fl:0)),dragF*(1+0.06*(c.dmg?c.dmg.rw:0)))*S.trac*(H?H.trac:1)*(0.85+0.15*Math.min(c.tw?c.tw[2]:1,c.tw?c.tw[3]:1))*(1-.1*(c.slide||0))-a)*gv;
   const bk=brake===true?1:+brake||0;                            // brake: true = full, 0..1 = partial (auto-braking)
   if(bk)a=vf>0.5?Math.min(a,-brakeDecel(sp)*(H?grip*H.brk:grip)*bk):bk>=1?-REV_ACC:a; // when stopped, hold brake to reverse
   if(S.d1)a-=vf>0?S.d0+S.d1*vf:-S.d0;                          // grass / gravel drag (light in reverse so you can back out)
@@ -83,15 +83,19 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
     c.sv=((c.sv||0)+(to-c.steer)*k*k*dt)/(1+2*k*dt);c.steer+=c.sv*dt}
   else c.steer+=(steerIn-c.steer)*Math.min(1,dt*10);
   let w=vf*Math.tan((c.steer+(c.dmg?c.dmg.su*0.05*(c.dmgSide||1):0)+WP.pull)*steerMax(sp))/WB;   // bent suspension pulls to one side
-  const wmax=latGrip(sp)*(H?grip*(bk?H.trail*H.off:gv?H.on:H.off):grip)/Math.max(sp,1);
+  const wmax=latGrip(sp)*frontPush(c)*(H?grip*(bk?H.trail*H.off:gv?H.on:H.off):grip)/Math.max(sp,1);
   // c.load: cornering demand / grip (>1 = the tyres are past the limit and scrubbing); sfx.js uses it for the squeal
   c.load=Math.abs(w)/Math.max(wmax,1e-3);
   if(c===R.player){const x=c.load;w=Math.sign(w)*wmax*(x<.84?x:.84+.16*Math.tanh((x-.84)/.16))}   // the tyres run out of grip softly, not at a sharp edge
   else w=Math.max(-wmax,Math.min(wmax,w));
+  // worn rears: on the throttle in a corner the tail steps out (c.slip: how far the nose points in, radians) and the car gives up some
+  // of its turning until the throttle is eased. c.aid (state.js): milder with the steering assist
+  {const r=c.tw&&!bk&&sp>8?clamp01((.6-(c.tw[2]+c.tw[3])/2)/.5):0,q=r?r*gv*clamp01((c.load-.55)/.4)*Math.max(.2,clamp01((75-sp)/40))*(c.aid??1):0,was=c.slip||0;
+    if(q||was){let n=was+(Math.sign(w)*q*SLIP-was)*Math.min(1,dt*6);if(!q&&Math.abs(n)<1e-4)n=0;c.slip=n;c.h+=n-was;c.slide=Math.abs(n)/SLIP;w*=1-.12*c.slide}}
   c.h+=w*dt;c.ax=a;c.ay=w*vf;   // accelerations for the body's dive / roll
   if(c.spin){c.h+=c.spin*dt;c.spin*=Math.exp(-dt*(c.off?1.6:Math.abs(c.spin)<.35?6:2.6));if(Math.abs(c.spin)<0.02)c.spin=0}   // yaw kick from a contact
   wearTyres(c,dt,sp,Math.abs(w*vf)/Math.max(1,latGrip(sp)*grip),bk,gv,S,R);
-  vl*=Math.exp(-dt*(c.off?3:10));
+  {const out=-(c.slip||0)*vf;vl=out+(vl-out)*Math.exp(-dt*(c.off?3:10))}
   const nfx=Math.cos(c.h),nfy=Math.sin(c.h);
   c.vx=nfx*vf-nfy*vl;c.vy=nfy*vf+nfx*vl;
   c.x+=c.vx*dt;c.y+=c.vy*dt;
@@ -161,15 +165,19 @@ function treads(c,T){const W=c.under||(c.under=['a','a','a','a']);if(c.inPit||c.
   return W}
 function wearTyres(c,dt,sp,lat,bk,gv,S,R){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);
-  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*wetWear(c.comp,c.wetHere||0),W=treads(c,R.track),kerb=1+(KERB_WEAR-1)*(c.su?c.su.wear:1),loose=dt*.8/lifeM*Math.min(1,sp/25);
+  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*wetWear(c.comp,c.wetHere||0),W=treads(c,R.track),kerb=1+(KERB_WEAR-1)*(c.su?c.su.wear:1),loose=dt*.8/lifeM*Math.min(1,sp/25),bias=c.su?c.su.bias:0;   // bias: brakes set to the front wear the fronts, set to the rear the rears
+
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
-    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);const more=W[i]==='k'?k*load*(kerb-1):loose*(LOOSE[W[i]]||0);c.tw[i]=Math.max(0,c.tw[i]-k*load-more);if(more)c.scuff=(c.scuff||0)+more/4;
+    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9*(1+bias):gv*0.45-Math.max(-.6,Math.min(.2,bk*.9*bias)));const more=W[i]==='k'?k*load*(kerb-1):loose*(LOOSE[W[i]]||0);c.tw[i]=Math.max(0,c.tw[i]-k*load-more);if(more)c.scuff=(c.scuff||0)+more/4;
     if(R.pits&&c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture (once pit stops exist)
 }
 export function tyreGrip(c){
-  if(!c.tw)return 1;const w=(c.tw[0]+c.tw[1]+c.tw[2]+c.tw[3])/4;
-  return compoundGrip(c.comp,c.wetHere)*(0.9+0.1*w)*(w<0.25?0.8+0.8*w:1);
-}
+  return c.tw?compoundGrip(c.comp,c.wetHere)*(axleGrip(c,0)+axleGrip(c,2))/2:1}
+// grip of the front (k 0) or rear (k 2) tyres by their wear: 5 % gone half worn, 11 % at three quarters, 28 % at the end, falling faster from 55 %
+function axleGrip(c,k){const x=1-(c.tw[k]+c.tw[k+1])/2,y=Math.max(0,x-.55);return 1-.1*x-.9*y*y}
+// fronts more worn than the rears: the car pushes wide
+export const frontPush=c=>c.tw?1-.7*Math.max(0,axleGrip(c,2)-axleGrip(c,0)):1;
+const clamp01=v=>Math.max(0,Math.min(1,v)),SLIP=.1;   // radians (6 degrees) the tail hangs out when the rears are gone
 // --- damage --------------------------------------------------------------------------------------------------------
 // fw front wing (front grip), rw rear wing (rear grip, drag), fl floor (downforce / power), su suspension (pulls, grip)
 export function dmgGrip(c){const d=c.dmg;return d?1-0.14*d.fw-0.08*d.rw-0.06*d.fl-0.08*d.su:1}

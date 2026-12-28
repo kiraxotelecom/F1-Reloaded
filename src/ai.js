@@ -1,7 +1,7 @@
 // AI drivers. Each one follows the racing line loosely (own line, pace that varies with consistency),
 // races the cars around it (overtakes, follows, defends, avoids) and occasionally makes mistakes.
 // Personality comes from data/drivers.js (skill, aggr, cons); car performance from data/teams.js (pw, gr).
-import{MAXV,WB,GRIP_A,GRIP_B,brakeDecel,driveAccel,steerMax,tyreGrip,dmgGrip,wheelPenalty}from'./physics.js';
+import{MAXV,WB,GRIP_A,GRIP_B,brakeDecel,driveAccel,steerMax,tyreGrip,frontPush,dmgGrip,wheelPenalty}from'./physics.js';
 
 const GRIP_USE=0.96,CAR_W=2.0,SIDE_GAP=3.0,EDGE=1.6;
 
@@ -13,7 +13,7 @@ const profiles=new WeakMap();
 export function cornerSpeed(k,gr=1){const r=1/Math.max(Math.abs(k),1e-6),b=GRIP_B*gr*GRIP_USE*r;return b>=1?MAXV:Math.min(MAXV,Math.sqrt(GRIP_A*gr*GRIP_USE*r/(1-b)))}
 export function brakeAt(v,k,gr=1){const u=Math.min(1,v*v*Math.abs(k)/((GRIP_A+GRIP_B*v*v)*gr*GRIP_USE));return brakeDecel(v)*gr*0.97*Math.max(0.4,Math.sqrt(1-u*u))}
 // the grip a car really has now (worn tyres, damage, a flat), in steps of 0.02 so the profiles stay cached
-export const effGrip=c=>Math.round(c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip*50)/50;
+export const effGrip=c=>Math.round(c.gr*tyreGrip(c)*frontPush(c)*dmgGrip(c)*wheelPenalty(c).grip*50)/50;
 export function speedProfile(T,gr=1){
   let byGrip=profiles.get(T);if(!byGrip)profiles.set(T,byGrip=new Map());
   const key=gr.toFixed(3);if(byGrip.has(key))return byGrip.get(key);
