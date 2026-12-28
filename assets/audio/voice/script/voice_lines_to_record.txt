@@ -1274,3 +1274,49 @@ E. Tip for Interlagos (interlagos_ninja.txt)
 
 [eng_trk_il]  ALREADY RECORDED
 Okay, this is Interlagos. Good exit out of Junção, that is the key. It is flat out from there all the way up to turn one.
+
+
+----------------------------------------------------------------
+F. Mexico City (mexico_david.txt)
+----------------------------------------------------------------
+
+[com_mx_01]  ALREADY RECORDED
+Welcome to Mexico City! More than two thousand metres above the sea, and louder than anywhere else on the calendar.
+
+[com_mx_02]  ALREADY RECORDED
+This is Mexico! The Autódromo Hermanos Rodríguez, named after two brothers who raced without fear, and the whole city has come to watch.
+
+[com_mx_day]  ALREADY RECORDED
+A bright afternoon in Mexico City. The sun is high, the air is thin, and that long, long straight is waiting for them.
+
+[com_mx_late]  ALREADY RECORDED
+Golden light over Mexico City now, and the volcanoes are standing on the horizon. What an evening for a motor race.
+
+[com_mx_rain]  ALREADY RECORDED
+Rain in Mexico City! The road is slippery here even when it is dry, so this is going to be a real test.
+
+[com_mx_03]  ALREADY RECORDED
+One of the longest runs to a first corner anywhere, and then it all has to squeeze through here. Right, left, right.
+
+[com_mx_04]  ALREADY RECORDED
+Out along the second straight. The air is so thin up here that the wings hardly bite, and the cars fly.
+
+[com_mx_05]  ALREADY RECORDED
+Into the esses now, one corner after another. Get the first one wrong, and you pay for it all the way through.
+
+[com_mx_06]  ALREADY RECORDED
+And here it is, the Foro Sol! They used to play baseball in here. Now the cars drive straight through the middle of the crowd. Listen to that!
+
+[com_mx_07]  ALREADY RECORDED
+Out of the stadium and through the corner named after Nigel Mansell, and the main straight opens up in front of them.
+
+[com_mx_08]  ALREADY RECORDED
+They line up on the grid, and Mexico is on its feet. Five red lights, and then we go racing.
+
+
+----------------------------------------------------------------
+G. Tip for Mexico City (mexico_ninja.txt)
+----------------------------------------------------------------
+
+[eng_trk_mx]  ALREADY RECORDED
+Okay, this is Mexico City. The air is thin up here, so the car will slide more than you expect. Brake early for turn one, and be patient in the stadium.

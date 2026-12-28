@@ -31,7 +31,8 @@ const REAL={monza:{sites:true,asphalt:{day:[.031,.0335,.0365]},kerbs:{tri:true,g
   marina_bay:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true},venue:true,crowd:['seats'],flags:'marina_bay',grass:['grass'],lawn:['grass'],laid:true,asphalt:{day:[.075,.076,.078],night:[.034,.0344,.0353],wet:[.5,-.4]}},
   spa:{forest:'spa_trees',patch:.02,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:true,paths:true},venue:true,crowd:['seats','seats_blue','seats_grey'],flags:'spa',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.066,.068,.072],night:[.036,.0365,.0375],wet:[.35,-.4]}},
   mara_de_aris:{forest:'mara_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:true,paths:true},venue:true,crowd:['seats'],flags:'mara_de_aris',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.068,.0685,.071],wet:[.35,-.4]}},
-  interlagos:{forest:'interlagos_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:'brazil',paths:true},venue:true,crowd:['seats','seats_blue','seats_grey','seats_yellow'],flags:'interlagos',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.068,.0685,.071],wet:[.35,-.4]}}};
+  interlagos:{forest:'interlagos_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:'brazil',paths:true},venue:true,crowd:['seats','seats_blue','seats_grey','seats_yellow'],flags:'interlagos',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.068,.0685,.071],wet:[.35,-.4]}},
+  mexico:{forest:'mexico_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,paths:true},venue:true,crowd:['seats','seats_blue','seats_grey','seats_yellow'],flags:'mexico',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.064,.0645,.067],wet:[.35,-.4]}}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 function patchGravel(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -49,8 +50,15 @@ function patchGravel(mt,U){
 //  rub   racing-line weight (1 on the line, fading over ~1.3 m)
 //  trk   x: distance along the lap (m), y: lateral offset from the centreline (m), z: braking weight (0..1, peaks
 //        where cars brake hardest: rubber and skid marks), w: distance to the nearer road edge (m): dust and grit
+// info.fineLine: measured from the smooth curve through the 5 m samples, not from the straight pieces: no saw teeth in the marks of tight bends
+function onCurve(T,pr,x,z){
+  const P=T.pts,M=T.M,a=P[M(pr.i-1)],b=P[pr.i],c=P[M(pr.i+1)],d=P[M(pr.i+2)],bx=(c[0]-a[0])/2,by=(c[1]-a[1])/2,cx=(d[0]-b[0])/2,cy=(d[1]-b[1])/2;let t=pr.t;
+  for(let k=0;k<5;k++){const t2=t*t,t3=t2*t,h0=2*t3-3*t2+1,h1=t3-2*t2+t,h2=3*t2-2*t3,h3=t3-t2,g0=6*t2-6*t,g1=3*t2-4*t+1,g3=3*t2-2*t;
+    const px=h0*b[0]+h1*bx+h2*c[0]+h3*cx,py=h0*b[1]+h1*by+h2*c[1]+h3*cy,dx=g0*(b[0]-c[0])+g1*bx+g3*cx,dy=g0*(b[1]-c[1])+g1*by+g3*cy,l=Math.hypot(dx,dy);
+    pr.s=(-(x-px)*dy+(z-py)*dx)/l;t=Math.max(0,Math.min(1,t+((x-px)*dx+(z-py)*dy)/(l*l)))}
+  pr.t=t}
 function trackAttrs(T,mesh){
-  const pos=mesh.geometry.attributes.position,n=pos.count,rub=new Float32Array(n),trk=new Float32Array(n*4),td=new Float32Array(n*2),v=new THREE.Vector3();mesh.updateMatrixWorld(true);
+  const pos=mesh.geometry.attributes.position,n=pos.count,rub=new Float32Array(n).fill(T.info.fineLine?1:0),trk=new Float32Array(n*4),td=new Float32Array(n*2),v=new THREE.Vector3();mesh.updateMatrixWorld(true);
   if(!T.__grid){const g=new Map();T.pts.forEach((p,i)=>{const k=(Math.floor(p[0]/20))+','+(Math.floor(p[1]/20));(g.get(k)||g.set(k,[]).get(k)).push(i)});T.__grid=g}
   if(!T.__cum){const c=new Float32Array(T.N);for(let i=1;i<T.N;i++)c[i]=c[i-1]+T.seg[i-1];T.__cum=c;
     const z=speedProfile(T).zone,b=new Float32Array(T.N);   // braking: strongest in the last ~60 m before the corner
@@ -65,7 +73,7 @@ function trackAttrs(T,mesh){
     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)for(const q of G.get((gx+a)+','+(gz+b))||[]){const d=Math.hypot(q[0]-x,q[2]-z),k=1/(d*d+0.05);w+=k;h+=k*q[1]}return w?h/w:null}}
   for(let k=0;k<n;k++){v.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);const kk=Math.floor(v.x/4)+','+Math.floor(v.z/4);(T.__roadPts.get(kk)||T.__roadPts.set(kk,[]).get(kk)).push([v.x,v.y,v.z])}
   for(let k=0;k<n;k++){v.fromBufferAttribute(pos,k).applyMatrix4(mesh.matrixWorld);const i=near(v.x,v.z);if(i<0||!off)continue;
-    const pr=T.project(v.x,v.z,i),d=pr.s-off[pr.i];rub[k]=Math.exp(-(d*d)/(2*1.3*1.3));
+    const pr=T.project(v.x,v.z,i);if(T.info.fineLine)onCurve(T,pr,v.x,v.z);const lo=off[pr.i],d=pr.s-(T.info.fineLine?lo+(off[T.M(pr.i+1)]-lo)*pr.t:lo);rub[k]=T.info.fineLine?Math.max(0,Math.min(1,.5+d/16)):Math.exp(-(d*d)/(2*1.3*1.3));
     trk[k*4]=T.__cum[pr.i]+pr.t*T.seg[pr.i];trk[k*4+1]=pr.s;trk[k*4+2]=T.__brk[pr.i];trk[k*4+3]=pr.s<0?pr.wl+pr.s:pr.wr-pr.s;const an=T.ang(pr.i);td[k*2]=Math.cos(an);td[k*2+1]=Math.sin(an)}
   mesh.geometry.setAttribute('rub',new THREE.BufferAttribute(rub,1));mesh.geometry.setAttribute('trk',new THREE.BufferAttribute(trk,4));mesh.geometry.setAttribute('tdir',new THREE.BufferAttribute(td,2));
 }
@@ -84,7 +92,7 @@ uniform sampler2D aCol,aNrm,aRgh;uniform float aAvg,aWet,aDry;varying float vRub
 ${U.uTar?'#define RIM\n':''}${U.tEdge?TURF:''}
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}`)
       .replace('#include <map_fragment>',`#include <map_fragment>
-  float lb=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722));
+  float lb=dot(diffuseColor.rgb,vec3(0.2126,0.7152,0.0722)),kRub=${U.fine?'exp(-(vRub-.5)*(vRub-.5)*75.7)':'vRub'};
   ${U.uTar?'float dE=edgeD(vWP.xz);':''}
   float paint=smoothstep(0.17,0.26,lb)+smoothstep(0.05,0.1,diffuseColor.r-diffuseColor.b)*step(0.12,lb);   // the model's white / yellow paint
   ${U.uTar?'paint*=dE<0.?step(dE,-.6)*clamp(step(5535.,vTrk.x)+step(vTrk.x,45.),0.,1.):smoothstep(2.4,2.6,dE);':''}   // the edge lines are drawn anew; old lines across the road go, the grid stays
@@ -98,8 +106,9 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
    float inP=step(0.62,r)*step(0.1,x0)*step(x0,0.1+0.25+0.5*h21(vec2(cell,1.9)))*step(lo,vTrk.y)*step(vTrk.y,hi);
    asp*=1.0-${U.patchK?U.patchK.value.toFixed(3):'0.13'}*inP;}
   // rubber: the racing line, much heavier where cars brake, with streaks along the lap (two tyre tracks)
-  float streak=texture2D(aCol,vec2(vTrk.y*0.9,vTrk.x*0.011)).g/aAvg;float tyres=smoothstep(0.25,0.95,abs(sin((vTrk.y)*1.96)));
-  float rubber=vRub*(0.3+0.36*vTrk.z)+vRub*vTrk.z*tyres*smoothstep(0.85,1.25,streak)*0.35;
+  float sideM=${U.fine?'(vRub-.5)*16.':'vTrk.y'};   // the tyre tracks run along the line
+  float streak=texture2D(aCol,vec2(sideM*0.9,vTrk.x*0.011)).g/aAvg;float tyres=smoothstep(0.25,0.95,abs(sin((sideM${U.fine?'+.8':''})*1.96)));
+  float rubber=kRub*(0.3+0.36*vTrk.z)+kRub*vTrk.z*tyres*smoothstep(0.85,1.25,streak)*0.35;
   asp*=1.0-clamp(rubber,0.0,0.7);
   // edges: dust, grit and marbles (lighter, warmer)
   float dust=(1.0-smoothstep(0.2,1.8,vTrk.w))*(0.55+0.45*texture2D(aCol,vWP.xz/4.0+0.2).r/aAvg);
@@ -109,20 +118,20 @@ float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(
    float cr=max(olive,smoothstep(.75,1.05,out0+(gLum(vWP.xz/2.9)-1.)*.5)*(1.-clamp(paint,0.,1.)));
    vec3 gd=mix(turf(vWP.xz,out0),soil(vWP.xz),worn(vWP.xz,out0));diffuseColor.rgb=mix(diffuseColor.rgb,gd,cr*(1.-smoothstep(1.6,2.,out0)));}`:''}
   // weather: wet asphalt is darker (wetK: a circuit's own [wet, pool] change), the line dries first; water stands in the low spots and towards the edges
-  float wet=aWet*(1.0-aDry*vRub),pool=0.0;
+  float wet=aWet*(1.0-aDry*kRub),pool=0.0;
   if(aWet>0.0){vec2 w=vWP.xz;float lo=0.5+0.25*(sin(w.x*0.31+sin(w.y*0.23)*1.7)+sin(w.y*0.37+sin(w.x*0.19+1.3)*1.9))+0.12*sin(w.x*0.9+w.y*0.7+sin(w.y*1.3));   // smooth hollows, metres across
-    pool=smoothstep(0.60,0.20,lo+0.12*vRub-0.25*(1.0-smoothstep(0.3,2.6,vTrk.w)))*smoothstep(0.2,0.8,wet);}
+    pool=smoothstep(0.60,0.20,lo+0.12*kRub-0.25*(1.0-smoothstep(0.3,2.6,vTrk.w)))*smoothstep(0.2,0.8,wet);}
   diffuseColor.rgb*=${U.wetDay?'mix(1.0-0.45*wet-0.25*pool,1.0+0.45*wet-0.35*pool,smoothstep(.6,1.,aWet))':U.wetK?`1.0+${U.wetK.value.map(k=>k.toFixed(3)).join('*wet+')}*pool`:'1.0-0.45*wet-0.25*pool'};`)
       .replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02+0.12-0.12*vRub*(0.5+0.5*vTrk.z),0.6,1.0);   // matte: no bright sun sheen on dry tarmac
+  roughnessFactor=clamp(texture2D(aRgh,auv).g*1.02+0.12-0.12*kRub*(0.5+0.5*vTrk.z),0.6,1.0);   // matte: no bright sun sheen on dry tarmac
   roughnessFactor=mix(mix(roughnessFactor,0.30,wet),0.05,pool);                    // wet = glossy, standing water mirrors the sky`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
-  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=(1.0-0.45*vRub)*(1.0-0.55*wet)*(1.0-0.95*pool);vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
+  {vec3 tn=texture2D(aNrm,auv).xyz*2.0-1.0;tn.xy*=(1.0-0.45*kRub)*(1.0-0.55*wet)*(1.0-0.95*pool);vec3 wn=normalize(vec3(tn.x,tn.z,-tn.y));   // tangent space -> world (flat ground); the line is polished
    normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.0)).xyz),0.85));}`)};
   // a film of water reflects like glass, whatever the dry material does
   const wetSpec=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_fragment>','#include <lights_physical_fragment>\n  material.specularF90=mix(material.specularF90,1.0,wet);material.specularColor=mix(material.specularColor,vec3(0.04),wet);')};
   const base=mt.onBeforeCompile;mt.onBeforeCompile=sh=>{base(sh);wetSpec(sh)};
-  mt.customProgramCacheKey=()=>'road-real4'+(U.uTar?'r':U.tEdge?'n':'')+(U.asphalt?U.asphalt.value.join():'')+(U.wetK?U.wetK.value.join():'')+(U.wetDay?'d':'')+(U.patchK?'p'+U.patchK.value:'');mt.needsUpdate=true;
+  mt.customProgramCacheKey=()=>'road-real4'+(U.uTar?'r':U.tEdge?'n':'')+(U.asphalt?U.asphalt.value.join():'')+(U.wetK?U.wetK.value.join():'')+(U.wetDay?'d':'')+(U.patchK?'p'+U.patchK.value:'')+(U.fine?'f':'');mt.needsUpdate=true;
 }
 function patchGrass(mt,U){
   mt.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
@@ -214,7 +223,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const UG={gCol:{value:gCol},gNrm:{value:gNrm},gAvg:{value:await avgOf(gCol)}};
   const UK={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet},US={sCol:{value:sCol},sNrm:{value:sNrm},sAvg:{value:await avgOf(sCol)},aWet:UA.aWet};
   const cf=REAL[T.id]||{},kerbN=new Set(cf.kerb||[]),gravN=new Set(cf.gravel||[]),roadM=new Set(cf.road||[]);   // road: extra road meshes by material (Monza: the grid-section overlay)
-  const UR=cf.asphalt?{...UA,...(cf.patch!=null?{patchK:{value:cf.patch}}:{}),asphalt:{value:cf.asphalt[T.info.env.night?'night':'day']},...(cf.asphalt.wet?{wetK:{value:cf.asphalt.wet}}:T.info.env.night?{}:{wetDay:{value:1}})}:UA;
+  const UR=cf.asphalt?{...UA,...(T.info.fineLine?{fine:true}:{}),...(cf.patch!=null?{patchK:{value:cf.patch}}:{}),asphalt:{value:cf.asphalt[T.info.env.night?'night':'day']},...(cf.asphalt.wet?{wetK:{value:cf.asphalt.wet}}:T.info.env.night?{}:{wetDay:{value:1}})}:UA;
   const road=new Set(T.model.road||[]),roadMats=new Map(),grassMats=new Map();
   const kerbSrc=[],roadMeshes=[],turfN=new Set(cf.turf||[]),turfMeshes=[],hardMeshes=[],upd=[];
   let KG=null;let ko=cf.laid===true?{...cf.kerbs,snap:true}:cf.kerbs;const kerbs=()=>{if(KG||!kerbSrc.length)return;const K=buildKerbs(T,kerbSrc,trackAttrs,UK,ko);KG=K.group;root.parent.add(K.group);own.push(K);for(const o of kerbSrc)o.visible=false};

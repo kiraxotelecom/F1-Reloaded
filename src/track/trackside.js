@@ -167,6 +167,9 @@ FLAGS.mara_de_aris.room=11;   // m2 to a moving fan: big stands, painted rows fi
 // Brazil
 FLAGS.interlagos=[[.62,(g,w,h)=>{g.fillStyle='#009c3b';g.fillRect(0,0,w,h);g.fillStyle='#ffdf00';g.beginPath();g.moveTo(w/2,h*.09);g.lineTo(w*.93,h/2);g.lineTo(w/2,h*.91);g.lineTo(w*.07,h/2);g.fill();g.fillStyle='#002776';g.beginPath();g.arc(w/2,h/2,h*.23,0,7);g.fill();g.strokeStyle='#f6f6f6';g.lineWidth=h*.04;g.beginPath();g.arc(w*.44,h*.82,h*.37,-1.95,-.72);g.stroke()}],...FLAGS.spa.slice(1)];
 FLAGS.interlagos.room=20;
+// Mexico: green, white, red, the eagle on its cactus drawn small
+FLAGS.mexico=[[.62,(g,w,h)=>{['#006341','#f6f6f4','#c8102e'].forEach((k,i)=>{g.fillStyle=k;g.fillRect(i*w/3,0,w/3+1,h)});const x=w/2,y=h/2,s=h*.15;g.strokeStyle='#3f6b2f';g.lineWidth=s*.22;g.beginPath();g.arc(x,y+s*.1,s*1.05,.25,Math.PI-.25);g.stroke();g.fillStyle='#6b4423';g.beginPath();g.ellipse(x,y-s*.1,s*.42,s*.72,.35,0,7);g.fill();g.beginPath();g.moveTo(x-s*.1,y-s*.4);g.quadraticCurveTo(x+s*1.3,y-s*1.3,x+s*.95,y+s*.35);g.lineTo(x+s*.1,y+s*.3);g.fill();g.beginPath();g.arc(x-s*.35,y-s*.75,s*.24,0,7);g.fill();g.fillStyle='#d9a520';g.fillRect(x-s*.75,y-s*.78,s*.25,s*.12);g.fillStyle='#3f7d3a';g.fillRect(x-s*.22,y+s*.5,s*.44,s*.5)}],...FLAGS.spa.slice(1)];
+FLAGS.mexico.room=20;
 function standFlags(root,names,T,D){
   const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;

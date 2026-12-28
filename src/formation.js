@@ -105,6 +105,21 @@ const SHOTS={monza:[
   {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
   {id:'scin',t:4.5,only:'dry',at:-103,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[800,-5,7],w:17,name:'Safety car in'},
   {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ mexico:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-3,-9,12.5],to:[-11,-7.5,3],look:[[-16,0,0],[-22,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-7.4,1.3],w:10,name:'Lights out next time round'},
+  {id:'moises',t:6,at:214,who:'mid',cam:'fly',path:[[204,-14,26],[214,-8,19],[224,0,13]],look:[[232,6,0],[240,2,0],[250,0,0]],fov:[62,54],name:'Moisés Solana'},
+  {id:'ride',t:5.5,at:290,who:'player',cam:'ride',from:[4.5,-4,.5],to:[5,-3.6,.42],look:[.2,-.35,1.02],fov:[50,45],tilt:.11,name:'Magdalena Mixiuhca'},
+  {id:'lago',t:4.6,at:383,who:'mid',cam:'pan',pos:[405,-9,7.5],w:14,name:'Turn 4'},
+  {id:'eses',t:6,at:495,who:'mid',cam:'fly',path:[[492,-18,26],[503,-12,20],[514,-6,14]],look:[[518,4,0],[528,0,0],[540,0,0]],fov:[60,54],name:'The Esses'},
+  {id:'tail',t:4.6,at:576,who:'sc',cam:'pan',pos:[612,-8,7.5],w:16,name:'Turn 11'},
+  {id:'weave',t:6,at:620,who:'lead',cam:'heli',from:[19,-2.6,2.3],to:[9.5,2.5,.85],look:[-3,0,.9],fov:[31,38],name:'Warming the tyres'},
+  {id:'foro',t:8.5,at:716,who:'mid',again:1,cam:'fly',path:[[690,-6,44],[704,2,34],[716,6,24]],look:[[728,-6,2],[736,-10,3],[746,-8,4]],fov:[60,54],name:'Foro Sol'},
+  {id:'mansell',t:5.5,at:796,who:'player',cam:'heli',from:[-32,-5,12],to:[-9,-5,3],look:[8,1,1.6],fov:[50,50],name:'Nigel Mansell'},
+  {id:'pitin',t:4.2,only:'wet',at:780,who:'sc',cam:'pan',pos:[804,-9,7],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-78,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[806,-9,7],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
  spa:[
   {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[22,-9,12.5],to:[14,-7.5,3],look:[[9,0,0],[3,.5,.5]],fov:[52,44]},
   {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[38,-7.4,1.3],w:10,name:'Lights out next time round'},
@@ -124,7 +139,7 @@ const SHOTS={monza:[
 // the grid. from, to: [compass angle, angle above the ground, metres away] (degrees); from without metres: as far as the circuit
 // needs on this screen; wet: metres in heavy rain, which hides everything from high up; aim: 0 looks at the grid, 1 at the middle of the circuit
 const AIR={monza:{from:[200,17,900],to:[232,20,240],aim:.45,wet:560},yas_marina:{from:[135,30],to:[160,22,300],wet:900},bahrain:{from:[215,30],to:[245,22,300],wet:900},
-  marina_bay:{from:[35,28],to:[60,20,300],wet:900},mara_de_aris:{from:[98,30],to:[126,22,320],wet:900},spa:{from:[330,24],to:[300,22,320],wet:800},interlagos:{from:[195,30],to:[243,21,300],wet:850}};
+  marina_bay:{from:[35,28],to:[60,20,300],wet:900},mara_de_aris:{from:[98,30],to:[126,22,320],wet:900},spa:{from:[330,24],to:[300,22,320],wet:800},interlagos:{from:[195,30],to:[243,21,300],wet:850},mexico:{from:[150,30],to:[195,21,300],wet:850}};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
 const GAP=16,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);

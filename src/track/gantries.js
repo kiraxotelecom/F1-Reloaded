@@ -5,6 +5,7 @@
 //  - marina_bay: double helix beam like the bridge on the bay, on two steel trees that light up at night
 //  - mara_de_aris: two woven baskets that open into the crested crane's golden crown, a beam in black, yellow and red
 //  - interlagos: white sails on leaning lattice masts like the pit roof, a beam in the black and white pavement pattern of Sao Paulo
+//  - mexico: stepped pyramid feet, columns wound with marigolds, a beam hung with cut paper flags as on the Day of the Dead
 //  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
@@ -219,7 +220,36 @@ function interlagos(K,own,{L,R,cx}){
   for(const s of[-1,1])K.box(dark,.12,.95,.12,cx+s*2,7.35,0);
   return[5.92,-.12,dark,gr]}
 
-const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara,interlagos};
+// Mexico City: stepped stone feet, marigolds round the columns, cut paper flags along the beam
+export function picado(g,x,y,w,h,c,k){   // one flag of cut paper: scalloped foot, a flower or a smiling skull, small holes
+  g.save();g.beginPath();g.moveTo(x,y);g.lineTo(x+w,y);g.lineTo(x+w,y+h*.86);const n=6;for(let i=n;i>0;i--)g.quadraticCurveTo(x+w*(i-.5)/n,y+h*1.12,x+w*(i-1)/n,y+h*.86);g.closePath();g.fillStyle=c;g.fill();g.globalCompositeOperation='destination-out';
+  const X=x+w/2,Y=y+h*.43,r=Math.min(w,h)*.27,dot=(a,b,q)=>{g.beginPath();g.arc(a,b,q,0,7);g.fill()};
+  if(k%2){for(let i=0;i<8;i++){const a=i*Math.PI/4;g.beginPath();g.ellipse(X+Math.cos(a)*r*.68,Y+Math.sin(a)*r*.68,r*.36,r*.17,a,0,7);g.fill()}dot(X,Y,r*.16)}
+  else{for(const s of[-1,1])dot(X+s*r*.38,Y-r*.12,r*.25);g.beginPath();g.moveTo(X,Y+r*.14);g.lineTo(X-r*.11,Y+r*.4);g.lineTo(X+r*.11,Y+r*.4);g.fill();for(let i=-3;i<4;i++)g.fillRect(X+i*r*.19-r*.05,Y+r*.62-Math.abs(i)*r*.05,r*.1,r*.27);g.lineWidth=r*.09;g.beginPath();g.arc(X,Y,r*1.22,.95,2.2,true);g.stroke()}
+  for(let i=0;i<9;i++){const a=x+w*(i+.5)/9;dot(a,y+h*.075,w*.02);dot(a,y+h*.80,w*.024)}for(let i=0;i<5;i++)for(const s of[.07,.93])dot(x+w*s,y+h*(.2+i*.12),w*.022);g.restore()}
+export const PAPER=['#e4007c','#ff8a00','#00a19a','#7b2d8b','#ffc400','#0a8f4a'];
+function mexico(K,own,{L,R,cx}){
+  const stone=std(0x4b4844,.94),stone2=std(0x5d5952,.92),dark=std(0x141417,.55,.35),pink=std(0xe4007c,.55),gold=std(0xf2a900,.4,.4),leaf=std(0x1d5a2a,.8),mar=[std(0xff8a00,.85),std(0xffa416,.85),std(0xf26a00,.85)],W=L-R,Y=8.7,BH=1.65,D=.62;
+  for(const x of[R,L]){const o=x===L?1:-1,X=x+o*.35;
+    [[2.5,.5],[2.06,.5],[1.64,.5],[1.24,.5]].forEach(([w,h],i)=>{const y=.25+i*.5;K.box(i%2?stone2:stone,w,h,w,X,y,0);K.box(i===3?gold:pink,w+.02,.05,w+.02,X,y+.235,0)});   // steps, each with a painted edge
+    for(const z of[-1,1])for(let i=0;i<3;i++)K.box(gold,.2,.2,.03,X+(i-1)*.52,.26,z*1.26);
+    K.add(dark,new THREE.CylinderGeometry(.30,.36,7.9,20),X,5.9,0);
+    // garlands of marigolds wound round the column, thick at the foot and the head
+    const N=230;for(let i=0;i<N;i++){const t=i/N,a=t*Math.PI*2*6.5,y=2.15+t*7.5,r=.40+.05*Math.sin(i*1.7),q=.125+.03*((i*7)%3)/2;K.add(mar[i%3],new THREE.DodecahedronGeometry(q,0).rotateY(i),X+Math.cos(a)*r,y,Math.sin(a)*r);if(i%6===0)K.add(leaf,new THREE.ConeGeometry(.08,.3,4).rotateZ(1.3).rotateY(-a),X+Math.cos(a)*(r+.08),y-.1,Math.sin(a)*(r+.08))}
+    for(const[y,r,n]of[[2.12,.62,26],[9.95,.66,30]])for(let i=0;i<n;i++){const a=i*2.39996,q=Math.sqrt((i+.5)/n)*r;K.add(mar[i%3],new THREE.DodecahedronGeometry(.17,0).rotateY(i),X+Math.cos(a)*q,y+(r-q)*.55,Math.sin(a)*q)}}
+  // the beam
+  const w=W-.2;K.box(dark,w,BH,D*2-.06,cx,Y,0);K.box(pink,w,.12,D*2+.08,cx,Y+BH/2+.06,0);K.box(gold,w,.08,D*2+.08,cx,Y-BH/2-.04,0);
+  for(let i=0,n=Math.floor(w/.3);i<n;i++)for(const z of[-D,D])K.add(mar[i%3],new THREE.DodecahedronGeometry(.115,0).rotateY(i),R+.1+w*(i+.5)/n,Y+BH/2+.18+.05*Math.sin(i*.9),z);
+  const face=a=>art(own,w,BH,(g,W2,h)=>{const q=g.createLinearGradient(0,0,W2,0);q.addColorStop(0,'#3a0a3c');q.addColorStop(.3,'#140f16');q.addColorStop(.7,'#140f16');q.addColorStop(1,'#3a0a3c');g.fillStyle=q;g.fillRect(0,0,W2,h);
+    for(const s of[0,1])for(let i=0;i<3;i++){const x=W2*(.045+i*.062),X=s?W2-x:x,r=h*(.30-.035*i),y=h*.5;for(const[k,c,m]of[[1,'#f26a00',18],[.76,'#ff9a10',14],[.5,'#ffc23c',10]]){g.fillStyle=c;for(let j=0;j<m;j++){const a=j*Math.PI*2/m+i;g.beginPath();g.ellipse(X+Math.cos(a)*r*k*.72,y+Math.sin(a)*r*k*.72,r*k*.36,r*k*.2,a,0,7);g.fill()}}g.fillStyle='#8a3c00';g.beginPath();g.arc(X,y,r*.14,0,7);g.fill()}
+    words(g,a,W2/2,h*.42,h*.52,'#fff','900',W2*.46);words(g,'CIUDAD DE M\u00c9XICO',W2/2,h*.82,h*.18,'#ffb52e','700',W2*.46)});
+  K.add(face('KIRAVAULT'),new THREE.PlaneGeometry(w,BH).rotateY(Math.PI),cx,Y,-D-.02);K.add(face("LA' MARA"),new THREE.PlaneGeometry(w,BH),cx,Y,D+.02);
+  // cut paper under the beam, on both sides of the lights
+  const side=(w-6.4)/2;if(side>1){const FH=1.05,n=Math.max(3,Math.round(side/.95)),mk=off=>{const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*FH/side);const g=cv.getContext('2d');for(let i=0;i<n;i++)picado(g,i*1024/n+6,3,1024/n-12,cv.height*.9,PAPER[(i+off)%6],i+off);const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);return std(0xffffff,.85,0,{map:t,emissive:0xffffff,emissiveMap:t,emissiveIntensity:.22,alphaTest:.5,side:THREE.DoubleSide})};
+    [[R+.1+side/2+.35,0],[L-.1-side/2-.35,3]].forEach(([x,o])=>{const m=mk(o);for(const z of[-D+.05,D-.05]){const G=new THREE.PlaneGeometry(side-.7,FH,24,3).rotateY(Math.PI),p=G.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*3.1+z)*.05*(.5-p.getY(i)));K.add(m,G,x,Y-BH/2-.1-FH/2,z)}})}
+  for(const s of[-1,1])K.box(dark,.12,.9,.12,cx+s*2,7.4,0);
+  return[5.95,-.15,dark,pink]}
+const GANTRY={mexico,monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara,interlagos};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];
