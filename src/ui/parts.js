@@ -48,11 +48,11 @@ I.dusk=I.late;
 export const icon=k=>`<svg viewBox="0 0 24 24">${I[k]||I.day}</svg>`;
 export const skyIcon=(wx,tod)=>icon(wx&&wx!=='dry'?wx:tod==='night'?'night':tod==='dusk'||tod==='late'?'late':'day');
 // the start time on the clock that goes with each light of a circuit
-const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',late:'18:00'},marina_bay:{dusk:'19:00',night:'20:00'},yas_marina:{day:'14:00',dusk:'17:30',night:'20:00'},mara_de_aris:{day:'15:00',late:'18:00'}};
+const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',late:'18:00'},marina_bay:{dusk:'19:00',night:'20:00'},yas_marina:{day:'14:00',dusk:'17:30',night:'20:00'},mara_de_aris:{day:'15:00',late:'18:00'},interlagos:{day:'14:00',late:'17:30'}};
 export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
 // the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
 // Add more to a circuit and the screens fade from one to the next
-const PICS=Object.fromEntries(['bahrain','spa','monza','marina_bay','yas_marina'].map(t=>[t,[1,2,3,4].map(n=>[`${t}_${n}`,100])]));PICS.mara_de_aris=[1,2,3,4,5,6].map(n=>[`mara_de_aris_${n}`,100]);
+const PICS=Object.fromEntries(['bahrain','spa','monza','marina_bay','yas_marina'].map(t=>[t,[1,2,3,4].map(n=>[`${t}_${n}`,100])]));for(const t of['mara_de_aris','interlagos'])PICS[t]=[1,2,3,4,5,6].map(n=>[`${t}_${n}`,100]);
 export const picsOf=t=>PICS[t]||[];
 export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
 export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');

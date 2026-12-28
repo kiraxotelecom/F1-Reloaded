@@ -245,7 +245,11 @@ function updateSafetyCar(dt,now){
   if(!on&&!(T&&T.info.pit)){scCar.visible=false;return}
   if(!on&&scParked.T!==T){scParked.T=T;parkSafetyCar(T,scParked)}const S=on?race.sc:scParked;scCar.visible=on||!!race.form||Math.hypot(camera.position.x-S.x,camera.position.z-S.y)<350;if(!scCar.visible)return;
   const y=S.z??(T.__surfY&&T.__surfY(S.x,S.y,T.elev[S.idx]))??(T.ground?(q=>T.ground.at(q.i,q.t,q.s,T.step).z)(T.project(S.x,S.y,S.idx)):T.elev[S.idx]);   // the surface the cars stand on
-  scCar.position.set(S.x,y,S.y);scCar.rotation.set(0,-S.h,0);
+  // it stands on its four wheels like the cars do: on a slope one height and no tilt left it hanging in the air
+  let h=y,tp=0,tr=0;if(T.__surfY){const fx=Math.cos(S.h),fz=Math.sin(S.h),Y=[];for(const[a,b]of[[1.39,.83],[1.39,-.83],[-1.31,.83],[-1.31,-.83]]){const q=T.__surfY(S.x+fx*a-fz*b,S.y+fz*a+fx*b,y);if(q!=null&&Math.abs(q-y)<.8)Y.push(q)}
+    if(Y.length===4){h=(Y[0]+Y[1]+Y[2]+Y[3])/4;tp=Math.atan((Y[0]+Y[1]-Y[2]-Y[3])/2/2.7);tr=-Math.atan((Y[0]+Y[2]-Y[1]-Y[3])/2/1.66)}}
+  {const k=S._ty==null||Math.hypot(S.x-S._tx,S.y-S._tz)>8?1:1-Math.exp(-dt/.06);S._to=k===1?h-y:S._to+(h-y-S._to)*k;S._tp=k===1?tp:S._tp+(tp-S._tp)*k;S._tr=k===1?tr:S._tr+(tr-S._tr)*k;S._tx=S.x;S._tz=S.y;S._ty=1}
+  scCar.position.set(S.x,y+S._to,S.y);scCar.rotation.set(S._tr,-S.h,S._tp,'YZX');
   S.spin=(S.spin||0)-Math.min(0.3,S.v*dt/0.35);for(const w of scCar.userData.wheels)w.rotation.z=S.spin;
   const ph=(now/1000*2.6)%1,flash=!on?0:ph<0.12||(ph>0.24&&ph<0.36)?6:0.15;for(const m of scMats)m.emissiveIntensity=flash}
 // a torn-off wheel: a copy of the car's own wheel (tyre, rim, brake) thrown clear, bouncing and rolling (fx.js)

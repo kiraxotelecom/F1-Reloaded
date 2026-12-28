@@ -5,7 +5,7 @@
 //    pace for at least a lap, then "safety car in this lap" and a green-flag restart
 // Each car gets c.flagCap (m/s, or null); state.js turns it into throttle cut + braking for the AI and the player.
 import{targetSpeed,gapTo}from'./ai.js';
-import{pitLat,pickCompound}from'./pit.js';
+import{pitLat,pickCompound,laneSpeed}from'./pit.js';
 import{wrongTyre}from'./conditions.js';
 import{WAY,retire}from'./penalties.js';
 import{restartGrid}from'./state.js';
@@ -105,7 +105,7 @@ function stepSafetyCar(R,dt){const S=R.sc,T=R.track;if(!S)return;const I=T.info.
   if(S.phase==='exit'&&T.pitExit&&(S.d!=null||S.u>=I.exitAt)){const X=T.pitExit;if(S.d==null){const q=X.near(S.x,S.y);S.d=q.d;S.off=q.off}
     const q0=X.at(S.d);S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(55,q0.v)-S.v));S.d+=S.v*dt;S.off*=Math.exp(-dt*1.5);const q=X.at(S.d);S.x=q.x-Math.sin(q.h)*S.off;S.y=q.y+Math.cos(q.h)*S.off;S.h=q.h;S.z=q.z;S.inPit=true;
     const pr=T.project(S.x,S.y,S.idx);S.idx=pr.i;if(S.d>=X.len-.5){S.phase='track';S.prog=pr.i+pr.t;while(S.prog<R.cars.reduce((a,c)=>c.done||c.dnf?a:Math.max(a,c.prog),-1e9)-T.N/2)S.prog+=T.N;S.lat=pr.s;S.z=null;S.inPit=false;S.trackT=0}return}
-  if(S.phase==='exit'){const want=S.u<I.limit[1]?I.speed:55;S.v+=Math.max(-14*dt,Math.min(8*dt,want-S.v));S.u+=S.v*dt/T.step;
+  if(S.phase==='exit'){const want=S.u<I.limit[1]?laneSpeed(T,S.u):55;S.v+=Math.max(-14*dt,Math.min(8*dt,want-S.v));S.u+=S.v*dt/T.step;
     place(S,T,S.u,outLat(T));S.inPit=S.u<I.limit[1];if(S.u>I.path[I.path.length-1][0]){S.phase='track';S.prog=S.u;S.inPit=false;S.trackT=0}return}
   if(S.phase==='pitin'){const want=S.u>=I.limit[0]?I.speed:Math.max(I.speed,Math.sqrt(I.speed*I.speed+2*12*Math.max(0,(I.limit[0]-S.u)*T.step)));
     const left=(scPark(T).u-S.u)*T.step;S.v+=Math.max(-14*dt,Math.min(8*dt,Math.min(want,Math.sqrt(Math.max(0,2*5*left))+.3)-S.v));S.u+=S.v*dt/T.step;{const L=inLat(T),q=S.in0;place(S,T,S.u,q?u=>L(u)-q[1]*Math.max(0,1-(u-q[0])/10)**2:L)}S.inPit=true;

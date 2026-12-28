@@ -36,6 +36,8 @@ LOOK.spa={day:{crowd:{cut:.4,r:.95,gain:[1.45,1.42,1.4]},concrete_wall:{gain:[1.
 // Mara de Aris (Kampala): green hills on red earth, the lake, black-yellow-red paint
 const LAKE_BR=[112.0,436.0,-0.9880,-0.1547,0,230.0,-95.0,325.0];
 LOOK.mara_de_aris={...LOOK.spa,palms:true,palmNear:484,noShade:/^(props_lo|wire|ink_|ledge|leaves|roof_flat|rust_roof|bridge_(rail|cable|socket)|rail_glass|gold_|town|deck_wood)/,paths:{file:'mara_earth.webp',x:-1300,z:-1100,size:2600},lake:{file:'mara_lake.webp',box:[-1300,150,2600,800],bridge:LAKE_BR},day:{...LOOK.spa.day,ground:{mead:[.050,.098,.020],earth:[.175,.070,.036],r:1},frond:{c:[.86,1.22,.62]},water:{c:[.010,.043,.050],r:.10,water:1},runoff_teal:{c:[.008,.17,.17],grain:.7,paint:1}}};
+// Interlagos: green infield over red earth, green and yellow paint, two lakes
+LOOK.interlagos={...LOOK.spa,noShade:/^(props_lo|ink_|ledge|roof_flat|rail_glass|town|street|mural|casa|fac_|crowd)/,paths:{file:'interlagos_earth.webp',x:-1240,z:-1310,size:2600},day:{...LOOK.spa.day,runoff_green:{c:[.010,.225,.105],grain:.8,paint:1},ground:{mead:[.058,.088,.022],earth:[.138,.093,.052],r:1},town:{r:1},water:{c:[.014,.040,.040],r:.12,water:1}}};
 const LAYER={sand:-3,ground:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1,runoff_sand:1,service:1,art_tri:1,art_swirl:1,art_gold:1,art_multi:1,art_red:1,art_calli:1,art_script:1};
 const FL=1.6;   // brightest value the light map can hold
 

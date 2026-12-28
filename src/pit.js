@@ -7,6 +7,10 @@ import{tyreFor,weatherCall}from'./conditions.js';
 import{TEAMS}from'./data/teams.js';
 
 const unwrap=(T,i,from)=>{let u=i;while(u<from-T.N/2)u+=T.N;return u};
+// speed in the lane. info.pit.free (Interlagos): the lane runs on past the end of the limit, [track sample, m/s] from there; braked for in time
+export function laneSpeed(T,u,g=1){   // g: grip there is (rain, worn tyres), 1 = dry
+  const I=T.info.pit;let v=I.speed;if(!I.free||u<I.free[0][0])return v;
+  for(const[a,w]of I.free)if(u>=a)v=w*Math.sqrt(g);for(const[a,w]of I.free)if(a>u)v=Math.min(v,Math.sqrt(w*w*g+2*7*g*(a-u)*T.step));return v}
 // lateral offset of the pit lane at a (fractional) track position
 export function pitLat(T,u){const P=T.info.pit.path;if(u<=P[0][0])return P[0][1];
   for(let k=0;k<P.length-1;k++){const[a,la]=P[k],[b,lb]=P[k+1];if(u<=b)return la+(lb-la)*(u-a)/(b-a)}return P[P.length-1][1]}
@@ -166,8 +170,8 @@ c.pit=null;c.inPit=false;c.nextComp=null}
   if(way){const{L,h}=laneIn(T),D=Math.max(5,sp*.42),m=Math.min(L.length-1,way.k+Math.round(D*2)),O=P.on,f=O?Math.min(1,(m-O.k)/70):1,off=O?O.off*(1-f*f*(3-2*f)):0;   // eased onto the line over 35 m
     let a=Math.atan2(L[m][1]+Math.cos(h[m])*off-c.y,L[m][0]-Math.sin(h[m])*off-c.x)-c.h;a=Math.atan2(Math.sin(a),Math.cos(a));steer=Math.max(-1,Math.min(1,Math.atan(2*Math.sin(a)/D*WB)/steerMax(sp)))}
   // speed: limiter between the lines, walking pace to turn into the box, racing speed outside
-  let want=80;const inLimit=u>=lim[0]&&u<=lim[1];if(inLimit)want=I.speed;
-  else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
+  const grip=I.free?Math.min(1,c.gr*tyreGrip(c)*dmgGrip(c)*wheelPenalty(c).grip*.85):1;let want=80;const inLimit=u>=lim[0]&&u<=lim[1];if(inLimit)want=laneSpeed(T,u,grip);
+  else if(u<lim[0])want=Math.min(want,Math.sqrt(I.speed*I.speed+2*14*grip*Math.max(0,(lim[0]-u)*T.step-4)));   // down to the limit by the line
   // a tight bend in the entry lane (info.pit.bend: from, to, speed): slow enough for it, slower on worn or flat tyres
   if(I.bend&&u<I.bend[1]){const b=I.bend,g=c.flat&&c.flat.some(Boolean)?.72:c.tw&&Math.min(...c.tw)<.1?.85:1,v=b[2]*g;want=Math.min(want,Math.sqrt(v*v+2*11*Math.max(0,(b[0]-u)*T.step)))}
   // the bends of the way in at the grip there is (rain, worn tyres), braked for in time

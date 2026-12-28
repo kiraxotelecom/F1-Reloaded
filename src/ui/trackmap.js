@@ -8,7 +8,8 @@ const NAMES={spa:[[330,'La Source'],[1080,'Eau Rouge'],[2370,'Les Combes'],[3850
   bahrain:[[494,'Turn 1'],[1281,'Turn 4'],[2024,'Turn 8'],[2493,'Turn 10'],[3884,'Turn 13'],[4677,'Turn 14']],
   marina_bay:[[330,'Sheares'],[1750,'Memorial'],[2850,'Turn 10'],[3150,'Anderson Bridge'],[4600,'Turn 18']],
   yas_marina:[[400,'Turn 1'],[1470,'Turn 5'],[2690,'Chicane'],[3750,'Turn 9'],[4376,'Hotel'],[5121,'Turn 16']],
-  mara_de_aris:[[320,'Namaganda'],[890,'Nanozi'],[1240,'Asante'],[1940,'Awregum'],[2340,'Mubiru',1],[2790,'Namuli',1],[3550,'Kirabo C II'],[4665,'Nakibuuka']]};   // 1: a straight, the name stays where it is
+  mara_de_aris:[[320,'Namaganda'],[890,'Nanozi'],[1240,'Asante'],[1940,'Awregum'],[2340,'Mubiru',1],[2790,'Namuli',1],[3550,'Kirabo C II'],[4665,'Nakibuuka']],
+  interlagos:[[375,'S do Senna'],[900,'Reta Oposta',1],[1470,'Descida do Lago'],[2300,'Ferradura'],[2627,'Pinheirinho'],[3231,'Junção']]};   // 1: a straight, the name stays where it is
 const ease=k=>1-Math.pow(1-k,3),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 function prepare(d,T){

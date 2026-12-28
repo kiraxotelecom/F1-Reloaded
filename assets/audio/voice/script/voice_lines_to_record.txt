@@ -1228,3 +1228,49 @@ E16. NEW: tip for Mara de Aris (engineer_5.txt)
 
 [eng_trk_md]  ALREADY RECORDED
 Heavy braking into turn one. Then save some battery for the bridge.
+
+
+----------------------------------------------------------------
+C. Interlagos (interlagos_david.txt)
+----------------------------------------------------------------
+
+[com_il_01]  ALREADY RECORDED
+Welcome to Interlagos! São Paulo, Brazil, and there is no crowd in the world quite like this one.
+
+[com_il_02]  ALREADY RECORDED
+This is Brazil! Interlagos, the track between the lakes, and the noise in these grandstands is something you feel in your chest.
+
+[com_il_day]  ALREADY RECORDED
+A beautiful afternoon in São Paulo. Blue sky, warm track, and seventy one laps in a normal Grand Prix around here.
+
+[com_il_late]  ALREADY RECORDED
+The sun is going down over São Paulo, and the whole circuit has turned to gold. What a place to go racing.
+
+[com_il_rain]  ALREADY RECORDED
+Rain at Interlagos! We have seen this story before, and it is never, ever boring.
+
+[com_il_03]  ALREADY RECORDED
+Down they go through the S do Senna. Left, then right, dropping away down the hill. It carries the name of a national hero.
+
+[com_il_04]  ALREADY RECORDED
+Out onto the Reta Oposta now. This is where you pass, if you are brave enough on the brakes at the end of it.
+
+[com_il_05]  ALREADY RECORDED
+Descida do Lago, the run down to the lake. The lowest part of the circuit, and from here it is all uphill.
+
+[com_il_06]  ALREADY RECORDED
+Into the slow, twisty middle part of the lap. Patience here, the tyres are easy to overheat.
+
+[com_il_07]  ALREADY RECORDED
+Now the long climb home. Flat out, up the hill, past the grandstands, all the way to the line.
+
+[com_il_08]  ALREADY RECORDED
+They come back to the grid, and just listen to Brazil. Five lights are all that stand between us and the race.
+
+
+----------------------------------------------------------------
+E. Tip for Interlagos (interlagos_ninja.txt)
+----------------------------------------------------------------
+
+[eng_trk_il]  ALREADY RECORDED
+Okay, this is Interlagos. Good exit out of Junção, that is the key. It is flat out from there all the way up to turn one.

@@ -4,6 +4,7 @@
 //  - bahrain: two sandstone wind towers carrying a red beam with the flag's white serrated edge (five points, five lights)
 //  - marina_bay: double helix beam like the bridge on the bay, on two steel trees that light up at night
 //  - mara_de_aris: two woven baskets that open into the crested crane's golden crown, a beam in black, yellow and red
+//  - interlagos: white sails on leaning lattice masts like the pit roof, a beam in the black and white pavement pattern of Sao Paulo
 //  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
@@ -191,7 +192,34 @@ function mara(K,own,{L,R,cx}){
   for(const s of[-1,1])K.box(dark,.12,.9,.12,cx+s*2,7.45,0);
   return[5.95,-.15,dark,gold]}
 
-const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara};
+// Interlagos: the white sails and leaning masts of the pit roof, the pavement of Sao Paulo on the beam
+function paulista(g,x0,w,h){   // black and white paving stones in stepped shapes
+  g.fillStyle='#f1f0ea';g.fillRect(x0,0,w,h);const s=h/2,n=Math.ceil(w/s)+1;g.save();g.beginPath();g.rect(x0,0,w,h);g.clip();g.fillStyle='#121316';
+  for(let r=0;r<2;r++)for(let i=-1;i<n;i++){const x=x0+i*s+(r?s/2:0),y=r*s;g.beginPath();g.moveTo(x,y);g.lineTo(x+s*.5,y);g.lineTo(x+s*.5,y+s*.25);g.lineTo(x+s*.75,y+s*.5);g.lineTo(x+s*.5,y+s*.75);g.lineTo(x+s*.5,y+s);g.lineTo(x,y+s);g.lineTo(x,y+s*.75);g.lineTo(x+s*.25,y+s*.5);g.lineTo(x,y+s*.25);g.fill()}
+  g.strokeStyle='rgba(120,118,110,.22)';g.lineWidth=1;for(let q=0;q<w/9;q++){g.beginPath();g.moveTo(x0+q*9,0);g.lineTo(x0+q*9,h);g.stroke()}for(let q=0;q<h/9;q++){g.beginPath();g.moveTo(x0,q*9);g.lineTo(x0+w,q*9);g.stroke()}g.restore()}
+function interlagos(K,own,{L,R,cx}){
+  const white=std(0xf1f1ee,.5,.1),steel=std(0x9aa0a6,.4,.6),dark=std(0x17191c,.5,.4),conc=std(0x9a978f,.92),gr=std(0x009c3b,.5),ye=std(0xffcf00,.5),bl=std(0x0b2f8a,.5),sail=std(0xf6f6f2,.7,0,{side:THREE.DoubleSide}),W=L-R,Y=8.7,BH=1.7,D=.6;
+  // masts: three-sided lattice, leaning out, held back by cables
+  const T_=[];for(const[x,o]of[[R,-1],[L,1]]){
+    K.add(conc,new THREE.CylinderGeometry(.95,1.1,.55,20),x+o*.1,.27,0);const A=V(x+o*.1,.5,0),B=V(x+o*.95,13.1,0),rd=t=>.62-.5*t,P=(k,t)=>{const a=k*2.0944+(o>0?0:Math.PI);return A.clone().lerp(B,t).add(V(Math.cos(a)*rd(t),0,Math.sin(a)*rd(t)))},n=13;
+    for(let k=0;k<3;k++){K.rod(white,P(k,0),P(k,1),.075,8);for(let i=0;i<n;i++){K.rod(white,P(k,i/n),P((k+1)%3,(i+1)/n),.032,5);K.rod(white,P(k,i/n),P((k+1)%3,i/n),.028,5)}}
+    K.add(ye,new THREE.SphereGeometry(.17,14,10),B.x,B.y+.08,0);T_.push(B);
+    for(const z of[-1.75,1.75])K.rod(steel,B,V(x+o*1.7,.3,z),.022,5)}
+  // the beam
+  K.box(dark,W+.7,BH,D*2-.08,cx,Y,0);for(const[m,y,h]of[[gr,BH/2+.08,.16],[ye,-BH/2-.06,.12],[bl,-BH/2-.17,.10]])K.box(m,W+.7,h,D*2+.08,cx,Y+y,0);
+  const face=(a,b)=>art(own,W+.7,BH,(g,w,h)=>{g.fillStyle='#0b0d10';g.fillRect(0,0,w,h);const p=w*.215;paulista(g,0,p,h);paulista(g,w-p,p,h);for(const s of[0,1]){const X=q=>s?w-q:q;['#009c3b','#ffcf00'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.moveTo(X(p-h*.05+i*h*.2),0);g.lineTo(X(p+h*.18+i*h*.2),0);g.lineTo(X(p-h*.12+i*h*.2),h);g.lineTo(X(p-h*.35+i*h*.2),h);g.fill()})}
+    words(g,a,w/2,h*.42,h*.5,'#fff','900',w*.42);words(g,b,w/2,h*.82,h*.17,'#ffcf00','700',w*.42)});
+  K.add(face('KIRAVAULT','INTERLAGOS  ·  S\u00c3O PAULO'),new THREE.PlaneGeometry(W+.7,BH).rotateY(Math.PI),cx,Y,-D-.01);K.add(face("LA' MARA",'INTERLAGOS  ·  S\u00c3O PAULO'),new THREE.PlaneGeometry(W+.7,BH),cx,Y,D+.01);
+  // four sails over the beam: high at the masts, scalloped along both edges
+  const N=4,nu=12,nv=12,X0=R-.35,bw=(W+.7)/N,top=Y+BH/2,pos=[],uv=[],idx=[],pt=(u,v)=>{const q=u*N,f=q-Math.floor(q),w=Math.pow(Math.abs(2*f-1),2.1),z=v*2-1,az=Math.abs(z),lip=1.55+.3*(1-w)*0-.35*(1-w);return[X0+u*(W+.7),top+.55+(1.55+1.05*w)*(1-Math.pow(az,1.35))+(.42*(1-w))*az,z*(lip+.25*w)]};
+  for(let i=0;i<=N*nu;i++)for(let j=0;j<=nv;j++){pos.push(...pt(i/(N*nu),j/nv));uv.push(i/nu,j/nv)}for(let i=0;i<N*nu;i++)for(let j=0;j<nv;j++){const a=i*(nv+1)+j;idx.push(a,a+1,a+nv+1,a+1,a+nv+2,a+nv+1)}
+  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));sg.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));sg.setIndex(idx);sg.computeVertexNormals();K.add(sail,sg);
+  for(let i=0;i<=N;i++){const x=X0+bw*i,h=top+3.35;K.rod(white,V(x,top,0),V(x,h,0),.07,8);for(const z of[-1.75,1.75]){K.rod(steel,V(x,h,0),V(x,top+.6,z),.018,4);K.rod(white,V(x,top-.05,z*.35),V(x,top+.56,z),.04,6)}if(i<N)K.rod(steel,V(x,h,0),V(x+bw,h,0),.018,4)}
+  K.rod(steel,T_[0],V(X0,top+3.35,0),.022,4);K.rod(steel,T_[1],V(X0+bw*N,top+3.35,0),.022,4);
+  for(const s of[-1,1])K.box(dark,.12,.95,.12,cx+s*2,7.35,0);
+  return[5.92,-.12,dark,gr]}
+
+const GANTRY={monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara,interlagos};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];

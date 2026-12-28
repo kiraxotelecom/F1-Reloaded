@@ -114,6 +114,7 @@ function kerbMaterial(U,tri,yel){const m=new THREE.MeshStandardMaterial({roughne
   vec3 conc=vec3(.30,.295,.28)*(.7+.3*n1)*(.75+.25*n2);
   float red=smoothstep(.5-fw,.5+fw,ph)*(1.-smoothstep(1.-fw,1.,ph))+smoothstep(fw,0.,ph);
   vec3 paint=mix(${yel?'vec3(.80,.52,.035)':'vec3(.80,.795,.77)'},${tri?'mix(vec3(.60,.010,.010),vec3(.010,.235,.075),step(1.,mod(floor(vK.x*.5+.25),2.)))':'vec3(.60,.010,.010)'},clamp(red,0.,1.));   // tri: every other block green (Italy)
+  ${yel==='brazil'?`{float q=mod(vK.x,3.);vec3 W=vec3(.78,.78,.75),G=vec3(.006,.26,.085),Y=vec3(.86,.60,.018);paint=mix(mix(mix(W,G,smoothstep(1.-fw,1.+fw,q)),Y,smoothstep(2.-fw,2.+fw,q)),W,smoothstep(3.-fw,3.,q));}`:''}   // Interlagos: white, green, yellow
   // worn: on the rib tops, at random chips, and along the edges of the blocks
   float seam=1.-smoothstep(.0,.018+fw,abs(fract(vK.x+.5)-.5));
   float wear=clamp(smoothstep(1.3,1.7,n1*.3+n2*.75)*.6+smoothstep(.86,1.,vK.z)*.10*n2+seam*.4,0.,1.);

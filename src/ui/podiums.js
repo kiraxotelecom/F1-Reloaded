@@ -1,6 +1,6 @@
 // The podium of each circuit: its trophy, wall, steps, light, sky and crowd. podium.js builds the scene and takes these in
 // place of its plain ones; a circuit without an entry keeps the plain podium.
-import{signText}from'../brand.js';
+import{podiumText as signText}from'../brand.js';
 import * as THREE from 'three';
 import{YEAR}from'../data/tracks.js';
 
@@ -87,6 +87,23 @@ function crane(c,k){const g=new THREE.Group(),au=c.M([0xffb52c,0xe3e7ee,0xd58a4c
   // the crown: three rings of quills, the outer ones leaning furthest
   const Q=[],T=[],R=[];[[26,.056,.80,.225],[22,.044,.50,.262],[14,.026,.22,.285]].forEach(([n,r,l,len],j)=>{for(let i=0;i<n;i++){const a=(i+j*.37)/n*T2,y=.347+(.056-r)*.55,L=len*(1+.05*Math.sin(i*2.4+j)),s=Math.sin(l),e=Math.cos(l),m=[Math.cos(a)*(r+L*.5*s*.82),y+L*.5*e*1.06,Math.sin(a)*(r+L*.5*s*.82)],t=[Math.cos(a)*(r+L*s),y+L*e,Math.sin(a)*(r+L*s)];Q.push([[Math.cos(a)*r,y,Math.sin(a)*r],m,.0021,.0018],[m,t,.0018,.0012]);T.push(t);R.push(.0042)}});
   c.add(rods(Q,6),au,0,0,0,g);beads(c,T,R,au,g);return{g,hw:.072,foot:.215,H:.64}}
+
+// Interlagos: three ribbons, gold, green and silver, climb and turn like the S do Senna and open round a deep blue globe of stars
+const BRZ=['#009c3b','#ffdf00','#1b3fa8'];
+// the flag of Brazil: yellow diamond, blue globe, white band, the stars
+const brazil=(x,X,Y,w,h)=>{x.fillStyle='#009739';x.fillRect(X,Y,w,h);const cx=X+w/2,cy=Y+h/2,p=h*.085,r=h*.25;x.fillStyle='#fedd00';x.beginPath();x.moveTo(X+p,cy);x.lineTo(cx,Y+p);x.lineTo(X+w-p,cy);x.lineTo(cx,Y+h-p);x.fill();x.save();x.beginPath();x.arc(cx,cy,r,0,7);x.clip();x.fillStyle='#012169';x.fillRect(cx-r,cy-r,r*2,r*2);x.strokeStyle='#fff';x.lineWidth=r*.2;x.beginPath();x.arc(cx-r*.5,cy+r*2.05,r*2.2,-Math.PI*.75,-Math.PI*.15);x.stroke();const R=rr(12);x.fillStyle='#fff';for(let i=0;i<17;i++){x.beginPath();x.arc(cx+(R()-.5)*r*1.5,cy+r*(.12+R()*.72),r*(.028+R()*.03),0,7);x.fill()}x.beginPath();x.arc(cx+r*.2,cy-r*.52,r*.05,0,7);x.fill();x.restore()};
+// the pavement of Sao Paulo: black and white stones in stepped shapes, s = one shape
+const calcada=(x,w,h,s,dk='#17181b',lt='#e9e7df')=>{x.fillStyle=lt;x.fillRect(0,0,w,h);x.fillStyle=dk;for(let r=0;r*s<h;r++)for(let i=-1;i*s<w+s;i++){const X=i*s+(r%2?s/2:0),Y=r*s;x.beginPath();[[0,0],[.5,0],[.5,.25],[.75,.5],[.5,.75],[.5,1],[0,1],[0,.75],[.25,.5],[0,.25]].forEach(([a,b],k)=>x[k?'lineTo':'moveTo'](X+a*s,Y+b*s));x.fill()}
+  const R=rr(8),g=s/9;for(let y=0;y<h;y+=g)for(let i=0;i<w;i+=g){x.fillStyle=`rgba(${R()<.5?'255,250,235':'0,0,0'},${R()*.13})`;x.fillRect(i,y,g,g)}x.fillStyle='rgba(70,68,62,.34)';for(let y=0;y<h;y+=g)x.fillRect(0,y,w,Math.max(1,g*.1));for(let i=0;i<w;i+=g)x.fillRect(i,0,Math.max(1,g*.1),h)};
+function sampa(c,k){const g=new THREE.Group(),me=c.M([0xffb52c,0xe3e7ee,0xd58a4c][k],.16,1,{envMapIntensity:2.2}),ag=c.M(0xeceff4,.14,1,{envMapIntensity:2.1}),gr=c.M(0x0a8f42,.2,.45,{envMapIntensity:1.6}),dk=c.M(0x111215,.25,.4);
+  lathe(c,g,dk,[[0,0],[.078,0],[.083,.005],[.083,.05],[.079,.056],[.03,.06]]);lathe(c,g,me,[[.0835,.0],[.0855,.004],[.0835,.009]]);lathe(c,g,me,[[.0835,.045],[.0855,.05],[.0825,.056]]);
+  const bt=c.cv(1024,96,(x,w,h)=>calcada(x,w,h,h/2,'#101114','#f1efe8'));lathe(c,g,c.M(0xffffff,.35,.1,{map:bt}),[[.0838,.012],[.0838,.042]]);lathe(c,g,me,[[.06,.056],[.05,.062],[.034,.066],[.026,.08],[.02,.088],[0,.09]]);
+  // one ribbon: turns 1.25 rounds on the way up, narrow at the waist, a leaf's point at the top
+  const rad=v=>.030+.030*Math.pow(1-Math.min(1,v/.3),2)+.052*Math.pow(Math.max(0,Math.min(1,(v-.36)/.42)),1.35)-.030*Math.pow(Math.max(0,(v-.78)/.22),2),W=v=>(.036+.020*Math.sin(Math.PI*Math.min(1,v*1.05)))*Math.min(1,Math.pow((1-v)*3.4,.7)+.02);
+  [me,gr,ag].forEach((m,j)=>{const q=surf(90,20,(v,b)=>{const a=j/3*T2+v*T2*.72,r=rad(v),t=b*T2,w=Math.cos(t)*W(v),d=Math.sin(t)*.0052,l=a+w/r*.72,R=r+d;return[Math.cos(l)*R,.062+v*.535+w*.62,Math.sin(l)*R]});c.add(q,m,0,0,0,g).castShadow=true});
+  const st=c.cv(1024,512,(x,w,h)=>{const q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#1c49b8');q.addColorStop(1,'#071a55');x.fillStyle=q;x.fillRect(0,0,w,h);x.fillStyle='#fff';const R=rr(27);for(let i=0;i<54;i++){const X=R()*w,Y=h*(.12+R()*.76),r=2.5+R()*5;x.beginPath();for(let p=0;p<10;p++){const a=p/10*T2-Math.PI/2,z=p%2?r*.42:r;x[p?'lineTo':'moveTo'](X+Math.cos(a)*z,Y+Math.sin(a)*z)}x.fill()}});
+  c.add(new THREE.SphereGeometry(.057,40,28),c.M(0xffffff,.1,.35,{map:st,envMapIntensity:1.8}),0,.475,0,g);lathe(c,g,me,[[0,.405],[.02,.408],[.034,.42],[.036,.426],[.03,.43]]);
+  return{g,hw:.056,foot:.2,H:.6}}
 
 // ---- walls
 const cells=(c,n,m,w,h,f)=>{for(let r=0;r<n;r++)for(let q=0;q<m;q++)f(r,q,(q-(m-1)/2)*w,h*(r+.5))};
@@ -270,5 +287,48 @@ export const PODIUM={
         skin=c.cv(256,256,(x,w,h)=>{const q=x.createRadialGradient(w/2,h/2,10,w/2,h/2,w/2);q.addColorStop(0,'#cdb68a');q.addColorStop(.5,'#eadbb8');q.addColorStop(1,'#d9c398');x.fillStyle=q;x.fillRect(0,0,w,h);const R=rr(4);x.fillStyle='rgba(110,70,35,.28)';for(let i=0;i<5;i++){x.beginPath();x.ellipse(R()*w,R()*h,20+R()*34,14+R()*20,R()*3,0,7);x.fill()}}),hm=c.M(0xffffff,.62,.02,{map:hide}),sm=c.M(0xffffff,.6,0,{map:skin}),
         drum=(X,z,r,h)=>{const g=new THREE.Group();g.position.set(X,0,z);const p=[[.42,0],[.46,.03],[.60,.22],[.78,.48],[.94,.76],[1,.92],[.99,.985],[.95,1]].map(([a,b])=>new THREE.Vector2(a*r,b*h));const d=c.add(new THREE.LatheGeometry(p,40),hm,0,0,0,g);d.castShadow=d.receiveShadow=true;const s=c.add(new THREE.CircleGeometry(r*.955,40),sm,0,h*.999,0,g);s.rotation.x=-Math.PI/2;s.receiveShadow=true;return g};
       const at=c.add(new THREE.BoxGeometry(.01,.01,.01),hm,0,-.05,0);for(const s of[-1,1])for(const[X,z,r,h]of[[2.62,-.35,.40,.98],[3.12,.28,.31,.74],[2.52,.42,.23,.52]])at.add(drum(s*X,z,r,h));at.position.y=0},
-    plate:{y:3.4,k:1.12,n:0,flash:0}}
+    plate:{y:3.4,k:1.12,n:0,flash:0}},
+
+  interlagos:{trophy:sampa,name:'SÃO PAULO GRAND PRIX',brands:['kiravault_dark','lamara','mindstrike','kiravault_light'],day:true,
+    hemi:[0xffecd2,0x6d6a58,1.0],key:[0xffecd0,46],fill:1.1,rims:[[0xffcf92,28],[0xffe2b4,28]],env:.72,deck:0x2a2b2e,carpet:0x0d3a22,
+    lip:[2.9,2.1,.10],title:['#04331d','#0a8f42','#04331d','#ffdf00'],confetti:['#ffdf00','#12a64c','#f4f4f0','#ffdf00','#2a55c8'],
+    step:{bg:['#eeb200','#a87400'],num:'#06341d',draw(x,w,h){x.fillStyle='#009c3b';x.fillRect(0,h-34,w,34);x.fillStyle='#1b3fa8';x.fillRect(0,h-12,w,12)}},side:0xa67c02,top:0x1f2226,
+    shirts:['#ffdf00','#ffdf00','#f7d117','#12934a','#f1efe9','#ffdf00','#1b3fa8','#1f1f24','#c4161c','#12934a'],flags:['#ffdf00','#009c3b','#1b3fa8'],tri:BRZ,flag:brazil,
+    front:{key:[.22,.19,.14],amb:[.05,.055,.06],rim:[.26,.21,.14],dir:[.2,.8,-.6]},
+    // the shapes of Brazil's flag drawn in light on a near black screen, the towers of Sao Paulo along the foot; over it the white sails of the pit roof
+    top:5.0,hi:5.5,nolamps:true,led:{y:4.0,z:-1.67,w:1.12,h:.7},
+    wall(c,W,Z){const H=4.5,t=c.cv(2048,Math.round(2048*H/W),(x,w,h)=>{const m=w/W,q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#060d0a');q.addColorStop(.5,'#06200f');q.addColorStop(1,'#083f24');x.fillStyle=q;x.fillRect(0,0,w,h);
+        const cy=h-1.5*m,D=(a,b)=>{x.beginPath();x.moveTo(w/2-a*m,cy);x.lineTo(w/2,cy-b*m);x.lineTo(w/2+a*m,cy);x.lineTo(w/2,cy+b*m);x.closePath()};
+        const g=x.createRadialGradient(w/2,cy,.3*m,w/2,cy,3*m);g.addColorStop(0,'rgba(255,205,40,.20)');g.addColorStop(1,'rgba(255,200,0,0)');x.fillStyle=g;x.fillRect(0,0,w,h);
+        const y0=x.createLinearGradient(0,cy-1.6*m,0,cy+1.6*m);y0.addColorStop(0,'#c99400');y0.addColorStop(.5,'#7d5600');y0.addColorStop(1,'#2e2206');D(2.42,1.6);x.fillStyle=y0;x.fill();const y1=x.createRadialGradient(w/2,cy,.9*m,w/2,cy,1.7*m);y1.addColorStop(0,'rgba(255,205,40,.55)');y1.addColorStop(1,'rgba(255,190,0,0)');x.fillStyle=y1;x.fill();x.strokeStyle='#ffd91a';x.lineWidth=.035*m;x.stroke();x.lineJoin='miter';D(2.62,1.735);x.strokeStyle='rgba(255,223,0,.55)';x.lineWidth=.022*m;x.stroke();D(2.80,1.855);x.strokeStyle='rgba(255,223,0,.22)';x.stroke();
+        const b=x.createRadialGradient(w/2-.3*m,cy-.4*m,.1*m,w/2,cy,1.02*m);b.addColorStop(0,'#2450c4');b.addColorStop(1,'#040f33');x.fillStyle=b;x.beginPath();x.arc(w/2,cy,.98*m,0,7);x.fill();x.save();x.clip();x.strokeStyle='#f4f4f0';x.lineWidth=.13*m;x.beginPath();x.arc(w/2-.45*m,cy+2.05*m,2.2*m,-Math.PI*.8,-Math.PI*.1);x.stroke();const R=rr(12);x.fillStyle='#fff';for(let i=0;i<34;i++){const X=w/2+(R()-.5)*1.8*m,Y=cy+(R()-.35)*1.3*m;x.globalAlpha=.4+R()*.6;x.beginPath();x.arc(X,Y,(.008+R()*.016)*m,0,7);x.fill()}x.globalAlpha=1;x.restore();
+        // the towers along the foot, their windows lit
+        for(const[col,lo,hi,sd]of[['#0a4428',.55,1.15,5],['#05170e',.25,.85,9]]){const Q=rr(sd);for(let X=-.1*m;X<w;){const bw=(.10+Q()*.17)*m,far=Math.min(1,Math.abs(X+bw/2-w/2)/(1.5*m)),bh=(lo+(hi-lo)*Q())*m*(.35+.65*far*far);x.fillStyle=col;x.fillRect(X,h-bh,bw+1,bh);if(Q()<.22)x.fillRect(X+bw*.45,h-bh-.2*m,.012*m,.2*m);if(sd===9)for(let v=h-bh+.04*m;v<h;v+=.052*m)for(let u=X+.02*m;u<X+bw-.03*m;u+=.036*m)if(Q()<.3){x.fillStyle=Q()<.7?'rgba(255,214,120,.75)':'rgba(190,225,255,.55)';x.fillRect(u,v,.016*m,.024*m)}X+=bw+(Q()<.25?.03*m:0)}}
+        stripes(x,w,h,m*.062,['#ffdf00','#12a64c','#2a55c8'],.225);
+        const y=h-3.36*m,F=z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`;const bk=x.createLinearGradient(0,y-.34*m,0,y+.42*m);bk.addColorStop(0,'rgba(5,20,13,0)');bk.addColorStop(.3,'rgba(5,20,13,.85)');bk.addColorStop(.75,'rgba(5,20,13,.85)');bk.addColorStop(1,'rgba(5,20,13,0)');x.fillStyle=bk;x.fillRect(.4*m,y-.34*m,w-.8*m,.76*m);
+        x.textBaseline='middle';x.textAlign='left';x.save();x.transform(1,0,-.3,1,w/2-1.42*m+.3*y,0);x.fillStyle='#f4f4f0';x.fillRect(-.315*m,y-.215*m,.63*m,.43*m);brazil(x,-.3*m,y-.2*m,.6*m,.4*m);x.restore();
+        x.fillStyle='#fff';fit(x,'SÃO PAULO GRAND PRIX',.28*m,2.84*m,F);x.fillText('SÃO PAULO GRAND PRIX',w/2-1.01*m,y-.05*m);x.font=`700 ${.135*m}px ${FONT}`;x.fillStyle='#ffdf00';x.fillText('INTERLAGOS  '+YEAR,w/2-.99*m,y+.17*m);
+        x.textAlign='center';for(const[T,o,k]of[['KIRAVAULT',-1,'#ffffff'],["LA' MARA",1,'#ffdf00']]){x.font=`800 ${.17*m}px ${FONT}`;x.fillStyle=k;signText(x,T,w/2+o*1.93*m,h-2.62*m,.9*m)}
+        lcd(x,w,h)});
+      c.add(new THREE.BoxGeometry(W+.12,H+.1,.12),c.M(0x101412,.5,.3),0,H/2,Z).receiveShadow=true;c.add(new THREE.PlaneGeometry(W,H),c.B({map:t,color:0xdcdcdc}),0,H/2,Z+.064);
+      const wh=c.M(0xf1f1ee,.45,.15),lt=c.B({color:new THREE.Color(.25,2.3,.75)});c.add(new THREE.BoxGeometry(W+.14,.05,.17),wh,0,H+.045,Z);for(const s of[-1,1]){c.add(new THREE.BoxGeometry(.05,H+.07,.17),wh,s*(W/2+.07),H/2+.03,Z);c.add(new THREE.BoxGeometry(.012,H,.02),lt,s*(W/2+.07),H/2,Z+.095)}
+      // the sails: four fields, high at the masts, scalloped along the front, held by leaning lattice masts and cables
+      const N=4,A=W/2+.42,sail=c.M(0xf7f7f3,.75,0,{side:THREE.DoubleSide,emissive:0xffe6c0,emissiveIntensity:.42}),L=[],ST=[],top=H+.20;
+      c.add(surf(96,16,(v,b)=>{const u=v*N,f=u-Math.floor(u),e=Math.pow(Math.abs(2*f-1),2.1),z=b*2-1,az=Math.abs(z);return[-A+v*2*A,top+(.42+.42*e)*(1-Math.pow(az,1.5))+(.36*(1-e)+.02)*az,Z+.12+z*(.48+.30*e)]}),sail).castShadow=false;
+      for(let i=0;i<=N;i++){const X=-A+i*2*A/N,P=[X,top+.92,Z+.12];L.push([[X,i%N?H-.02:top+.02,Z+(i%N?0:.12)],P,.022,.016]);for(const z of[-1,1])ST.push([P,[X,top+.03,Z+.12+z*.78],.005,.005]);if(i<N)ST.push([P,[X+2*A/N,top+.92,Z+.12],.005,.005])}
+      for(const s of[-1,1]){const p=[s*(A+.05),0,Z-.25],q=[s*(A+.62),H+1.5,Z+.05],at=(k,v)=>{const a=k*T2/3+(s>0?0:Math.PI),r=.13*(1-.72*v);return[p[0]+(q[0]-p[0])*v+Math.cos(a)*r,p[1]+(q[1]-p[1])*v,p[2]+(q[2]-p[2])*v+Math.sin(a)*r]};for(let k=0;k<3;k++){L.push([at(k,0),at(k,1),.018,.014]);for(let i=0;i<16;i++)L.push([at(k,i/16),at((k+1)%3,(i+1)/16),.008,.008])}ST.push([q,[s*A,top+.92,Z+.12],.007,.007],[q,[s*(A+.95),0,Z-.6],.007,.007])}
+      c.add(rods(L,8),wh).castShadow=false;c.add(rods(ST,5),c.M(0x9aa0a6,.35,.7)).castShadow=false},
+    frame(){},
+    // a wide curved stage paved like Sao Paulo's streets; green front, light in yellow, green and blue; a bed of tropical plants on each side
+    stage(c){const E=(a,k=1)=>[Math.sin(a)*4.3*k,-1.5+Math.cos(a)*3.35*k],pv=c.cv(1024,1024,(x,w,h)=>calcada(x,w,h,128,'#1d1e22','#c9c6bd'));pv.wrapS=pv.wrapT=THREE.RepeatWrapping;
+      const fl=surf(24,96,(v,b)=>{const[x,z]=E((b-.5)*T2,v+1e-3);return[x,0,z]}),P=fl.attributes.position,U=fl.attributes.uv;for(let i=0;i<U.count;i++)U.setXY(i,P.getX(i)/2.6,P.getZ(i)/2.6);c.add(fl,c.M(0xffffff,.55,.05,{map:pv,side:THREE.DoubleSide})).receiveShadow=true;
+      c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.7);return[x,-.62+v*.6,z]}),c.B({map:fascia(c,['KIRAVAULT',"LA' MARA",'MINDSTRIKE'],'#052a18',4096,300),color:0xdcdcdc,side:THREE.DoubleSide}));for(const[y,k,q]of[[-.02,1.004,[2.9,2.1,.1]],[-.62,1.008,[.15,1.9,.55]],[-.67,1.01,[.25,.6,3]]])c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.8,k);return[x,y+v*.032,z]}),c.B({color:new THREE.Color(...q),side:THREE.DoubleSide}));
+      rail(c,a=>E(a*1.2,.985),10,.74,false);
+      const R=rr(14),leaf=surf(14,4,(v,b)=>{const u=(b-.5)*2,w=.085*Math.sin(Math.PI*Math.pow(Math.min(1,v*1.0),.8))*(v>.22?1:v/.22*.6+.08);return[u*w,v*.86-.16*v*v*v,.36*v*v+Math.abs(u)*w*.45]}),lm=c.M(0x1f7a35,.5,.02,{side:THREE.DoubleSide}),n=52,q=c.keep(new THREE.InstancedMesh(c.keep(leaf),lm,n)),o=new THREE.Object3D(),col=new THREE.Color(),box=c.add(new THREE.BoxGeometry(.01,.01,.01),lm,0,-.1,0);
+      const pet=surf(5,3,(v,b)=>[(b-.5)*.036*Math.sin(Math.PI*(v*.94+.05)),v*.19,.02*v]),fm=c.keep(new THREE.InstancedMesh(c.keep(pet),c.M(0xffffff,.5,0,{side:THREE.DoubleSide}),30)),pot=c.M(0xe9e7df,.6,.05);let k=0,j=0;
+      for(const s of[-1,1])for(const[X,z,r]of[[2.72,-.30,.27],[3.26,.24,.23]]){const t=c.add(new THREE.CylinderGeometry(r,r*.8,.46,32),pot,s*X,.23,z);t.castShadow=t.receiveShadow=true;c.add(new THREE.CylinderGeometry(r*1.003,r*.985,.05,32),c.M(0x009c3b,.4,.1),s*X,.42,z);
+        for(let i=0;i<13;i++){const a=i*2.4;o.position.set(s*X+Math.cos(a)*r*.35,.42,z+Math.sin(a)*r*.35);o.rotation.set(.05+R()*.38,a,0,'YXZ');o.scale.setScalar((.62+R()*.5)*(r/.25));o.updateMatrix();q.setMatrixAt(k,o.matrix);q.setColorAt(k++,col.setHSL(.33+R()*.05,.5,.5+R()*.35))}
+        for(let f=0;f<(r>.25?2:1);f++){const fx=s*X+(f?-.12:.1),fz=z+.1,fy=.98+f*.14;c.add(new THREE.CylinderGeometry(.009,.012,fy-.42,8),lm,fx,(fy+.42)/2,fz);for(let i=0;i<5;i++){o.position.set(fx,fy,fz);o.rotation.set(.1,0,(i-1.6)*-.34*s,'YXZ');o.scale.setScalar(1.05);o.updateMatrix();fm.setMatrixAt(j,o.matrix);fm.setColorAt(j++,col.set(i===4?'#2348c8':i%2?'#ff9a14':'#ff7a0c'))}}}
+      q.count=k;fm.count=j;q.castShadow=true;box.parent.add(q,fm)},
+    plate:{y:3.6,k:1.12,n:0,flash:0}}
 };

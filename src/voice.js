@@ -124,11 +124,12 @@ function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.w
     say('eng',[boxFor(W,p,k)],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 // ---- the formation lap: the commentator talks about what the camera shows (shots: formation.js), the engineer comes in on the player's car ----
-const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp',mara_de_aris:'md'};
-const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02'],mara_de_aris:['com_md_01','com_md_02']};
+const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp',mara_de_aris:'md',interlagos:'il'};
+const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02'],mara_de_aris:['com_md_01','com_md_02'],interlagos:['com_il_01','com_il_02']};
 const PLACE={monza:{t1:'com_mz_06',heli:'com_mz_07',parabolica:'com_mz_08'},bahrain:{t1:'com_ba_03',heli:'com_ba_04',arrive:'com_ba_05'},yas_marina:{hairpin:'com_ym_03',tail:'com_ym_04',drone:'com_ym_05'},
   marina_bay:{weave:'com_mb_03',ride:'com_mb_04',drone:'com_mb_05',tail:'com_mb_06'},spa:{source:'com_sp_03',drone:'com_sp_04',weave:'com_sp_05',pouhon:'com_sp_06',arrive:'com_sp_07'},
-  mara_de_aris:{stands:'com_md_03',mosque:'com_md_04',clock:'com_md_05',weave:'com_md_06',drone:'com_md_07',arrive:'com_md_08'}};
+  mara_de_aris:{stands:'com_md_03',mosque:'com_md_04',clock:'com_md_05',weave:'com_md_06',drone:'com_md_07',arrive:'com_md_08'},
+  interlagos:{drone:'com_il_03',ride:'com_il_04',lago:'com_il_05',pinheiro:'com_il_06',subida:'com_il_07',arrive:'com_il_08'}};
 function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=s;const id=R.track.info.id,k=PRE[id],still=()=>R.form===F&&F.shot===s,wet=!!(R.wx&&R.wx.rain>.05);
   const 
     once=(ch,a)=>{const L=a.filter(x=>x&&!S.said.has(x));if(L.length){const x=pick(...L);S.said.add(x);say(ch,[x],2,still)}},com=(...a)=>once('com',a),eng=(...a)=>once('eng',a),place=(PLACE[id]||{})[s.id];

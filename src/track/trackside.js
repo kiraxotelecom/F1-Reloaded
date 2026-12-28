@@ -164,6 +164,9 @@ FLAGS.spa=[[.5,(g,w,h)=>['#0c0c0c','#fdda24','#ef3340'].forEach((k,i)=>{g.fillSt
 // Kampala: black, yellow and red twice over, the crested crane on a white disc
 FLAGS.mara_de_aris=[[.62,(g,w,h)=>{bars('#0c0c0c','#fcdc04','#d90000','#0c0c0c','#fcdc04','#d90000')(g,w,h);g.fillStyle='#f6f6f6';g.beginPath();g.arc(w/2,h/2,h*.215,0,7);g.fill();g.strokeStyle='#3a3d42';g.lineWidth=h*.05;g.lineCap='round';g.beginPath();g.moveTo(w*.475,h*.62);g.quadraticCurveTo(w*.54,h*.5,w*.5,h*.4);g.stroke();g.strokeStyle='#d9a514';g.lineWidth=h*.02;for(let i=-2;i<3;i++){g.beginPath();g.moveTo(w*.5,h*.39);g.lineTo(w*.5+i*h*.035,h*.32);g.stroke()}g.fillStyle='#d90000';g.fillRect(w*.505,h*.41,h*.04,h*.06)}],[.1,word('#0a9a9c','#fff','KIRAVAULT')],[.1,word('#f2c200','#111','MINDSTRIKE')],...FLAGS.uae.slice(3)];
 FLAGS.mara_de_aris.room=11;   // m2 to a moving fan: big stands, painted rows fill up the rest
+// Brazil
+FLAGS.interlagos=[[.62,(g,w,h)=>{g.fillStyle='#009c3b';g.fillRect(0,0,w,h);g.fillStyle='#ffdf00';g.beginPath();g.moveTo(w/2,h*.09);g.lineTo(w*.93,h/2);g.lineTo(w/2,h*.91);g.lineTo(w*.07,h/2);g.fill();g.fillStyle='#002776';g.beginPath();g.arc(w/2,h/2,h*.23,0,7);g.fill();g.strokeStyle='#f6f6f6';g.lineWidth=h*.04;g.beginPath();g.arc(w*.44,h*.82,h*.37,-1.95,-.72);g.stroke()}],...FLAGS.spa.slice(1)];
+FLAGS.interlagos.room=20;
 function standFlags(root,names,T,D){
   const set=new Set(names),A=new THREE.Vector3(),B=new THREE.Vector3(),C=new THREE.Vector3(),n=new THREE.Vector3(),spots=[],people=[];root.updateMatrixWorld(true);let seed=4242;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
   root.traverse(o=>{if(!o.isMesh||!set.has(o.material.name))return;const P=o.geometry.attributes.position,ix=o.geometry.index,nt=(ix?ix.count:P.count)/3;
