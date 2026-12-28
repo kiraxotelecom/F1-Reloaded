@@ -3,7 +3,7 @@
 import{WEATHER}from'../conditions.js';
 import{padButtons,activePad,padDir,DIR}from'../input.js';
 import{focusables as inside,pick,stepRange}from'./nav.js';
-import{rollDriver,cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps,AI_LEVELS}from'../state.js';
+import{rollWeather,rollDriver,cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps}from'../state.js';
 import{profile,levelOf,levelSpan}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
 import{TEAMS}from'../data/teams.js';
@@ -19,7 +19,7 @@ import * as GP from'../weekend.js';
 import{hubHTML,paintHub,paintHeadline,paintNews,paintResult}from'./weekend.js';
 import{flagSVG}from'./flags.js';
 import{tyreLaps,lapRange}from'../physics.js';
-import{BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRES,GRIP,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
+import{LEVELS as LVL,levelBars,BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRES,GRIP,TYRE_SVG,SLIDERS,PRESETS,slider,moveSlider,presetOf,presets,movePresets,icon,SETUP_DEFAULT,BLUE,VIOLET,GREEN,YELLOW,ORANGE,RED}from'./parts.js';
 
 const $=id=>document.getElementById(id);
 const cool=()=>cfg.weather==='heavy'?10:cfg.weather==='light'?7:0;   // rain cools the air (and the road, to near the air)
@@ -47,8 +47,7 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
  <nav class="hm" aria-label="Main menu">
   <button class="hb" data-now style="--i:0"><b>Race now</b><small class="always" id="h-sub"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
   <button class="hb" data-go="gp" style="--i:1"><b>Grand Prix</b><small id="h-gp"></small><span class="hph"><u class="sl"></u><u class="sl"></u></span></button>
-  <button class="hb" data-settings style="--i:2"><b>Settings</b><small>Controls, driving aids, picture and sound</small></button>
-  <button class="hop" data-go="opts" style="--i:3">Change driver, rivals and race length ›</button></nav>
+  <button class="hb" data-settings style="--i:2"><b>Settings</b><small>Controls, driving aids, picture and sound</small></button></nav>
  <p class="hsn">Career, Championship and 2-Player come later</p>
  <div class="hky"><kbd class="key">↑</kbd><kbd class="key">↓</kbd><kbd class="pad">✥</kbd><span>Move</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Select</span></div>
  <div class="hnm" id="h-cap"></div></section>
@@ -71,11 +70,12 @@ export function initMenu({onStart,onSettings,onSession,onSkip,onLeaveWeekend}){
  <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change car</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Continue</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span><kbd class="key tc">Drag</kbd><kbd class="pad tc">R</kbd><span class="tc">Turn the car</span></div>
  <button class="dmx"></button></section>
 <section class="scr" id="m-track">${BACKDROP}
- <h1 class="dti wd">Choose your circuit</h1><span class="dlv wd" id="k-lv"></span>
+ <h1 class="dti wd" id="k-ttl"></h1><span class="dlv wd" id="k-lv"></span>
  <div class="tin" id="k-info"></div><canvas class="tmp" id="k-map"></canvas>
  <div class="tow" id="k-cfg"></div><div class="tsm" id="k-strip"></div>
- <button class="dgo wd" data-cont id="k-go">Continue <span>›</span></button>
- <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change circuit</span><kbd class="key">T</kbd><kbd class="pad">X</kbd><span>Start time</span><kbd class="key">W</kbd><kbd class="pad">Y</kbd><span>Weather</span><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Continue</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span></div></section>
+ <div class="nwx"><button class="nwd" data-pilot id="k-drv"></button><button class="nwr" data-roll>${icon('random')}Randomize</button></div>
+ <button class="dgo wd" data-cont id="k-go"></button>
+ <div class="hky"><kbd class="key">←</kbd><kbd class="key">→</kbd><kbd class="pad">✥</kbd><span>Change circuit</span><b class="tkg"><kbd class="key">T</kbd><kbd class="pad">X</kbd><span>Start time</span><kbd class="key">W</kbd><kbd class="pad">Y</kbd><span>Weather</span></b><b class="tkn"><kbd class="key">R</kbd><kbd class="pad">X</kbd><span>Randomize</span><kbd class="key">D</kbd><kbd class="pad">Y</kbd><span>Driver</span></b><kbd class="key">Enter</kbd><kbd class="pad a">A</kbd><span>Select</span><kbd class="key">Esc</kbd><kbd class="pad b">B</kbd><span>Back</span></div></section>
 <section class="scr" id="m-setup">
  <div class="dst"><div class="sgr"><i></i><s></s></div><div class="cnm wd" id="s-big"></div><i class="spc" id="s-pic"></i><canvas class="swt" id="s-air" width="1220" height="716"></canvas>
   <div class="stg f"><b class="wd" id="s-tf"></b>Front grip</div><div class="stg r"><b class="wd" id="s-tr"></b>Rear grip</div><div class="stg u">Floor suction<b class="wd" id="s-tu"></b></div></div>
@@ -103,7 +103,7 @@ ${hubHTML()}
     go(`assets/ui/home/hero/${code}.webp`,false,()=>go(`assets/ui/drivers/full/${code}.webp`,true))}
   const teamIdx=()=>Math.max(0,TEAMS.findIndex(t=>t.id===playerTeam()));
   let trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track&&!t.soon));
-  const FLOW=['main','driver','team','track','setup'],flow=()=>gp?FLOW:FLOW.filter(s=>s!=='track');   // Race now: any circuit, so none is chosen
+  const flow=()=>gp?['main','driver','team','track','setup']:['main','track','driver','team'];   // Race now: one screen, from which the driver and the car can be changed; the car's setup is in the garage
   let gp=false,step=0,sure=0,after=null;   // gp: choosing for a Grand Prix weekend; step: 0 race, 1 tyres, 2 car
   const team=()=>TEAMS[teamIdx()];
 
@@ -116,7 +116,7 @@ ${hubHTML()}
   const DRV_EVERY=3e5;let drvAt=performance.now(),drvOf='';
   function paintMe(){const P=drv();if(P.code!==drvOf){drvOf=P.code;drvAt=performance.now()}
     const T=TEAMS.find(t=>t.id===P.team)||team(),[first,...rest]=P.name.split(' ');
-      paintLevel(NAMEC[T.id]||T.color,{racing_bulls:'#7d9bee',cadillac:'#666e78'}[T.id]);$('h-sub').textContent=`Any circuit, weather and time. ${(AI_LEVELS[cfg.aiLevel]||AI_LEVELS.medium).n} rivals`;
+      paintLevel(NAMEC[T.id]||T.color,{racing_bulls:'#7d9bee',cadillac:'#666e78'}[T.id]);$('h-sub').textContent='A random race, or one of your own choice';
       const cap=$('h-cap');cap.style.setProperty('--tc',NAMEC[T.id]||T.color);cap.innerHTML=`<b class="wd">${P.num}</b><div><small class="wd">${esc(first)}</small><strong class="wd">${esc(rest.join(' '))}</strong></div>`;
       cap.style.animation='none';cap.offsetWidth;cap.style.animation='';hero(P.code)}
   setInterval(()=>{if(cur!=='main'||document.hidden||!root.classList.contains('on')||performance.now()-drvAt<DRV_EVERY)return;
@@ -129,7 +129,7 @@ ${hubHTML()}
       gpShow();
       {const w=GP.weekend(),s=w&&GP.current();$('h-gp').textContent=s?`Next: ${s.id==='R'?'the race':s.id==='S'?'the sprint':s.type==='practice'?'practice':s.id} at the ${GP.gpName()}`:'A whole weekend: practice, qualifying and the race'}
       requestAnimationFrame(()=>focusFirst())}
-    else requestAnimationFrame(()=>{const s=root.querySelector(':is(#m-driver,#m-team,#m-track,#m-gpn).on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&(document.activeElement===document.body||!document.activeElement.offsetParent))s.focus({preventScroll:true})});
+    else requestAnimationFrame(()=>{const s=root.querySelector(gp?':is(#m-driver,#m-team,#m-track,#m-gpn).on .sel':':is(#m-driver,#m-team).on .sel')||root.querySelector('.scr.on [data-cont]');if(s&&(document.activeElement===document.body||!document.activeElement.offsetParent))s.focus({preventScroll:true})});
     if(name==='driver'){paintDriver(true)}
     if(name==='team'){paintTeam()}
     if(name==='track')showTrack(true);
@@ -222,19 +222,27 @@ ${hubHTML()}
   const kPics=backPictures($('m-track')),gPics=backPictures($('m-gp'));
   let tmap=null,gmap=null,drop='';   // drop: the list that is open, tod or wx
   const WXL=[['random','Random'],['dry','Dry'],['light','Light rain'],['heavy','Heavy rain'],['mixed','Changing']];
+  const AGG=[['low','Low',GREEN],['medium','Medium',YELLOW],['high','High',RED]],GRIDS=[2,6,10,16,22];   // 22 = the full field (11 teams x 2)
+  const dot=c=>`<em class="tdo" style="--k:${c}"></em>`;
   const timesOf=T=>T.times?[...T.times.map(t=>[t,clockAt(T.id,t)]),['random','Random']]:[['day',clockAt(T.id)]],timeNow=T=>!T.times?'day':cfg.todRnd?'random':T.times.includes(timeOf.v)?timeOf.v:T.times[0],wxNow=()=>cfg.wxRnd?'random':cfg.weather||'dry';
   const bigName=(el,w)=>{const h=el.querySelector('h2'),f=w*parseFloat(getComputedStyle(h).fontSize)/98/h.offsetWidth;if(f<1)h.style.fontSize=`calc(${98*f}*var(--u))`};
-  function paintSky(){const T=TRACKS[trackIdx],it=(k,name,L,v)=>{const[,n]=L.find(q=>q[0]===v)||L[0],ic=v=>icon(v==='dry'?'day':v),one=L.length<2;
+  // what can be chosen under the circuit: [key, name, choices, the one chosen, its picture]. Race now has the race's own choices too
+  const sky=v=>icon(v==='dry'?'day':v),choices=()=>{const T=TRACKS[trackIdx];return[['tod','Start time',timesOf(T),timeNow(T),sky],['wx','Weather',WXL,wxNow(),sky],...gp?[]:[
+    ['lvl','Difficulty',LVL,cfg.aiLevel||'medium',levelBars],['agg','Aggression',AGG,cfg.aiAggr||'medium',v=>dot((AGG.find(q=>q[0]===v)||AGG[1])[2])],
+    ['cars','Cars',GRIDS.map(n=>[n,n+' cars']),GRIDS.includes(cfg.grid)?cfg.grid:2,()=>''],['len','Race length',RACE_LENS.map(p=>[p,raceLaps(T,p)+' laps']),cfg.raceLen||5,()=>'']]]};
+  const choose=(k,v)=>{({tod:setTime,wx:setWeather,lvl:v=>cfg.aiLevel=v,agg:v=>cfg.aiAggr=v,cars:v=>cfg.grid=+v,len:v=>cfg.raceLen=+v})[k](v);if(!gp&&(k==='tod'||k==='wx'))cfg.nowOwn=true;saveCfg()};
+  function paintSky(){const it=(k,name,L,v,ic)=>{const[,n]=L.find(q=>q[0]===v)||L[0],one=L.length<2;
       return`<div>${drop===k?`<div class="tpo">${L.map(([o,l])=>`<button data-${k}="${o}" class="${o===v?'on':''}">${ic(o)}${l}</button>`).join('')}</div>`:''}<span>${name}</span><button class="tdr" data-drop="${k}" ${one?'disabled':''} aria-label="${name}: ${n}" aria-expanded="${drop===k}">${ic(v)}${n}${one?'':'<i></i>'}</button></div>`};
-    $('k-cfg').innerHTML=it('tod','Start time',timesOf(T),timeNow(T))+it('wx','Weather',WXL,wxNow())}
+    $('k-cfg').innerHTML=choices().map((c,i)=>(i===2?'<hr>':'')+it(...c)).join('')}
   function setDrop(k){if(k==='tod'&&!TRACKS[trackIdx].times)return;const was=drop;drop=drop===k?'':k;paintSky();refocus(drop?`[data-${drop}].on`:`[data-drop="${was}"]`)}
   function setTime(v){const L=TRACKS[trackIdx].times;if(!L)return;cfg.todRnd=v==='random';if(!cfg.todRnd)cfg.tod=timeOf.v=v;else if(!L.includes(timeOf.v))timeOf.v=L[0];saveCfg()}
   // the wheel over start time or weather goes through the choices
   $('k-cfg').addEventListener('wheel',e=>{const b=e.target.closest('#k-cfg>div'),d=b&&b.querySelector('[data-drop]');if(!d||d.disabled)return;e.preventDefault();const now=performance.now();if(now-(setDrop.t||0)<140||Math.abs(e.deltaY)<2)return;setDrop.t=now;
-    const k=d.dataset.drop,L=k==='tod'?timesOf(TRACKS[trackIdx]):WXL,v=k==='tod'?timeNow(TRACKS[trackIdx]):wxNow(),i=Math.max(0,Math.min(L.length-1,L.findIndex(q=>q[0]===v)+Math.sign(e.deltaY)));if(L[i][0]!==v){(k==='tod'?setTime:setWeather)(L[i][0]);paintSky()}},{passive:false});
+    const k=d.dataset.drop,[,,L,v]=choices().find(c=>c[0]===k),i=Math.max(0,Math.min(L.length-1,L.findIndex(q=>q[0]===v)+Math.sign(e.deltaY)));if(L[i][0]!==v){choose(k,L[i][0]);paintSky()}},{passive:false});
   async function drawMap(cv,T,get,on){const d=await mapData(T.id);if(!d||!on())return d;maps.get(T.id).done=d;const m=get();if(m.of!==T.id){m.of=T.id;m.map.set(d,T)}else m.map.wake();return d}
   async function showTrack(){const T=TRACKS[trackIdx],my=++mapTok,d0=maps.get(T.id)&&maps.get(T.id).done;drop='';
     root.querySelectorAll('[data-tk]').forEach(b=>b.classList.toggle('sel',+b.dataset.tk===trackIdx));$('k-lv').textContent='Level '+levelOf(profile.xp);kPics.show(T.id);
+    $('m-track').classList.toggle('now',!gp);$('k-ttl').textContent=gp?'Choose your circuit':'Race now';$('k-go').innerHTML=`${gp?'Continue':'Start race'} <span>›</span>`;{const D=drv(),q=TEAMS[teamIdx()];$('k-drv').innerHTML=`<img src="assets/ui/teams/round/${q.id}.webp" alt=""><span><b class="wd">${esc(D.name)}</b><small>${esc(q.name)}. Change ›</small></span>`}
     if(cfg.track!==T.id){cfg.track=T.id;saveCfg()}
     const km=d=>d?(d.length/1000).toFixed(3)+' km':'–';
     $('k-info').innerHTML=`<p class="tcy wd">${flagSVG(T.flag)}${esc(T.id==='bahrain'?'Sakhir':T.country)}</p><h2 class="wd">${esc(T.name.replace(/-.*/,''))}</h2><div class="tfx"><div><span>Length</span><b class="wd" id="k-km">${km(d0)}</b></div><div><span>Turns</span><b class="wd">${TURNS[T.id]||'–'}</b></div><div><span>Grand Prix</span><b class="wd">${T.laps} laps</b></div></div>`;
@@ -247,12 +255,15 @@ ${hubHTML()}
     if(!$('gp-map').hidden)drawMap($('gp-map'),trackInfo(w.track),()=>gmap??={map:createTrackMap($('gp-map'),{active:()=>cur==='gp'&&!setOpen()})},()=>cur==='gp')}
   function showNews(i,load){newsAt=paintNews(i,load,'Level '+levelOf(profile.xp))}
   function cycleNews(k){const n=root.querySelectorAll('#gn-s button').length;if(!n)return;showNews((newsAt+k+n)%n);refocus(`[data-story="${newsAt}"]`)}
-  function selectTrack(i){if(i===trackIdx)return;trackIdx=i;showTrack(false)}
+  function selectTrack(i){if(i===trackIdx)return;trackIdx=i;if(!gp)cfg.nowOwn=true;showTrack(false)}
+  // Race now, Randomize: another circuit than the last one, a time of day and the weather. Difficulty, cars and length stay the player's
+  async function roll(){let o=TRACKS.filter(t=>!t.soon);if(net.off){const k=await Promise.all(o.map(hasTrack)),h=o.filter((t,i)=>k[i]);if(h.length)o=h}   // without internet: the circuits kept on the device
+    if(o.length>1)o=o.filter(t=>t.id!==cfg.lastNow);const T=o[Math.random()*o.length|0];cfg.lastNow=T.id;cfg.nowOwn=false;trackIdx=TRACKS.indexOf(T);
+    if(T.times)setTime(T.times[Math.random()*T.times.length|0]);cfg.wxRnd=true;rollWeather();setWeather(cfg.weather)}
   function setWeather(v){cfg.wxRnd=v==='random';if(cfg.wxRnd)v='dry';cfg.weather=v;const wetT=S.tyre==='inter'||S.tyre==='wet';if(v==='light')S.tyre='inter';else if(v==='heavy')S.tyre='wet';else if(wetT)S.tyre='mid';saveCfg()}
   function cycleTrack(k){const i=(trackIdx+k+TRACKS.length)%TRACKS.length;selectTrack(i);const b=root.querySelector(`[data-tk="${i}"]`);b&&b.focus({preventScroll:true})}
   // setup
   // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
-  const GRIDS=[2,6,10,16,22];   // 22 = the full field (11 teams x 2)
   // ---- setup in three steps: race, tyres, car. One colour per thing, the car shows the part a slider changes ----
   const lapT=t=>({bahrain:98,spa:110,monza:85,marina_bay:101,yas_marina:93,mara_de_aris:98,interlagos:77,mexico:83})[t.id]||95;   // a lap of the medium rivals, s
   const mins=(t,p)=>Math.max(1,Math.round((raceLaps(t,p)*lapT(t)+25)/60))+' min';
@@ -261,7 +272,6 @@ ${hubHTML()}
   // the car of the setup screen: in the studio for the race and the tyres, in the wind tunnel for its own settings
   const tunnel=createTunnel($('s-air'));
   const seg=(name,list,cur)=>`<div class="sgm">${list.map(([v,l,c])=>`<button data-rs="${name}" data-v="${v}" class="${String(v)===String(cur)?'on':''}" style="--k:${c}">${l}</button>`).join('')}</div>`;
-  const LVL=[['easy','Easy',GREEN],['medium','Medium',YELLOW],['hard','Hard',ORANGE],['expert','Expert',RED]],AGG=[['low','Low',GREEN],['medium','Medium',YELLOW],['high','High',RED]];
   function openSetup(){const T=team();$('m-setup').style.setProperty('--c',NAMEC[T.id]||T.color);$('s-pic').style.backgroundImage=`url(assets/ui/cars_studio/${T.id}.webp)`;tunnel.set(T.id);big='';paintSetup()}
   // the large word behind the car
   let big='';function bigWord(w,c){const nm=$('s-big');nm.style.color=c||'';if(w===big)return;big=w;if(!w){nm.textContent='';return}nm.innerHTML=`<b>${esc(w)}</b>`;nm.style.fontSize='';const px=parseFloat(getComputedStyle(nm).fontSize)/300,wd=nm.firstChild.offsetWidth/px;if(wd)nm.style.fontSize=`calc(${Math.min(330,300*1040/wd)}*var(--u))`;nm.getAnimations().forEach(q=>{q.cancel();q.play()})}
@@ -273,9 +283,9 @@ ${hubHTML()}
     const H=(n,x)=>`<h4>${n}</h4>${x}`,cell=(n,v,to,c)=>`<${to?'button data-jump="'+to+'"':'div'} class="sfc"><span>${n}</span><b class="wd"${c?` style="color:${c}"`:''}>${esc(v)}</b></${to?'button':'div'}>`;
     if(step===0){const lv=LVL.find(q=>q[0]===(cfg.aiLevel||'medium'))||LVL[1],n=gp?GP.FIELDS.includes(cfg.gpCars)?cfg.gpCars:22:Math.max(2,cfg.grid||2);
       $('s-race').innerHTML=H('Race length',seg('len',RACE_LENS.map(p=>[p,gp?raceLaps(t,p)+(p===RACE_LENS[0]?' laps':''):p+'%',BLUE]),len))+H('Cars',seg(gp?'gpn':'cars',(gp?GP.FIELDS:GRIDS).map(q=>[q,q,VIOLET]),n))
-        +H('Rivals',seg('level',LVL,lv[0]))+H('Aggression',seg('aggr',AGG,cfg.aiAggr||'medium'));
+        +H('Difficulty',seg('level',LVL,lv[0]))+H('Aggression',seg('aggr',AGG,cfg.aiAggr||'medium'));
       bigWord('');
-      $('s-foot').innerHTML=(gp?cell('Circuit',t.name,'track')+cell('Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','track'):'')+cell('About',mins(t,len))+cell('Grid',n+' cars')+cell('Rivals',lv[1],'',lv[2])}
+      $('s-foot').innerHTML=(gp?cell('Circuit',t.name,'track')+cell('Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','track'):'')+cell('About',mins(t,len))+cell('Grid',n+' cars')+cell('Difficulty',lv[1],'',lv[2])}
     if(step===1){const b=bestTyre(),w=cfg.wxRnd||cfg.weather==='mixed'?'dry':cfg.weather||'dry',O=[...TYRES].sort((x,y)=>(y.id===b)-(x.id===b)||GRIP[w][y.id]-GRIP[w][x.id]),n=raceLaps(t,len),wet={light:.5,heavy:1}[w]||0,mt=(n,k)=>`<span class="mt">${n}<u><i style="width:${k}%"></i></u></span>`,q=TYRES.find(x=>x.id===S.tyre)||TYRES[1];
       $('s-ty').innerHTML=H(`Your tyres for the race start<small>Race: ${n} lap${n>1?'s':''}</small>`,`<div class="t5">${O.map(q=>`<button class="${S.tyre===q.id?'on':''}" data-tyre="${q.id}" style="--k:${q.c};--c:${q.c}">${TYRE_SVG}<div><b>${q.n}${q.id===b?'<mark>Best today</mark>':''}</b><small>${q.d}</small></div>${mt('Grip today',GRIP[w][q.id])}${mt(lapRange(q.id,t,n,wet),Math.min(100,tyreLaps(q.id,t,n,wet)[1]/n*100))}</button>`).join('')}</div>`);
       bigWord(q.n,q.c);$('s-foot').innerHTML=cell('Circuit',t.name,'track')+cell('Weather',cfg.wxRnd?'Random':WEATHER[cfg.weather]||'Dry','track')+(cfg.wxRnd||cfg.weather==='mixed'?'<p>If this tyre is wrong for the day,<br>the team fits the right one.</p>':'')}
@@ -293,23 +303,21 @@ ${hubHTML()}
   $('s-car').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;S[k]=+e.target.value;saveCfg();paintSetup()});
   function setStep(n){if(!gp&&n===1)n=step?0:2;step=Math.max(0,Math.min(2,n));paintSetup();$('s-go').focus({preventScroll:true})}
   let starting=false;   // a second press while the race loads does nothing
-  async function start(id,lucky){if(starting)return;starting=true;busy('Loading '+trackInfo(id).name+'…');try{await onStart(id,lucky)}finally{starting=false;busy('')}}
+  async function start(id){if(starting)return;starting=true;busy('Loading '+trackInfo(id).name+'…');try{await onStart(id)}finally{starting=false;busy('')}}
   root.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b&&drop&&cur==='track')setDrop(drop);if(!b||b.disabled)return;const ds=b.dataset;
-    if(ds.go==='opts'){gp=false;show('driver')}   // what Race now uses: driver, car, rivals, length, car setup
     if(ds.go==='gp'){gp=true;show(GP.weekend()&&!GP.isOver()?'gp':'driver')}
     if(ds.settings!=null){onSettings();requestAnimationFrame(()=>{const c=$('close');c&&c.focus()})}
-    if(ds.now!=null){let o=TRACKS.filter(t=>!t.soon&&t.id!==cfg.lastNow);if(net.off){const all=TRACKS.filter(t=>!t.soon),k=await Promise.all(all.map(hasTrack)),h=all.filter((t,i)=>k[i]);if(h.length)o=h.length>1?h.filter(t=>t.id!==cfg.lastNow):h}   // without internet: the circuits kept on the device
-      const t=o[Math.random()*o.length|0];cfg.lastNow=t.id;saveCfg();start(t.id,true)}   // Race now: another circuit every time
+    if(ds.now!=null){gp=false;if(!cfg.nowOwn)await roll();else trackIdx=Math.max(0,TRACKS.findIndex(t=>t.id===cfg.track&&!t.soon));if(cur==='main')show('track')}   // Race now: another race every time, until the player makes one
     if(ds.back!=null)back();
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null)selectTrack(+ds.tk);
-    if(ds.drop)setDrop(ds.drop);else if(drop&&!ds.wx&&!ds.tod){drop='';if(cur==='track')paintSky()}
-    if(ds.wx){setWeather(ds.wx);setDrop('wx')}
-    if(ds.tod){setTime(ds.tod);setDrop('tod')}
+    {const k=cur==='track'&&['tod','wx','lvl','agg','cars','len'].find(k=>ds[k]);if(k){choose(k,ds[k]);setDrop(k);return}}
+    if(ds.drop)setDrop(ds.drop);else if(drop){drop='';if(cur==='track')paintSky()}
+    if(ds.roll!=null){await roll();if(cur==='track')showTrack()}
+    if(ds.pilot!=null)show('driver');
     if(ds.news!=null)show('gpn');
     if(ds.story)showNews(+ds.story);
-    if(ds.tod){const L=TRACKS[trackIdx].times;cfg.todRnd=ds.tod==='random';if(!cfg.todRnd)cfg.tod=timeOf.v=ds.tod;else if(!L.includes(timeOf.v))timeOf.v=L[0];saveCfg();showTrack();refocus(`[data-tod="${ds.tod}"]`)}
     if(ds.step)setStep(+ds.step);
     if(ds.jump){if(ds.jump==='0')setStep(0);else show(ds.jump)}
     if(ds.gpnew!=null){if(ds.sure==null&&!sure){sure=1;b.querySelector('span').textContent='Sure? This weekend is deleted';return}GP.dropWeekend();onLeaveWeekend();gp=true;show('driver');return}
@@ -321,7 +329,8 @@ ${hubHTML()}
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup();refocus(`[data-tyre="${ds.tyre}"]`)}
     if(ds.rs&&cur==='setup'){const v=ds.v;({len:()=>cfg.raceLen=+v,cars:()=>cfg.grid=+v,gpn:()=>cfg.gpCars=+v,level:()=>cfg.aiLevel=v,aggr:()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintSetup();refocus(`[data-rs="${ds.rs}"][data-v="${v}"]`)}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup();refocus(`[data-preset="${ds.preset}"]`)}
-    if(ds.cont!=null&&ds.gpgo==null&&ds.gpnew==null){if(cur==='setup'){if(step<2)setStep(step+1);else if(gp){GP.newWeekend(cfg.track);show('gp')}else show('main')}else show(flow()[flow().indexOf(cur)+1])}});
+    if(ds.cont!=null&&ds.gpgo==null&&ds.gpnew==null){if(cur==='track'&&!gp){const T=TRACKS[trackIdx];if(T.times&&!T.times.includes(timeOf.v))timeOf.v=T.times[0];start(T.id);return}
+      if(cur==='setup'){if(step<2)setStep(step+1);else if(gp){GP.newWeekend(cfg.track);show('gp')}else show('main')}else show(flow()[flow().indexOf(cur)+1]||'track')}});
   const refocus=q=>{const e=root.querySelector('.scr.on '+q);e&&e.focus({preventScroll:true})};
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
   const setOpen=()=>$('set').style.display==='block';
@@ -345,7 +354,7 @@ ${hubHTML()}
   root.addEventListener('pointerover',e=>{const b=e.target.closest('.hb');if(b&&!b.classList.contains('on')){b.focus({preventScroll:true});mark(b)}});
   const DIRS={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
   // one key (or a button of the gamepad) for the small things of a screen
-  const KEYS={track:{t:'[data-drop=tod]',w:'[data-drop=wx]','#2':'[data-drop=tod]','#3':'[data-drop=wx]'},gp:{s:'[data-gpskip]',p:'[data-news]',n:'[data-gpnew]','#2':'[data-gpskip]','#3':'[data-news]'}},press=q=>{const b=root.querySelector('.scr.on '+q);if(b&&!b.disabled)b.click()};
+  const NOWKEYS={r:'[data-roll]',d:'[data-pilot]','#2':'[data-roll]','#3':'[data-pilot]'},KEYS={get track(){return gp?this.gpTrack:NOWKEYS},gpTrack:{t:'[data-drop=tod]',w:'[data-drop=wx]','#2':'[data-drop=tod]','#3':'[data-drop=wx]'},gp:{s:'[data-gpskip]',p:'[data-news]',n:'[data-gpnew]','#2':'[data-gpskip]','#3':'[data-news]'}},press=q=>{const b=root.querySelector('.scr.on '+q);if(b&&!b.disabled)b.click()};
   // Enter (A) on the driver, team or circuit that is already chosen goes on to the next screen
   const goOn=f=>{const c=f&&f.matches&&f.matches('[data-drv].sel,[data-team].sel,[data-tk].sel,#m-setup [data-rs].on,#m-setup [data-tyre].on,#m-setup [data-preset].on,#m-setup input')&&root.querySelector('.scr.on [data-cont]');if(c)c.click();return!!c};
   addEventListener('keydown',e=>{if(!root.classList.contains('on')&&setOpen()&&DIRS[e.key]&&!window.bindCapture){if(!(document.activeElement.type==='range'&&/Left|Right/.test(e.key))){e.preventDefault();move(...DIRS[e.key])}return}   // the settings during a race

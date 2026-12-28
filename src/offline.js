@@ -25,6 +25,7 @@ export const saveFile=p=>new Promise(r=>{const c=navigator.serviceWorker?.contro
 // which version of the game this page is, and whether the site has a newer one. A new one's code is fetched first: true means a restart brings it
 const web=async()=>{const r=await fetch('files.json',{cache:'no-store'});return r.ok?(await r.json()).v:''};let mine='';
 export async function initVersion(){if(dev&&!location.search.includes('upd'))return;try{const c=navigator.serviceWorker?.controller,r=c&&await(await caches.open('f1r-meta')).match(new URL('~list',document.baseURI).href);mine=r?(await r.json()).v:await web()}catch(e){}}
+export const VERSION='K2.0.10';   // in Settings > About: the last number goes up with every publish
 export async function newVersion(){if(!mine||navigator.onLine===false)return false;try{const v=await web();if(!v||v===mine)return false}catch(e){return false}
   const c=navigator.serviceWorker?.controller;if(!c)return true;
   return new Promise(r=>{const m=new MessageChannel(),t=setTimeout(()=>r(false),180000);m.port1.onmessage=e=>{clearTimeout(t);m.port1.close();r(!!e.data)};c.postMessage({next:1},[m.port2])})}

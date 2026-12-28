@@ -7,7 +7,7 @@ import{team}from'../data/teams.js';
 import{tod}from'../data/tracks.js';
 import{WEATHER}from'../conditions.js';
 import{flagSVG}from'./flags.js';
-import{esc,surname,clockAt,picsOf,NAMEC,BACKDROP}from'./parts.js';
+import{esc,surname,clockAt,picsOf,NAMEC,BACKDROP,LEVELS,levelBars}from'./parts.js';
 
 const TYRE={soft:['Soft','#ff2d2d'],mid:['Medium','#ffd21f'],hard:['Hard','#f4f4f4'],inter:['Inter','#2bd14a'],wet:['Wet','#2a8bff']};
 const STAGE=[[0,'Building the circuit'],[.1,'Rolling out the cars'],[.5,'Setting the light'],[.65,'Dressing the grandstands'],[.9,'Forming the grid']];
@@ -38,7 +38,7 @@ export async function openLoading(info,again,o=null){gp=o;
   el.innerHTML=`${BACKDROP}${wet?`<i class="ld-rain${cfg.weather==='heavy'?' hv':''}"></i>`:''}
   <h1 class="dti wd">${esc(gp?gp.kick:again?'Race again':'Race now')}</h1>
   <div class="tin"><p class="tcy wd">${flagSVG(info.flag)}${esc(gp?gp.day:info.country)}, ${at}</p><h2 class="wd">${esc(gp?gp.name:info.name.split('-')[0])}</h2>
-   <div class="tfx">${timed?fact('Length',gp.min+' min'):fact('Start','P–','ld-pos')+fact('Length','–','ld-laps')}${fact('Weather',WEATHER[cfg.weather]||'Dry')}${fact('Tyres','–','ld-ty')}</div></div>
+   <div class="tfx">${timed?fact('Length',gp.min+' min'):fact('Start','P–','ld-pos')+fact('Length','–','ld-laps')}${fact('Weather',WEATHER[cfg.weather]||'Dry')}${fact('Tyres','–','ld-ty')}${fact('Difficulty',levelBars(cfg.aiLevel)+(LEVELS.find(q=>q[0]===cfg.aiLevel)||LEVELS[1])[1])}</div></div>
   <div class="ld-map"><svg viewBox="0 0 ${MW} ${MH}"></svg><i class="ld-dot"></i></div>
   <div class="ld-drv"><img src="assets/ui/teams/round/${T.id}.webp" alt=""><b class="wd">${D.num}</b><div><small class="wd">${esc(D.name.split(' ')[0])}</small><strong class="wd">${esc(surname(D.name))}</strong><em>${esc(T.name)}</em></div></div>
   <footer><div class="ld-t"><b class="wd"><span id="ld-p">0</span><small>%</small></b><span id="ld-s"></span><p>${tipFor()}</p></div><div class="ld-bar"><i></i></div></footer>`;

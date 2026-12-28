@@ -18,6 +18,9 @@ export const TYRE_SVG=`<svg class="tysvg" viewBox="0 0 100 100"><circle cx="50" 
 // setup: one colour per part of the car, also used for the marks on the car itself
 export const BLUE='#2f9bff',VIOLET='#a56bff',GREEN='#2fd05a',YELLOW='#ffd21f',ORANGE='#ff8a1f',RED='#ff3b30';
 export const CYAN='#19d3e6';
+// how strong the rivals are (state.js AI_LEVELS): name, colour and one to four bars
+export const LEVELS=[['easy','Easy',GREEN],['medium','Medium',YELLOW],['hard','Hard',ORANGE],['expert','Expert',RED]];
+export const levelBars=id=>{const n=Math.max(0,LEVELS.findIndex(q=>q[0]===id));return`<em class="lvb" style="--k:${LEVELS[n][2]}">${LEVELS.map((q,i)=>`<u${i<=n?' class="on"':''}></u>`).join('')}</em>`};
 export const SLIDERS=[{k:'fw',n:'Front wing',w:'nose',min:1,max:11,lo:'Straight-line speed',hi:'Sharper turn-in',c:BLUE,f:v=>v},
   {k:'rw',n:'Rear wing',w:'tail',min:1,max:11,lo:'Straight-line speed',hi:'Stable rear',c:CYAN,f:v=>v},
   {k:'rh',n:'Ride height',w:'floor',min:20,max:52,step:2,lo:'Low: more floor suction',hi:'High: saves tyres on kerbs',c:VIOLET,f:v=>v+' mm'},

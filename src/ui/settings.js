@@ -1,4 +1,5 @@
 // Settings panel: steering mode, tilt sensitivity/invert/centre, camera, quality, assists, credits. Team and track are picked in the menus.
+import{VERSION}from'../offline.js';
 import{cfg,saveCfg,race,BIND_DEFAULTS,CFG_DEFAULTS}from'../state.js';
 import{tilt,askMotion,readPad,pad}from'../input.js';
 import{musicList,onMusic,addSongs,removeSong,nextSong}from'../music.js';
@@ -32,7 +33,9 @@ export function initSettings({onOpen,onClose,onQuality,onQuit,onRestart}){
     el.querySelectorAll('.srng').forEach(i=>{i.style.setProperty('--p',(i.value-i.min)/(i.max-i.min)*100+'%');const e=i.nextElementSibling;if(!e.id)e.textContent=i.value});paintSound();saveCfg()}
   // section tabs: click, Tab / Shift+Tab, or LB / RB (menu.js gamepad poll calls settingsTab)
   const TABS=['aids','controls','camera','graphics','audio','offline','about'];initOffline(el.querySelector('[data-pg=offline]'));
-  function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0;if(id==='offline')showOffline()}
+  function tab(id){if(id==='controls'){readPad();paintBinds()}el.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===id));el.querySelectorAll('.st-pg').forEach(p=>p.classList.toggle('on',p.dataset.pg===id));el.querySelector('.st-body').scrollTop=0;if(id==='offline')showOffline();if(id==='about')paintVersion()}
+  // its day is that of the last news
+  async function paintVersion(){$('abVer').textContent=VERSION;try{const n=await(await fetch('news.json')).json();$('abDate').textContent=n[0].date}catch(e){}}
   function step(k){const i=TABS.indexOf(el.querySelector('[data-tab].on').dataset.tab);const id=TABS[(i+k+TABS.length)%TABS.length];tab(id);el.querySelector(`[data-tab="${id}"]`).focus({preventScroll:true})}
   window.settingsTab=step;
   addEventListener('keydown',e=>{if(!open||window.bindCapture)return;if(e.key==='Tab'){e.preventDefault();step(e.shiftKey?-1:1)}

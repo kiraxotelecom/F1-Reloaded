@@ -1,4 +1,9 @@
 [
+ {"id": "2026-12-28-8", "date": "28 December 2026", "items": [
+  ["new", "Race now, your way", "Start a random race, or choose the circuit, weather, rivals and laps on one screen"],
+  ["new", "Difficulty at a glance", "The loading screen shows how strong your rivals are"],
+  ["new", "Garage sound", "The engine is off in the garage and fires up when you leave"],
+  ["fixed", "Blurry picture in the garage", "It no longer appears after the loading screen"]]},
  {"id": "2026-12-28-7", "date": "28 December 2026", "items": [
   ["new", "Mexico City", "The Mexico City Grand Prix, by day and in golden evening light"],
   ["new", "Drive through the stadium", "The Foro Sol crowd all around you before the final corner"],
