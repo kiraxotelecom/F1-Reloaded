@@ -1,4 +1,9 @@
 [
+ {"id": "2026-12-28-3", "date": "28 December 2026", "items": [
+  ["new", "Extra braking help", "For the corners of Mara de Aris. Turn it on under Driving aids"],
+  ["better", "Smoother first lap", "The game gets everything ready before you drive"],
+  ["better", "Podium comes sooner", "The drivers appear a few seconds after the flag"],
+  ["better", "Mara de Aris garages", "Clean floors, and engines go quiet when a session ends"]]},
  {"id": "2026-12-28-2", "date": "28 December 2026", "items": [
   ["new", "Every circuit from the air", "A drone flies over the whole circuit before the formation lap"],
   ["new", "Update notice", "The game tells you when a new version is out, and what has changed"]]},
