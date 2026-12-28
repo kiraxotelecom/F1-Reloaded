@@ -42,7 +42,7 @@ export const SETUP0={fw:6,rw:6,rh:36,sus:6,bb:56};
 export function fitSetup(s){const{wing,aero,...o}=s||{};if(wing!=null&&o.fw==null){const d=((aero??50)-50)*.3,c=v=>Math.max(1,Math.min(11,Math.round(v)));o.fw=c(wing+d);o.rw=c(wing-d)}return{...SETUP0,...o}}
 const parts=s=>{const q={...SETUP0,...s},h=(SETUP0.rh-q.rh)/16,k=(q.sus-6)/5;return{f:q.fw-6,r:q.rw-6,h,k,b:q.bb-56,floor:.012*h*(h>0&&k<0?1+.6*k*h:1)}};
 export function handling(s){const{f,r,h,k,b,floor}=parts(s);if(!f&&!r&&!h&&!k&&!b)return null;const w=(f+r)/2,a=Math.max(-1.2,Math.min(1.2,(f-r)/6));
-  return{gv:.008*w+floor,drag:1+.03*w+.01*h,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a+.05*k,off:1+.011*a,trac:1-.012*a-.008*k,on:1-.011*a,kerb:1-.06*h-.04*k,lean:1-.35*k}}
+  return{gv:.008*w+floor,drag:1+.03*w+.01*h,brk:1-.0011*b*b,trail:1-.007*b,turn:1+.09*a+.05*k,off:1+.011*a,trac:1-.012*a-.008*k,on:1-.011*a,kerb:1-.06*h-.04*k,lean:1-.35*k,wear:2**(.55*k+.45*h)}}
 // how the grip at 260 km/h is shared (% against the balanced car): front wing, rear wing, floor
 export function pressing(s){const{f,r,floor}=parts(s),v=72,g=(2*v*v/(v*v+V0)-.2)*100;return{front:.008*f*g,rear:.008*r*g,floor:floor*g}}
 const V0=35*35;
@@ -130,7 +130,7 @@ export function stepCar(c,dt,steerIn,gas,brake,R){
 // solid barriers: the car is two circles (front/rear axle, ~its width). A glancing touch slides along and scrubs
 // a little speed; a square hit stops the car hard. c.impact = speed into the wall (m/s), for damage later.
 // --- tyres ---------------------------------------------------------------------------------------------------------
-// wear per tyre from cornering load (outside tyres more), braking (fronts), traction (rears) and sliding off track;
+// wear per tyre from cornering load (outside tyres more), braking (fronts) and traction (rears), more on kerbs, grass and gravel;
 // medium: ~40 % left after ~30 Monza laps of race pace. Grip falls gently, then a cliff below 25 %.
 // life: laps to the cliff (20 % left) over a full-length Grand Prix at race pace. The race length you pick scales it:
 // a soft that lasts 23 laps of a full race lasts ~4 laps of a 5 % race (R.tyreScale = chosen share ^ 0.6, state.js)
@@ -148,11 +148,22 @@ const wetWear=(k,w)=>k==='inter'?1+2*Math.max(0,1-w/0.25):k==='wet'?1+2.5*Math.m
 export function tyreLaps(k,info,laps,w=0){const full=info&&info.laps||laps,hi=(COMPOUND[k]||COMPOUND.mid).life*(info&&info.wear||.88)*Math.min(1,laps/Math.max(1,full))**0.6/Math.max(1,wetWear(k,w));return[hi*.84,hi]}
 export function lapRange(k,info,laps,w=0){const[a,b]=tyreLaps(k,info,laps,w),z=Math.max(1,Math.round(b)),y=Math.max(1,Math.min(z,Math.floor(a)));return y===z?z===1?'1 lap':z+' laps':`${y}–${z} laps`}
 const LOAD_AVG=0.6;   // the average wear load over a Monza lap at race pace (load formula below)
+// what each wheel stands on, looked up every 4th step: kerbs cost 4 times the road, less for soft and high cars, more for stiff and low ones
+// (handling().wear); grass and gravel tear at the tread: a second there costs as much as so many metres of road
+const KERB_WEAR=4,LOOSE={g:500,s:1000},WHEELS=[[1.7,-.8],[1.7,.8],[-1.8,-.8],[-1.8,.8]];
+function treads(c,T){const W=c.under||(c.under=['a','a','a','a']);if(c.inPit||c.air){W.fill('a');return W}
+  if((c.underN=(c.underN||0)+1)%4!==1)return W;
+  if(c.surf==='a'&&c.s<T.wr[c.idx]-2.6&&c.s>2.6-T.wl[c.idx])return W.fill('a');   // well inside the white lines
+  const f=Math.cos(c.h),n=Math.sin(c.h),q=T.nrm(c.idx);
+  for(let i=0;i<4;i++){const[a,b]=WHEELS[i],x=f*a-n*b,y=n*a+f*b,k=T.__kerb&&T.__kerb(c.x+x,c.y+y);
+    if(k&&k.h>.004){W[i]='k';continue}
+    const s=(c.s||0)+x*q[0]+y*q[1],u=(c.t||0)+(x*q[1]-y*q[0])/T.step,e=Math.floor(u);W[i]=T.ground?T.ground.at(T.M(c.idx+e),u-e,s,T.step).kind:c.off?'g':'a'}
+  return W}
 function wearTyres(c,dt,sp,lat,bk,gv,S,R){
   if(!c.tw||sp<2)return;const C=COMPOUND[c.comp]||COMPOUND.mid,turn=Math.sign(c.steer||0);
-  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*(c.off?1.8:1)*wetWear(c.comp,c.wetHere||0);
+  const lifeM=C.life*(R.tyreScale||1)*(R.track.total||5000),k=sp*dt*0.8/lifeM/LOAD_AVG*wetWear(c.comp,c.wetHere||0),W=treads(c,R.track),kerb=1+(KERB_WEAR-1)*(c.su?c.su.wear:1),loose=dt*.8/lifeM*Math.min(1,sp/25);
   for(let i=0;i<4;i++){const front=i<2,right=i%2===1,outside=turn>0?!right:turn<0?right:false;
-    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);c.tw[i]=Math.max(0,c.tw[i]-k*load);
+    const load=0.25+lat*(outside?1.15:0.55)+(front?bk*0.9:gv*0.45);const more=W[i]==='k'?k*load*(kerb-1):loose*(LOOSE[W[i]]||0);c.tw[i]=Math.max(0,c.tw[i]-k*load-more);if(more)c.scuff=(c.scuff||0)+more/4;
     if(R.pits&&c.flat&&!c.flat[i]&&c.tw[i]<0.03){c.flat[i]=1;c.wheelNew={w:i,lost:false}}}   // worn through: puncture (once pit stops exist)
 }
 export function tyreGrip(c){

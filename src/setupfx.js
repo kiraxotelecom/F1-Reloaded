@@ -3,11 +3,11 @@
 import * as THREE from 'three';
 import{handling,driveAccel}from'./physics.js';
 
-// top speed (km/h), and corners, turning in, braking, traction in % against the balanced car
-export function effects(s,pw=1){const H=handling(s)||{gv:0,drag:1,brk:1,trail:1,turn:1,off:1,trac:1,on:1,kerb:1};let v=40;while(v<110&&driveAccel(v,pw,H.drag)>.12)v+=.1;
+// top speed (km/h), and corners, braking, traction and how long the tyres last on kerbs in % against the balanced car
+export function effects(s,pw=1){const H=handling(s)||{gv:0,drag:1,brk:1,trail:1,turn:1,off:1,trac:1,on:1,kerb:1,wear:1};let v=40;while(v<110&&driveAccel(v,pw,H.drag)>.12)v+=.1;
   const g=(v,k)=>(1+H.gv*(2*v*v/(v*v+1225)-.2))*k;
-  return{top:v*3.6,fast:(g(72,H.on)-1)*100,slow:(g(24,(H.turn+H.off)/2)-1)*100,brake:(g(60,H.brk)-1)*100,trac:(g(20,H.trac)-1)*100,kerb:(H.kerb-1)*100}}
-export const EFFECTS=[['top','Top speed',' km/h',9],['fast','Fast corners','%',6],['slow','Slow corners','%',9],['brake','Braking','%',9],['trac','Out of corners','%',3],['kerb','Over kerbs','%',10]];
+  return{top:v*3.6,fast:(g(72,H.on)-1)*100,slow:(g(24,(H.turn+H.off)/2)-1)*100,brake:(g(60,H.brk)-1)*100,trac:(g(20,H.trac)-1)*100,kerb:(1/H.wear-1)*100}}
+export const EFFECTS=[['top','Top speed',' km/h',9],['fast','Fast corners','%',6],['slow','Slow corners','%',9],['brake','Braking','%',9],['trac','Out of corners','%',3],['kerb','Tyre life on kerbs','%',100]];
 
 const BLUE=0x2f9bff,ORANGE=0xff7a14,VIOLET=0xa56bff,CYAN=0x19d3e6,GREEN=0x2fd05a;
 let G=null;const now=()=>performance.now()/1000;

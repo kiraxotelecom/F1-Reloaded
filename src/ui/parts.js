@@ -20,8 +20,8 @@ export const BLUE='#2f9bff',VIOLET='#a56bff',GREEN='#2fd05a',YELLOW='#ffd21f',OR
 export const CYAN='#19d3e6';
 export const SLIDERS=[{k:'fw',n:'Front wing',w:'nose',min:1,max:11,lo:'Straight-line speed',hi:'Sharper turn-in',c:BLUE,f:v=>v},
   {k:'rw',n:'Rear wing',w:'tail',min:1,max:11,lo:'Straight-line speed',hi:'Stable rear',c:CYAN,f:v=>v},
-  {k:'rh',n:'Ride height',w:'floor',min:20,max:52,step:2,lo:'Low: more floor suction',hi:'High: safe on kerbs',c:VIOLET,f:v=>v+' mm'},
-  {k:'sus',n:'Suspension',w:'springs',min:1,max:11,lo:'Soft: grip on kerbs',hi:'Stiff: quick reactions',c:GREEN,f:v=>(v<5?'Soft ':v<8?'Medium ':'Stiff ')+v},
+  {k:'rh',n:'Ride height',w:'floor',min:20,max:52,step:2,lo:'Low: more floor suction',hi:'High: saves tyres on kerbs',c:VIOLET,f:v=>v+' mm'},
+  {k:'sus',n:'Suspension',w:'springs',min:1,max:11,lo:'Soft: saves tyres on kerbs',hi:'Stiff: quick reactions',c:GREEN,f:v=>(v<5?'Soft ':v<8?'Medium ':'Stiff ')+v},
   {k:'bb',n:'Brake bias',w:'brakes',min:50,max:70,lo:'Rear',hi:'Front',c:ORANGE,f:v=>v+'%'}];
 export const SETUP_DEFAULT={...SETUP0};
 export const PRESETS=[{id:'bal',n:'Balanced',v:SETUP_DEFAULT},{id:'df',n:'More grip',v:{fw:10,rw:9,rh:32,sus:5,bb:57}},{id:'ld',n:'More speed',v:{fw:2,rw:2,rh:38,sus:7,bb:55}}];
