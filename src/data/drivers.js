@@ -24,4 +24,6 @@ export const DRIVERS=[
   {code:'BOR',nat:'BRA',name:'Gabriel Bortoleto',num:5,team:'audi',skill:0.950,aggr:0.65,cons:0.91,helmet:0x1fa34a},
   {code:'PER',nat:'MEX',name:'Sergio Pérez',num:11,team:'cadillac',skill:0.950,aggr:0.75,cons:0.92,helmet:0x1a3d8f},
   {code:'BOT',nat:'FIN',name:'Valtteri Bottas',num:77,team:'cadillac',skill:0.950,aggr:0.55,cons:0.95,helmet:0x9ad2ff},
+  {code:'KIR',nat:'UGA',name:'Isa Kirabo',num:17,team:'kiraxo',skill:0.975,aggr:0.75,cons:0.92,helmet:0x12b3a0},
+  {code:'NAK',nat:'UGA',name:'Mariam Nakibuuka',num:2,team:'kiraxo',skill:0.970,aggr:0.7,cons:0.93,helmet:0x2b8ff0},
 ];

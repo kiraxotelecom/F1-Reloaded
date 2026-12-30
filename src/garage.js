@@ -17,6 +17,7 @@ export const STYLE={
   williams:{c:['#12284f','#4aa8ff','#0a1530'],bg:['#17356e','#0b1d42'],ink:'#ffffff',line:'#4aa8ff',name:'',logo:'logo_williams.png',tint:'#ffffff',wide:1,ends:['KIRA VAULT','SHANIX']},
   haas:{c:['#e4e4e2','#c01020','#17181c'],bg:['#f4f4f3','#dcdcda'],ink:'#17181c',line:'#c01020',name:'HAAS F1 TEAM',logo:'logo_haas_box.png',ends:['MONEYGRAM','KIRA VAULT'],endLogo:{MONEYGRAM:'logo_moneygram.png'}},
   audi:{c:['#7e8187','#c4190f','#17181c'],bg:['#1c1e23','#0c0d10'],ink:'#ffffff',line:'#d81e10',name:'AUDI',logo:'logo_audi.png',tint:'#ffffff',ends:['REVOLUT','KIRA VAULT'],endLogo:{REVOLUT:'logo_revolut.png'},endTint:'#ffffff'},
+  kiraxo:{c:['#0b6f72','#7b3fd0','#06232c'],bg:['#141a4a','#070b22'],ink:'#ffffff',line:'#19c8b4',name:'KIRAXO',ends:['KIRA VAULT',"LA' MARA"]},
   cadillac:{c:['#1a1c21','#c9ccd1','#0b0c0e'],bg:['#212329','#0b0c0f'],ink:'#ffffff',line:'#c9ccd1',name:'',logo:'logo_cadillac.png',logo2:'logo_cadillac_word.png',ends:['KIRA VAULT',"LA' MARA"]},
 };
 const pics=new Map(),pic=f=>{if(!pics.has(f))pics.set(f,new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=V3+f}));return pics.get(f)};

@@ -2,7 +2,7 @@
 // the logo atlas (every logo, name and flag on the suit in one texture) and the helmet artwork. All drawn on canvases: no downloads per driver.
 import{canada}from'../maple.js';
 import * as THREE from 'three';
-import{KITS,LOOKS,GLOVES2}from'../data/looks.js';
+import{KITS,LOOKS,GLOVES2,HELMETS}from'../data/looks.js';
 import{DRIVERS}from'../data/drivers.js';
 import{mark}from'./marks.js';
 export const DIR='assets/drivers/v3/';
@@ -606,6 +606,38 @@ const ART={
     for(const s of[-1,1]){art(s*62,44,44,8,(x,y,w,h)=>word(g,'MINDSTRIKE',x,y,w,h,{i:1,c:navy}));art(s*110,-14,48,13,(x,y,w,h)=>{const t=tint(I.rb,'#fff'),r=tint(I.rb,red);for(let i=0;i<16;i++)fit(g,t,x+Math.cos(i*0.393)*h*0.07,y+Math.sin(i*0.393)*h*0.07,w,h);fit(g,r,x,y,w,h)});art(s*68,-40,18,5,(x,y,w,h)=>word(g,'MINDSTRIKE',x,y,w,h,{c:white}))}
     art(180,12,44,26,(x,y,w,h)=>word(g,num,x,y,w,h,{i:1,c:white,e:navy,ew:0.12}));art(180,44,44,8,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:0.08,c:navy}));art(180,-12,60,14,(x,y,w,h)=>fit(g,I.bulls,x,y,w,h))},
 };
+// a picture laid flat over the crown, as the T-cam sees it: up = forward, 1 = the shell's half width; el0: how far down it reaches
+function capArt({g,W,H},el0,draw){const N=1400,c=canvas(N,N),q=c.getContext('2d');q.translate(N/2,N/2);q.scale(N/2,N/2);draw(q);const src=q.getImageData(0,0,N,N).data,h=Math.ceil(H*(1-(.04+.92*(el0+62)/152))),im=g.getImageData(0,0,W,h),px=im.data;
+  for(let y=0;y<h;y++){const el=Math.min(90,((1-(y+.5)/H)-.04)/.92*152-62),r=Math.cos(el*R);for(let x=0;x<W;x++){const a=((x+.5)/W*360-180)*R,u=Math.min(N-2,Math.max(0,(1-Math.sin(a)*r)*N/2)),v=Math.min(N-2,Math.max(0,(1-Math.cos(a)*r)*N/2)),i=u|0,j=v|0,fu=u-i,fv=v-j,o=(y*W+x)*4;
+    let A=0,B=[0,0,0];for(const[di,dj,k]of[[0,0,(1-fu)*(1-fv)],[1,0,fu*(1-fv)],[0,1,(1-fu)*fv],[1,1,fu*fv]]){const s=((j+dj)*N+i+di)*4,al=src[s+3]/255*k;A+=al;for(let b=0;b<3;b++)B[b]+=src[s+b]*al}
+    if(A>0)for(let b=0;b<3;b++)px[o+b]=px[o+b]*(1-A)+B[b]}}g.putImageData(im,0,0)}
+// Kiraxo. Isa Kirabo: turquoise shell, a dragon on each side, emerald flames with gold edges over the crown and along the jaw
+Object.assign(ART,{drake(S,L,I){const{g,W,H,X,Y,crown,art}=S,shape=shaper(S),vis=visorRim(S),gold='#d9b45c',deep='#07413f',green='#0f7a63',last=L.d.name.split(' ').pop().toUpperCase();
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#0a6f86');q.addColorStop(.45,'#0e8ba2');q.addColorStop(1,'#085c72');g.fillStyle=q;g.fillRect(0,0,W,H);
+    // crown: a dark spine with gold edges, flames curling away from it to both sides
+    capArt(S,38,q=>{const blob=(k,c)=>{q.fillStyle=c;q.beginPath();for(let i=0;i<=180;i++){const a=i/180*Math.PI*2,r=(.655+.075*Math.sin(a*9)*Math.cos(a*2+.6)+.03*Math.sin(a*17))*k;q[i?'lineTo':'moveTo'](r*Math.sin(a),-r*Math.cos(a))}q.closePath();q.fill()};
+      blob(1.05,gold);blob(1.01,green);blob(.93,deep);q.shadowColor='rgba(0,12,18,.9)';q.shadowBlur=16;fit(q,I.dragon,-.66,-.62,1.32,1.02)});
+    shape([[18,26],[34,34],[60,38],[84,50],[70,42],[92,44],[118,56],[104,44],[74,33],[46,27]],green,gold,.7);
+    shape([[178,14],[160,24],[140,46],[146,28],[128,40],[136,20],[154,8],[178,4]],green,gold,.7);
+    // jaw
+    shape([[26,-14],[60,-14],[82,-20],[112,-20],[150,-30],[108,-28],[128,-40],[88,-32],[96,-46],[62,-34],[40,-40]],deep,gold,.7);
+    shape([[178,-20],[150,-18],[126,-10],[146,-10],[178,-13]],gold);
+    vis(1.6,'#06090d',5);
+    for(const s of[1,-1])art(s*108,14,84,52,(x,y,w,h)=>{g.save();if(s<0){g.translate(2*x+w,0);g.scale(-1,1)}g.shadowColor='rgba(2,20,28,.8)';g.shadowBlur=W*.004;fit(g,I.dragon,x,y,w,h);g.restore()});
+    art(0,37,36,20,(x,y,w,h)=>fit(g,I.fly,x,y,w,h));art(0,-36,44,9,(x,y,w,h)=>fit(g,I.kvg,x,y,w,h));
+    art(180,24,44,22,(x,y,w,h)=>word(g,String(L.d.num),x,y,w,h,{i:1,c:'#fff',e:gold,ew:.1}));art(180,8,52,8,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:.08,c:'#fff'}));art(180,-31,58,10,(x,y,w,h)=>fit(g,I.kvg,x,y,w,h))},
+  // Mariam Nakibuuka: azure shell with violet butterflies all round and a violet spine
+  papillon(S,L,I){const{g,W,H,crown,art}=S,vis=visorRim(S),shape=shaper(S),vio='#6a36b8',ink='#1b1250',pale='#dfe9ff',last=L.d.name.split(' ').pop().toUpperCase();
+    const q=g.createLinearGradient(0,0,0,H);q.addColorStop(0,'#1673c4');q.addColorStop(.45,'#1f93e0');q.addColorStop(1,'#125fae');g.fillStyle=q;g.fillRect(0,0,W,H);
+    capArt(S,38,q=>{for(const[r,c]of[[.70,pale],[.672,vio]]){q.fillStyle=c;q.beginPath();q.arc(0,0,r,0,7);q.fill()}q.shadowColor='rgba(16,6,50,.9)';q.shadowBlur=16;fit(q,I.fly,-.62,-.56,1.24,.98);q.shadowBlur=0;for(const[x,y,s,a]of[[-.38,.42,.24,.5],[.38,.42,.24,-.5],[0,.52,.17,0]]){q.save();q.translate(x,y);q.rotate(a);fit(q,I.fly,-s/2,-s/2,s,s);q.restore()}});
+    shape([[28,-14],[62,-14],[96,-24],[178,-26],[178,-40],[96,-40],[60,-34],[40,-40]],vio,pale,.5);
+    vis(1.6,ink,5);
+    const fly=(az,el,s,r)=>art(az,el,s,s*.72,(x,y,w,h)=>{g.save();g.translate(x+w/2,y+h/2);g.rotate(r);fit(g,I.fly,-w/2,-h/2,w,h);g.restore()});
+    for(const s of[1,-1])for(const[a,e,z,r]of[[104,16,42,-.35],[66,34,22,.3],[134,34,30,.4],[84,46,24,-.2],[142,6,24,-.5],[112,52,20,.5],[62,-24,15,.2],[120,-10,18,.3]])fly(s*a,e,z,s*r);
+    art(0,37,36,20,(x,y,w,h)=>fit(g,I.fly,x,y,w,h));art(0,-36,40,8,(x,y,w,h)=>fit(g,I.lamara,x,y,w,h));
+    art(180,24,28,22,(x,y,w,h)=>word(g,String(L.d.num),x,y,w,h,{i:1,c:'#fff',e:ink,ew:.1}));art(180,8,58,8,(x,y,w,h)=>word(g,last,x,y,w,h,{f:'Arial',ls:.08,c:'#fff'}));art(180,-33,58,10,(x,y,w,h)=>fit(g,I.kvg,x,y,w,h))}});
+// drivers without an own figure yet, but with their own helmet
+export const helmetOf=code=>HELMETS[code]?{...HELMETS[code],code,d:DRIVERS.find(d=>d.code===code)}:null;
 export async function helmetArt(L,W=3072){const I=await logos(L.kit),S=sheet(W);ART[L.helmet](S,L,I);return toTex(S.c)}
 // visor: tinted mirror with a dark sun strip carrying the team name (visor UVs: u across, v = 1 at the top)
 export function visorArt(L,I){const c=canvas(1024,256),g=c.getContext('2d'),q=g.createLinearGradient(0,0,0,256);q.addColorStop(0.34,L.visor);q.addColorStop(1,L.visor2||'#0c1c44');g.fillStyle=q;g.fillRect(0,0,1024,256);

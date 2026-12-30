@@ -6,11 +6,12 @@ import{focusables as inside,pick,stepRange}from'./nav.js';
 import{rollWeather,rollDriver,cfg,saveCfg,playerDriver,playerTeam,swapDriver,seatOf,RACE_LENS,raceLaps}from'../state.js';
 import{profile,levelOf,levelSpan}from'../rewards.js';
 import{DRIVERS}from'../data/drivers.js';
-import{TEAMS}from'../data/teams.js';
+import{ALL_TEAMS as TEAMS}from'../data/teams.js';
 import{TRACKS,trackInfo,tod as timeOf}from'../data/tracks.js';
 import{releaseCars}from'../cars.js';
 import{net,hasTrack}from'../offline.js';
 import{initUpdate}from'./update.js';
+import{createSitOut}from'./sitout.js';
 import{createTunnel}from'./tunnel.js';
 import{effects,EFFECTS}from'../setupfx.js';
 import{rotateStart}from'../track/track.js';
@@ -95,7 +96,7 @@ ${hubHTML()}
   const GPPICS=['monza','garage','marina_bay','pit','spa','yas_marina','bahrain','mara_de_aris','interlagos','mexico'],pics={gp:[],now:[]};let gpT=0;
   const gpNext=()=>{if(cur==='main'&&$('menu').classList.contains('on')&&!document.hidden)for(const[k,sel]of[['gp','[data-go=gp]'],['now','[data-now]']]){const Q=pics[k],P=k==='gp'?GPPICS:GPPICS.filter(p=>p!=='garage'&&p!=='pit');
     if(Q.length<2)Q.push(...P.filter(p=>p!==Q[0]).sort(()=>Math.random()-.5));
-    const src=`assets/ui/home/gp_${Q.shift()}.jpg`,i=new Image();i.onload=()=>{const L=root.querySelectorAll(`#m-main ${sel} u.sl`),n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=`url(${src})`;L[n].classList.add('on');L[1-n].classList.remove('on')};i.src=src}};
+    const src=`assets/ui/home/gp_${Q.shift()}_e.jpg`,i=new Image();i.onload=()=>{const L=root.querySelectorAll(`#m-main ${sel} u.sl`),n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=`url(${src})`;L[n].classList.add('on');L[1-n].classList.remove('on')};i.src=src}};
   function gpShow(){const w=GP.weekend();if(w&&GPPICS.includes(w.track))pics.gp=[w.track];clearInterval(gpT);gpT=setInterval(gpNext,6000);setTimeout(gpNext,30)}
   // the studio picture of the player's driver; without one, the driver alone
   let heroOf='';
@@ -218,7 +219,7 @@ ${hubHTML()}
   const maps=new Map();
   const mapData=id=>maps.get(id)||(maps.set(id,fetch(new URL(`../track/data/${trackInfo(id)?.data||id}.json`,import.meta.url)).then(r=>r.ok?r.json():null).then(d=>rotateStart(d,trackInfo(id)?.startAt)).then(d=>d&&{pts:d.pts,length:d.length,elev:d.elev,model:!!d.model}).catch(()=>null)),maps.get(id));
   // ---- the circuit screen: the circuit in 3D (trackmap.js) and its facts, start time and weather, small pictures of all circuits ----
-  $('k-strip').innerHTML=TRACKS.map((t,i)=>`<button data-tk="${i}" aria-label="${esc(t.name)}" style="background-image:url(assets/ui/circuits/${t.card||t.data||t.id}.jpg)"><i>${t.flag}</i></button>`).join('');
+  $('k-strip').innerHTML=TRACKS.map((t,i)=>`<button data-tk="${i}" aria-label="${esc(t.name)}" style="background-image:url(assets/ui/circuits/${t.data||t.id}_epic.jpg)"><i>${t.flag}</i></button>`).join('');
   const kPics=backPictures($('m-track')),gPics=backPictures($('m-gp'));
   let tmap=null,gmap=null,drop='';   // drop: the list that is open, tod or wx
   const WXL=[['random','Random'],['dry','Dry'],['light','Light rain'],['heavy','Heavy rain'],['mixed','Changing']];
@@ -312,7 +313,7 @@ ${hubHTML()}
     if(ds.drv)selectDriver(ds.drv);
     if(ds.team)selectTeam(ds.team);
     if(ds.tk!=null)selectTrack(+ds.tk);
-    {const k=cur==='track'&&['tod','wx','lvl','agg','cars','len'].find(k=>ds[k]);if(k){choose(k,ds[k]);setDrop(k);return}}
+    {const k=cur==='track'&&['tod','wx','lvl','agg','cars','len'].find(k=>ds[k]);if(k){choose(k,ds[k]);setDrop(k);if(k==='cars')sit.ask(cfg.grid===22,()=>refocus('[data-drop="cars"]'),true);return}}
     if(ds.drop)setDrop(ds.drop);else if(drop){drop='';if(cur==='track')paintSky()}
     if(ds.roll!=null){await roll();if(cur==='track')showTrack()}
     if(ds.pilot!=null)show('driver');
@@ -327,14 +328,16 @@ ${hubHTML()}
     if(ds.gphub!=null){show('gp');return}
     if(ds.gpquit!=null){onLeaveWeekend();show('main')}
     if(ds.tyre){S.tyre=ds.tyre;saveCfg();paintSetup();refocus(`[data-tyre="${ds.tyre}"]`)}
-    if(ds.rs&&cur==='setup'){const v=ds.v;({len:()=>cfg.raceLen=+v,cars:()=>cfg.grid=+v,gpn:()=>cfg.gpCars=+v,level:()=>cfg.aiLevel=v,aggr:()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintSetup();refocus(`[data-rs="${ds.rs}"][data-v="${v}"]`)}
+    if(ds.rs&&cur==='setup'){const v=ds.v;({len:()=>cfg.raceLen=+v,cars:()=>cfg.grid=+v,gpn:()=>cfg.gpCars=+v,level:()=>cfg.aiLevel=v,aggr:()=>cfg.aiAggr=v})[ds.rs]?.();saveCfg();paintSetup();const re=()=>refocus(`[data-rs="${ds.rs}"][data-v="${v}"]`);re();if(ds.rs==='cars')sit.ask(cfg.grid===22,re,true)}
     if(ds.preset&&ds.preset!=='custom'){Object.assign(S,PRESETS.find(p=>p.id===ds.preset).v);saveCfg();paintSetup();refocus(`[data-preset="${ds.preset}"]`)}
-    if(ds.cont!=null&&ds.gpgo==null&&ds.gpnew==null){if(cur==='track'&&!gp){const T=TRACKS[trackIdx];if(T.times&&!T.times.includes(timeOf.v))timeOf.v=T.times[0];start(T.id);return}
-      if(cur==='setup'){if(step<2)setStep(step+1);else if(gp){GP.newWeekend(cfg.track);show('gp')}else show('main')}else show(flow()[flow().indexOf(cur)+1]||'track')}});
+    if(ds.cont!=null&&ds.gpgo==null&&ds.gpnew==null){if(cur==='track'&&!gp){const T=TRACKS[trackIdx];if(T.times&&!T.times.includes(timeOf.v))timeOf.v=T.times[0];sit.ask(cfg.grid===22,()=>start(T.id));return}
+      if(cur==='setup'){if(step<2)setStep(step+1);else if(gp){sit.ask((GP.FIELDS.includes(cfg.gpCars)?cfg.gpCars:22)===22,()=>{GP.newWeekend(cfg.track);show('gp')},true)}else show('main')}
+      else{const to=flow()[flow().indexOf(cur)+1]||'track';sit.ask(!gp&&cfg.grid===22,()=>show(to))}}});
+  const sit=createSitOut(root);
   const refocus=q=>{const e=root.querySelector('.scr.on '+q);e&&e.focus({preventScroll:true})};
   // ---- keyboard + gamepad navigation: arrows / d-pad / left stick move focus spatially, Enter / A select, Esc / B back ----
   const setOpen=()=>$('set').style.display==='block';
-  const scope=()=>setOpen()?$('set'):news.on?news.box:drop&&cur==='track'&&$('k-cfg').querySelector('.tpo')||root.querySelector('.scr.on');
+  const scope=()=>setOpen()?$('set'):sit.on?sit.box:news.on?news.box:drop&&cur==='track'&&$('k-cfg').querySelector('.tpo')||root.querySelector('.scr.on');
   const focusables=()=>inside(scope());
   function focusFirst(){const s=root.querySelector('#m-main .hb.on')||root.querySelector(GP.weekend()?'#m-main [data-go=gp]':'#m-main .hb');if(!s)return;s.classList.add('on');s.focus({preventScroll:true})}
   function move(dx,dy){const els=focusables();if(!els.length)return;let a=document.activeElement;
@@ -346,7 +349,7 @@ ${hubHTML()}
     {const row=best&&!setOpen()&&best.closest('#m-setup .sgm,#m-setup .t5,#m-setup .pre'),same=row&&row.contains(a);if(row&&!same)best=row.querySelector('.on')||best;else if(same&&!row.matches('.pre')){best.click();return}}
       // back to the row: to the driver or car chosen, not the nearest one
     if(best){best.focus({preventScroll:true});mark(best);previewFocus(best);best.scrollIntoView({block:'nearest',inline:'nearest'})}}
-  function back(){if(setOpen()){$('close').click();return}if(news.on)return news.close();if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(drop&&cur==='track'){setDrop(drop);return}if(cur==='gpr'||cur==='gpn'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
+  function back(){if(setOpen()){$('close').click();return}if(sit.on)return sit.close();if(news.on)return news.close();if(!cur||cur==='main')return;if(cur==='setup'&&step>0){setStep(step-1);return}if(drop&&cur==='track'){setDrop(drop);return}if(cur==='gpr'||cur==='gpn'){show('gp');return}if(cur==='gp'){onLeaveWeekend();show('main');return}show(flow()[Math.max(0,flow().indexOf(cur)-1)])}
   const news=initUpdate(root,$('m-main'));   // update notice, What's new
   // one remembered selection on the main list: hover and keyboard focus are the same state
   function mark(b){if(!b||!b.matches('.hb'))return;root.querySelectorAll('.hb.on').forEach(x=>x!==b&&x.classList.remove('on'));b.classList.add('on')}
@@ -357,7 +360,7 @@ ${hubHTML()}
   const NOWKEYS={r:'[data-roll]',d:'[data-pilot]','#2':'[data-roll]','#3':'[data-pilot]'},KEYS={get track(){return gp?this.gpTrack:NOWKEYS},gpTrack:{t:'[data-drop=tod]',w:'[data-drop=wx]','#2':'[data-drop=tod]','#3':'[data-drop=wx]'},gp:{s:'[data-gpskip]',p:'[data-news]',n:'[data-gpnew]','#2':'[data-gpskip]','#3':'[data-news]'}},press=q=>{const b=root.querySelector('.scr.on '+q);if(b&&!b.disabled)b.click()};
   // Enter (A) on the driver, team or circuit that is already chosen goes on to the next screen
   const goOn=f=>{const c=f&&f.matches&&f.matches('[data-drv].sel,[data-team].sel,[data-tk].sel,#m-setup [data-rs].on,#m-setup [data-tyre].on,#m-setup [data-preset].on,#m-setup input')&&root.querySelector('.scr.on [data-cont]');if(c)c.click();return!!c};
-  addEventListener('keydown',e=>{if(!root.classList.contains('on')&&setOpen()&&DIRS[e.key]&&!window.bindCapture){if(!(document.activeElement.type==='range'&&/Left|Right/.test(e.key))){e.preventDefault();move(...DIRS[e.key])}return}   // the settings during a race
+  addEventListener('keydown',e=>{if(sit.on&&(e.key==='q'||e.key==='e'||KEYS[cur]&&KEYS[cur][e.key.toLowerCase()]))return;if(!root.classList.contains('on')&&setOpen()&&DIRS[e.key]&&!window.bindCapture){if(!(document.activeElement.type==='range'&&/Left|Right/.test(e.key))){e.preventDefault();move(...DIRS[e.key])}return}   // the settings during a race
     if(!root.classList.contains('on')||$('m-busy').classList.contains('on')||window.bindCapture)return;document.body.classList.remove('pad');
     const a=document.activeElement;
     if(DIRS[e.key]){if(a&&a.type==='range'&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))return;e.preventDefault();move(...DIRS[e.key])}   // ←/→ on a slider change its value
@@ -381,13 +384,13 @@ ${hubHTML()}
     const A=b(0),B=b(1),LB=b(4),RB=b(5),LT=b(6),RT=b(7);
     if((LB&&!padBtn[2])||(RB&&!padBtn[3]))document.body.classList.add('pad');
     if(setOpen()&&window.settingsTab){if(LB&&!padBtn[2])window.settingsTab(-1);if(RB&&!padBtn[3])window.settingsTab(1)}
-    if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()&&!busyNow){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:k=>setStep(step+k)})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
+    if((cur==='driver'||cur==='team'||cur==='track'||cur==='setup')&&!setOpen()&&!busyNow&&!sit.on){const cy=({driver:cycleDriver,team:cycleTeam,track:cycleTrack,setup:k=>setStep(step+k)})[cur];if(LB&&!padBtn[2])cy(-1);if(RB&&!padBtn[3])cy(1)}
     if(cur==='gpn'&&!setOpen()){if(LB&&!padBtn[2])cycleNews(-1);if(RB&&!padBtn[3])cycleNews(1)}
-    if(KEYS[cur]&&!setOpen()&&!busyNow)for(const[i,k]of[[2,'#2'],[3,'#3']])if(b(i)&&!padBtn[i+5]){document.body.classList.add('pad');press(KEYS[cur][k])}
+    if(KEYS[cur]&&!setOpen()&&!busyNow&&!sit.on)for(const[i,k]of[[2,'#2'],[3,'#3']])if(b(i)&&!padBtn[i+5]){document.body.classList.add('pad');press(KEYS[cur][k])}
     if(A&&!padBtn[0]&&!busyNow){document.body.classList.add('pad');const f=document.activeElement;if(f&&f!==document.body&&focusables().includes(f)){if(setOpen()||!goOn(f))f.click()}else move(0,1)}
     // Start = the screen's Continue / Start race button
     if(b(9)&&!padBtn[6]&&setOpen()&&root.classList.contains('on'))back();
-    else if(b(9)&&!padBtn[6]&&!setOpen()&&cur!=='main'&&!busyNow){const c=root.querySelector('.scr.on [data-cont]');c&&c.click()}
+    else if(b(9)&&!padBtn[6]&&!setOpen()&&cur!=='main'&&!busyNow){const c=sit.on?sit.box.querySelector('.go'):root.querySelector('.scr.on [data-cont]');c&&c.click()}
     if(B&&!padBtn[1]&&!busyNow){document.body.classList.add('pad');back()}
     padBtn=[A,B,LB,RB,LT,RT,b(9),b(2),b(3)]}
   function turn(v){if(v)spin.by(v*9)}

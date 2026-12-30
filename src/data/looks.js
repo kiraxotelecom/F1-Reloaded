@@ -54,3 +54,9 @@ export const LOOKS={
     boots:['#141c2e','#141c2e','#2b8fd8','#0b0f1a'],collar:'#f08cc0'},
   GAS:{kit:'alpine',face:'GAS',hair:'fringe',hairColor:'#442f22',brow:'#2e1c12',eyes:'greyblue',h:1.77,w:0.95,helmet:'hexagone',visor:'#2a6fc0',flag:['#1c3fa0','#ffffff','#e0202c']},
 };
+// Kiraxo: the shared figure with an own helmet (drivers/kit.js) and own colours: suit, panels, gloves
+const KX={logos:{dragon:'logo_kx_dragon.webp',fly:'logo_kx_butterfly.webp',kvg:'logo_kx_kiravault.webp'}};
+export const HELMETS={
+  KIR:{kit:KX,helmet:'drake',visor:'#1c2830',visor2:'#07090c',strip:{c:'#07333a',t:'KIRA VAULT',ink:'#fff',ends:'#d9b45c'},flag:['#111111','#fcdc04','#d90000'],suit:'#0a4a5c',panel:'#0f8a6c',glove:['#0b5a70','#0f8a6c','#d9b45c','#0a2c38']},
+  NAK:{kit:KX,h:1.66,w:.93,helmet:'papillon',visor:'#1c2436',visor2:'#07080e',strip:{c:'#241a66',t:'KIRA VAULT',ink:'#fff',ends:'#dfe9ff'},flag:['#111111','#fcdc04','#d90000'],suit:'#1c5fa8',panel:'#6a36b8',glove:['#1c4f90','#6a36b8','#dfe9ff','#12284e']},
+};

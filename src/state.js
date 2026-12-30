@@ -6,7 +6,7 @@ import{resetPenalties,updatePenalties}from'./penalties.js';
 import{pitControl,pickCompound}from'./pit.js';
 import{DRIVERS}from'./data/drivers.js';
 import{tod}from'./data/tracks.js';
-import{team}from'./data/teams.js';
+import{team,TEAMS,seatKiraxo}from'./data/teams.js';
 import{startForm,stepForm}from'./formation.js';
 import{startSession,planSession,judgeSession}from'./session.js';
 import{resetWeather,stepWeather,wetAt,weatherCall,bestNow,isSlick,tyreFor}from'./conditions.js';
@@ -56,6 +56,11 @@ export const saveDrivers=()=>localStorage.setItem(DRV_KEY,JSON.stringify(drivers
 
 export const race={track:null,state:'idle',cars:[],player:null,cdown:0,raceT:0,laps:3,finished:false,autoBrake:false,gen:0};
 
+// Kiraxo takes a real team's place while the player is one of its drivers or sits in its car (cfg.sitOut: that team)
+export const kiraxoIn=()=>playerDriver().team==='kiraxo'||playerTeam()==='kiraxo';
+export function syncGrid(){const me=playerTeam();const home=playerDriver().team;let out=cfg.sitOut||'cadillac';if(out===me||out===home)out=['cadillac','haas','audi'].find(t=>t!==me&&t!==home);seatKiraxo(kiraxoIn()?out:null)}
+// the 22 who can be on this grid
+export function gridDrivers(){syncGrid();return DRIVERS.filter(d=>TEAMS.some(t=>t.id===seatOf(d)))}
 // AI line-up for a grid of n cars (incl. the player): one per team first, then team-mates; the player's own driver is left out
 // the grid driver the player races as (cfg.driver); falls back to the first driver of cfg.team
 export const playerDriver=()=>DRIVERS.find(d=>d.code===cfg.driver)||DRIVERS.find(d=>d.team===cfg.team)||DRIVERS[0];
@@ -69,7 +74,7 @@ export function rollDriver(){const pick=(L,not)=>{const o=L.filter(q=>q!==not);r
   cfg.driver=d.code;cfg.team=cfg.mix?pick([...new Set(DRIVERS.map(q=>q.team))],cfg.team):d.team;saveCfg()}
 function aiLineup(n,skip){
   // a new order every race, so the rival (and pole) is somebody else each time
-  const first=[],second=[],seen=new Set(),all=DRIVERS.map(d=>[Math.random()+(d.code===race.rival?1:0),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
+  const first=[],second=[],seen=new Set(),all=gridDrivers().map(d=>[Math.random()+(d.code===race.rival?1:0),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
   for(const d of all)if(d.code!==skip){const t=seatOf(d),q={...d,team:t};(seen.has(t)?second:(seen.add(t),first)).push(q)}
   const out=[...first,...second].slice(0,Math.max(0,n-1));race.rival=out[0]&&out[0].code;return out;
 }
@@ -80,7 +85,7 @@ export const INTRO=6;   // seconds of grid fly-over before the start lights, whe
 // w (a race weekend, weekend.js): {order: driver codes from pole, laps, sess: a practice / qualifying session instead of a race}
 // how far the wings stand from the usual angle (render.js turns them)
 export const wingOf=s=>({f:((s&&s.fw)??6)-6,r:((s&&s.rw)??6)-6});   // how far each wing stands from the balanced car
-export function resetRace(track=race.track,again=false,w=null){race.wk=w&&w.free?null:w;race.sess=null;   // w.free: Race now, set up in the garage first; not a weekend
+export function resetRace(track=race.track,again=false,w=null){syncGrid();race.wk=w&&w.free?null:w;race.sess=null;   // w.free: Race now, set up in the garage first; not a weekend
   const q=+new URLSearchParams(location.search).get('grid');
   const n=w&&w.order?w.order.length:Math.max(2,Math.min(22,q||cfg.grid||2)),ai=aiLineup(n,playerDriver().code),slots=[];
   const entries=ai.map(d=>({d,ai:true}));
@@ -119,7 +124,7 @@ const PLANS={
   sh:{start:'soft',stops:[[0.30,'hard']]},     // one stop, aggressive start: soft -> hard
   hm:{start:'hard',stops:[[0.58,'mid']]},      // one stop, long first stint: hard -> medium
   sms:{start:'soft',stops:[[0.30,'mid'],[0.64,'soft']]}};   // two stops
-const TEAM_PLAN={red_bull:['mh','sh'],racing_bulls:['sms','mh'],mercedes:['mh','hm'],ferrari:['sh','mh'],mclaren:['mh','mh'],aston_martin:['hm','mh'],alpine:['sms','hm'],williams:['hm','sh'],haas:['hm','sms'],audi:['mh','hm'],cadillac:['hm','sms']};
+const TEAM_PLAN={kiraxo:['mh','hm'],red_bull:['mh','sh'],racing_bulls:['sms','mh'],mercedes:['mh','hm'],ferrari:['sh','mh'],mclaren:['mh','mh'],aston_martin:['hm','mh'],alpine:['sms','hm'],williams:['hm','sh'],haas:['hm','sms'],audi:['mh','hm'],cadillac:['hm','sms']};
 const mateIdx={};
 function teamPlan(c){const k=mateIdx[c.team]=(mateIdx[c.team]??-1)+1,opts=TEAM_PLAN[c.team]||['mh','hm'],P=PLANS[opts[k%opts.length]];
   return{name:opts[k%opts.length],start:P.start,stops:P.stops.map(([at,comp])=>[Math.max(0.15,Math.min(0.85,at+(Math.random()-0.5)*0.08)),comp])}}

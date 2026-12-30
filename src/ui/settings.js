@@ -3,7 +3,7 @@ import{VERSION}from'../offline.js';
 import{cfg,saveCfg,race,BIND_DEFAULTS,CFG_DEFAULTS}from'../state.js';
 import{tilt,askMotion,readPad,pad}from'../input.js';
 import{musicList,onMusic,addSongs,removeSong,nextSong}from'../music.js';
-import{TEAMS}from'../data/teams.js';
+import{ALL_TEAMS as TEAMS}from'../data/teams.js';
 import{paintSound}from'./sound.js';
 import{initOffline,showOffline}from'./offline.js';
 

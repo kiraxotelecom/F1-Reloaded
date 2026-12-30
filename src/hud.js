@@ -22,7 +22,7 @@ export function fmt(t){if(t==null)return'--:--.---';const m=Math.floor(t/60),s=t
 const fs=t=>t==null?'--.---':t.toFixed(3);
 const LEDC=['#2bd14a','#2bd14a','#2bd14a','#2bd14a','#2bd14a','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#ff2d2d','#3d7bff','#3d7bff','#3d7bff','#3d7bff','#3d7bff'];
 // team colours bright enough for the dark panels and the map
-const TC={red_bull:'#3d7bdc',racing_bulls:'#7c9bff',mercedes:'#27f4d2',ferrari:'#f5203c',mclaren:'#ff8000',aston_martin:'#24a57c',alpine:'#12a5e6',williams:'#2a7bff',haas:'#c3c7cb',audi:'#ff3a26',cadillac:'#b9bcc6'},tcol=t=>TC[t]||team(t).color;
+const TC={kiraxo:'#19c8b4',red_bull:'#3d7bdc',racing_bulls:'#7c9bff',mercedes:'#27f4d2',ferrari:'#f5203c',mclaren:'#ff8000',aston_martin:'#24a57c',alpine:'#12a5e6',williams:'#2a7bff',haas:'#c3c7cb',audi:'#ff3a26',cadillac:'#b9bcc6'},tcol=t=>TC[t]||team(t).color;
 // mini car: one green car for everyone; each part and each tyre goes from green through yellow, orange and maroon to red with its
 // damage or wear (0..1), and is black once it is lost or flat
 const STOPS=[[0,[46,222,92]],[.25,[255,222,38]],[.45,[255,138,20]],[.65,[150,20,48]],[.85,[255,30,44]],[1.01,[255,30,44]]];

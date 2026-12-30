@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import{GLTFLoader}from'../../lib/addons/loaders/GLTFLoader.js';
 import{team as teamData}from'../data/teams.js';
 import{LOOKS,GLOVES2}from'../data/looks.js';
-import{DIR as V3,lookOf,tex as tex3,panels,suitAtlas,decalMaterial,dressHelmet,capBadge,preload}from'../drivers/kit.js';
+import{DIR as V3,lookOf,helmetOf,tex as tex3,panels,suitAtlas,decalMaterial,dressHelmet,capBadge,preload}from'../drivers/kit.js';
 import{unpackHair}from'../drivers/hairpack.js';
 
 const FRAG={
@@ -94,14 +94,15 @@ function nameTexture(name,col){const c=document.createElement('canvas');c.width=
 
 // opts.helmet: 'hand' (helmet under the right arm, the default pose), 'head' (worn; cap and hair hidden)
 // or 'none' (cap on, arms relaxed: podium).
-export async function loadDriverV2(own=[],{helmet='hand'}={}){
-  const[d,h]=await Promise.all([parse(V2+'driver_v2.glb'),parse(V2+'helmet_v2.glb')]);
+// look (kit.js helmetOf): a driver with an own helmet but no own figure yet (Kiraxo): the helmet stays on, suit and gloves as in the car.
+export async function loadDriverV2(own=[],{helmet='hand',look=null}={}){if(look&&helmet==='none')helmet='head';
+  const[d,h]=await Promise.all([parse(V2+'driver_v2.glb'),parse(look?V3+'helmet_v3.glb':V2+'helmet_v2.glb')]);
   const m=d.scene;
   if(helmet!=='hand'){const mx=new THREE.AnimationMixer(m),stand=d.animations.find(a=>a.name==='Stand');if(stand){mx.clipAction(stand).play();mx.update(0)}}
   if(helmet==='head')['DRV_Cap','DRV_HairShells'].forEach(n=>{const o=m.getObjectByName(n);if(o)o.visible=false});
   m.updateMatrixWorld(true);
-  const box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),k=1.75/sz.y;
-  m.scale.setScalar(k);m.position.set(-c.x*k,-box.min.y*k,-c.z*k);
+  const box=new THREE.Box3().setFromObject(m),sz=box.getSize(new THREE.Vector3()),c=box.getCenter(new THREE.Vector3()),k=(look&&look.h||1.75)/sz.y,kw=k*(look&&look.w||1);
+  m.scale.set(kw,k,kw);m.position.set(-c.x*kw,-box.min.y*k,-c.z*kw);
   if(helmet!=='none'){const sock=m.getObjectByName(helmet==='head'?'Socket_HelmetHead':'Socket_HelmetHand');(sock||m).add(h.scene)}
   const root=new THREE.Group();root.add(m);
   const C=()=>({value:new THREE.Color()}),kit={uP:C(),uS:C(),uA:C(),uT:C()},glv={uP:C(),uS:C(),uA:C(),uT:C()},boot={uP:kit.uP,uS:kit.uS,uA:kit.uA,uT:{value:new THREE.Color('#d9dadc')}},
@@ -110,21 +111,22 @@ export async function loadDriverV2(own=[],{helmet='hand'}={}){
   const mats={},morphs=[];
   root.traverse(o=>{if(!o.isMesh)return;if(o.morphTargetDictionary)morphs.push(o);
     o.material=o.material.clone();own.push(o.material);const mt=o.material;(mats[mt.name]||(mats[mt.name]=[])).push(mt);
-    const L=MASK[mt.name];if(L)maskLivery(mt,tex(`${V2}v2_livery/${L[0]}.png`,false),L[1],L[2]&&tex(`${V2}v2_livery/${L[2]}.png`,true));
+    const L=look&&mt.name==='M_Helmet'?null:MASK[mt.name];if(L)maskLivery(mt,tex(`${V2}v2_livery/${L[0]}.png`,false),L[1],L[2]&&tex(`${V2}v2_livery/${L[2]}.png`,true));
     if(mt.name.startsWith('M_Decal_')){mt.polygonOffset=true;mt.polygonOffsetFactor=-2}});
+  if(look){await dressHelmet(h.scene,look,own);(mats.M_Skin||[]).forEach(x=>{x.map=null;x.color.set('#14161c');x.roughness=.95;x.needsUpdate=true})}   // a dark balaclava under the helmet
   let logoTeam=null,nameKey='';
   const Lum=c=>{const x=c.clone().convertLinearToSRGB();return 0.2126*x.r+0.7152*x.g+0.0722*x.b};
   function setColours({helmet='#fff',color='#fff',accent='#fff',team=null,name=null,code=null}){
-    if(!name&&team)name=teamData(team).name;
+    if(!name&&team)name=teamData(team).name;if(look){color=look.suit;accent=look.panel}
     const base=new THREE.Color(color),acc=new THREE.Color(accent),light=Lum(base)>0.55,ink=new THREE.Color(light?'#14161b':'#f4f4f4');
-    const panel=Math.abs(Lum(acc)-Lum(base))<0.12?ink.clone():acc;
+    const panel=!look&&Math.abs(Lum(acc)-Lum(base))<0.12?ink.clone():acc;
     const pipe=Math.abs(Lum(panel)-Lum(ink))<0.25?new THREE.Color(light?'#f4f4f4':'#14161b'):ink;
     kit.uP.value.copy(base);kit.uS.value.copy(panel);kit.uA.value.copy(pipe);kit.uT.value.set('#14161b');
-    const g2=GLOVES2[code];['uP','uS','uA','uT'].forEach((u,i)=>g2?glv[u].value.set(g2[i]):glv[u].value.copy(kit[u].value));   // second driver: own gloves
+    const g2=look?look.glove:GLOVES2[code];['uP','uS','uA','uT'].forEach((u,i)=>g2?glv[u].value.set(g2[i]):glv[u].value.copy(kit[u].value));   // second driver: own gloves
     const hc=new THREE.Color(helmet);hel.uP.value.copy(hc);hel.uS.value.copy(Math.abs(Lum(base)-Lum(hc))<0.1?ink:base);
     hel.uA.value.copy(Math.abs(Lum(acc)-Lum(hc))<0.12?pipe:acc);
     (mats.M_Cap||[]).forEach(x=>x.color.copy(base));(mats.M_CapUnder||[]).forEach(x=>x.color.copy(panel));
-    if(name&&name!==nameKey){nameKey=name;const t=nameTexture(name,{top:'#'+ink.getHexString(),rest:'#'+panel.getHexString()});own.push(t);
+    if(name&&name!==nameKey){nameKey=name;const t=nameTexture(name,{top:'#'+ink.getHexString(),rest:'#'+(look?ink:panel).getHexString()});own.push(t);
       ['M_Decal_TeamName','M_Decal_TeamNameBack'].forEach(n=>(mats[n]||[]).forEach(x=>{x.map=t;x.needsUpdate=true}))}
     if(team&&team!==logoTeam){logoTeam=team;
       new THREE.TextureLoader().load(`assets/ui/teams/${team}.jpg`,t=>{if(logoTeam!==team){t.dispose();return}
@@ -216,8 +218,8 @@ async function loadDriverV3(code,own=[],{helmet='hand'}={}){
 export async function fetchDriver(code){if(!LOOKS[code])return;const L=lookOf(code),K=L.kit;preload(L);faceBin(L.face);
   for(const f of['driver_v3',K.slots&&`decals_${K.slots}`,L.hands&&'hands'])if(f)await buf(`${V3}${f}.glb`);await buf(`${V3}hair_${L.hair}.hz`);await buf(STRANDS)}
 export async function loadDriver(own=[],{code=null,...opts}={}){
-  const root=new THREE.Group(),figs=new Map(),key=c=>LOOKS[c]?c:'v2';let cur=null,want=null,ex=null;
-  const get=k=>{if(!figs.has(k))figs.set(k,(k==='v2'?loadDriverV2(own,opts):loadDriverV3(k,own,opts).catch(e=>{console.warn('driver v3, falling back',k,e);return loadDriverV2(own,opts)})).then(f=>{f.root.traverse(o=>{o.frustumCulled=false});return f}));return figs.get(k)};
+  const root=new THREE.Group(),figs=new Map(),key=c=>LOOKS[c]?c:helmetOf(c)?'v2:'+c:'v2';let cur=null,want=null,ex=null;
+  const get=k=>{if(!figs.has(k))figs.set(k,(k.startsWith('v2')?loadDriverV2(own,{...opts,look:helmetOf(k.slice(3))}):loadDriverV3(k,own,opts).catch(e=>{console.warn('driver v3, falling back',k,e);return loadDriverV2(own,opts)})).then(f=>{f.root.traverse(o=>{o.frustumCulled=false});return f}));return figs.get(k)};
   const show=(f,c)=>{if(cur&&cur!==f)root.remove(cur.root);cur=f;root.add(f.root);if(c)f.setColours(c);if(ex)f.setExpression(ex)};
   want=key(code);show(await get(want),null);
   return{root,get mats(){return cur.mats},setExpression(e){ex=e;cur.setExpression(e)},

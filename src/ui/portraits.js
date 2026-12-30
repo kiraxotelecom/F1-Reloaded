@@ -1,5 +1,5 @@
 // Head-and-shoulders pictures of the drivers, one sheet of 6 x 4 (assets/ui/drivers/portraits.webp), used on the results and the podium's screens.
-const ORDER='VER HAD LAW LIN LEC HAM RUS ANT NOR PIA ALO STR GAS COL ALB SAI HUL BOR OCO BEA PER BOT'.split(' '),URL_='assets/ui/drivers/portraits.webp',S=288;
+const ORDER='VER HAD LAW LIN LEC HAM RUS ANT NOR PIA ALO STR GAS COL ALB SAI HUL BOR OCO BEA PER BOT KIR NAK'.split(' '),URL_='assets/ui/drivers/portraits.webp',S=288;
 let sheet=null;
 export const portraitSheet=()=>sheet||(sheet=new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=()=>{sheet=null;no(new Error('portraits'))};i.src=URL_}));
 export const hasPortrait=code=>ORDER.includes(code);

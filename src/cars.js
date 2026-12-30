@@ -3,7 +3,7 @@ import{canada}from'./maple.js';
 import * as THREE from 'three';
 import{GLTFLoader}from'../lib/addons/loaders/GLTFLoader.js';
 
-import{DIR,lookOf,tex,digits,panels,suitAtlas,decalMaterial,dressHelmet,jack}from'./drivers/kit.js';
+import{DIR,lookOf,helmetOf,tex,digits,panels,suitAtlas,decalMaterial,dressHelmet,jack}from'./drivers/kit.js';
 import{team}from'./data/teams.js';
 import{DRIVERS}from'./data/drivers.js';
 import{GLOVES2}from'./data/looks.js';
@@ -162,10 +162,13 @@ function smoothScreen(T,base){if(T.model!=='haas'||base.userData.screen)return;b
     for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(o.matrixWorld);if(v.y<0.71)continue;v.y=0.718+0.027*Math.max(0,1-(v.x/0.165)**2);v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z)}
     P.needsUpdate=true;o.geometry.computeVertexNormals()})}
 
+// a team with a livery per driver (Kiraxo: team.liveries) takes its driver's own; anyone else in that car gets the first
+function liveryFor(id,code){const T=team(id);if(!T.liveries)return T;const l=T.liveries[code]||T.livery,k=T.id+'_'+l;if(!ofDriver.has(k))ofDriver.set(k,{...T,id:k,livery:l});return ofDriver.get(k)}
+const ofDriver=new Map();
 // Team car: assets/cars/<model>.glb (AI: baked LOD1 + lod2 node) or <model>_hi.glb (player: full detail).
 // Returned group: nose +x, wheels on y=0. userData: nodes (wheel_FL.., wing_front, wing_rear, lod2), lod.
 export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4,arms=false,code=null}={}){
-  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
+  const T=liveryFor(teamId,code),base=await loadGLB(`assets/cars/${T.model}${hi?'_hi':''}.glb`);
   if(hi)smoothScreen(T,base);else trimFar(base);
   const m=base.clone(true);
   if(T.livery)paintCar(T,m,hi,code);if(hi){ownNumber(T,m,code);await ownParts(T,m)}
@@ -174,10 +177,13 @@ export async function makeTeamCar(teamId,{hi=false,helmet=0xffffff,suit=0xf4f4f4
   if(hi)hideBase(T,m);
   // detailed models: lacquered paint (clear coat over the livery: sharp sun / sky highlights on top of the colour, as in
   // the garage view) and a touch more reflection on the bodywork
-  if(hi)m.traverse(o=>{if(!o.isMesh)return;const mt=o.material;if(!mt||mt.userData.coat)return;mt.userData.coat=true;
-    if(!/paint|color|colour|number|decal|livery|body/i.test(mt.name||''))return;
-    if(mt.isMeshPhysicalMaterial){mt.clearcoat=1;mt.clearcoatRoughness=0.07}
-    mt.envMapIntensity=1.3;mt.needsUpdate=true});
+  const soft=new Map();   // T.gloss: own copies, the model is shared with another team
+  if(hi)m.traverse(o=>{if(!o.isMesh)return;let mt=o.material;if(!mt||mt.userData.coat&&!T.gloss)return;const shiny=/paint|color|colour|number|decal|livery|body/i.test(mt.name||'');
+    if(T.gloss){if(!shiny)return;if(!soft.has(mt))soft.set(mt,mt.clone());mt=o.material=soft.get(mt)}
+    mt.userData.coat=true;if(!shiny)return;
+    if(mt.isMeshPhysicalMaterial){mt.clearcoat=T.gloss?T.gloss.coat:1;mt.clearcoatRoughness=T.gloss?T.gloss.rough:0.07}
+    if(T.gloss)mt.roughness=Math.max(mt.roughness,0.42);
+    mt.envMapIntensity=T.gloss?T.gloss.env:1.3;mt.needsUpdate=true});
   const nodes={};
   m.traverse(o=>{if(/^(wheel_(FL|FR|RL|RR)|wing_front|wing_rear|lod2|body)$/.test(o.name))nodes[o.name]=o;
     if(o.isMesh&&/cockpit_foam|headrest/i.test(o.material.name||''))o.userData.head=true});   // padding round the driver's head: hidden in the cockpit view like the helmet
@@ -292,7 +298,7 @@ export function setLod(car,lod){
 // AI cars: add the team's full-detail model (and a seated driver) next to the baked one; setLod shows it up close.
 // Loaded after the race has started, so the grid appears as fast as before.
 export async function upgradeCar(w,teamId,{helmet=0xffffff,suit=0xf4f4f4,code=null}={}){
-  const T=team(teamId),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;smoothScreen(T,base);
+  const T=liveryFor(teamId,code),base=await loadGLB(`assets/cars/${T.model}_hi.glb`);if(!w.parent&&!w.userData)return;smoothScreen(T,base);
   const m=base.clone(true);
   if(T.livery)paintCar(T,m,true,code);ownNumber(T,m,code);await ownParts(T,m);
   if(T.tint!=null){const map=tinted.get(T.id+'_hi')||new Map();tinted.set(T.id+'_hi',map);
@@ -371,15 +377,15 @@ async function inCarLook(car,L){
 async function inCarDriver(car,helmetColor,suitColor,accent=0xffffff,code=null){
   const L=lookOf(code);if(L)try{return await inCarLook(car,L)}catch(e){console.warn('driver look',code,e)}
   const d=(await loadGLB('assets/drivers/incar_v2.glb')).clone(true);
-  const g2=GLOVES2[code],dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
+  const HL=helmetOf(code);if(HL){suitColor=HL.suit;accent=HL.panel}const g2=HL?HL.glove:GLOVES2[code],dark=0x15171c,lift=c=>new THREE.Color(c).getHSL({h:0,s:0,l:0}).l<0.12?0x2a2f3a:c;   // very dark teams: suit not pure black
   d.traverse(o=>{if(!o.isMesh)return;const n=o.material.name;o.material=o.material.clone();o.material.color.set(0xffffff);
     if(n==='Suit')liveryTint(o.material,'suit_mask.png',[lift(suitColor),accent,accent,dark]);
     if(n==='Fist'){o.material.color.set(g2?g2[0]:lift(suitColor));o.material.side=THREE.DoubleSide}
     if(n==='Gloves')liveryTint(o.material,'gloves_mask.png',g2||[lift(suitColor),accent,accent,dark]);
-    if(n==='Helmet')liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
+    if(n==='Helmet'&&!HL)liveryTint(o.material,'helmet_mask.png',[helmetColor,0xffffff,accent,dark],'helmet_decals.png');
     if(n==='Suit'||n==='Gloves')o.material.side=THREE.DoubleSide;   // no hollow-looking sleeves / gloves up close
     if(n==='Helmet'||n==='Visor'||n==='HelmetLining')o.userData.head=true});
-  d.userData.fitted=true;car.add(d);return d;
+  if(HL)await dressHelmet(d,HL,null,2048);d.userData.fitted=true;car.add(d);return d;
 }
 
 // driver for a GLB car (car-local: nose +x, y up): helmet, arms and gloves on the wheel grips

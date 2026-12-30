@@ -17,10 +17,10 @@ import{gunSound}from'./sfx.js';
 import{crewWings}from'./damage.js';
 import{floorPlan,parkedCars,nextStep}from'./crewnav.js';
 
-export const KIT={red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
+export const KIT={kiraxo:'kiraxo',red_bull:'redbull',racing_bulls:'vcarb',mercedes:'mercedes',ferrari:'ferrari',mclaren:'mclaren',aston_martin:'aston',alpine:'alpine',williams:'williams',haas:'haas',audi:'audi',cadillac:'cadillac'};
 // gloves, boots, helmet, helmet stripe, cap, spare
-const HELMET={red_bull:['#16224a','#e0202c'],racing_bulls:['#f2f3f6','#1f46c4'],mercedes:['#0c0e13','#00b8a0'],ferrari:['#b00a18','#f3f1ec'],mclaren:['#f0680c','#101216'],aston_martin:['#02514b','#b4d62a'],alpine:['#ee86b9','#0f6fbe'],williams:['#12284f','#e8ebf0'],haas:['#f0f0ee','#c01020'],audi:['#24262b','#c4190f'],cadillac:['#1a1c21','#dfe2e6']};
-export const palette=id=>{const K=KITS[KIT[id]],h=HELMET[id];return[K.gloves[0],K.boots[0],h[0],h[1],K.cap[0],K.c[0]]};
+const HELMET={kiraxo:['#0b8f86','#7b3fd0'],red_bull:['#16224a','#e0202c'],racing_bulls:['#f2f3f6','#1f46c4'],mercedes:['#0c0e13','#00b8a0'],ferrari:['#b00a18','#f3f1ec'],mclaren:['#f0680c','#101216'],aston_martin:['#02514b','#b4d62a'],alpine:['#ee86b9','#0f6fbe'],williams:['#12284f','#e8ebf0'],haas:['#f0f0ee','#c01020'],audi:['#24262b','#c4190f'],cadillac:['#1a1c21','#dfe2e6']};
+export const palette=id=>{const K=KITS[KIT[id]]||KITS.cadillac,h=HELMET[id],own=id==='kiraxo'&&'#0b5f66';return[own||K.gloves[0],own||K.boots[0],h[0],h[1],own||K.cap[0],own||K.c[0]]};
 const WHEELS=[['wheel_FL',1.72,-1],['wheel_FR',1.72,1],['wheel_RL',-1.8,-1],['wheel_RR',-1.8,1]],RW=.36;   // car frame: x forward, z right
 const HP=Math.PI/2,PI=Math.PI,ez=(a,b,t)=>{t=Math.max(0,Math.min(1,(t-a)/(b-a)));return t*t*(3-2*t)},mix=(a,b,k)=>a+(b-a)*k;
 
@@ -201,7 +201,8 @@ export const crewLoading=()=>loading;
 export const crewNodes=()=>S?[root,S.root,...teams.flatMap(t=>[t.G.g,t.G.inside,t.W&&t.W.g])].filter(Boolean):[];
 export function updatePitCrew(race,cars,meshes,camera,scene,now){
   const T=race.track;if(!T||!T.info||!T.info.pit||!race.pits){if(root)root.visible=false;return}
-  if(!S){if(!loading&&failed<3)loading=Promise.all([loadCrew(TEAMS.map(t=>KIT[t.id]),TEAMS.map(t=>palette(t.id)),TEAMS.map(t=>t.id)),garageKit()]).then(([s,k])=>{s.kit=k;S=s}).catch(e=>{console.warn('pit crew',e);failed++;loading=null});return}
+  const grid=TEAMS.map(t=>t.id).join();if(S&&S.grid!==grid){S=null;loading=null}   // Kiraxo swapped in or out
+  if(!S){if(!loading&&failed<3)loading=Promise.all([loadCrew(TEAMS.map(t=>KIT[t.id]),TEAMS.map(t=>palette(t.id)),TEAMS.map(t=>t.id)),garageKit()]).then(([s,k])=>{s.kit=k;s.grid=grid;S=s}).catch(e=>{console.warn('pit crew',e);failed++;loading=null});return}
   if(forTrack!==T){if(root)scene.remove(root);build(T,scene);forTrack=T;last=now}
   root.visible=true;const cam=camera.position,dt=Math.min(.1,Math.max(0,(now-last)/1000));last=now;
   const q=T.info.pit,N=T.N,dx=cam.x-S.ox,dz=cam.z-S.oz;if(dx*dx+dz*dz>420*420){S.root.visible=false;for(const t of teams)t.G.g.visible=false;}else S.root.visible=true;

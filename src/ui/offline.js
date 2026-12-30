@@ -42,7 +42,7 @@ function paint(){if(!root||!root.classList.contains('on'))return;const q=s=>root
 export function initOffline(page){root=page;const esc=s=>s.replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
   root.innerHTML=`<div class="srow"><div class="sl"><b id="of-t"></b><span id="of-s"></span><div class="ofp" hidden></div></div><button class="ofb" hidden></button></div>
 <div class="srow"><div class="sl"><b>Game files</b><span>Cars, drivers, sounds and menus. Needed for every circuit</span></div><span class="ofs" id="of-g"></span></div>
-<div class="ofc">${T.map(t=>`<button data-of="${t.id}"><img src="assets/ui/home/gp_${t.id}.jpg" alt="" loading="lazy"><i></i><div class="c"><b>${esc(t.name)}</b><span></span></div></button>`).join('')}</div>`;
+<div class="ofc">${T.map(t=>`<button data-of="${t.id}"><img src="assets/ui/home/gp_${t.id}_e.jpg" alt="" loading="lazy"><i></i><div class="c"><b>${esc(t.name)}</b><span></span></div></button>`).join('')}</div>`;
   root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||!G)return;const d=b.dataset;
     if(d.of){if(!full(d.of)||!full(BASE))ask([d.of])}
     else if(d.do==='pause'){W.pause=true;save();paint()}

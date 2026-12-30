@@ -12,6 +12,7 @@ export const PAINT={
  williams:{b:'#0d2350',s:'#1f7ae0',l:'#eef2f8',c:'#0a1a3c',v:['#4aa8f0','#08183a'],k:'#eef2f8',i:'#0d2350',m:'slash'},
  haas:{b:'#f1f1ef',s:'#16181b',l:'#dc0a24',c:'#16181b',v:['#c04a4a','#170a0c'],k:'#dc0a24',i:'#fff',m:'crown'},
  audi:{b:'#b9bcc0',s:'#15171a',l:'#f50537',c:'#15171a',v:['#d06050','#160808'],k:'#15171a',i:'#fff',m:'halo'},
+ kiraxo:{b:'#0a2c40',s:'#6b3fc0',l:'#22c4c0',c:'#071a2a',v:['#35c8d8','#140a3a'],k:'#eef2f8',i:'#0a1440',m:'slash'},
  cadillac:{b:'#121316',s:'#eceef0',l:'#b99a4a',c:'#1b1d21',v:['#c9b070','#15120a'],k:'#eceef0',i:'#121316',m:'split'}};
 export function paint(id,logo){const P=PAINT[id],cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   const fill=(c,pts)=>{g.fillStyle=c;for(const o of[-W,0,W]){g.beginPath();pts.forEach(([t,p],i)=>g[i?'lineTo':'moveTo'](X(t)+o,Y(p)));g.closePath();g.fill()}},

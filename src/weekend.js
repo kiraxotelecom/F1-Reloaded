@@ -3,7 +3,7 @@
 import{DRIVERS}from'./data/drivers.js';
 import{TEAMS,team}from'./data/teams.js';
 import{trackInfo,tod}from'./data/tracks.js';
-import{cfg,seatOf,playerDriver,playerTeam,raceLaps,holdCfg,releaseCfg,AI_LEVELS,AI_AGGR}from'./state.js';
+import{cfg,seatOf,playerDriver,playerTeam,raceLaps,holdCfg,releaseCfg,AI_LEVELS,AI_AGGR,gridDrivers,syncGrid}from'./state.js';
 import{simSession,sessionResult}from'./session.js';
 import{classify,raceTime}from'./penalties.js';
 import{fitSetup}from'./physics.js';
@@ -36,12 +36,12 @@ export function newWeekend(id){releaseCfg();const n=FIELDS.includes(cfg.gpCars)?
   // the sky: chosen weather for qualifying and the race; practice can be anything near it. Random: every day its own
   const mood=cfg.wxRnd?null:cfg.weather||'dry',roll=race=>{if(mood==='mixed')return race?'mixed':pick(['dry','light','dry']);if(mood)return race||Math.random()<.7?mood:mood==='dry'?pick(['dry','dry','light']):pick(['dry','light']);const r=Math.random();return r<.55?'dry':r<.75?'light':r<.86?'heavy':race?'mixed':'dry'};
   const tods=cfg.todRnd?null:cfg.tod&&times.includes(cfg.tod)?cfg.tod:times[0];
-  W={v:V,track:id,at:0,driver:playerDriver().code,team:playerTeam(),mix:!!cfg.mix,len:cfg.raceLen||5,level:cfg.aiLevel,aggr:cfg.aiAggr,n,field:fieldOf(n),setup:{...cfg.setup},res:{},best:null,runs:[],
+  W={v:V,track:id,at:0,driver:playerDriver().code,team:playerTeam(),mix:!!cfg.mix,sitOut:cfg.sitOut,len:cfg.raceLen||5,level:cfg.aiLevel,aggr:cfg.aiAggr,n,field:fieldOf(n),setup:{...cfg.setup},res:{},best:null,runs:[],
     plan:F.map((s,i)=>{const k=s.type==='practice'?s.id:s.day+s.type+(s.sprint?'S':'')+(s.id[0]);   // Q1 to Q3 share one sky, so the circuit need not be loaded again
       const q=day[k]??={wx:roll(s.type!=='practice'),tod:s.type==='practice'&&!tods?pick(times):tods||pick(times)};return{id:s.id,...q}})};
   save();return W}
 // fewer than 22 cars: the player, then one driver of every other team, then team-mates
-function fieldOf(n){if(n>=DRIVERS.length)return null;const me=playerDriver().code,L=[me],seen=new Set([playerTeam()]),D=DRIVERS.filter(d=>d.code!==me).map(d=>[Math.random(),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
+function fieldOf(n){const G=gridDrivers(),me=playerDriver().code;if(n>=G.length)return G.map(d=>d.code);const L=[me],seen=new Set([playerTeam()]),D=G.filter(d=>d.code!==me).map(d=>[Math.random(),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);
   for(const d of D){const t=seatOf(d);if(L.length<n&&!seen.has(t)){seen.add(t);L.push(d.code)}}for(const d of D)if(L.length<n&&!L.includes(d.code))L.push(d.code);return DRIVERS.map(d=>d.code).filter(c=>L.includes(c))}
 export const format=(w=W)=>formatOf(w.track,w.n||22);
 export const current=(w=W)=>format(w)[w.at]||null;
@@ -52,10 +52,10 @@ export const lapsOf=(s,w=W)=>{const n=raceLaps(trackInfo(w.track),w.len);return 
 export const minutes=s=>Math.round(s.len/M);
 
 // the player's choices while a weekend is on; the saved Quick Race choices stay as they are
-export function applyCfg(s=current()){if(!W)return;const k=skyOf(s?s.id:'R');holdCfg({track:W.track,driver:W.driver,team:W.team,mix:W.mix,raceLen:W.len,aiLevel:W.level,aiAggr:W.aggr,weather:k.wx,wxRnd:false,todRnd:false,setup:W.setup,grid:W.n||22});if(k.tod){holdCfg({tod:k.tod});tod.v=k.tod}}
+export function applyCfg(s=current()){if(!W)return;const k=skyOf(s?s.id:'R');holdCfg({sitOut:W.sitOut||cfg.sitOut,track:W.track,driver:W.driver,team:W.team,mix:W.mix,raceLen:W.len,aiLevel:W.level,aiAggr:W.aggr,weather:k.wx,wxRnd:false,todRnd:false,setup:W.setup,grid:W.n||22});if(k.tod){holdCfg({tod:k.tod});tod.v=k.tod}}
 
 // ---- who takes part, in which order ----
-export const allCodes=(w=W)=>w&&w.field||DRIVERS.map(d=>d.code);
+export const allCodes=(w=W)=>w&&w.field||gridDrivers().map(d=>d.code);
 export const carsIn=(s,w=W)=>s.from?format(w).find(q=>q.id===s.from).cut:allCodes(w).length;
 export function entries(s,w=W){if(s.type==='practice'||!s.from)return allCodes(w);const f=format(w).find(q=>q.id===s.from),r=w.res[s.from];return r?r.slice(0,f.cut).map(q=>q.code):allCodes(w)}
 export const amIn=(s,w=W)=>s.type==='race'||entries(s,w).includes(w.driver);

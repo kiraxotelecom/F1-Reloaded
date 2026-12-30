@@ -55,7 +55,9 @@ const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',l
 export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
 // the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
 // Add more to a circuit and the screens fade from one to the next
-const PICS=Object.fromEntries(['bahrain','spa','monza','marina_bay','yas_marina'].map(t=>[t,[1,2,3,4].map(n=>[`${t}_${n}`,100])]));for(const t of['mara_de_aris','interlagos','mexico'])PICS[t]=[1,2,3,4,5,6].map(n=>[`${t}_${n}`,100]);
+// each circuit: its approved card first, then the new shots (different corners, light and weather)
+const CARD={bahrain:'bahrain_gp',spa:'spa_gp',monza:'monza',marina_bay:'marina_bay_gp',yas_marina:'yas_marina',mara_de_aris:'mara_gp',interlagos:'interlagos_gp',mexico:'mexico_gp'};
+const PICS=Object.fromEntries(Object.entries(CARD).map(([t,c])=>[t,[[`${c}_epic`,60],...Array.from({length:['mara_de_aris','interlagos','mexico'].includes(t)?6:4},(_,n)=>[`${t}_e${n+1}`,60])]]));
 export const picsOf=t=>PICS[t]||[];
 export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
 export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');
@@ -68,4 +70,4 @@ export const ring=p=>`<svg class="ci" viewBox="0 0 36 36"><circle cx="18" cy="18
 export const gridPic=n=>`<svg class="ci w" viewBox="0 0 66 22">${Array.from({length:22},(_,i)=>`<rect x="${(i>>1)*6+.5}" y="${i%2?13:3}" width="4" height="7" rx="1.2" fill="currentColor" fill-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
 export const steps=(n,m)=>`<svg class="ci" viewBox="0 0 36 36">${Array.from({length:m},(_,i)=>`<rect x="${i*(36/m)+1.5}" y="${26-i*(20/(m-1||1))}" width="${36/m-3.5}" height="${8+i*(20/(m-1||1))}" rx="1.5" fill="currentColor" fill-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
 export const chevrons=n=>`<svg class="ci w" viewBox="0 0 54 26">${[0,1,2].map(i=>`<path d="M${4+i*16} 3l11 10-11 10" fill="none" stroke="currentColor" stroke-width="5.5" stroke-opacity="${i<n?1:.2}"/>`).join('')}</svg>`;
-export const NAMEC={red_bull:'#3560ff',racing_bulls:'#b3c9ff',williams:'#3f8cff',aston_martin:'#00b58a',alpine:'#1fa9ff',ferrari:'#ff2a3f',haas:'#ff3355',audi:'#ff3b2f',cadillac:'#e4e9f2'};   // team colours bright enough for big letters on the dark home screen
+export const NAMEC={kiraxo:'#1fd6c0',red_bull:'#3560ff',racing_bulls:'#b3c9ff',williams:'#3f8cff',aston_martin:'#00b58a',alpine:'#1fa9ff',ferrari:'#ff2a3f',haas:'#ff3355',audi:'#ff3b2f',cadillac:'#e4e9f2'};   // team colours bright enough for big letters on the dark home screen

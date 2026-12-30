@@ -1,7 +1,7 @@
 // Paddock news: the stories of the last session of a Grand Prix weekend, written from what really happened in it (results,
 // knockouts, penalties, crashes). No DOM here (the screen is ui/weekend.js). The quotes are made up; the page says so.
 import{DRIVERS}from'./data/drivers.js';
-import{TEAMS,team}from'./data/teams.js';
+import{ALL_TEAMS as TEAMS,team}from'./data/teams.js';
 import{trackInfo}from'./data/tracks.js';
 import{format,gridFor}from'./weekend.js';
 
