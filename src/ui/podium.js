@@ -16,7 +16,7 @@ import{portraitSheet,drawPortrait,hasPortrait}from'./portraits.js';
 
 const FONT='"Gill Sans","Gill Sans MT",Optima,"Segoe UI",sans-serif';
 const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),rnd=(a,b)=>a+Math.random()*(b-a);
-const SKY={monza:'#697284',bahrain:'#4d3a68',yas_marina:'#292a6c',marina_bay:'#04050b',spa:'#54749f',mara_de_aris:'#5b6c9d',interlagos:'#5b6c9d',mexico:'#4a6296'};   // the sky above the picture behind the podium
+const SKY={monza:'#697284',bahrain:'#4d3a68',yas_marina:'#292a6c',marina_bay:'#04050b',spa:'#54749f',mara_de_aris:'#5b6c9d',interlagos:'#5b6c9d',mexico:'#4a6296',vegas:'#07081a'};   // the sky above the picture behind the podium
 const SMILE=[{mouthSmileLeft:0.95,mouthSmileRight:0.95,jawOpen:0.28,cheekSquintLeft:0.5,cheekSquintRight:0.5,eyeSquintLeft:0.3,eyeSquintRight:0.3,browInnerUp:0.2},
   {mouthSmileLeft:0.55,mouthSmileRight:0.55,cheekSquintLeft:0.25,cheekSquintRight:0.25},{mouthSmileLeft:0.5,mouthSmileRight:0.5,cheekSquintLeft:0.2,cheekSquintRight:0.2}];
 const DOWN={mouthFrownLeft:0.5,mouthFrownRight:0.5,browDownLeft:0.35,browDownRight:0.35,browInnerUp:0.25,mouthPressLeft:0.3,mouthPressRight:0.3,eyeLookDownLeft:0.25,eyeLookDownRight:0.25};

@@ -67,7 +67,7 @@ export function createWeather(scene,renderer,sun,hemi,grade,night=false,haze=nul
     sun.intensity=mix(base.sun,night?base.sun*mix(1,.72,h):mix(...O.sun,h),k);sun.color.copy(base.sunC).lerp(_c.set(0xdfe6ee),k);
     hemi.intensity=mix(base.hemi,night?base.hemi:mix(...O.hemi,h),k);hemi.color.copy(base.hemiC).lerp(_c.set(0xe4eaf0),k);
     if(!envs.includes(scene.environment))base.env=scene.environment;scene.environment=k>.5&&!night?envs[Math.round(h*O.env)]:base.env;
-    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062]).map((v,i)=>mix(v*.8,v*.4+[.085,.090,.102][i],h))):_c.setRGB(...[0,1,2].map(i=>mix(O.fog[0][i],O.fog[1][i],h))),k);scene.fog.near=mix(base.near,mix(120,4,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],520,h):mix(...O.far,h),k);
+    scene.fog.color.copy(base.fog).lerp(night?_c.setRGB(...(haze?haze.c:[.045,.05,.062]).map((v,i)=>mix(v*.8,v*.4+(haze&&haze.lift||[.085,.090,.102])[i],h))):_c.setRGB(...[0,1,2].map(i=>mix(O.fog[0][i],O.fog[1][i],h))),k);scene.fog.near=mix(base.near,mix(120,4,h),k);scene.fog.far=mix(base.far,haze?mix(haze.far[0],520,h):mix(...O.far,h),k);
     grade.uniforms.sat.value=mix(base.g.sat,mix(...O.sat,h),k);grade.uniforms.con.value=mix(base.g.con,1.06,k);grade.uniforms.warm.value=mix(base.g.warm,-.015,k);
     spray.material.uniforms.uCol.value.setScalar(mix(.56,.42,h)*(night?.45:1))}
   function emit(c,wet,L,dt,cam){const v=Math.hypot(c.vx,c.vy);if(c.gone||c.inPit||v<14)return;const dd=Math.hypot(c.x-cam.x,c.y-cam.z);if(dd>L.far)return;

@@ -19,7 +19,22 @@ import{startU}from'./data/tracks.js';
 //      onboard = the T-cam of the player's car
 // every camera has a clear view of the cars from its first to its last moment (measured: car pixels seen / car pixels without
 // anything in the way), mostly from above the road, looking along the line of cars. Check a new one the same way.
-const SHOTS={monza:[
+const SHOTS={vegas:[
+  {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-3,-9,12.5],to:[-11,-7.5,3],look:[[-16,0,0],[-22,.5,.5]],fov:[52,44]},
+  {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-6.6,1.3],w:10,name:'Lights out next time round'},
+  {id:'t1',t:4.2,at:30,who:'lead',cam:'pan',pos:[49,13,7.5],w:15,name:'Turn 1'},
+  {id:'koval',t:5.2,at:186,who:'mid',cam:'heli',from:[-30,6.5,10],to:[8,4.6,2.8],look:[1,0,.5],fov:[44,46],name:'Koval Lane'},
+  {id:'sphere',t:8,at:318,who:'mid',again:1,cam:'fly',path:[[292,7,34],[303,7,27],[314,7,19]],look:[[334,-46,20],[338,-40,18],[344,-28,12]],fov:[72,62],name:'The Sphere'},
+  {id:'tail',t:5,at:600,who:'sc',cam:'heli',from:[-24,4,11],to:[-12,3,5],look:[3,0,.8],fov:[46,46],name:'Turn 12'},
+  {id:'weave',t:6,at:690,who:'lead',cam:'heli',from:[19,-2.6,2.3],to:[9.5,2.5,.85],look:[-3,0,.9],fov:[31,38],name:'Las Vegas Boulevard'},
+  {id:'ride',t:5.5,at:800,who:'player',cam:'ride',from:[4.5,-4,.5],to:[5,-3.6,.42],look:[.2,-.35,1.02],fov:[50,45],tilt:.11,name:'The Strip'},
+  {id:'fountains',t:7,at:862,who:'mid',cam:'fly',path:[[866,-9,20],[878,-7,16],[890,-4,12]],look:[[912,30,10],[922,26,8],[932,8,4]],fov:[62,56],name:'The fountains'},
+  {id:'chicane',t:5,at:996,who:'player',cam:'heli',from:[22,-4,11],to:[12,3,5],look:[-2,0,.8],fov:[42,42],name:'Turn 14'},
+  {id:'pitin',t:4.2,only:'wet',at:1160,who:'sc',cam:'pan',pos:[1192,9,7],w:16,name:'Safety car in'},
+  {id:'arrive',t:5.5,at:-34,who:'pole',again:1,cap:20,gap:13,cam:'pan',pos:[-5.6,-.7,8.5],w:14,name:'Back to the grid'},
+  {id:'scin',t:4.5,only:'dry',at:-80,who:'sc',again:1,cap:20,gap:13,cam:'pan',pos:[1192,9,7],w:17,name:'Safety car in'},
+  {id:'box',t:5.2,run:'park',who:'player',again:1,cap:17,cam:'box',off:[1.5,2.8,1.6],name:'Back to the grid'}],
+ monza:[
   {id:'grid',t:5.5,run:'hold',who:'track',cam:'move',from:[-1.2,-10,9],to:[-9,-7.5,3],look:[[-14,0,0],[-19,.5,.5]],fov:[50,44]},
   {id:'away',t:4.8,run:'go',who:'pole',cam:'pan',pos:[13,-6.6,1.1],w:10,name:'Lights out next time round'},
   {id:'t1',t:5.5,at:122,who:'lead',cam:'pan',pos:[148,11.2,6.4],w:13,name:'Variante del Rettifilo'},
@@ -139,7 +154,7 @@ const SHOTS={monza:[
 // the grid. from, to: [compass angle, angle above the ground, metres away] (degrees); from without metres: as far as the circuit
 // needs on this screen; wet: metres in heavy rain, which hides everything from high up; aim: 0 looks at the grid, 1 at the middle of the circuit
 const AIR={monza:{from:[200,17,900],to:[232,20,240],aim:.45,wet:560},yas_marina:{from:[135,30],to:[160,22,300],wet:900},bahrain:{from:[215,30],to:[245,22,300],wet:900},
-  marina_bay:{from:[35,28],to:[60,20,300],wet:900},mara_de_aris:{from:[98,30],to:[126,22,320],wet:900},spa:{from:[330,24],to:[300,22,320],wet:800},interlagos:{from:[195,30],to:[243,21,300],wet:850},mexico:{from:[150,30],to:[195,21,300],wet:850}};
+  marina_bay:{from:[35,28],to:[60,20,300],wet:900},mara_de_aris:{from:[98,30],to:[126,22,320],wet:900},spa:{from:[330,24],to:[300,22,320],wet:800},interlagos:{from:[195,30],to:[243,21,300],wet:850},mexico:{from:[150,30],to:[195,21,300],wet:850},vegas:{from:[150,26],to:[120,21,320],wet:900}};
 export const hasForm=T=>!!(T&&T.info&&SHOTS[T.info.id]);
 
 const GAP=16,clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),ease=t=>t*t*(3-2*t);

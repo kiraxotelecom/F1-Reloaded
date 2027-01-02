@@ -24,8 +24,8 @@ import{LEVELS as LVL,levelBars,BACKDROP,backPictures,clockAt,NAMEC,esc,fmtT,TYRE
 
 const $=id=>document.getElementById(id);
 const cool=()=>cfg.weather==='heavy'?10:cfg.weather==='light'?7:0;   // rain cools the air (and the road, to near the air)
-const AIR={bahrain:28,spa:17,monza:27,marina_bay:30,yas_marina:27,mara_de_aris:26,interlagos:25,mexico:23};
-const TURNS={bahrain:15,spa:19,monza:11,marina_bay:19,yas_marina:16,mara_de_aris:18,interlagos:15,mexico:17};   // official numbers
+const AIR={bahrain:28,spa:17,monza:27,marina_bay:30,yas_marina:27,mara_de_aris:26,interlagos:25,mexico:23,vegas:14};
+const TURNS={bahrain:15,spa:19,monza:11,marina_bay:19,yas_marina:16,mara_de_aris:18,interlagos:15,mexico:17,vegas:17};   // official numbers
 const ICON={
   quick:'<path d="M5 21V4h12l-2 4 2 4H5"/>',
   gp:'<path d="M8 4h8v4a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 12v4M8 20h8M10 16h4v4h-4z"/>',
@@ -93,7 +93,7 @@ ${hubHTML()}
   const drv=()=>playerDriver();
   let cur=null,mapTok=0;
   // the pictures of Grand Prix and Race now take turns, in a new order every time; during a weekend its circuit comes first
-  const GPPICS=['monza','garage','marina_bay','pit','spa','yas_marina','bahrain','mara_de_aris','interlagos','mexico'],pics={gp:[],now:[]};let gpT=0;
+  const GPPICS=['monza','garage','marina_bay','pit','spa','yas_marina','bahrain','mara_de_aris','interlagos','mexico',...(TRACKS.some(t=>t.id==='vegas')?['vegas']:[])],pics={gp:[],now:[]};let gpT=0;
   const gpNext=()=>{if(cur==='main'&&$('menu').classList.contains('on')&&!document.hidden)for(const[k,sel]of[['gp','[data-go=gp]'],['now','[data-now]']]){const Q=pics[k],P=k==='gp'?GPPICS:GPPICS.filter(p=>p!=='garage'&&p!=='pit');
     if(Q.length<2)Q.push(...P.filter(p=>p!==Q[0]).sort(()=>Math.random()-.5));
     const src=`assets/ui/home/gp_${Q.shift()}_e.jpg`,i=new Image();i.onload=()=>{const L=root.querySelectorAll(`#m-main ${sel} u.sl`),n=L[0].classList.contains('on')?1:0;L[n].style.backgroundImage=`url(${src})`;L[n].classList.add('on');L[1-n].classList.remove('on')};i.src=src}};
@@ -266,7 +266,7 @@ ${hubHTML()}
   // setup
   // race settings (setup screen): length, number of cars, AI difficulty / aggression, weather
   // ---- setup in three steps: race, tyres, car. One colour per thing, the car shows the part a slider changes ----
-  const lapT=t=>({bahrain:98,spa:110,monza:85,marina_bay:101,yas_marina:93,mara_de_aris:98,interlagos:77,mexico:83})[t.id]||95;   // a lap of the medium rivals, s
+  const lapT=t=>({bahrain:98,spa:110,monza:85,marina_bay:101,yas_marina:93,mara_de_aris:98,interlagos:77,mexico:83,vegas:98})[t.id]||95;   // a lap of the medium rivals, s
   const mins=(t,p)=>Math.max(1,Math.round((raceLaps(t,p)*lapT(t)+25)/60))+' min';
   const bestTyre=()=>cfg.wxRnd||cfg.weather==='mixed'?'mid':{light:'inter',heavy:'wet'}[cfg.weather]||((cfg.raceLen||5)<=5?'soft':'mid');
   function fitTyre(){const w=cfg.weather,rainT=S.tyre==='inter'||S.tyre==='wet';if(!cfg.wxRnd&&w==='dry'&&rainT){S.tyre='mid';saveCfg()}}

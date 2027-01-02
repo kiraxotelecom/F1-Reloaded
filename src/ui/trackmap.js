@@ -10,7 +10,8 @@ const NAMES={spa:[[330,'La Source'],[1080,'Eau Rouge'],[2370,'Les Combes'],[3850
   yas_marina:[[400,'Turn 1'],[1470,'Turn 5'],[2690,'Chicane'],[3750,'Turn 9'],[4376,'Hotel'],[5121,'Turn 16']],
   mara_de_aris:[[320,'Namaganda'],[890,'Nanozi'],[1240,'Asante'],[1940,'Awregum'],[2340,'Mubiru',1],[2790,'Namuli',1],[3550,'Kirabo C II'],[4665,'Nakibuuka']],
   interlagos:[[375,'S do Senna'],[900,'Reta Oposta',1],[1470,'Descida do Lago'],[2300,'Ferradura'],[2627,'Pinheirinho'],[3231,'Junção']],
-  mexico:[[1165,'Moisés Solana'],[1985,'Ricardo Rodríguez'],[2560,'Eses'],[3640,'Foro Sol'],[4020,'Nigel Mansell']]};   // 1: a straight, the name stays where it is
+  mexico:[[1165,'Moisés Solana'],[1985,'Ricardo Rodríguez'],[2560,'Eses'],[3640,'Foro Sol'],[4020,'Nigel Mansell']],
+  vegas:[[1000,'Koval Lane',1],[1906,'Sphere'],[2800,'Sands Avenue',1],[4050,'The Strip',1],[5600,'Harmon Avenue',1]]};   // 1: a straight, the name stays where it is
 const ease=k=>1-Math.pow(1-k,3),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 function prepare(d,T){

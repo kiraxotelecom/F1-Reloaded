@@ -32,6 +32,7 @@ const REAL={monza:{sites:true,asphalt:{day:[.031,.0335,.0365]},kerbs:{tri:true,g
   spa:{forest:'spa_trees',patch:.02,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:true,paths:true},venue:true,crowd:['seats','seats_blue','seats_grey'],flags:'spa',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.066,.068,.072],night:[.036,.0365,.0375],wet:[.35,-.4]}},
   mara_de_aris:{forest:'mara_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:true,paths:true},venue:true,crowd:['seats'],flags:'mara_de_aris',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.068,.0685,.071],wet:[.35,-.4]}},
   interlagos:{forest:'interlagos_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:'brazil',paths:true},venue:true,crowd:['seats','seats_blue','seats_grey','seats_yellow'],flags:'interlagos',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.068,.0685,.071],wet:[.35,-.4]}},
+  vegas:{kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,yellow:'cards',paths:true},venue:true,crowd:['seats_night'],flags:'vegas',laid:'model',asphalt:{day:[.064,.0645,.067],night:[.046,.0463,.0474],wet:[.5,-.4]}},
   mexico:{forest:'mexico_trees',patch:.03,under:['grass'],kerb:['kerb'],kerbs:{green:false,saus:false,bank:true,paths:true},venue:true,crowd:['seats','seats_blue','seats_grey','seats_yellow'],flags:'mexico',grass:['grass','ground'],lawn:['grass'],laid:'model',gravel:['gravel'],asphalt:{day:[.064,.0645,.067],wet:[.35,-.4]}}};
 const WP_V=['#include <common>','#include <common>\nvarying vec3 vWP;'],WP_W=['#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;'];
 function patchGravel(mt,U){
@@ -234,14 +235,14 @@ export async function applyRealism(T,root,maxAniso=8){
     // corners of the turf sheet that stick up through a kerb go under it
     if(T.__kerb){const v=new THREE.Vector3();for(const m of tm){m.updateMatrixWorld(true);const P=m.geometry.attributes.position,inv=m.matrixWorld.clone().invert();let ch=0;for(let i=0;i<P.count;i++){v.fromBufferAttribute(P,i).applyMatrix4(m.matrixWorld);if(!by(v.x,v.z))continue;const q=T.__kerb(v.x,v.z);if(q&&q.w>.12&&q.w<1.3){v.y-=.13;v.applyMatrix4(inv);P.setXYZ(i,v.x,v.y,v.z);ch++}}if(ch)P.needsUpdate=true}}}
   // lawn: own-built circuits, where only some strips are grass (mown turf with blades; the road's own edge stays as it is)
-  const lawnN=new Set(cf.lawn||[]),UL=lawnN.size?turfUniforms(T,UG,UA.aWet,cf.laid):null,lawn=[],paved=[];
+  const lawnN=new Set(cf.lawn||[]),UL=lawnN.size?turfUniforms(T,UG,UA.aWet,cf.laid):null,lawn=[],paved=[],low=!!(T.info.pit&&T.info.pit.mouth&&T.info.pit.mouth.low);   // low: a circuit without grass whose pit lane lies lower than the track, so its height is measured
   if(cf.hotel){const D=await fetch(new URL('./data/yas_hotel.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(D)own.push(buildHotel(T,root,D));const Y=await fetch(new URL('./data/yas_sites.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(Y)own.push(buildYas(T,root,Y))}
   if(cf.sites){const D=await fetch(new URL('./data/monza_sites.json',import.meta.url)).then(r=>r.ok?r.json():null).catch(()=>null);if(D)own.push(buildMonza(T,root,D))}
   root.traverse(o=>{if(!o.isMesh||!o.material||Array.isArray(o.material)||/^(shell|yas_|mz_|tent|white_shell|tower_rim|hotel_(?!slab))/.test(o.material.name))return;
     if(UT&&turfN.has(o.material.name)){turfMeshes.push(o);o.receiveShadow=true;if(!o.material.userData.real){o.material.userData.real=1;patchTurf(o.material,UT)}return}
     if(UT&&/_(7[79]|8[0-68]|9[345])$/.test(o.material.name))hardMeshes.push(o);
     if(UL&&lawnN.has(o.material.name)){lawn.push(o);o.receiveShadow=true;if(!o.material.userData.real){o.material.userData.real=1;patchTurf(o.material,UL)}return}
-    if(UL&&/^(paving|runoff|service|art_|street|concrete|kerb|sand)/.test(o.material.name))paved.push(o);
+    if((UL||low)&&/^(paving|runoff|service|art_|street|concrete|kerb|sand)/.test(o.material.name))paved.push(o);
     const isRoad=road.has(o.name)||(o.parent&&road.has(o.parent.name))||roadM.has(o.material.name);o.receiveShadow=true;
     o.castShadow=!isRoad&&!kerbN.has(o.material.name)&&!gravN.has(o.material.name);   // barriers, stands, gantries, buildings throw sun shadows
     if(kerbN.has(o.material.name)){if(!KG)kerbSrc.push(o)}   // paint sits a touch proud
@@ -272,7 +273,7 @@ export async function applyRealism(T,root,maxAniso=8){
   const pit=buildPitEntry(T);if(pit){root.parent.add(pit.group);own.push(pit)}
   const mouth=T.info.pit&&T.info.pit.mouth?buildPitMouth(T,root,surfaceSampler(roadMeshes.concat(paved.filter(o=>/^(service|runoff|paving|concrete)/.test(o.material.name)&&o.material.name!=='concrete')))):null;if(mouth){root.parent.add(mouth.group);own.push(mouth)}
   // the drawn tarmac of the pit lane (T.__surfY knows the race track only): the topmost of road, lane and run-off, near the lane
-  if(UL&&T.info.pit&&paved.length){const P=T.info.pit.path,S=new Set(),C=6;for(let u=P[0][0]-6;u<=P[P.length-1][0]+30;u+=.5){const i=T.M(Math.round(u)),p=T.pts[i],n=T.nrm(i),sd=Math.sign(T.info.pit.box.lat);for(let l=-6;l<=34;l+=3)S.add(Math.floor((p[0]+n[0]*l*sd)/C)+','+Math.floor((p[1]+n[1]*l*sd)/C))}
+  if((UL||low)&&T.info.pit&&paved.length){const P=T.info.pit.path,S=new Set(),C=6;for(let u=P[0][0]-6;u<=P[P.length-1][0]+30;u+=.5){const i=T.M(Math.round(u)),p=T.pts[i],n=T.nrm(i),sd=Math.sign(T.info.pit.box.lat);for(let l=-6;l<=34;l+=3)S.add(Math.floor((p[0]+n[0]*l*sd)/C)+','+Math.floor((p[1]+n[1]*l*sd)/C))}
     const own=[];if(mouth)mouth.group.traverse(o=>{if(o.isMesh&&/pave/.test(o.name))own.push(o)});
     const f=surfaceSampler(roadMeshes.concat(paved.filter(o=>/^(service|runoff|paving|street)/.test(o.material.name)),own),(x,z)=>S.has(Math.floor(x/C)+','+Math.floor(z/C)));T.__pitY=(x,z,near)=>f(x,z,near+.4)}
   const flags=cf.crowd?plantFlags(root,cf.crowd,T,cf.flags):null;

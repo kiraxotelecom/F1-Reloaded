@@ -1320,3 +1320,44 @@ G. Tip for Mexico City (mexico_ninja.txt)
 
 [eng_trk_mx]  ALREADY RECORDED
 Okay, this is Mexico City. The air is thin up here, so the car will slide more than you expect. Brake early for turn one, and be patient in the stadium.
+
+
+H. Las Vegas (vegas_david.txt)
+----------------------------------------------------------------
+
+[com_lv_01]  ALREADY RECORDED
+Welcome to fabulous Las Vegas! Six kilometres of neon and noise, and it is race night on the most famous street in the world.
+
+[com_lv_02]  ALREADY RECORDED
+This is the Las Vegas Strip Circuit. Seventeen corners, fifty laps, and a whole city that never goes to sleep.
+
+[com_lv_night]  ALREADY RECORDED
+Night time in Las Vegas. The desert air is cold, the lights are blazing, and warming up those tyres is going to be the big problem.
+
+[com_lv_rain]  ALREADY RECORDED
+Rain in the desert! You almost never see it here. Every light in the city is shining back off the road, and there is no grip anywhere.
+
+[com_lv_03]  ALREADY RECORDED
+Up Koval Lane they go, with the walls close on both sides, and the lights of the big hotels rising up ahead.
+
+[com_lv_04]  ALREADY RECORDED
+And there it is, the Sphere! The biggest screen on the planet, and the cars drive right around the bottom of it.
+
+[com_lv_05]  ALREADY RECORDED
+Now they turn onto the Strip itself. Nearly two kilometres flat out, past the casinos and the palm trees, at almost three hundred and fifty kilometres an hour.
+
+[com_lv_06]  ALREADY RECORDED
+The fountains of Bellagio on one side, and the Eiffel Tower on the other. Only in Las Vegas.
+
+[com_lv_07]  ALREADY RECORDED
+Hard on the brakes at the end of the Strip, left, right, left. This is the best place to overtake on the whole lap.
+
+[com_lv_08]  ALREADY RECORDED
+They line up on the grid under the lights. The bets are down, the city is holding its breath. Five red lights, and then we go racing.
+
+
+I. Tip for Las Vegas (vegas_ninja.txt)
+----------------------------------------------------------------
+
+[eng_trk_lv]  ALREADY RECORDED
+Okay, this is Las Vegas. Long straights and cold tyres, so be careful on the first lap. Brake in a straight line at the end of the Strip, and do not touch the walls.

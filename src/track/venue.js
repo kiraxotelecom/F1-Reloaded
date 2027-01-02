@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import{tod}from'../data/tracks.js';
 import{cityPics}from'./hotel.js';
+import{vegasShow}from'./vegas.js';
 
 // c colour, gain / add on the picture, glow light given off (0 when not listed), r roughness, a opacity, flat: no picture
 const DAY={tent:{c:[.95,.93,.88],tint:[1.1,1.24,.76],glow:.5},yas_sand:{wall:.7},yas_back:{wall:.7},yas_boxes:{glass:.8},yas_glass:{glass:.8},pit_slab:{c:[.62,.53,.40],wall:.5},yas_screen:{glow:.75},yas_led:{glow:.35},seats:{gain:[.6,.6,.62]},runoff_blue:{c:[0,.4,.42]},runoff_dark:{c:[.128,.124,.12]},paving:{gain:[1.1,1.08,1.05],add:[.07,.069,.067]},sand:{dune:[.60,.49,.32]},concrete:{c:[.5,.49,.47],wall:1},boards:{gain:[1.5,1.5,1.5],back:1},line:{c:[.85,.85,.84]},
@@ -40,12 +41,21 @@ LOOK.mara_de_aris={...LOOK.spa,palms:true,palmNear:484,noShade:/^(props_lo|wire|
 LOOK.interlagos={...LOOK.spa,noShade:/^(props_lo|ink_|ledge|roof_flat|rail_glass|town|street|mural|casa|fac_|crowd)/,paths:{file:'interlagos_earth.webp',x:-1240,z:-1310,size:2600},day:{...LOOK.spa.day,runoff_green:{c:[.010,.225,.105],grain:.8,paint:1},ground:{mead:[.058,.088,.022],earth:[.138,.093,.052],r:1},town:{r:1},water:{c:[.014,.040,.040],r:.12,water:1}}};
 // Mexico City: dry highland grass on pale brown earth, the flag's green, white and red as paint
 LOOK.mexico={...LOOK.spa,noShade:/^(props_lo|ink_|ledge|roof_flat|rail_glass|town|street|casa|fac_|crowd|hill_|lamp_strip)/,paths:{file:'mexico_earth.webp',x:-1200,z:-1100,size:2600},day:{...LOOK.spa.day,runoff_green:{c:[.003,.100,.040],grain:.8,paint:1},runoff_blue:{c:[.004,.040,.300],grain:.7,paint:1},runoff_red:{c:[.50,.022,.024],grain:.7,paint:1},ground:{mead:[.074,.092,.028],earth:[.200,.158,.105],r:1},grass:{},town:{r:1}}};
+// Las Vegas: everything is lit as built; lamps on a truss along the whole lap, desert ground, neon paint
+const LV=(c,g=.55)=>({c,r:.92,env:.15,grain:g,paint:1}),NIGHT_LV={wheel_steel:{},seats_night:{gain:[.62,.62,.66]},boards:{back:1},concrete:{c:[.27,.27,.275],wall:.6},line:{c:[.62,.62,.62],r:.9,env:.2},service:{c:[.050,.0503,.0515],grain:.6,env:.2},paving:{c:[.075,.075,.078],grain:.6,env:.2},
+  runoff_dark:LV([.050,.0505,.052],.7),runoff_grey:LV([.085,.085,.088],.7),runoff_blue:LV([.006,.075,.46]),runoff_pink:LV([.56,.008,.19]),runoff_violet:LV([.17,.035,.48]),runoff_turq:LV([.0,.30,.34]),runoff_white:LV([.60,.60,.60]),
+  ground:{c:[.076,.077,.083],r:1,env:.05},town:{gain:[.60,.62,.68],r:.95,env:.1},street:{gain:[1.5,1.5,1.55],r:.9,env:.1},slab:{c:[.26,.255,.25]},steel_white:{c:[.46,.46,.48],env:.5},tent_white:{c:[.55,.54,.54],glow:.10},water:{water:1},frond:{c:[.62,.62,.62]},crowd:{cut:.4,r:.95,gain:[.72,.71,.72]},concrete_wall:{gain:[.5,.5,.52]},
+  lamp_face:{glow:2.6},slamp:{glow:1.5},lounge:{glow:.95,env:.3},roof_night:{glow:.8,env:.05},roller_led:{glow:1.9},pod_glass:{glow:.9},eiffel_iron:{glow:.62},eiffel_low:{glow:.80},balloon_skin:{glow:1.05},hill_far:{env:0},hill_near:{env:0},far_amber:{glow:1.15},far_white:{glow:1.0},far_warm:{glow:1.1}};
+for(const n of['amber','gold','white','cool','blue','cyan','mag','pink','violet','red','green','orange'])NIGHT_LV['glow_'+n]={glow:n==='white'||n==='gold'||n==='cool'?1.15:1.5,env:.1};
+for(const n of['venetian','palazzo','caesars','bellagio','paris','planet','elara','flamingo','linq','harrahs','island','wynn','cosmo','aria','green','gold','red','violet','beige','grey','dark'])NIGHT_LV['h_'+n]={gain:[.3,.3,.3],glow:.92,env:.12};
+for(const n of['shops','rooms','cars','hall','columns'])NIGHT_LV['l_'+n]={gain:[.3,.3,.3],glow:n==='shops'?1.05:.8,env:.1};for(let i=0;i<4;i++)NIGHT_LV['led_'+i]={gain:[.2,.2,.2],glow:1.25};
+LOOK.vegas={night:NIGHT_LV,day:NIGHT_LV,dusk:{...NIGHT_LV,ground:{c:[.125,.112,.100],r:1,env:.08},steel_white:{c:[.40,.39,.41],env:.5}},infield:.16,palms:true,palmNear:2500,haze:true,walls:true,lampH:10.4,lampR:62,dryGloss:.72,street:'streetlamp',trace:.42,hub:99.4,water:[-665,16.03,229],show:{}};
 const LAYER={sand:-3,ground:-3,grass:-2,street:1,line:2},GRAIN={runoff_blue:1,runoff_dark:1,paving:1,street:1,runoff_sand:1,service:1,art_tri:1,art_swirl:1,art_gold:1,art_multi:1,art_red:1,art_calli:1,art_script:1};
 const FL=1.6;   // brightest value the light map can hold
 
 // lamp light on the ground, 1 = the usual level on the track
 // infield: the lamps light the track up to its barriers, the land behind them gets only this share
-function floodMap(T,infield,h=26,R=130,posts=null){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.miny-pad,W=Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad,c=W/S,E=new Float32Array(S*S),A=new Float32Array(S*S);
+function floodMap(T,infield,h=26,R=130,posts=null,trace=.13){const S=512,pad=220,b=T.bounds,x0=b.minx-pad,z0=b.miny-pad,W=Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad,c=W/S,E=new Float32Array(S*S),A=new Float32Array(S*S);
   for(const[x,z,ax,az,k]of T.model.masts||[]){const L=Math.hypot(ax-x,az-z,h),dx=(ax-x)/L,dz=(az-z)/L,dy=h/L;
     for(let j=Math.max(0,(z-R-z0)/c|0);j<Math.min(S,(z+R-z0)/c);j++)for(let i=Math.max(0,(x-R-x0)/c|0);i<Math.min(S,(x+R-x0)/c);i++){const px=x0+(i+.5)*c-x,pz=z0+(j+.5)*c-z,d2=px*px+pz*pz+h*h,d=Math.sqrt(d2);if(d2>R*R)continue;
       const cs=(px*dx+pz*dz+h*dy)/d,q=Math.max(0,Math.min(1,(cs-.42)/.4));E[j*S+i]+=k*q*q*(3-2*q)*h/(d2*d)*1e3}}
@@ -54,7 +64,7 @@ function floodMap(T,infield,h=26,R=130,posts=null){const S=512,pad=220,b=T.bound
   T.pts.forEach((p,n)=>{const i0=(p[0]-x0)/c|0,j0=(p[1]-z0)/c|0,far=infield?Math.min(74,Math.max(T.ground.wallR[n],-T.ground.wallL[n])+13):46,soft=infield?15:34;for(let j=j0-r;j<=j0+r;j++)for(let i=i0-r;i<=i0+r;i++){if(i<0||j<0||i>=S||j>=S)continue;const d=Math.hypot(x0+(i+.5)*c-p[0],z0+(j+.5)*c-p[1]),v=Math.max(0,Math.min(1,(far-d)/soft));if(v>A[j*S+i])A[j*S+i]=v}});
   const D=new Uint8Array(S*S);for(let k=0;k<D.length;k++){const e=E[k]/mid,q=e/(1+.35*e)*1.35*(infield?infield+(1-infield)*A[k]:1);D[k]=255*Math.min(1,Math.max(q,.82*A[k])/FL)}
   // street lamps (city circuits): second channel, a warm pool of light under each and a trace of city light everywhere
-  let W2=null;if(posts){const q=Math.ceil(34/c);W2=new Uint8Array(S*S*2);const P=new Float32Array(S*S).fill(.13);for(const[x,,z]of posts){const i0=(x-x0)/c|0,j0=(z-z0)/c|0;for(let j=j0-q;j<=j0+q;j++)for(let i=i0-q;i<=i0+q;i++){if(i<0||j<0||i>=S||j>=S)continue;const d=((x0+(i+.5)*c-x)**2+(z0+(j+.5)*c-z)**2)/110;P[j*S+i]+=.62/(1+d)**1.5}}
+  let W2=null;if(posts){const q=Math.ceil(34/c);W2=new Uint8Array(S*S*2);const P=new Float32Array(S*S).fill(trace);for(const[x,,z]of posts){const i0=(x-x0)/c|0,j0=(z-z0)/c|0;for(let j=j0-q;j<=j0+q;j++)for(let i=i0-q;i<=i0+q;i++){if(i<0||j<0||i>=S||j>=S)continue;const d=((x0+(i+.5)*c-x)**2+(z0+(j+.5)*c-z)**2)/110;P[j*S+i]+=.62/(1+d)**1.5}}
     for(let k=0;k<D.length;k++){W2[k*2]=D[k];W2[k*2+1]=255*Math.min(1,P[k]*(1-.85*A[k])/FL)}}
   const t=new THREE.DataTexture(W2||D,S,S,W2?THREE.RGFormat:THREE.RedFormat);t.magFilter=t.minFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;
   return{t,box:new THREE.Vector3(x0,z0,1/W)}}
@@ -218,7 +228,7 @@ function copies(root,inst){const g=new THREE.Group();g.name='copies';const q=new
 
 // group: the circuit's root; UA: the asphalt pictures (realism.js); extra: other groups whose materials take the lamp light
 export function dressVenue(T,root,UA,extra=[],US=null){
-  const night=!!T.info.env.night,own=[],LK=LOOK[T.id]||LOOK.yas_marina,fm=night?floodMap(T,LK.infield,LK.lampH,LK.lampR,LK.street&&[...T.model.inst[LK.street],...(T.model.glow||[]).map(q=>[q[0],0,q[1]])]):null,U={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet,flood:night?{fMap:{value:fm.t},fBox:{value:fm.box},fAmb:{value:new THREE.Color(...(T.info.env.floodAmb||[.5,.52,.56]))}}:{}};if(fm)own.push(fm.t);
+  const night=!!T.info.env.night,own=[],LK=LOOK[T.id]||LOOK.yas_marina,fm=night?floodMap(T,LK.infield,LK.lampH,LK.lampR,LK.street&&[...T.model.inst[LK.street],...(T.model.glow||[]).map(q=>[q[0],0,q[1]])],LK.trace):null,U={aCol:UA.aCol,aNrm:UA.aNrm,aAvg:UA.aAvg,aWet:UA.aWet,flood:night?{fMap:{value:fm.t},fBox:{value:fm.box},fAmb:{value:new THREE.Color(...(T.info.env.floodAmb||[.5,.52,.56]))}}:{}};if(fm)own.push(fm.t);
   if(fm&&T.model.relief){const R=reliefMap(T,fm.box);U.flood.fRel={value:R.t};U.flood.fSpan={value:new THREE.Vector2(R.lo,R.span)};own.push(R.t)}
   U.tm={value:0};U.street=night&&!!LK.street;U.hot=night&&LK.mirror;if(night&&LK.bay)U.bay=bayMirror(LK.bay,own);if(night&&T.info.env.gloss)U.lamps=lampSpec(T,T.info.env.gloss,LK.lampH,LK.dryGloss!=null&&UA.aWet,LK.dryGloss);
   if(LK.lake){const q=LK.lake,t=new THREE.TextureLoader().load('assets/tracks/'+q.file);t.flipY=false;t.anisotropy=4;own.push(t);const[a,b,w,h]=q.box,B=q.bridge;U.lake={kMap:{value:t},kBox:{value:new THREE.Vector4(a,b,1/w,1/h)},kBr:{value:new THREE.Vector4(B[0],B[1],B[2],B[3])},kTw:{value:new THREE.Vector4(B[4],B[5],B[6],B[7])}}}
@@ -227,6 +237,7 @@ export function dressVenue(T,root,UA,extra=[],US=null){
     if(T.model.relief||LK.walls){const b=T.bounds,pad=220,x0=b.minx-pad,z0=b.miny-pad,box=fm?fm.box:new THREE.Vector3(x0,z0,1/(Math.max(b.maxx-b.minx,b.maxy-b.miny)+2*pad)),R=U.flood.fRel?{t:U.flood.fRel.value,lo:U.flood.fSpan.value.x,span:U.flood.fSpan.value.y}:reliefMap(T,box);
       U.rel={rMap:{value:R.t},rBox:{value:box},rSpan:{value:new THREE.Vector2(R.lo,R.span)}};if(!U.flood.fRel)own.push(R.t)}
     if(!night)root.add(hazeDome(own))}
+  if(night&&T.id==='vegas')vegasShow(T,root,LK,own);
   if(night&&LK.show)root.add(nightShow(LK.show,tod.v==='dusk'?.45:1,own));
   const inst=LK.palms?farPalms(root,T,LK.palmNear):T.model.inst;if(LK.palms)betterPalms(root,own);
   root.add(copies(root,inst));const done=new Set();

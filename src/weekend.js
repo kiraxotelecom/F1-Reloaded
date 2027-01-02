@@ -9,7 +9,7 @@ import{classify,raceTime}from'./penalties.js';
 import{fitSetup}from'./physics.js';
 
 const KEY='f1r.gp',V=1,M=60;
-export const SPRINTS=['marina_bay'];   // circuits with a sprint weekend in the real 2026 calendar
+export const SPRINTS=['marina_bay','vegas'];   // circuits with a sprint weekend: Singapore as in the real 2026 calendar, Las Vegas by the user's choice
 // Q2 and Q3 start with those who are still in: 22 -> 16 -> 10
 const P=(id,name,day)=>({id,name,day,type:'practice',len:9*M,cut:0}),QF=(id,name,day,len,cut,from)=>({id,name,day,type:'quali',len:len*M,cut,from});
 const FORMAT={
@@ -19,7 +19,7 @@ const FORMAT={
 // how many go on from Qualifying 1 and 2, by the number of cars in the weekend
 export const FIELDS=[10,16,22];const CUTS={10:[7,5],16:[12,8],22:[16,10]},made={};
 const formatOf=(id,n=22)=>made[id+n]??=FORMAT[SPRINTS.includes(id)?'sprint':'normal'].map(s=>s.type==='quali'?{...s,cut:/1/.test(s.id)?CUTS[n][0]:/2/.test(s.id)?CUTS[n][1]:0}:s);
-export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix',mara_de_aris:'Uganda Grand Prix',interlagos:'São Paulo Grand Prix',mexico:'Mexico City Grand Prix'};
+export const GP_NAME={monza:'Italian Grand Prix',spa:'Belgian Grand Prix',bahrain:'Bahrain Grand Prix',marina_bay:'Singapore Grand Prix',yas_marina:'Abu Dhabi Grand Prix',mara_de_aris:'Uganda Grand Prix',interlagos:'São Paulo Grand Prix',mexico:'Mexico City Grand Prix',vegas:'Las Vegas Grand Prix'};
 
 let W=null;try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s&&s.v===V&&trackInfo(s.track)&&!trackInfo(s.track).soon&&DRIVERS.some(d=>d.code===s.driver)){W=s;W.setup={tyre:'mid',...fitSetup(W.setup)};
   // weekends saved when there were two or three practice sessions
@@ -38,7 +38,7 @@ export function newWeekend(id){releaseCfg();const n=FIELDS.includes(cfg.gpCars)?
   const tods=cfg.todRnd?null:cfg.tod&&times.includes(cfg.tod)?cfg.tod:times[0];
   W={v:V,track:id,at:0,driver:playerDriver().code,team:playerTeam(),mix:!!cfg.mix,sitOut:cfg.sitOut,len:cfg.raceLen||5,level:cfg.aiLevel,aggr:cfg.aiAggr,n,field:fieldOf(n),setup:{...cfg.setup},res:{},best:null,runs:[],
     plan:F.map((s,i)=>{const k=s.type==='practice'?s.id:s.day+s.type+(s.sprint?'S':'')+(s.id[0]);   // Q1 to Q3 share one sky, so the circuit need not be loaded again
-      const q=day[k]??={wx:roll(s.type!=='practice'),tod:s.type==='practice'&&!tods?pick(times):tods||pick(times)};return{id:s.id,...q}})};
+      const q=day[k]??={wx:roll(s.type!=='practice'),tod:s.type==='practice'&&!tods?pick(times):tods||pick(times)};const g=T.gpTod;return{id:s.id,...q,...(g?{tod:s.id==='R'?g.race:g.other}:{})}})};   // gpTod: a circuit's own hours, Las Vegas qualifies at dusk and races at night
   save();return W}
 // fewer than 22 cars: the player, then one driver of every other team, then team-mates
 function fieldOf(n){const G=gridDrivers(),me=playerDriver().code;if(n>=G.length)return G.map(d=>d.code);const L=[me],seen=new Set([playerTeam()]),D=G.filter(d=>d.code!==me).map(d=>[Math.random(),d]).sort((a,b)=>a[0]-b[0]).map(q=>q[1]);

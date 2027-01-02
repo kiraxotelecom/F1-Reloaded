@@ -104,6 +104,12 @@ export function buildKerbs(T,srcMeshes,attrs,U,opt={}){
     return{h:Math.max(0,(profile(w)+RH*ribAt(o[4])*ribW(w))*tp),w,s:0}};
   return{group:g,edges:E,dispose(){own.forEach(o=>o.dispose())}}}
 
+// Las Vegas: red blocks with a white heart or diamond, white blocks with a black spade or club
+const CARDS=`{float q=mod(floor(vK.x),4.),x=abs((fract(vK.x)-.5)*1.45),y=vK.y-.56,a=fwidth(vK.y)*.8+.006;bool rd=mod(q,2.)>.5;vec3 W=vec3(.80,.795,.77);float d;
+   if(q<.5||q>1.5&&q<2.5)y=-y;   // black suits point away from the track
+   float hrt=min(length(vec2(x-.125,y-.07))-.150,max((x+abs(y+.02))*.707-.205,y-.07)),stem=max(x-.035-max(0.,-.16-y)*0.-max(0.,y-.16)*.5,max(.08-y,y-.33));
+   if(q<.5)d=min(hrt,stem);else if(q<1.5)d=hrt;else if(q<2.5)d=min(min(length(vec2(x,y+.17))-.135,length(vec2(x-.15,y-.05))-.135),stem);else d=(x*1.35+abs(y))*.6-.20;
+   paint=mix(rd?vec3(.60,.010,.010):W,rd?W:vec3(.018,.018,.022),(1.-smoothstep(-a,a,d))*(1.-smoothstep(.10,.30,a)));}`;
 function kerbMaterial(U,tri,yel){const m=new THREE.MeshStandardMaterial({roughness:.7,metalness:0,...(tri?{polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-10}:{})});
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,U);
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 kp;varying vec4 vK;varying vec3 vWP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvK=kp;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWP=(modelMatrix*vec4(transformed,1.0)).xyz;');
@@ -114,7 +120,8 @@ function kerbMaterial(U,tri,yel){const m=new THREE.MeshStandardMaterial({roughne
   vec3 conc=vec3(.30,.295,.28)*(.7+.3*n1)*(.75+.25*n2);
   float red=smoothstep(.5-fw,.5+fw,ph)*(1.-smoothstep(1.-fw,1.,ph))+smoothstep(fw,0.,ph);
   vec3 paint=mix(${yel?'vec3(.80,.52,.035)':'vec3(.80,.795,.77)'},${tri?'mix(vec3(.60,.010,.010),vec3(.010,.235,.075),step(1.,mod(floor(vK.x*.5+.25),2.)))':'vec3(.60,.010,.010)'},clamp(red,0.,1.));   // tri: every other block green (Italy)
-  ${yel==='brazil'?`{float q=mod(vK.x,3.);vec3 W=vec3(.78,.78,.75),G=vec3(.006,.26,.085),Y=vec3(.86,.60,.018);paint=mix(mix(mix(W,G,smoothstep(1.-fw,1.+fw,q)),Y,smoothstep(2.-fw,2.+fw,q)),W,smoothstep(3.-fw,3.,q));}`:''}   // Interlagos: white, green, yellow
+  ${yel==='brazil'?`{float q=mod(vK.x,3.);vec3 W=vec3(.78,.78,.75),G=vec3(.006,.26,.085),Y=vec3(.86,.60,.018);paint=mix(mix(mix(W,G,smoothstep(1.-fw,1.+fw,q)),Y,smoothstep(2.-fw,2.+fw,q)),W,smoothstep(3.-fw,3.,q));}`:''}
+  ${yel==='cards'?CARDS:''}   // Interlagos: white, green, yellow
   // worn: on the rib tops, at random chips, and along the edges of the blocks
   float seam=1.-smoothstep(.0,.018+fw,abs(fract(vK.x+.5)-.5));
   float wear=clamp(smoothstep(1.3,1.7,n1*.3+n2*.75)*.6+smoothstep(.86,1.,vK.z)*.10*n2+seam*.4,0.,1.);
@@ -132,4 +139,4 @@ function kerbMaterial(U,tri,yel){const m=new THREE.MeshStandardMaterial({roughne
       .replace('#include <lights_physical_fragment>',`#include <lights_physical_fragment>${tri?'\nmaterial.specularColor*=mix(.3,1.,aWet);material.specularF90=mix(.15,1.,aWet);':''}`)   // tri: matt paint, no white sheen against the sun
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=kRough;')
       .replace('#include <normal_fragment_maps>',`{vec3 tn=texture2D(aNrm,vWP.xz/.9).xyz*2.-1.;normal=normalize(normal+(viewMatrix*vec4(tn.x*.5,0.,-tn.y*.5,0.)).xyz);}`)};
-  m.customProgramCacheKey=()=>'kerb3'+(tri?'t':yel?'y':'');return m}
+  m.customProgramCacheKey=()=>'kerb3'+(tri?'t':yel==='cards'?'c':yel?'y':'');return m}

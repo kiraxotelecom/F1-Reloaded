@@ -51,13 +51,13 @@ I.dusk=I.late;
 export const icon=k=>`<svg viewBox="0 0 24 24">${I[k]||I.day}</svg>`;
 export const skyIcon=(wx,tod)=>icon(wx&&wx!=='dry'?wx:tod==='night'?'night':tod==='dusk'||tod==='late'?'late':'day');
 // the start time on the clock that goes with each light of a circuit
-const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',late:'18:00'},marina_bay:{dusk:'19:00',night:'20:00'},yas_marina:{day:'14:00',dusk:'17:30',night:'20:00'},mara_de_aris:{day:'15:00',late:'18:00'},interlagos:{day:'14:00',late:'17:30'},mexico:{day:'14:00',late:'17:30'}};
+const CLOCK={bahrain:{day:'15:00',dusk:'18:00',night:'20:00'},spa:{day:'15:00',late:'18:00'},marina_bay:{dusk:'19:00',night:'20:00'},yas_marina:{day:'14:00',dusk:'17:30',night:'20:00'},mara_de_aris:{day:'15:00',late:'18:00'},interlagos:{day:'14:00',late:'17:30'},mexico:{day:'14:00',late:'17:30'},vegas:{dusk:'17:30',night:'20:00'}};
 export const clockAt=(id,k)=>(CLOCK[id]||{})[k]||'15:00';
 // the pictures of the circuit and weekend screens, [file in assets/ui/circuits, which part stays in view: 0 left to 100 right].
 // Add more to a circuit and the screens fade from one to the next
 // each circuit: its approved card first, then the new shots (different corners, light and weather)
-const CARD={bahrain:'bahrain_gp',spa:'spa_gp',monza:'monza',marina_bay:'marina_bay_gp',yas_marina:'yas_marina',mara_de_aris:'mara_gp',interlagos:'interlagos_gp',mexico:'mexico_gp'};
-const PICS=Object.fromEntries(Object.entries(CARD).map(([t,c])=>[t,[[`${c}_epic`,60],...Array.from({length:['mara_de_aris','interlagos','mexico'].includes(t)?6:4},(_,n)=>[`${t}_e${n+1}`,60])]]));
+const CARD={bahrain:'bahrain_gp',spa:'spa_gp',monza:'monza',marina_bay:'marina_bay_gp',yas_marina:'yas_marina',mara_de_aris:'mara_gp',interlagos:'interlagos_gp',mexico:'mexico_gp',vegas:'vegas_gp'};
+const PICS=Object.fromEntries(Object.entries(CARD).map(([t,c])=>[t,[[`${c}_epic`,60],...Array.from({length:t==='vegas'?7:['mara_de_aris','interlagos','mexico'].includes(t)?6:4},(_,n)=>[`${t}_e${n+1}`,60])]]));
 export const picsOf=t=>PICS[t]||[];
 export const BACKDROP='<div class="tbl"></div><div class="tpc"></div><div class="tpc"></div><div class="tsh"></div><i class="hbar"></i><i class="hbar r"></i>';
 export function backPictures(sec){let id='',i=0,T=0;const L=sec.querySelectorAll('.tpc'),bl=sec.querySelector('.tbl');

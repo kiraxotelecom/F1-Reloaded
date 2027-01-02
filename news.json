@@ -1,4 +1,9 @@
 [
+ {"id": "2027-01-02-2", "date": "2 January 2027", "items": [
+  ["new", "Las Vegas", "The Las Vegas Grand Prix on the Strip: qualifying at dusk, the race at night"],
+  ["new", "A sprint weekend", "Two races in one weekend, and fireworks for the winner"],
+  ["new", "Race round the Sphere", "Past the fountains, the Eiffel Tower and stands full of neon"],
+  ["new", "Las Vegas podium", "A balcony of neon and running lights, with its own trophy"]]},
  {"id": "2027-01-02-1", "date": "2 January 2027", "items": [
   ["fixed", "Safety car wheels", "The rims now turn with the tyres"]]},
  {"id": "2026-12-30-2", "date": "30 December 2026", "items": [

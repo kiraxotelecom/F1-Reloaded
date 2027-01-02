@@ -6,6 +6,7 @@
 //  - mara_de_aris: two woven baskets that open into the crested crane's golden crown, a beam in black, yellow and red
 //  - interlagos: white sails on leaning lattice masts like the pit roof, a beam in the black and white pavement pattern of Sao Paulo
 //  - mexico: stepped pyramid feet, columns wound with marigolds, a beam hung with cut paper flags as on the Day of the Dead
+//  - vegas: an old neon sign: marquee with running bulbs between two stepped pylons, the long diamond of the welcome sign and its red star on top
 //  - spa: Ardennes timber framing on stone feet, a narrow slate roof along the top, black, yellow and red edge
 // All share one light panel: five pods of four lamps with hoods; the lower two rows are the red start lights.
 // Local axes: +x = left of travel, y up, -z faces the grid.
@@ -249,7 +250,38 @@ function mexico(K,own,{L,R,cx}){
     [[R+.1+side/2+.35,0],[L-.1-side/2-.35,3]].forEach(([x,o])=>{const m=mk(o);for(const z of[-D+.05,D-.05]){const G=new THREE.PlaneGeometry(side-.7,FH,24,3).rotateY(Math.PI),p=G.attributes.position;for(let i=0;i<p.count;i++)p.setZ(i,Math.sin(p.getX(i)*3.1+z)*.05*(.5-p.getY(i)));K.add(m,G,x,Y-BH/2-.1-FH/2,z)}})}
   for(const s of[-1,1])K.box(dark,.12,.9,.12,cx+s*2,7.4,0);
   return[5.95,-.15,dark,pink]}
-const GANTRY={mexico,monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara,interlagos};
+// Las Vegas: marquee with running bulbs, the diamond of the welcome sign on top, a star over each pylon
+function star8(r,q,n=8){const s=new THREE.Shape();for(let i=0;i<n*2;i++){const a=i*Math.PI/n+Math.PI/2,k=i%2?q:i%4?r*.62:r;s[i?'lineTo':'moveTo'](Math.cos(a)*k,Math.sin(a)*k)}s.closePath();return s}
+function vegas(K,own,{L,R,cx}){
+  const dark=std(0x0c0d16,.5,.35),navy=std(0x151a3c,.5,.3),chrome=std(0x9a9fae,.3,.8),pink=lit(0xff1478,2.1),cyan=lit(0x12c8ff,1.9),red=lit(0xff1a14,2.0),gold=lit(0xffb02e,1.9),A=lit(0xffd38a,2.4),B=lit(0xffd38a,.5),W=L-R,Y=8.7,BH=1.65,D=.62,w=W-.2;
+  let k=0;const run=setInterval(()=>{k^=1;A.emissiveIntensity=k?.5:2.4;B.emissiveIntensity=k?2.4:.5},380);own.push({dispose(){clearInterval(run)}});
+  const bulb=(x,y,z,i,r=.062)=>K.add(i%2?A:B,new THREE.SphereGeometry(r,7,5),x,y,z);
+  for(const x of[R,L]){const o=x===L?1:-1,X=x+o*.3;
+    K.box(navy,1.7,.5,1.7,X,.25,0);K.box(chrome,1.74,.07,1.74,X,.52,0);
+    K.box(dark,1.05,10.4,1.05,X,5.7,0);                                             // the pylon, a fin of light on each edge
+    for(const z of[-1,1]){K.box(pink,.07,9.6,.07,X-o*.47,5.7,z*.545);K.box(cyan,.07,8.6,.07,X+o*.47,5.2,z*.545);for(let i=0;i<24;i++)bulb(X,1.2+i*.39,z*.56,i)}
+    [[1.5,10.9,.22],[1.15,11.22,.2],[.8,11.5,.18]].forEach(([a,y,h],i)=>K.box(i%2?gold:chrome,a,h,a,X,y,0));
+    for(const z of[-.10,.10])K.add(z<0?red:gold,new THREE.ExtrudeGeometry(star8(1.0,.24),{depth:.07,bevelEnabled:false}),X,12.6,z-.035);K.rod(chrome,V(X,11.5,0),V(X,12.1,0),.05)}
+  K.box(dark,w,BH,D*2-.06,cx,Y,0);K.box(pink,w,.09,D*2+.10,cx,Y+BH/2+.07,0);K.box(cyan,w,.09,D*2+.10,cx,Y-BH/2-.05,0);
+  const face=a=>art(own,w,BH,(g,Q,h)=>{const q=g.createLinearGradient(0,0,Q,0);q.addColorStop(0,'#3a0636');q.addColorStop(.28,'#0a0b1c');q.addColorStop(.72,'#0a0b1c');q.addColorStop(1,'#07304a');g.fillStyle=q;g.fillRect(0,0,Q,h);
+    // the four suits at the ends
+    const S=h*.25;['\u2665','\u2660','\u2666','\u2663'].forEach((c,i)=>{for(const s of[0,1]){const x=Q*(.05+i*.052);g.font=`700 ${h*.52}px Arial,sans-serif`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=i%2?'#f4f1ff':'#ff2a50';g.fillText(c,s?Q-x:x,h*.53)}});
+    words(g,a,Q/2,h*.44,h*.52,'#fff','900',Q*.42);words(g,'LAS VEGAS  \u00b7  NEVADA',Q/2,h*.83,h*.17,'#ffc64a','700',Q*.42)});
+  K.add(face('KIRAVAULT'),new THREE.PlaneGeometry(w,BH).rotateY(Math.PI),cx,Y,-D-.02);K.add(face("LA' MARA"),new THREE.PlaneGeometry(w,BH),cx,Y,D+.02);
+  for(let i=0,n=Math.floor(w/.36);i<n;i++)for(const z of[-D-.03,D+.03])for(const y of[BH/2-.09,-BH/2+.09])bulb(R+.1+w*(i+.5)/n,Y+y,z,i,.055);
+  // the long diamond
+  const DW=5.2,DH=1.75,DY=Y+BH/2+DH+.25,dm=(a,b)=>{const s=new THREE.Shape();s.moveTo(-a,0);s.quadraticCurveTo(-a*.35,b*.92,0,b);s.quadraticCurveTo(a*.35,b*.92,a,0);s.quadraticCurveTo(a*.35,-b*.92,0,-b);s.quadraticCurveTo(-a*.35,-b*.92,-a,0);return s};
+  K.add(gold,new THREE.ExtrudeGeometry(dm(DW,DH),{depth:.34,bevelEnabled:false,curveSegments:16}),cx,DY,-.17);
+  const sign=()=>art(own,DW*2,DH*2,(g,Q,h)=>{const X=Q/2,y=h/2;g.fillStyle='#ffb02e';g.fillRect(0,0,Q,h);g.fillStyle='#fbf7ec';g.beginPath();g.moveTo(Q*.045,y);g.quadraticCurveTo(Q*.34,h*.10,X,h*.055);g.quadraticCurveTo(Q*.66,h*.10,Q*.955,y);g.quadraticCurveTo(Q*.66,h*.90,X,h*.945);g.quadraticCurveTo(Q*.34,h*.90,Q*.045,y);g.fill();
+    words(g,'WELCOME TO',X,h*.27,h*.105,'#1746b8','700',Q*.3);words(g,'LAS VEGAS',X,h*.52,h*.27,'#e01824','900',Q*.6);words(g,'NEVADA',X,h*.755,h*.105,'#1746b8','700',Q*.3)});
+  const sh=dm(DW,DH),fl=(ry)=>{const G=new THREE.ShapeGeometry(sh,16),p=G.attributes.position,u=G.attributes.uv;for(let i=0;i<p.count;i++)u.setXY(i,p.getX(i)/(2*DW)+.5,p.getY(i)/(2*DH)+.5);return ry?G.rotateY(Math.PI):G};
+  K.add(sign(),fl(true),cx,DY,-.19);K.add(sign(),fl(false),cx,DY,.19);
+  for(let i=0;i<46;i++){const P=sh.getPointAt(i/46);for(const z of[-.21,.21])bulb(cx+P.x*.975,DY+P.y*.965,z,i,.06)}
+  for(const x of[-1.9,1.9])K.rod(chrome,V(cx+x,Y+BH/2,0),V(cx+x,DY-DH*.72,0),.09);
+  K.rod(chrome,V(cx,DY+DH,0),V(cx,DY+DH+.5,0),.05);K.add(red,new THREE.ExtrudeGeometry(star8(.95,.22),{depth:.16,bevelEnabled:false}),cx,DY+DH+.95,-.08);
+  for(const s of[-1,1])K.box(dark,.12,.9,.12,cx+s*2,7.4,0);
+  return[5.95,-.15,dark,pink]}
+const GANTRY={vegas,mexico,monza,yas_marina:yas,bahrain,marina_bay:marina,spa,mara_de_aris:mara,interlagos};
 export const hasGantry=id=>!!GANTRY[id];
 export function buildGantry(T,id=T.info.id){
   const g=new THREE.Group(),K=new Kit(),own=[];g.name='start-gantry';const s=startU(T),p=T.pts[s],a=T.ang(s),y0=(T.__surfY&&T.__surfY(p[0],p[1],T.elev[s]))??T.elev[s];

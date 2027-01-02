@@ -127,6 +127,19 @@ function sampa(c,k){const g=new THREE.Group(),me=c.M([0xffb52c,0xe3e7ee,0xd58a4c
   c.add(new THREE.SphereGeometry(.057,40,28),c.M(0xffffff,.1,.35,{map:st,envMapIntensity:1.8}),0,.475,0,g);lathe(c,g,me,[[0,.405],[.02,.408],[.034,.42],[.036,.426],[.03,.43]]);
   return{g,hw:.056,foot:.2,H:.6}}
 
+// Las Vegas: a tall V like a sign on the Strip: black glass edged in white light, bulbs between, red lines inside, on a black foot
+function neonV(c,k){const g=new THREE.Group(),me=c.M(METAL[k],.16,1,{envMapIntensity:2.2}),bk=c.M(0x08090c,.12,.5,{envMapIntensity:1.6}),wh=c.B({color:new THREE.Color(2.6,2.5,2.3)}),rd=c.B({color:new THREE.Color(3.0,.10,.14)}),bu=c.B({color:new THREE.Color(...[[3,1.9,.6],[2.2,2.4,2.8],[2.8,1.3,.5]][k])}),D=.036,Y=.07,H=.50;
+  lathe(c,g,bk,[[0,0],[.088,0],[.092,.005],[.092,.040],[.086,.048],[.03,.052],[.026,.07],[0,.072]]);lathe(c,g,me,[[.0922,.008],[.0945,.012],[.0922,.016]]);lathe(c,g,me,[[.0922,.030],[.0945,.034],[.0922,.038]]);
+  const P=[[0,0],[.022,0],[.150,H],[.082,H],[0,.165],[-.082,H],[-.150,H],[-.022,0]],sh=new THREE.Shape();P.forEach(([x,y],i)=>sh[i?'lineTo':'moveTo'](x,y));sh.closePath();
+  const G=new THREE.ExtrudeGeometry(sh,{depth:D,bevelEnabled:true,bevelSize:.003,bevelThickness:.003,bevelSegments:2});G.translate(0,Y,-D/2);c.add(G,bk,0,0,0,g);
+  const E=P.slice(1),cen=i=>E[i%E.length],line=(pts,z,r,m)=>{const L=[];for(let i=0;i<pts.length-1;i++)L.push([[pts[i][0],Y+pts[i][1],z],[pts[i+1][0],Y+pts[i+1][1],z],r,r]);c.add(rods(L,8),m,0,0,0,g)},z=D/2+.005;
+  for(const s of[1,-1]){line([...E,cen(0)],s*z,.0032,wh);
+    // two red lines in each leg, a row of bulbs between them
+    for(const q of[-1,1]){for(const t of[.26,.74])line([[q*(.004+.020*t),.055],[q*(.082+.068*t),H-.018]],s*z,.0016,rd);
+      for(let i=0;i<13;i++){const v=(i+.6)/13.4;c.add(new THREE.SphereGeometry(.0042,8,6),bu,q*(.014+(.116-.014)*v),Y+.055+(H-.085)*v,s*z,g)}}}
+  for(const q of[-1,1])c.add(new THREE.BoxGeometry(.074,.006,D+.008),me,q*.116,Y+H+.004,0,g);
+  return{g,hw:.070,foot:.2,H:Y+H}}
+
 // ---- walls
 const cells=(c,n,m,w,h,f)=>{for(let r=0;r<n;r++)for(let q=0;q<m;q++)f(r,q,(q-(m-1)/2)*w,h*(r+.5))};
 const brand=(c,bg,fg,t)=>c.cv(512,200,(x,W,H)=>{x.fillStyle=bg;x.fillRect(0,0,W,H);x.fillStyle=fg;x.textAlign='center';x.textBaseline='middle';let s=74;do x.font=`700 ${s}px ${FONT}`;while(x.measureText(t).width>W*.84&&(s-=3)>20);x.fillText(t,W/2,H*.54)});
@@ -403,5 +416,49 @@ export const PODIUM={
         {const X=s*3.28,z=.20,r=.24;c.add(new THREE.CylinderGeometry(r,r*.74,.34,32),blue,X,.17,z).castShadow=true;c.add(new THREE.CylinderGeometry(r*1.03,r,.05,32),pot,X,.32,z);for(let i=0;i<105;i++){const a=i*2.39996,t=Math.sqrt((i+.5)/105);o.position.set(X+Math.cos(a)*t*r*1.12,.36+.24*Math.sqrt(1-t*t*.9),z+Math.sin(a)*t*r*1.12);o.rotation.set(R()*3,R()*3,R()*3);o.scale.setScalar(.044+R()*.018);o.updateMatrix();mg.setMatrixAt(j,o.matrix);mg.setColorAt(j++,col.set(['#e65f00','#f27d00','#cf4a00','#f59612'][R()*4|0]))}}
         for(const[a,b,h]of[[2.42,.10,.34],[2.56,.22,.24],[2.72,.16,.42],[2.88,.34,.20],[2.66,.36,.15]]){c.add(new THREE.CylinderGeometry(.042,.044,h,18),wax,s*a,h/2,b).castShadow=true;const f=c.add(fgeo,fire,s*a,h+.036,b),ph=a*19+s;c.ticks.push(()=>{const w=Math.sin(c.now()*9+ph)*.5+Math.sin(c.now()*14.3+ph*2)*.5;f.scale.set(1-.10*w,1+.16*w,1);f.rotation.z=.07*w})}}
       q.count=k;mg.count=j;q.castShadow=mg.castShadow=true;box.parent.add(q,mg)},
-    plate:{y:3.6,k:1.12,n:0,flash:0}}
+    plate:{y:3.6,k:1.12,n:0,flash:0}},
+
+  vegas:{trophy:neonV,name:'LAS VEGAS GRAND PRIX',brands:['kiravault_dark','lamara','mindstrike','kiravault_light'],
+    hemi:[0xd6d0ff,0x1c1226,.7],key:[0xfff4e8,38],fill:1.1,rims:[[0xff3a9a,44],[0x35c8ff,40]],env:.6,deck:0x0b0b12,carpet:0x3a0a2c,
+    lip:[3.0,.10,1.1],title:['#1c0626','#b0106e','#1c0626','#ffffff'],confetti:['#ff2d8a','#ffc62e','#ffffff','#19c6ff','#e8142c'],
+    step:{bg:['#191a26','#0a0a11'],num:'#ffffff',draw(x,w,h){const c=['#ffd98a','#ff4aa0'];for(let i=0;i*30<w;i++){x.fillStyle=c[i%2];x.beginPath();x.arc(15+i*30,h-16,7,0,7);x.fill()}}},side:0x12121b,top:0x1b1b27,
+    shirts:['#f1efe9','#1f1f24','#e0116e','#1b2a8a','#ff7a14','#e9e9ea','#c4161c','#0a9a9c','#2b2b33','#ffc82e'],flags:['#b31942','#f4f4f4','#0a3161'],tri:['#b31942','#f4f4f4','#0a3161'],
+    top:4.7,hi:4.95,nolamps:true,led:{y:4.4,w:1.2,h:.75,sp:.94,at(x){const X=x*.94;return[-1.55+1.02*Math.pow(1-Math.pow(Math.abs(X)/2.86,3),1/3)+.03,X*.13]}},
+    // built like the balcony of Abu Dhabi: a black wall, a column, and round its top a curved screen; here the wall is a card
+    // table in neon, the column carries the diamond of the welcome sign and bulbs run round the screen
+    wall(c,W,Z){const t=c.cv(2048,1024,(x,w,h)=>{const q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#14142a');q.addColorStop(.6,'#2a0f3a');q.addColorStop(1,'#5a0f4c');x.fillStyle=q;x.fillRect(0,0,w,h);
+        x.lineCap='butt';x.lineJoin='miter';[['#ff2d8a',0,46],['#19c6ff',96,34],['#b79bff',176,22],['#ffc62e',240,11]].forEach(([k,o,l])=>{x.strokeStyle=k;x.lineWidth=l;for(const s of[0,1]){const X=v=>s?w-v:v;x.beginPath();x.moveTo(X(o-60),h+20);x.lineTo(X(o+240),h*.52);x.lineTo(X(o-60),-20);x.stroke()}});
+        x.textAlign='center';x.textBaseline='middle';const S='\u2665\u2660\u2666\u2663';for(let r=0;r<6;r++)for(const o of[-1,1]){const Y=130+r*152,X=w/2+o*432;if(r%2){x.font=`700 50px ${FONT}`;x.fillStyle='#f2f3f5';signText(x,(r>>1)+(o>0)&1?"LA' MARA":'KIRAVAULT',X,Y,190)}else for(const q of[-62,62]){x.font='700 92px Arial,sans-serif';const k=(r+(q>0)+(o>0)*2)%4;x.fillStyle=k%2?'#ffffff':'#ff3a66';x.globalAlpha=.9;x.fillText(S[k],X+q,Y);x.globalAlpha=1}}});
+      c.add(new THREE.BoxGeometry(6.5,3.2,.1),c.M(0x0b0c0f,.6,.2),0,1.6,-2.45);c.add(new THREE.PlaneGeometry(6.4,3.14),c.B({map:t,color:0xc4c4c8}),0,1.6,-2.39);
+      const blk=c.M(0x1b1b28,.35,.3),H=1.42,Y=4.32,n=3,el=(a,k)=>{const C=Math.cos(a),S=Math.sin(a),q=Math.pow(Math.pow(Math.abs(C),n)+Math.pow(Math.abs(S),n),-1/n);return[C*q*2.86*k,-1.55+S*q*1.02*k]};
+      c.add(new THREE.CylinderGeometry(.74,.74,3.7,48),blk,0,1.85,-1.55).receiveShadow=true;
+      const sign=c.cv(1024,512,(x,w,h)=>{const d=(k,c)=>{x.fillStyle=c;x.beginPath();x.moveTo(w/2-w*.48*k,h/2);x.quadraticCurveTo(w*.34,h/2-h*.45*k,w/2,h/2-h*.46*k);x.quadraticCurveTo(w*.66,h/2-h*.45*k,w/2+w*.48*k,h/2);x.quadraticCurveTo(w*.66,h/2+h*.45*k,w/2,h/2+h*.46*k);x.quadraticCurveTo(w*.34,h/2+h*.45*k,w/2-w*.48*k,h/2);x.fill()};d(1,'#ffb02e');d(.92,'#fbf7ec');x.textAlign='center';x.textBaseline='middle';x.fillStyle='#1746b8';x.font=`700 44px ${FONT}`;x.fillText('WELCOME TO',w/2,h*.27);x.fillText('GRAND PRIX '+YEAR,w/2,h*.74);x.fillStyle='#e01824';fit(x,'LAS VEGAS',130,w*.66,z=>`italic 900 ${z}px "Arial Black",Arial,sans-serif`);x.fillText('LAS VEGAS',w/2,h*.51)});
+      c.add(surf(1,24,(v,b)=>{const a=Math.PI/2+(.5-b)*1.9;return[Math.cos(a)*.752,2.66+v*.72,-1.55+Math.sin(a)*.752]}),c.B({map:sign,transparent:true,side:THREE.DoubleSide,color:0xe8e8e8}));
+      // the screen: neon and the skyline of the Strip run round the front half
+      const scr=c.cv(4096,900,(x,w,h)=>{const q=x.createLinearGradient(0,0,0,h);q.addColorStop(0,'#0b0824');q.addColorStop(.6,'#2c0d54');q.addColorStop(1,'#7a1266');x.fillStyle=q;x.fillRect(0,0,w,h);
+        const R=rr(77),B=h;for(const s of[0,1])for(let i=0;i<20;i++){const bw=46+R()*60,a=s?w*.985-i*62-bw:w*.015+i*62,T=130+R()*330;x.fillStyle=['#120a2a','#1d0f3c','#0d0a22'][i%3];x.fillRect(a,B-T,bw,T);for(let r=12;r<T-10;r+=20)for(let u=7;u<bw-9;u+=14)if(R()<.6){x.fillStyle=['#ffcf7a','#ffe3b0','#ff9a4a','#9fd6ff'][R()*4|0];x.globalAlpha=.4+R()*.6;x.fillRect(a+u,B-r,7,9)}x.globalAlpha=1}
+        // wheel and tower on the left, sphere and tower on the right
+        {const X=w*.175,Y=h*.60,r=250;x.strokeStyle='#d38bff';x.lineWidth=12;x.beginPath();x.arc(X,Y,r,0,7);x.stroke();x.lineWidth=3;for(let i=0;i<18;i++){const a=i*T2/18;x.beginPath();x.moveTo(X,Y);x.lineTo(X+Math.cos(a)*r,Y+Math.sin(a)*r);x.stroke();x.fillStyle='#ffd6ff';x.beginPath();x.arc(X+Math.cos(a)*(r+16),Y+Math.sin(a)*(r+16),10,0,7);x.fill()}x.lineWidth=14;x.beginPath();x.moveTo(X-150,B);x.lineTo(X,Y);x.lineTo(X+150,B);x.stroke()}
+        {const r=285,X=w*.825,Y=h-215,g=x.createRadialGradient(X-r*.3,Y-r*.4,r*.1,X,Y,r);g.addColorStop(0,'#7fe9ff');g.addColorStop(.45,'#2f6dff');g.addColorStop(1,'#7a1ae0');x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill();x.strokeStyle='rgba(255,255,255,.55)';x.lineWidth=7;for(let i=-3;i<4;i++){x.beginPath();for(let u=-24;u<=24;u++){const a=u/24,y=i*.27+.09*Math.sin(a*5+i);if(a*a+y*y<1)x.lineTo(X+a*r,Y+y*r)}x.stroke()}}
+        for(const k of[.262,.738]){const X=w*k,T=800;x.strokeStyle='#ffc45a';x.lineWidth=8;x.beginPath();for(const s of[-1,1]){x.moveTo(X+s*135,B);x.quadraticCurveTo(X+s*28,B-T*.36,X+s*5,B-T)}x.stroke();x.lineWidth=5;for(let i=1;i<16;i++){const v=i/16,a=135*Math.pow(1-v,1.9)+5,y=B-v*T;x.beginPath();x.moveTo(X-a,y);x.lineTo(X+a,y);x.stroke()}}
+        // a dark plate for the flags and the cards, the name under it
+        const g=x.createLinearGradient(w*.27,0,w*.73,0);g.addColorStop(0,'rgba(8,5,26,0)');g.addColorStop(.12,'rgba(8,5,26,.9)');g.addColorStop(.88,'rgba(8,5,26,.9)');g.addColorStop(1,'rgba(8,5,26,0)');x.fillStyle=g;x.fillRect(w*.27,0,w*.46,h);
+        x.textAlign='center';x.textBaseline='middle';x.font='italic 900 88px "Arial Black",Arial,sans-serif';x.lineJoin='round';for(const[l,a]of[[34,.22],[18,.8]]){x.globalAlpha=a;x.strokeStyle='#ff1f86';x.lineWidth=l;x.strokeText('LAS VEGAS GRAND PRIX',w/2,h-70)}x.globalAlpha=1;x.fillStyle='#fff';x.fillText('LAS VEGAS GRAND PRIX',w/2,h-70);lcd(x,w,h)});
+      const g=surf(1,120,(v,b)=>{const[x,z]=el(Math.PI-b*Math.PI,1);return[x,Y+(v-.5)*H,z]});c.add(g,c.B({map:scr,side:THREE.DoubleSide,color:0xdedede}));
+      const DS=THREE.DoubleSide,ring=(y,h,k,m)=>c.add(surf(1,120,(v,b)=>{const[x,z]=el(b*T2,k);return[x,y+v*h,z]}),m,0,0,0),fr=c.M(0x14141f,.3,.7,{side:DS});ring(Y-H/2-.13,.13,1.012,fr);ring(Y+H/2,.13,1.012,fr);ring(Y-H/2-.15,.022,1.016,c.B({color:new THREE.Color(1.6,.03,.55),side:DS}));ring(Y+H/2+.13,.022,1.016,c.B({color:new THREE.Color(.03,.75,1.6),side:DS}));
+      // bulbs round both edges: two sets, one lit at a time
+      const on=new THREE.Color(4.2,2.7,1.0),off=new THREE.Color(.55,.30,.10),A=c.B({color:on.clone()}),D=c.B({color:off.clone()}),sg=c.keep(new THREE.SphereGeometry(.030,10,8)),N=76;
+      for(let i=0;i<N;i++){const[x,z]=el(Math.PI*(i+.5)/N,1.022);for(const y of[Y-H/2-.062,Y+H/2+.066])c.add(sg,i&1?A:D,x,y,z)}c.ticks.push(()=>{const f=Math.floor(c.now()*2.6)&1;A.color.copy(f?on:off);D.color.copy(f?off:on)});
+      c.add(surf(6,120,(v,b)=>{const[x,z]=el(b*T2,1.0-v*.72);return[x,Y-H/2-.13-.40*Math.sin(v*Math.PI/2),z]}),c.M(0x6a5a74,.55,.1,{side:DS}));},
+    frame(){},
+    // the round balcony, its floor like a gaming table: dark felt with the four suits, two lines of light on its edge; neon palms at the sides
+    stage(c){const E=(a,k=1)=>[Math.sin(a)*3.75*k,-1.1+Math.cos(a)*3.0*k],pv=c.cv(1024,1024,(x,w,h)=>{x.fillStyle='#2a0822';x.fillRect(0,0,w,h);const s=w/4;x.textAlign='center';x.textBaseline='middle';for(let a=0;a<4;a++)for(let b=0;b<4;b++){const X=(a+.5)*s,Y=(b+.5)*s;x.strokeStyle='#6a1450';x.lineWidth=5;x.beginPath();x.moveTo(X,Y-s/2);x.lineTo(X+s/2,Y);x.lineTo(X,Y+s/2);x.lineTo(X-s/2,Y);x.closePath();x.stroke();x.font=`700 ${s*.44}px Arial,sans-serif`;x.fillStyle=(a+b)%2?'#c8a25a':'#b01650';x.fillText('\u2665\u2660\u2666\u2663'[(a+b*2)%4],X,Y)}const R=rr(8);for(let i=0;i<9000;i++){x.fillStyle=`rgba(${R()<.5?'255,230,245':'0,0,0'},${R()*.10})`;x.fillRect(R()*w,R()*h,4,4)}});pv.wrapS=pv.wrapT=THREE.RepeatWrapping;
+      const fl=surf(24,96,(v,b)=>{const[x,z]=E((b-.5)*T2,v+1e-3);return[x,0,z]}),P=fl.attributes.position,U=fl.attributes.uv;for(let i=0;i<U.count;i++)U.setXY(i,P.getX(i)/2.2,-P.getZ(i)/2.2);c.add(fl,c.M(0xffffff,.72,.02,{map:pv,side:THREE.DoubleSide})).receiveShadow=true;
+      c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.7);return[x,-.62+v*.6,z]}),c.B({map:fascia(c,['KIRAVAULT',"LA' MARA",'MINDSTRIKE'],'#0d0a1e',4096,300),color:0xdcdcdc,side:THREE.DoubleSide}));for(const[y,k,q]of[[-.02,1.004,[3,.10,1.2]],[-.66,1.01,[.10,1.7,3]]])c.add(surf(1,96,(v,b)=>{const[x,z]=E((b-.5)*2.8,k);return[x,y+v*.035,z]}),c.B({color:new THREE.Color(...q),side:THREE.DoubleSide}));
+      rail(c,a=>E(a*1.35,.985),10,.74,false);
+      const gr=c.B({color:new THREE.Color(.01,.85,.20)}),tr=c.B({color:new THREE.Color(1.3,.34,.02)}),ba=c.M(0x0d0d14,.3,.5);
+      for(const s of[-1,1]){const X=s*3.05,z=-.75,T=1.75;c.add(new THREE.CylinderGeometry(.24,.28,.14,32),ba,X,.07,z).castShadow=true;const L=[];for(const o of[-1,1])for(let i=0;i<10;i++){const q=v=>[X+s*.14*v*v+o*(.085-.045*v),.14+v*(T-.14),z];L.push([q(i/10),q((i+1)/10),.014,.014])}for(let i=1;i<9;i++){const v=i/9,x0=X+s*.14*v*v,r=.085-.045*v;L.push([[x0-r,.14+v*(T-.14),z],[x0+r,.14+v*(T-.14)+.05,z],.009,.009])}c.add(rods(L,7),tr);
+        const F=[],cx=X+s*.14;for(const a of[-.25,.35,.95,Math.PI-.95,Math.PI-.35,Math.PI+.25,Math.PI/2])for(const w of[0,.055]){let p=null;for(let i=0;i<=10;i++){const u=i/10,r=.62*u,q=[cx+Math.cos(a)*r*(a===Math.PI/2?.6:1),T+Math.sin(a)*r*.8-.36*u*u+w*Math.sin(Math.PI*u),z];if(p)F.push([p,q,.012,.012]);p=q}}c.add(rods(F,7),gr)}},
+    plate:{y:4.6,k:1.5,n:0,flash:0},
+    back:works([[-10,8.6,0xff3a3a],[9,9.2,0xff5a4a],[-13,9.6,0xffb43a],[12.5,8.6,0xff3a8a],[-7.5,10,0xffe2c0]],-29)}
 };

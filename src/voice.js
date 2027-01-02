@@ -124,20 +124,21 @@ function weatherRadio(R,p){const W=R.wx;if(!W||p.done||p.dnf)return;const st=S.w
     say('eng',[boxFor(W,p,k)],3,()=>R.wx.call===k&&!p.boxReq&&!p.inPit)}}
 
 // ---- the formation lap: the commentator talks about what the camera shows (shots: formation.js), the engineer comes in on the player's car ----
-const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp',mara_de_aris:'md',interlagos:'il',mexico:'mx'};
-const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02'],mara_de_aris:['com_md_01','com_md_02'],interlagos:['com_il_01','com_il_02'],mexico:['com_mx_01','com_mx_02']};
+const PRE={monza:'mz',bahrain:'ba',yas_marina:'ym',marina_bay:'mb',spa:'sp',mara_de_aris:'md',interlagos:'il',mexico:'mx',vegas:'lv'};
+const WELCOME={monza:['com_mz_01'],bahrain:['com_ba_01','com_ba_02'],yas_marina:['com_ym_01','com_ym_02'],marina_bay:['com_mb_01','com_mb_02'],spa:['com_sp_01','com_sp_02'],mara_de_aris:['com_md_01','com_md_02'],interlagos:['com_il_01','com_il_02'],mexico:['com_mx_01','com_mx_02'],vegas:['com_lv_01','com_lv_02']};
 const PLACE={monza:{t1:'com_mz_06',heli:'com_mz_07',parabolica:'com_mz_08'},bahrain:{t1:'com_ba_03',heli:'com_ba_04',arrive:'com_ba_05'},yas_marina:{hairpin:'com_ym_03',tail:'com_ym_04',drone:'com_ym_05'},
   marina_bay:{weave:'com_mb_03',ride:'com_mb_04',drone:'com_mb_05',tail:'com_mb_06'},spa:{source:'com_sp_03',drone:'com_sp_04',weave:'com_sp_05',pouhon:'com_sp_06',arrive:'com_sp_07'},
   mara_de_aris:{stands:'com_md_03',mosque:'com_md_04',clock:'com_md_05',weave:'com_md_06',drone:'com_md_07',arrive:'com_md_08'},
   interlagos:{drone:'com_il_03',ride:'com_il_04',lago:'com_il_05',pinheiro:'com_il_06',subida:'com_il_07',arrive:'com_il_08'},
-  mexico:{moises:'com_mx_03',ride:'com_mx_04',eses:'com_mx_05',foro:'com_mx_06',mansell:'com_mx_07',arrive:'com_mx_08'}};
+  mexico:{moises:'com_mx_03',ride:'com_mx_04',eses:'com_mx_05',foro:'com_mx_06',mansell:'com_mx_07',arrive:'com_mx_08'},
+  vegas:{koval:'com_lv_03',sphere:'com_lv_04',weave:'com_lv_05',fountains:'com_lv_06',chicane:'com_lv_07',arrive:'com_lv_08'}};
 function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=s;const id=R.track.info.id,k=PRE[id],still=()=>R.form===F&&F.shot===s,wet=!!(R.wx&&R.wx.rain>.05);
   const 
     once=(ch,a)=>{const L=a.filter(x=>x&&!S.said.has(x));if(L.length){const x=pick(...L);S.said.add(x);say(ch,[x],2,still)}},com=(...a)=>once('com',a),eng=(...a)=>once('eng',a),place=(PLACE[id]||{})[s.id];
   const hello=()=>say('com',[pick(...(WELCOME[id]||['com_form_01']))],2);
   if(s.id==='air')return hello();   // over the whole circuit
   if(s.id==='grid'){if(F.shots[0].id!=='air')hello();return eng('eng_form_01')}
-  if(s.id==='away'){const L=R.track.info.times||[],sky=`com_${k}_${wet?'rain':L.includes(tod.v)?tod.v:L[0]||'day'}`;return com(where[sky]?sky:'com_form_01',id==='monza'&&!wet?'com_mz_05':null)}
+  if(s.id==='away'){const L=R.track.info.times||[],sky=`com_${k}_${wet?'rain':L.includes(tod.v)||R.track.info.gpTod?tod.v:L[0]||'day'}`;return com(where[sky]?sky:'com_form_01',id==='monza'&&!wet?'com_mz_05':null)}
   if(s.id==='box')return eng(p===R.cars[0]?'eng_form_10':'eng_form_08',R.cars.indexOf(p)>5?'eng_form_12':'eng_form_09');
   if(place){com(place);if(s.id==='arrive')eng('eng_form_07');return}
   if(s.who==='player')return eng(...(wet?['eng_form_05']:['eng_form_02','eng_form_03','eng_form_04','eng_form_06']));

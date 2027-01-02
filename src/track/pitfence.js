@@ -1,5 +1,5 @@
 // The mesh fence on the wall between the grid and the pit lane: steel panels on paired posts whose tops curve towards the track.
-// tracks.js pit.fence = {from,to (samples), in: metres behind the face of the wall, base: height where the mesh starts}
+// tracks.js pit.fence = {from,to (samples), in: metres behind the face of the wall, base: height where the mesh starts, drop: [sample, metres] height of the wall's foot over the middle of the track}
 import * as THREE from'three';
 const H=3.75,BEND=.62,PANEL=3.7,GAP=.32;
 // side view of a post: height, reach towards the track
@@ -12,8 +12,9 @@ function mesh(){const c=document.createElement('canvas');c.width=c.height=512;co
 
 export function buildPitFence(T){const F=T.info.pit&&T.info.pit.fence;if(!F||!T.walls)return null;
   const sd=Math.sign(T.info.pit.box.lat)||-1,pos=[],uv=[],idx=[],pp=[],pn=[],pi=[];
+  const drop=u=>{const L=F.drop;if(!L)return 0;let k=0;while(k<L.length-2&&u>L[k+1][0])k++;const[a,p]=L[k],[b,q]=L[k+1];return p+(q-p)*Math.max(0,Math.min(1,(u-a)/(b-a)))};   // the road leans in a bend: the foot of the wall lies lower or higher than the middle of the track
   const at=u=>{const f=u-Math.floor(u),i=T.M(Math.floor(u)),j=T.M(i+1),a=T.pts[i],b=T.pts[j],n=T.nrm(i),m=T.nrm(j),x=a[0]+(b[0]-a[0])*f,z=a[1]+(b[1]-a[1])*f;let nx=(n[0]+(m[0]-n[0])*f)*sd,nz=(n[1]+(m[1]-n[1])*f)*sd;const L=Math.hypot(nx,nz);nx/=L;nz/=L;
-    const y=T.elev[i]+(T.elev[j]-T.elev[i])*f;let d=T.walls.rayDist(x,z,nx,nz,40,y+.5);return{x,z,y,nx,nz,d}};
+    const y=T.elev[i]+(T.elev[j]-T.elev[i])*f+drop(u);let d=T.walls.rayDist(x,z,nx,nz,40,y+.5);return{x,z,y,nx,nz,d}};
   // the face of the wall every half sample; a stray reading takes the middle one of its neighbours
   const S=[];for(let u=F.from;u<=F.to+1e-6;u+=.5)S.push(at(u));const D=S.map((q,i)=>S.slice(Math.max(0,i-3),i+4).map(r=>r.d).sort((a,b)=>a-b)),mid=D.map(a=>a[a.length>>1]);
   const P=u=>{const q=at(u),k=(u-F.from)*2,i=Math.max(0,Math.min(mid.length-1,Math.floor(k))),j=Math.min(mid.length-1,i+1),l=mid[i]+(mid[j]-mid[i])*(k-i)+(F.in||0);return(h,r)=>[q.x+q.nx*(l-r),q.y+h,q.z+q.nz*(l-r)]};

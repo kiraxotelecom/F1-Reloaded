@@ -144,7 +144,7 @@ function aiStrategy(c,R){if(c.boxReq||c.pit||!R.track.info.pit)return;const laps
   const hold=!isSlick(c.comp)&&w>0.12&&R.wx.line>0.28&&isSlick(tyreFor(R,c));
   if((w<c.wornAt&&!hold&&(lapsLeft>1||w<0.1))||flat||wing)box(!damp&&nx&&nx[0]-done<0.25?nx[1]:pickCompound(R,c))}
 function coolDown(c,R){const u=aiControl(c,R.track,R.cars,1/120),sp=Math.hypot(c.vx,c.vy);
-  return sp>30?{steer:u.steer,gas:0,brake:sp>34?0.4:0}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
+  return sp>30?{steer:u.steer,gas:0,brake:Math.max(sp>34?0.4:0,+u.brake||0)}:{steer:u.steer,gas:u.gas&&sp<28?0.5:0,brake:u.brake?0.5:0}}
 export function updateRace(dt,ctl){
   const R=race;
   if(R.state==='idle')return;
