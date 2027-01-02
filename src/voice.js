@@ -7,8 +7,9 @@ import{cfg,position}from'./state.js';
 import{tod}from'./data/tracks.js';
 import{order,canStart}from'./session.js';
 import{gapTo,targetSpeed}from'./ai.js';
+import{raceCommentary}from'./commentary.js';
 
-const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_4:'ninja',engineer_5:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_3:'david',commentator_names:'david'};
+const FOLDER={engineer_1:'ninja',engineer_2:'ninja',engineer_3:'ninja',engineer_4:'ninja',engineer_5:'ninja',engineer_positions:'ninja',commentator_1:'david',commentator_2:'david',commentator_3:'david',commentator_4:'david',commentator_names:'david'};
 const where={};let ready=null;
 export const voiceLog=[];   // what was played (debugging)
 export const lineText={};
@@ -62,7 +63,9 @@ const anyBusy=()=>busyUntil>performance.now();
 const told={};   // engineer line -> when it was last heard
 export function say(ch,ids,prio=1,still=null){ids=ids.filter(Boolean);if(!ids.length||!cfg.voiceOn||boxAfterOut(ch,ids))return;const now=performance.now();
   if(ch==='eng'&&prio<3&&now-(told[ids[0]]??-1e9)<30000&&!/^eng_(P|flag)/.test(ids[0]))return;   // just said, by itself or as an answer
-  if(anyBusy()){if(prio<2)return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now,still});return}
+  // chatter is dropped when busy, except: the commentator's line that knows when its moment has passed (still) waits for a gap,
+  // and so does the engineer's when it is only the commentator who is talking
+  if(anyBusy()){if(prio<2&&(ch==='com'?!still||Q.some(q=>q.ch==='com'):cur.ch!=='com'||Q.some(q=>q.ch==='eng')))return;if(Q.length>=3){const lo=Math.min(...Q.map(q=>q.prio));if(prio<=lo)return;Q.splice(Q.findIndex(q=>q.prio===lo),1)}Q.push({ch,ids,prio,t:now,still});return}
   busyUntil=now+8000;play(ch,ids)}   // claimed before play() awaits anything, so a second line can't slip in
 let cur={ch:null,src:[]},turn=0;   // who is talking now; a newer line takes the turn from one still loading
 async function play(ch,ids,ask=null){const C=CH[ch],c=audio(),me=++turn;if(!c)return;cur={ch,src:[]};await init();if(me!==turn)return;C.busy=busyUntil=performance.now()+8000;
@@ -150,7 +153,7 @@ function formVoice(R,p){const F=R.form,s=F.shot;if(!s||s===S.shot)return;S.shot=
   com(F.k<4?'com_form_01':null,wet?null:'com_form_04',R.cars.length===22?'com_form_02':null)}
 
 // ---- what the engineer sees in the race: gaps, battery, the stop, flags and penalties. Chatter (1) waits for a quiet radio ----
-const chat=(ids,s=22)=>{if(anyBusy()||!cool('chat',s))return false;say('eng',ids,1);return true};
+const chat=(ids,s=22)=>{if(anyBusy()&&cur.ch!=='com'||!cool('chat',s))return false;say('eng',ids,1);return true};
 function near(R,p){const T=R.track,v=Math.max(15,Math.hypot(p.vx,p.vy));let a=null,b=null,ga=1e9,gb=1e9;
   for(const o of R.cars){if(o===p||!live(R,o)||o.inPit)continue;const d=gapTo(p,o,T);if(d>0){if(d<ga){ga=d;a=o}}else if(-d<gb){gb=-d;b=o}}return{a,b,ga:ga/v,gb:gb/v}}
 function raceRadio(R,p){if(p.done||p.dnf)return;const now=performance.now(),ph=p.pit?p.pit.phase:null;
@@ -277,7 +280,7 @@ export function updateVoice(R,dt,paused){
   if(R.state==='count'&&R.restart&&!S.redGrid){S.redGrid=true;say('eng',['eng_red_02'],2);say('com',['com_red_02'],2)}
   // lights out
   if(S.state==='count'&&R.state==='race')say('com',['com_start_01'],3);   // always: 'and it's lights out, and away we go!'
-  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5&&!R.flag)say('com',[S.bigStart?'com_start_03':'com_start_04'],1);
+  if(R.state==='race'&&R.raceT>9&&R.raceT<9+dt*1.5&&!R.flag&&cool('getaway',20))say('com',[S.bigStart?'com_start_03':R.cars.reduce((a,c)=>c.prog>a.prog?c:a)===R.cars[0]?pick('com_start_02','com_start_04'):'com_start_04'],1,()=>R.raceT<15);
   if(R.state==='race'&&R.raceT>6&&!S.away){S.away=true;if(position(p)<S.grid&&!R.restart&&!R.flag)say('eng',['eng_form_11'],1)}
   S.state=R.state;if(R.state!=='race'&&R.state!=='end')return;
   // player position (settled for a second before it's called)
@@ -285,7 +288,7 @@ export function updateVoice(R,dt,paused){
   if(!p.done&&!p.dnf&&!R.flag&&pos!==S.posSaid&&now-S.posT>1000&&R.raceT>6){
     if(pos<S.posSaid&&cool('posup',7)){const G=gaps(R,p),opts=['eng_posup_01','eng_posup_03','eng_posup_04'];
       if(G.behind>0.7&&G.behind<1.5)opts.push('eng_posup_02');if(G.ahead>1.6&&G.ahead<2.6)opts.push('eng_posup_05');
-      const want=pos;say('eng',[pick(...opts),Math.random()<0.5?'eng_P'+pos:null],2,()=>position(p)===want);if(Math.random()<0.4&&cool('ovtc',20))say('com',[pick('com_ovt_01','com_ovt_02','com_ovt_03','com_ovt_05')],1)}
+      const want=pos;say('eng',[pick(...opts),Math.random()<0.5?'eng_P'+pos:null],2,()=>position(p)===want);if(Math.random()<0.8&&cool('ovtc',14))say('com',[pick('com_ovt_01','com_ovt_02','com_ovt_03')],1,()=>position(p)<=want)}
     else if(pos>S.posSaid&&cool('posdn',9)){const want=pos;say('eng',[rnd('eng_posdn_',3)],1,()=>position(p)>=want)}
     S.posSaid=pos}
   // the lead changes hands
@@ -309,15 +312,17 @@ export function updateVoice(R,dt,paused){
   // fastest lap of the race
   const fl=R.cars.reduce((m,c)=>c.best!=null&&(!m||c.best<m.best)?c:m,null);
   if(fl&&fl.laps&&fl.laps.length>=1&&S.fast&&(fl!==S.fast.c||fl.best<S.fast.t-1e-6)&&cool('fl',20)){
-    if(fl===p)say('eng',['eng_fl_01'],2),say('com',['com_fl_01'],1);else say('com',[nameId(fl),'com_t_fl'],1)}
+    if(fl===p)say('eng',['eng_fl_01'],2),say('com',['com_fl_01'],1,()=>true);else say('com',[nameId(fl),'com_t_fl'],1,()=>true)}
   if(fl)S.fast={c:fl,t:fl.best};
   // pit stops: confirm the call, limiter on at the entry, 'good stop' on the way out; suggest one when the tyres go
   if(p.boxReq&&!S.boxReq&&!p.dnf&&!p.done)say('eng',['eng_box_03'],2);else if(!p.boxReq&&S.boxReq&&!p.pit&&!p.inPit&&!p.dnf&&!p.done)say('eng',['eng_pit_02'],2);S.boxReq=!!p.boxReq;
-  if(p.inPit&&!S.inPit){say('eng',[pick('eng_box_06','eng_pit_01')],2);say('com',['com_pit_01'],1)}
+  if(p.inPit&&!S.inPit){say('eng',[pick('eng_box_06','eng_pit_01')],2);say('com',['com_pit_01'],1,()=>!!p.inPit)}
   if(!p.inPit&&S.inPit&&p.stops&&!S.slowStop)say('eng',['eng_box_07'],2);S.inPit=!!p.inPit;
   if(R.pits&&!p.boxReq&&!p.inPit&&!S.boxSug&&p.tw&&Math.min(...p.tw)<0.3&&R.laps-p.lap>=1&&!p.done&&!p.dnf){S.boxSug=true;say('eng',[pick('eng_box_04','eng_tyre_03')],2)}
   if(p.stops&&p.tw&&Math.min(...p.tw)>0.9){S.boxSug=false;S.tyre=0}   // fresh tyres: the tyre calls can come again
   weatherRadio(R,p);raceRadio(R,p);
+  if(anyBusy()){S.busyAt=now;if(cur.ch==='com')S.comAt=now}
+  raceCommentary(R,p,{S,say,has:id=>!!where[id],name:nameId,cool,now,silence:(now-(S.busyAt||0))/1000,comIdle:(now-(S.comAt||0))/1000});
   // tyres
   if(p.tw){const w=Math.min(...p.tw);if(w<0.4&&S.tyre<1){S.tyre=1;say('eng',[p.tw[0]<=w?pick('eng_tyre_01','eng_tyre_02'):'eng_tyre_01'],2)}else if(w<0.15&&S.tyre<2){S.tyre=2;say('eng',['eng_tyre_03'],2)}}
   if((p.scuff||0)-(S.scuff||0)>.04&&!p.done&&!p.dnf&&!R.flag&&cool('scuff',90)){S.scuff=p.scuff;say('eng',['eng_wxt_care'],2)}   // kerbs, grass and gravel took another 4 % off the tyres
