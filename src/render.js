@@ -237,7 +237,12 @@ const contactGeo=new THREE.PlaneGeometry(2.5,5.9).rotateX(-Math.PI/2).rotateY(Ma
 let scCar=null,scLoad=null;const scMats=[];
 function loadSafetyCar(){if(scLoad)return;scLoad=loadGLB('assets/cars/safety_car.glb').then(g=>{scCar=g.clone(true);scCar.visible=false;
   scCar.traverse(o=>{if(o.isMesh){o.castShadow=true;if(o.material&&/safety_light/.test(o.material.name)){o.material=o.material.clone();o.material.emissive=new THREE.Color(0xff9a10);scMats.push(o.material)}}});
-  scCar.userData.wheels=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(n=>scCar.getObjectByName(n)).filter(Boolean);scene.add(scCar)}).catch(()=>{})}
+  scCar.userData.wheels=['wheel_FL','wheel_FR','wheel_RL','wheel_RR'].map(n=>scCar.getObjectByName(n)).filter(Boolean);joinRims(scCar);scene.add(scCar)}).catch(()=>{})}
+// in the model the rims, nuts and badges are parts of the body: each goes to the wheel it lies in, or only the tyres turn (calipers stay)
+function joinRims(car){car.updateMatrixWorld(true);const W=car.userData.wheels,L=[],b=new THREE.Box3(),c=new THREE.Vector3();
+  car.traverse(o=>{if(o.isMesh&&!W.includes(o.parent)&&/^(material|chrome|details)$/.test(o.material.name))L.push(o)});
+  for(const o of L){b.setFromObject(o);for(const w of W){w.getWorldPosition(c);const r=.33,s=Math.sign(c.z);
+    if(b.min.x>c.x-r&&b.max.x<c.x+r&&b.min.y>c.y-r&&b.max.y<c.y+r&&Math.min(b.min.z*s,b.max.z*s)>.6){w.attach(o);break}}}}
 const scParked={T:null};
 function updateSafetyCar(dt,now){
   if(race.track&&!scLoad)loadSafetyCar();
